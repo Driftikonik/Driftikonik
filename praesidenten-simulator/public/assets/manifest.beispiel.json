@@ -1,0 +1,33 @@
+{
+  "sfx": {
+    "tap": "sfx/tap.mp3",
+    "success": "sfx/success.mp3",
+    "fail": "sfx/fail.mp3",
+    "coin": "sfx/coin.mp3",
+    "mail": "sfx/mail.mp3",
+    "day": "sfx/day.mp3",
+    "levelup": "sfx/levelup.mp3",
+    "vote": "sfx/vote.mp3",
+    "alarm": "sfx/alarm.mp3",
+    "open": "sfx/open.mp3"
+  },
+  "music": {
+    "menu": "music/menu.mp3",
+    "game": "music/game.mp3"
+  },
+  "images": {
+    "title": "img/title.jpg"
+  },
+  "portraits": {
+    "b0": "img/portraits/demir.jpg",
+    "b1": "img/portraits/hellwig.jpg",
+    "b2": "img/portraits/krueger.jpg",
+    "b3": "img/portraits/rehm.jpg",
+    "b4": "img/portraits/ardeck.jpg",
+    "b5": "img/portraits/lehmann.jpg",
+    "b6": "img/portraits/vogt.jpg",
+    "b7": "img/portraits/becker.jpg",
+    "b8": "img/portraits/yilmaz.jpg",
+    "b9": "img/portraits/schroeder.jpg"
+  }
+}

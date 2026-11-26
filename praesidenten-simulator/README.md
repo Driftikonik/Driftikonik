@@ -1,0 +1,252 @@
+# Präsidenten-Simulator
+
+**Spieleentwickler: Niyatim**
+
+Ein deutschsprachiger Lebens- und Politiksimulator für Smartphones. Du startest als arbeitsloser Mensch in der fiktiven Stadt Kesselbach, kämpfst dich durch Bürgergeld-Anträge, Rechnungen, Minijobs und Weiterbildungen und steigst über zehn Ränge bis ins Präsidialamt auf. Zehn simulierte Mitspieler verfolgen eigene Karrieren, stellen eigene Anträge und reagieren auf deine Politik.
+
+Alle Personen, Parteien, Firmen und Orte sind frei erfunden.
+
+---
+
+## Inhalt
+
+1. [Schnellstart](#schnellstart)
+2. [Spielinhalt im Überblick](#spielinhalt-im-überblick)
+3. [Projektstruktur](#projektstruktur)
+4. [Als App auf dem Samsung-Handy (Android)](#als-app-auf-dem-samsung-handy-android)
+5. [Als App auf dem iPhone (iOS)](#als-app-auf-dem-iphone-ios)
+6. [Eigene Grafiken, Musik und Sounds einbinden](#eigene-grafiken-musik-und-sounds-einbinden)
+7. [Das Spiel auf ca. 2 GB ausbauen](#das-spiel-auf-ca-2-gb-ausbauen)
+8. [Admin-Konsole](#admin-konsole)
+9. [Tests](#tests)
+
+---
+
+## Schnellstart
+
+Voraussetzung: [Node.js](https://nodejs.org) ab Version 18.
+
+```bash
+cd praesidenten-simulator
+npm install          # Build-Werkzeuge (esbuild, Tailwind, React)
+npm run build        # erzeugt dist/
+npm run serve        # lokaler Server auf http://localhost:8080
+```
+
+Der Build erzeugt zwei Varianten:
+
+| Datei | Zweck |
+| --- | --- |
+| `dist/pwa/` | Installierbare Web-App (PWA) mit Manifest, Icons, Service Worker (offline spielbar) und Asset-Ordner. Auch die Grundlage für Capacitor. |
+| `dist/praesidenten-simulator.html` | Eine einzige Datei mit dem kompletten Spiel (für claude.ai-Artifacts oder zum Verschicken). |
+
+Der Spielstand wird automatisch im Gerät gespeichert (localStorage).
+
+---
+
+## Spielinhalt im Überblick
+
+**Zehn Ränge, jeder mit eigenem Arbeitsbereich** (der zweite Tab der unteren Leiste wechselt Name, Farbe und Inhalt):
+
+| Rang | Bereich | Was du dort tust |
+| --- | --- | --- |
+| Arbeitsloser Bürger | Jobcenter | Bürgergeld-Antrag (Hauptantrag, Anlagen KdU/VM/EK, Nachweise, Unterschrift), Termine, Widersprüche, Minijobs, Bewerbungen |
+| Minijobber | Schichtplan | Feste Schichten (Abmahnungen bei Fehlzeiten), Aufstocken mit Bürgergeld, Veränderungsmitteilung |
+| Praktikant | Praktikum | Aufgabenboard mit Fristen, Beurteilung, Bewerbung als Sachbearbeiter mit Auswahlgespräch (Quiz) |
+| Sachbearbeiter | Aktenstapel | Du prüfst selbst Bürgergeld-Anträge (IBAN-Prüfsumme, Kontoauszüge, fehlende Nachweise) – auch die der Mitspieler |
+| Stadtrat | Stadtrat | Tagesordnung mit Fraktionslinie, eigene Anträge, Sprechstunde, Lobby |
+| Bürgermeister | Rathaus | Stadtkasse, acht Großprojekte, Gewerbesteuer-Hebesatz, lokale Krisen |
+| Abgeordneter | Plenum | Abstimmungen, Reden, Ausschüsse, Kleine Anfragen gegen Rivalen, Gruppenanträge |
+| Minister | Ministerium | Gesetzentwürfe im Ressort, Reformen, Krisenstab |
+| Bundeskanzler | Kanzleramt | Koalition, Kabinett ernennen und entlassen, Haushalt, Steuern, Bürgergeld-Satz, Polizei |
+| Präsident | Präsidialamt | Dekrete, Veto, Notstand, Begnadigung, Oberbefehl über die Streitkräfte, Bundestag auflösen |
+
+**Weitere Systeme:** Hunger und Vorrat, Psyche und Stress (Burnout, Therapieplätze mit Wartezeit), Energie, Familie, Partnerschaft bis zur Hochzeit und Nachwuchs, Hobbys mit Stufen, Social Media, Rechnungen mit Mahnstufen, Inkasso, Schufa und Pfändung, Lastschriftmandate, Ratenkredit, Börse mit neun Werten (Abgeltungsteuer, Dividenden, Insiderhandel), Immobilien zur Selbstnutzung und als Kapitalanlage, Schwarzmarkt mit Razzia-Risiko, Steuerprüfungen, Skandale, Ermittlungen, 25 Gesetze mit Parlamentsabstimmung nach Fraktionen, Bundeshaushalt mit zehn Budgetposten, elf Krisenarten, Kommunal-, Bundestags-, Kanzler- und Präsidentenwahlen mit Wahlkampf, über 40 Zufallsereignisse, Medienspiegel, Echtzeit-Zeitfluss, Soundeffekte.
+
+**Ziel:** Präsident werden und die Wiederwahl gewinnen.
+
+---
+
+## Projektstruktur
+
+```
+praesidenten-simulator/
+├── src/
+│   ├── data.js          Spieldaten: Ränge, Gesetze, Krisen, Kurse, Mitspieler …
+│   ├── engine.js        Simulation: Tagesablauf, Bürgergeld-Verfahren, Wahlen, Parlament, Börse, Admin
+│   ├── actions.js       Alle Spieleraktionen mit Kosten, Voraussetzungen, Wirkung
+│   ├── sound.js         Synthetische Soundeffekte + Laden eigener Audiodateien
+│   ├── App.jsx          App-Schale: Speichern, Echtzeit, Navigation
+│   ├── ui.jsx           UI-Bausteine und Icons
+│   ├── styles.css       Design (Dunkelmodus, Farbwelt je Rang)
+│   └── screens/         Titel, Charaktererstellung, Leben, Amt, Staat, Welt, Post, Antrag, Admin, Overlays
+├── public/              wird nach dist/pwa kopiert: Manifest, Service Worker, Icons, assets/
+├── tools/               Icon-Generator, Headless-Simulation, Browser-Rauchtest
+├── build.mjs            Build-Skript
+└── capacitor.config.json
+```
+
+Den Entwicklernamen änderst du an einer einzigen Stelle: `DEVELOPER` in `src/data.js`.
+
+---
+
+## Als App auf dem Samsung-Handy (Android)
+
+### Weg A: Web-App installieren (am schnellsten, kostenlos)
+
+Eine PWA braucht eine HTTPS-Adresse. Einfache Möglichkeiten:
+
+- **Netlify Drop:** `npm run build`, dann den Ordner `dist/pwa` auf <https://app.netlify.com/drop> ziehen. Du bekommst sofort eine HTTPS-Adresse.
+- **GitHub Pages:** Den Inhalt von `dist/pwa` in einen eigenen Branch oder ein eigenes Repository legen und Pages in den Repository-Einstellungen aktivieren.
+
+Auf dem Samsung-Handy:
+
+1. Adresse in **Chrome** oder **Samsung Internet** öffnen.
+2. Chrome: Menü (⋮) → **App installieren** bzw. **Zum Startbildschirm hinzufügen**.
+   Samsung Internet: Menü (☰) → **Seite hinzufügen zu** → **Startbildschirm**.
+3. Das Spiel startet danach im Vollbild wie eine normale App und läuft auch offline.
+
+### Weg B: Echte Android-App (APK) mit Capacitor
+
+Voraussetzung: [Android Studio](https://developer.android.com/studio) (Windows, macOS oder Linux).
+
+```bash
+npm install
+npm run build
+npm install @capacitor/core @capacitor/cli @capacitor/android
+npx cap add android          # legt den Ordner android/ an (nur einmal)
+npx cap sync android         # kopiert dist/pwa in die App (nach jeder Änderung)
+npx cap open android         # öffnet Android Studio
+```
+
+In Android Studio:
+
+- **Zum Testen auf dem eigenen Handy:** Am Samsung unter Einstellungen → Telefoninfo → Softwareinformationen siebenmal auf **Buildnummer** tippen, dann unter Entwickleroptionen **USB-Debugging** einschalten. Handy per USB verbinden und in Android Studio auf **Run ▶** klicken.
+- **APK-Datei bauen:** Build → **Build App Bundle(s) / APK(s)** → **Build APK(s)**. Die APK auf das Handy kopieren und öffnen; beim ersten Mal „Installation aus unbekannten Quellen“ für die Dateien-App erlauben.
+- **Für den Play Store:** Build → **Generate Signed App Bundle / APK** → Android App Bundle (AAB). Für die Veröffentlichung brauchst du ein Google-Play-Entwicklerkonto (einmalige Gebühr).
+
+---
+
+## Als App auf dem iPhone (iOS)
+
+### Weg A: Web-App auf den Home-Bildschirm (kostenlos)
+
+1. Die HTTPS-Adresse (siehe oben) in **Safari** öffnen.
+2. **Teilen**-Symbol → **Zum Home-Bildschirm** → Hinzufügen.
+3. Das Spiel startet im Vollbild ohne Browserleiste.
+
+Hinweise für iOS: Töne starten erst nach der ersten Berührung, Vibration wird von iOS nicht unterstützt. Der Spielstand der Home-Bildschirm-App ist getrennt vom Safari-Spielstand.
+
+### Weg B: Echte iOS-App mit Capacitor
+
+Voraussetzung: ein **Mac mit Xcode** (aus dem App Store) und eine Apple-ID.
+
+```bash
+npm install
+npm run build
+npm install @capacitor/core @capacitor/cli @capacitor/ios
+npx cap add ios
+npx cap sync ios
+npx cap open ios             # öffnet Xcode
+```
+
+In Xcode:
+
+1. Projekt **App** auswählen → **Signing & Capabilities** → bei **Team** deine Apple-ID eintragen (kostenloses „Personal Team“ reicht zum Testen).
+2. iPhone per Kabel verbinden, oben als Ziel auswählen, **Run ▶** klicken.
+3. Auf dem iPhone beim ersten Start: Einstellungen → Allgemein → VPN & Geräteverwaltung → Entwickler-App **vertrauen**. Seit iOS 16 muss außerdem unter Datenschutz & Sicherheit der **Entwicklermodus** aktiv sein.
+
+Mit dem kostenlosen Konto läuft die App 7 Tage, danach einfach erneut aus Xcode installieren. Für dauerhafte Installation, TestFlight oder den App Store brauchst du das kostenpflichtige Apple Developer Program.
+
+---
+
+## Eigene Grafiken, Musik und Sounds einbinden
+
+Alle eigenen Dateien kommen nach `public/assets/` und werden in `public/assets/manifest.json` eingetragen. Was fehlt, ersetzt das Spiel automatisch durch eingebaute Synthesizer-Sounds bzw. die Standardgrafik. Eine vollständige Vorlage liegt in `public/assets/manifest.beispiel.json`.
+
+```json
+{
+  "sfx": {
+    "tap": "sfx/tap.mp3",
+    "success": "sfx/success.mp3",
+    "fail": "sfx/fail.mp3",
+    "coin": "sfx/coin.mp3",
+    "mail": "sfx/mail.mp3",
+    "day": "sfx/day.mp3",
+    "levelup": "sfx/levelup.mp3",
+    "vote": "sfx/vote.mp3",
+    "alarm": "sfx/alarm.mp3",
+    "open": "sfx/open.mp3"
+  },
+  "music": { "menu": "music/menu.m4a", "game": "music/game.m4a" },
+  "images": { "title": "img/title.webp" },
+  "portraits": { "b0": "img/portraits/demir.webp", "b9": "img/portraits/schroeder.webp" }
+}
+```
+
+| Schlüssel | Wann er abgespielt bzw. angezeigt wird |
+| --- | --- |
+| `sfx.tap` | jeder Knopfdruck |
+| `sfx.success` / `sfx.fail` | Aktion gelungen / gescheitert |
+| `sfx.coin` | Geld verdient, Rechnung bezahlt |
+| `sfx.mail` | neuer Brief im Postfach |
+| `sfx.day` | Tagwechsel |
+| `sfx.levelup` | Beförderung, Kursabschluss, Sieg |
+| `sfx.vote` | Wahlabend |
+| `sfx.alarm` | rote Admin-Warnung |
+| `sfx.open` | Ereignis-Dialog öffnet sich |
+| `music.menu` / `music.game` | Hintergrundmusik im Titelmenü / im Spiel (Endlosschleife) |
+| `images.title` | Hintergrundbild des Titelbildschirms |
+| `portraits.b0` … `portraits.b9` | Porträts der zehn Mitspieler (b0 Demir, b1 Hellwig, b2 Krüger, b3 Rehm, b4 von Ardeck, b5 Lehmann, b6 Vogt, b7 Becker, b8 Yılmaz, b9 Schröder) |
+
+Empfohlene Formate, die auf Android **und** iPhone funktionieren:
+
+- **Audio:** AAC in `.m4a` oder `.mp3` (kein OGG – ältere iPhones spielen es nicht ab). Effekte kurz und mono (44,1 kHz), Musik in Stereo mit 192–256 kbit/s.
+- **Bilder:** `.webp` (oder `.jpg`). Porträts 512 × 512 px, Titelbild etwa 1290 × 2796 px (Hochformat).
+
+Nach dem Eintragen: `npm run build` und (bei Capacitor) `npx cap sync`. Die PWA speichert große Assets nach dem ersten Laden dauerhaft im Cache (`sw.js`).
+
+Weitere Bilder (zum Beispiel Hintergründe pro Rang) baust du so ein: Bild in `public/assets/img/` legen, in `manifest.json` unter `images` eintragen und in der gewünschten Komponente mit `assetImage("images.deinSchluessel")` aus `src/sound.js` abrufen, so wie es der Titelbildschirm in `src/screens/Title.jsx` vormacht.
+
+---
+
+## Das Spiel auf ca. 2 GB ausbauen
+
+Der Code selbst ist nur rund 0,6 MB groß. Eine Größe von etwa 2 GB entsteht ausschließlich durch Medien, zum Beispiel:
+
+| Inhalt | Beispielrechnung | Größe |
+| --- | --- | --- |
+| Soundtrack | 40 Stücke × 4 min in 256 kbit/s | ca. 300 MB |
+| Sprachausgabe für Briefe und Ereignisse | 2.000 Clips × 15 s in 96 kbit/s | ca. 360 MB |
+| Zwischensequenzen (Wahlabend, Amtseinführung) | 12 Videos × 90 s in 1080p | ca. 1 GB |
+| Illustrationen und Porträts | 400 Bilder × 600 KB | ca. 240 MB |
+
+Wichtig je nach Plattform:
+
+- **Als PWA:** Browser begrenzen den Speicher pro Website (auf dem iPhone besonders streng). 2 GB als PWA sind nicht zuverlässig. Große Medien besser **bei Bedarf nachladen** (der Service Worker cacht nur, was tatsächlich abgespielt wurde) oder Capacitor verwenden.
+- **Als Android-App (APK direkt installiert):** Alles in `public/assets/` landet in der APK. Für die Installation auf dem eigenen Samsung gibt es kein Store-Limit.
+- **Im Google Play Store:** Das Basis-Paket ist in der Größe begrenzt (derzeit rund 200 MB komprimiert). Größere Inhalte verteilst du über **Play Asset Delivery** (Asset-Packs). Prüfe die aktuellen Grenzen in der Play-Console-Hilfe, bevor du hochlädst.
+- **Als iOS-App:** Apps dürfen unkomprimiert mehrere Gigabyte groß sein; sehr große Downloads fragen auf Mobilfunk nach. Auch hier lohnt es sich, selten genutzte Videos erst bei Bedarf herunterzuladen.
+
+---
+
+## Admin-Konsole
+
+Versteckter Zugang auf drei Wegen:
+
+- im Titelbildschirm fünfmal schnell auf **„Entwickelt von Niyatim“** tippen,
+- im Spiel fünfmal auf **„Spieleentwickler: Niyatim“** unten in der Navigationsleiste tippen,
+- unter **Einstellungen → Systemdiagnose** (kleine graue Zeile ganz unten) oder in **Info & Credits** fünfmal auf den Namen.
+
+Nach drei falschen Passwörtern sperrt sich die Konsole für 30 Sekunden. Das Passwort steht in `src/screens/Admin.jsx` (Konstante `KEY`). Hinweis: Weil das Spiel komplett auf dem Gerät läuft, ist das ein Spielmechanik-Schutz, keine echte Sicherheit.
+
+Funktionen: Live-Inspektor aller elf Spieler mit allen Werten (auch geheimen wie Korruption, Verdacht, Karma, Schwarzgeld, Geheimnisse), Wahrscheinlichkeiten und Wartezeiten, Manipulation von Geld, Rang, Werten und Bürgergeld-Antrag, rotes Warnsystem an einzelne oder alle Spieler (blinkendes Vollbild-Overlay mit Alarmton, Stress- und Ansehensverlust, Panikreaktionen der Mitspieler), Weltsteuerung (Zeit, Krisen, Ereignisse, Staatswerte) und Eingriffsprotokoll.
+
+---
+
+## Tests
+
+```bash
+node tools/sim.mjs 6 300     # 6 Durchläufe × 300 Spieltage mit Zufallsaktionen auf allen Rängen
+npm run build && npm test    # Browser-Rauchtest im Handy-Format (benötigt Playwright/Chromium)
+```

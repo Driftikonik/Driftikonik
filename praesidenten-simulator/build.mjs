@@ -1,0 +1,86 @@
+// Build: bündelt React + Spiel in eine Datei (Artifact) und erzeugt die installierbare PWA in dist/pwa.
+// Spieleentwickler: Niyatim
+import { build } from "esbuild";
+import { execSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = path.dirname(fileURLToPath(import.meta.url));
+const out = path.join(root, "dist");
+const pwaDir = path.join(out, "pwa");
+fs.mkdirSync(pwaDir, { recursive: true });
+const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
+
+const res = await build({
+  entryPoints: [path.join(root, "src/main.jsx")],
+  bundle: true,
+  minify: true,
+  format: "iife",
+  target: ["es2020", "safari15", "chrome100"],
+  write: false,
+  jsx: "automatic",
+  define: { "process.env.NODE_ENV": '"production"' },
+  legalComments: "none",
+  logLevel: "warning",
+});
+const code = res.outputFiles[0].text.replace(/<\/script/gi, "<\\/script");
+
+execSync("npx tailwindcss -c tailwind.config.cjs -i src/styles.css -o dist/app.css --minify", { cwd: root, stdio: "pipe" });
+const css = fs.readFileSync(path.join(out, "app.css"), "utf8");
+
+const TITLE = "Präsidenten-Simulator";
+const DESC = "Präsidenten- und Lebenssimulator: vom Bürgergeld-Antrag bis ins Präsidialamt. Spieleentwickler: Niyatim.";
+const FONTS =
+  '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>' +
+  '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;700&display=swap">';
+
+// 1) Artifact (claude.ai): nur Seiteninhalt, der Rahmen kommt vom Host
+const artifact = `<title>${TITLE}</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="author" content="Niyatim">
+${FONTS}
+<style>${css}</style>
+<div id="root"></div>
+<script>${code}</script>
+`;
+fs.writeFileSync(path.join(out, "praesidenten-simulator.html"), artifact);
+
+// 2) PWA / Capacitor
+const pwa = `<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>${TITLE}</title>
+<meta name="description" content="${DESC}">
+<meta name="author" content="Niyatim">
+<meta name="theme-color" content="#0a0e16">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Präsident">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+${FONTS}
+<style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0}img{max-width:100%}[hidden]{display:none!important}${css}</style>
+</head>
+<body>
+<div id="root"></div>
+<script>window.__PWA__ = !window.Capacitor; window.__VERSION__ = ${JSON.stringify(pkg.version)};</script>
+<script>${code}</script>
+</body>
+</html>
+`;
+fs.writeFileSync(path.join(pwaDir, "index.html"), pwa);
+
+// statische Dateien kopieren (Icons, Manifest, Service Worker, eigene Assets)
+fs.cpSync(path.join(root, "public"), pwaDir, { recursive: true });
+const sw = fs.readFileSync(path.join(pwaDir, "sw.js"), "utf8").replace("__BUILD__", String(Date.now()));
+fs.writeFileSync(path.join(pwaDir, "sw.js"), sw);
+fs.rmSync(path.join(out, "app.css"));
+
+const kb = (f) => Math.round(fs.statSync(f).size / 1024);
+console.log(`Artifact: dist/praesidenten-simulator.html (${kb(path.join(out, "praesidenten-simulator.html"))} KB)`);
+console.log(`PWA:      dist/pwa/index.html (${kb(path.join(pwaDir, "index.html"))} KB)`);

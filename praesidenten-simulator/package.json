@@ -1,0 +1,22 @@
+{
+  "name": "praesidenten-simulator",
+  "version": "1.0.0",
+  "description": "Präsidenten- und Lebenssimulator (PWA / Capacitor). Spieleentwickler: Niyatim",
+  "scripts": {
+    "build": "node build.mjs",
+    "icons": "node tools/make-icons.mjs",
+    "test": "node tools/smoke.mjs",
+    "serve": "python3 -m http.server 8080 --directory dist/pwa"
+  },
+  "keywords": [],
+  "author": "Niyatim",
+  "license": "UNLICENSED",
+  "devDependencies": {
+    "esbuild": "^0.24.2",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "tailwindcss": "^3.4.17"
+  },
+  "private": true,
+  "type": "module"
+}
