@@ -10,7 +10,7 @@ const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const SHOTS = process.env.SHOTS || "";
 const url = "file://" + path.join(root, "dist/pwa/index.html");
 
-const browser = await chromium.launch();
+const browser = await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true });
 const errors = [];
 page.on("pageerror", (e) => errors.push("pageerror: " + e.message));

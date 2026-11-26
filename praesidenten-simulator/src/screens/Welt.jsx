@@ -4,6 +4,7 @@ import { fmtEUR, fmtNum, fmtDay } from "../util.js";
 import { useGame, Card, Meter, Icon, ActionBtn, Seg, Chip, Row, Bar, Btn, Empty, Modal, Avatar, PartyChip } from "../ui.jsx";
 import { fullName, rankTitle, wealth } from "../engine.js";
 import { assetImage } from "../sound.js";
+import { World3D } from "../world/World3D.jsx";
 
 const BG_LABEL = { none: "kein Antrag", eingereicht: "Antrag eingereicht", pruefung: "Antrag in Prüfung", nachforderung: "Nachforderung", bewilligt: "Bürgergeld bewilligt", abgelehnt: "abgelehnt", beendet: "beendet", aufgehoben: "aufgehoben" };
 const MOOD = { gestresst: ["gestresst", "warn"], pleite: ["pleite", "bad"], freundlich: ["freundlich zu dir", "good"], feindselig: ["feindselig", "bad"], neutral: ["neutral", "mute"] };
@@ -15,7 +16,7 @@ function ago(t) {
 
 export function WeltTab() {
   const { g, sub, setSub } = useGame();
-  const s = sub.welt || "mitspieler";
+  const s = sub.welt || "stadt";
   return (
     <div className="stack">
       <Seg
@@ -23,12 +24,14 @@ export function WeltTab() {
         value={s}
         onChange={(v) => setSub("welt", v)}
         items={[
+          { id: "stadt", label: "3D-Stadt", icon: "globe" },
           { id: "mitspieler", label: "Mitspieler", icon: "users" },
           { id: "live", label: "Live", icon: "activity" },
           { id: "rangliste", label: "Rangliste", icon: "trophy" },
           { id: "medien", label: "Medien", icon: "megaphone" },
         ]}
       />
+      {s === "stadt" && <World3D />}
       {s === "mitspieler" && <Players />}
       {s === "live" && <Live />}
       {s === "rangliste" && <Ranking />}

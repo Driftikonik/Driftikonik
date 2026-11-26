@@ -105,9 +105,11 @@ export function connectWorld(url, profile, on) {
 
 Profil aus dem Spiel: `{ name: fullName(g.player), rank: g.player.rank, color: rangfarbe }`. Die Server-Adresse kommt in `src/data.js` als Konstante `WORLD_SERVER`.
 
-## Schritt 5: Die 3D-Stadt `src/world/World3D.jsx`
+## Schritt 5: Die 3D-Stadt `src/world/` (umgesetzt)
 
-Aufbau der Komponente:
+Phase 1 und 2 sind fertig: `layout.js` (Stadtplan), `CityWorld.js` (Three.js-Szene), `controls.js` (Joystick, WASD, Kamera), `World3D.jsx` (Oberfläche). Für Schritt 6 sind in `CityWorld` bereits `upsertRemote(id, name, color)`, `remoteState(id, x, z, ry, anim)` und `removeRemote(id)` samt Interpolation eingebaut; der Netzwerkcode muss diese nur noch aufrufen.
+
+Aufbau:
 
 1. **Szene:** `THREE.Scene`, Himmel als Hintergrundfarbe, Nebel, `HemisphereLight` + `DirectionalLight`.
 2. **Stadt Kesselbach:** Boden (`PlaneGeometry` 240 × 240), Straßenraster, einfache Gebäude aus Quadern mit Schildern: Jobcenter, Rathaus, Getränkemarkt, Parteizentrale, Bundestag, Präsidialamt. Gebäude passend zum Spiel: Wer Bürgermeister ist, sieht ein Fähnchen am Rathaus.
@@ -176,8 +178,8 @@ Hinweis: Server- und Gerätezeit weichen leicht ab. Für den Anfang reicht die E
 
 | Phase | Inhalt | Ergebnis |
 | --- | --- | --- |
-| 1 | 3D-Stadt offline mit Figur, Joystick, WASD, Gebäuden | begehbare Stadt im Welt-Tab |
-| 2 | KI-Mitspieler als Figuren | lebendige Stadt auch ohne Server |
+| 1 ✓ | 3D-Stadt offline mit Figur, Joystick, WASD, Gebäuden | begehbare Stadt im Welt-Tab |
+| 2 ✓ | KI-Mitspieler als Figuren | lebendige Stadt auch ohne Server |
 | 3 | `src/net/multiplayer.js` + Server-Anbindung | echte Spieler sichtbar |
 | 4 | Chat, Emotes, Nähe-Interaktion | Kommunikation |
 | 5 | Admin und gemeinsame Werte auf den Server | betrugssicherer Online-Betrieb |

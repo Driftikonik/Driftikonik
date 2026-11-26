@@ -54,16 +54,16 @@ const store = {
 };
 const DEFAULT_SETTINGS = { sound: true, volume: 0.6, music: true, haptics: true, timeflow: 0, bigText: false };
 
-// Misst die Höhe des Docks und stellt sie als --dock-h bereit
-function useDockHeight(ref, deps) {
+// Misst die Höhe eines Elements und stellt sie als CSS-Variable bereit (--dock-h, --top-h)
+function useMeasureVar(ref, name, deps) {
   useLayoutEffect(() => {
     const el = ref.current;
     const root = document.documentElement;
     if (!el) {
-      root.style.removeProperty("--dock-h");
+      root.style.removeProperty(name);
       return;
     }
-    const set = () => root.style.setProperty("--dock-h", Math.ceil(el.getBoundingClientRect().height) + "px");
+    const set = () => root.style.setProperty(name, Math.ceil(el.getBoundingClientRect().height) + "px");
     set();
     const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(set) : null;
     ro?.observe(el);
@@ -98,7 +98,9 @@ export default function App({ initial }) {
   const [sub, setSubState] = useState({});
   const setSub = useCallback((t, v) => setSubState((s) => ({ ...s, [t]: v })), []);
   const dockRef = useRef(null);
-  useDockHeight(dockRef, [screen, !!g, admin]);
+  const topRef = useRef(null);
+  useMeasureVar(dockRef, "--dock-h", [screen, !!g, admin]);
+  useMeasureVar(topRef, "--top-h", [screen, !!g, admin]);
 
   useEffect(() => {
     window.claude?.hot?.snapshot?.(() => ({ game: gref.current, screen, tab }));
@@ -246,7 +248,7 @@ export default function App({ initial }) {
     toast({ msg: "Admin abgemeldet.", tone: "neutral" });
   };
 
-  const ctx = { g, run, act, info, toast, sfx, settings, setSettings, openForm: () => setFormOpen(true), openLetter: setLetter, setTab, sub, setSub, openAdmin, saveNow, lastSave };
+  const ctx = { g, run, act, info, toast, sfx, settings, setSettings, openForm: () => setFormOpen(true), openLetter: setLetter, setTab, sub, setSub, openAdmin, saveNow, lastSave, nextDay };
 
   useEffect(() => {
     const u = () => unlockAudio();
@@ -280,7 +282,7 @@ export default function App({ initial }) {
       {/* Spielfeld – während die Admin-Konsole offen ist, wird es nicht gerendert */}
       {!admin && (
         <div className="app">
-          <Header g={g} onMenu={() => setMenu(true)} settings={settings} setSettings={setSettings} />
+          <Header ref={topRef} g={g} onMenu={() => setMenu(true)} settings={settings} setSettings={setSettings} />
           <main className="content" id="main">
             {blocked && (
               <div className="banner banner-warn">
@@ -321,7 +323,7 @@ export default function App({ initial }) {
   );
 }
 
-function Header({ g, onMenu, settings, setSettings }) {
+const Header = React.forwardRef(function Header({ g, onMenu, settings, setSettings }, ref) {
   const p = g.player;
   const R = D.RANKS[p.rank];
   const tf = D.TIMEFLOW[settings.timeflow];
@@ -334,7 +336,7 @@ function Header({ g, onMenu, settings, setSettings }) {
     ["psyche", p.psyche],
   ];
   return (
-    <header className="topbar">
+    <header className="topbar" ref={ref}>
       <div className="topbar-in">
         <div className="flex items-center gap-2 min-w-0">
           <span className="portal" title={rankTitle(g, p)}>
@@ -364,7 +366,7 @@ function Header({ g, onMenu, settings, setSettings }) {
       </div>
     </header>
   );
-}
+});
 
 // Dock: Tagesleiste (Datum, +7, Tag beenden) + Navigation + Credit, fest am unteren Rand
 const Dock = React.forwardRef(function Dock({ g, tab, setTab, onNext, choiceOpen, onCredit, flash }, ref) {

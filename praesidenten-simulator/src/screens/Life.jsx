@@ -90,6 +90,16 @@ function Overview() {
           </div>
         </div>
       </Card>
+      <button className="city-cta" onClick={() => { ctx.setTab("welt"); ctx.setSub("welt", "stadt"); }} id="btn-city">
+        <span className="city-cta-ico">
+          <Icon name="globe" size={20} />
+        </span>
+        <span className="flex-1 text-left">
+          <b className="block">In der 3D-Stadt herumlaufen</b>
+          <span className="block text-[12.5px] text-mute">Kesselbach erkunden, Mitspieler treffen, Gebäude betreten</span>
+        </span>
+        <Icon name="right" size={18} />
+      </button>
       <Card title="Heute wichtig" icon="bell" sub={fmtDay(g.day)}>
         {t.length ? (
           <div className="grid gap-1.5">

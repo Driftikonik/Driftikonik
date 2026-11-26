@@ -259,6 +259,18 @@ Weitere Bereiche: Live-Inspektor aller elf Spieler mit allen Werten (auch geheim
 
 ## 3D-Stadt und Multiplayer
 
+**Welt → 3D-Stadt** (oder „In der 3D-Stadt herumlaufen“ in der Übersicht): begehbare Stadt Kesselbach mit 14 Gebäuden, Bürgerpark mit See, Minikarte und Vollbild. Dein Zuhause sieht aus wie deine Wohnung im Spiel (Notunterkunft, WG, Altbau, Penthouse, Villa …). Die zehn Mitspieler laufen als Figuren über das Straßennetz zu den Orten, die zu ihrem Rang passen. An goldenen Ringen vor den Eingängen kannst du Spielaktionen direkt ausführen (z. B. Schicht im Getränkemarkt, Tafel, Kurs an der VHS, Schlafen = Tag beenden) oder den passenden Bereich öffnen.
+
+| Steuerung | Handy | PC |
+| --- | --- | --- |
+| Laufen | Joystick links unten | WASD oder Pfeiltasten |
+| Rennen | Joystick ganz nach außen | Shift |
+| Kamera | auf dem Bild wischen | Maus ziehen, Mausrad zoomt |
+| Betreten | Knopf in der Karte | E |
+| Vollbild | Knopf unter der Minikarte | F |
+
+Code: `src/world/` (`layout.js` Stadtplan, `CityWorld.js` Three.js-Szene, `controls.js` Steuerung, `World3D.jsx` Oberfläche). Online-Spieler sind vorbereitet: `CityWorld.upsertRemote / remoteState / removeRemote`.
+
 Die Schritt-für-Schritt-Anleitung steht in [`docs/3D-MULTIPLAYER.md`](docs/3D-MULTIPLAYER.md). Ein getesteter Socket.io-Server liegt in `server/`:
 
 ```bash

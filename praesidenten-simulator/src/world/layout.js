@@ -1,0 +1,82 @@
+// =====================================================================
+//  3D-Stadt Kesselbach · Stadtplan
+//  Einheiten = Meter. x nach rechts (Osten), z nach unten (Süden).
+//  Spieleentwickler: Niyatim
+// =====================================================================
+
+export const HALF = 80; // Stadtgrenze: -80 … +80
+export const ROAD_W = 8;
+// Straßen: waagerechte (entlang x) bei z = …, senkrechte (entlang z) bei x = …
+export const ROADS_Z = [40, 0, -36];
+export const ROADS_X = [
+  { x: -36, from: -80, to: 80 },
+  { x: 0, from: -40, to: 44 },
+  { x: 36, from: -80, to: 80 },
+];
+export const LAKE = { x: 0, z: 63, r: 13 };
+
+// face: +1 = Eingang auf der Südseite (+z), -1 = Nordseite (-z)
+// actions: Spielaktionen, die direkt vor dem Gebäude ausgeführt werden können
+// nav: wohin „Betreten“ führt (tab/sub/form/sleep)
+export const BUILDINGS = [
+  { id: "jobcenter", name: "Jobcenter Kesselbach", sign: "JOBCENTER", x: -18, z: 11, w: 16, d: 12, h: 9, color: "#8e9db3", roof: "#5a6576", face: -1, desc: "Bürgergeld, Termine, Minijob-Suche", actions: [["jc_termin"], ["bg_nachreichen"], ["minijob_suchen"], ["bewerbung"]], nav: { label: "Bürgergeld-Antrag", form: true }, nav2: { label: "Jobcenter-Bereich", tab: "amt" } },
+  { id: "rathaus", name: "Rathaus Kesselbach", sign: "RATHAUS", x: 18, z: 12, w: 18, d: 12, h: 11, color: "#d9c49d", roof: "#8c5b3f", face: -1, desc: "Praktikum, Stadtrat, Stadtoberhaupt", actions: [["sr_sprechstunde"], ["bm_versammlung"], ["pr_kaffee"]], nav: { label: "Amtsbereich öffnen", tab: "amt" } },
+  { id: "getraenke", name: "Getränkemarkt Kessel-Quelle", sign: "KESSEL-QUELLE", x: -58, z: 10, w: 14, d: 10, h: 5, color: "#e3b24f", roof: "#7a5a22", face: -1, desc: "Minijob mit festen Schichten", actions: [["schicht"], ["extraschicht"], ["minijob_suchen"]], nav: { label: "Schichtplan", tab: "amt" } },
+  { id: "markt", name: "Discounter und Tafel", sign: "DISCOUNTER · TAFEL", x: 58, z: 10, w: 16, d: 10, h: 5, color: "#77b673", roof: "#3c5f3a", face: -1, desc: "Einkaufen, Tafel dienstags und freitags", actions: [["essen", "einkauf"], ["essen", "tafel"], ["essen", "bioeinkauf"]], nav: { label: "Essen und Vorrat", tab: "leben", sub: "essen" } },
+  { id: "sparkasse", name: "Sparkasse Kesselbach", sign: "SPARKASSE", x: -18, z: -11, w: 12, d: 10, h: 8, color: "#d0645a", roof: "#6e2a25", face: 1, desc: "Konto, Rechnungen, Kredite, Börse", actions: [["lotto"]], nav: { label: "Finanzen öffnen", tab: "leben", sub: "finanzen" }, nav2: { label: "Börse", tab: "leben", sub: "boerse" } },
+  { id: "vhs", name: "Volkshochschule", sign: "VOLKSHOCHSCHULE", x: 18, z: -11, w: 14, d: 10, h: 9, color: "#b8a6d8", roof: "#5a4a78", face: 1, desc: "Kurse und Weiterbildung", actions: [["kurs_besuchen"]], nav: { label: "Kurse ansehen", tab: "amt" } },
+  { id: "partei", name: "Parteihaus", sign: "PARTEIHAUS", x: -58, z: -11, w: 12, d: 10, h: 10, color: "#8191b4", roof: "#3d4866", face: 1, desc: "Ortsverein und Wahlkampf", actions: [["partei_versammlung"], ["partei_flyer"]], nav: { label: "Partei und Wahlkampf", tab: "amt" } },
+  { id: "kneipe", name: "Gasthaus Goldener Hirsch", sign: "GOLDENER HIRSCH", x: 58, z: -11, w: 10, d: 8, h: 6, color: "#a8693f", roof: "#4e2d18", face: 1, desc: "Kneipenabend oder Kellnern", actions: [["akt", "kneipe"], ["mj_kellnern"], ["akt", "freunde"]], nav: { label: "Freizeit", tab: "leben", sub: "freizeit" } },
+  { id: "home", name: "Dein Zuhause", sign: "ZUHAUSE", x: -18, z: 29, w: 12, d: 10, h: 12, color: "#b98f6b", roof: "#5a3d2b", face: 1, desc: "Schlafen beendet den Tag", actions: [["essen", "kochen"], ["akt", "meditation"], ["hobby", "gaming"]], nav: { label: "Schlafen · Tag beenden", sleep: true }, nav2: { label: "Wohnung verwalten", tab: "leben", sub: "wohnen" } },
+  { id: "arzt", name: "Ärztehaus am Park", sign: "ÄRZTEHAUS", x: 18, z: 29, w: 14, d: 10, h: 8, color: "#e9eef2", roof: "#8aa0b0", face: 1, desc: "Hausarzt und Psychotherapie", actions: [["akt", "arzt"], ["akt", "therapie"], ["therapie_suchen"]], nav: { label: "Gesundheit", tab: "leben", sub: "freizeit" } },
+  { id: "presse", name: "Redaktion Tagesblatt", sign: "TAGESBLATT", x: -58, z: 29, w: 12, d: 10, h: 7, color: "#66768a", roof: "#2f3946", face: 1, desc: "Presse und Medienspiegel", actions: [["pressemitteilung"], ["social_post", "sachlich"]], nav: { label: "Medienspiegel", tab: "welt", sub: "medien" } },
+  { id: "bundestag", name: "Bundestag", sign: "BUNDESTAG", x: 0, z: -58, w: 30, d: 18, h: 12, color: "#e6e1d4", roof: "#9b9583", face: 1, desc: "Plenum und Gesetzgebung", actions: [["mdb_rede"], ["mdb_ausschuss"]], nav: { label: "Gesetze", tab: "staat", sub: "gesetze" } },
+  { id: "ministerien", name: "Ministerien", sign: "MINISTERIEN", x: -58, z: -58, w: 16, d: 14, h: 14, color: "#a9b3bd", roof: "#55606b", face: 1, desc: "Kabinett und Ressorts", actions: [["mi_kabinett"], ["mi_bewerben"]], nav: { label: "Amtsbereich öffnen", tab: "amt" } },
+  { id: "praesidialamt", name: "Präsidialamt", sign: "PRÄSIDIALAMT", x: 58, z: -58, w: 22, d: 14, h: 10, color: "#f3f0e8", roof: "#a39c88", face: 1, desc: "Sitz des Staatsoberhaupts", actions: [["pr_rede"], ["pr_staatsbesuch"]], nav: { label: "Lage der Republik", tab: "staat", sub: "lage" } },
+  { id: "park", name: "Bürgerpark am Kesselsee", sign: null, x: 0, z: 47.5, spot: true, desc: "Joggen, Angeln, durchatmen", actions: [["akt", "joggen"], ["hobby", "angeln"], ["hobby", "laufen"]], nav: { label: "Freizeit", tab: "leben", sub: "freizeit" } },
+];
+export const byId = Object.fromEntries(BUILDINGS.map((b) => [b.id, b]));
+
+// Eingangspunkt (auf dem Gehweg vor der Tür)
+export function door(b) {
+  if (b.spot) return { x: b.x, z: b.z };
+  return { x: b.x, z: b.z + b.face * (b.d / 2 + 1.0) };
+}
+export function nearestRoadZ(z) {
+  return ROADS_Z.reduce((a, r) => (Math.abs(r - z) < Math.abs(a - z) ? r : a), ROADS_Z[0]);
+}
+
+// Aussehen des Zuhauses je nach Wohnung im Spiel
+export const HOME_STYLE = {
+  notunterkunft: { h: 4, w: 14, color: "#8b9096", roof: "#4d5257", sign: "NOTUNTERKUNFT" },
+  eltern: { h: 7, w: 11, color: "#d8c5a5", roof: "#7a4b32", sign: "ELTERNHAUS" },
+  wg: { h: 12, w: 12, color: "#b98f6b", roof: "#5a3d2b", sign: "WG" },
+  einzimmer: { h: 15, w: 12, color: "#a8b5c0", roof: "#56626d", sign: "APARTMENTS" },
+  zweizimmer: { h: 12, w: 12, color: "#c8b38b", roof: "#6b5a3a", sign: "WOHNHAUS" },
+  altbau: { h: 14, w: 12, color: "#e3d3b1", roof: "#8c5b3f", sign: "ALTBAU" },
+  penthouse: { h: 24, w: 12, color: "#9fb4c9", roof: "#405569", sign: "PENTHOUSE" },
+  etw: { h: 14, w: 12, color: "#cfd8dc", roof: "#5d6a70", sign: "EIGENTUM" },
+  villa: { h: 6, w: 16, color: "#f1ede3", roof: "#6f6a5c", sign: "VILLA" },
+};
+
+// Wohin die Mitspieler je nach Rang gehen
+export const BOT_PLACES = {
+  0: ["jobcenter", "markt", "getraenke", "park"],
+  1: ["getraenke", "jobcenter", "markt"],
+  2: ["rathaus", "partei", "vhs"],
+  3: ["jobcenter", "sparkasse", "kneipe"],
+  4: ["rathaus", "partei", "presse"],
+  5: ["rathaus", "presse", "sparkasse"],
+  6: ["bundestag", "partei", "presse"],
+  7: ["ministerien", "bundestag"],
+  8: ["bundestag", "praesidialamt", "ministerien"],
+  9: ["praesidialamt", "bundestag"],
+};
+
+export function zoneName(x, z) {
+  if (z > 44) return "Bürgerpark";
+  if (z < -40) return "Regierungsviertel";
+  if (z < -4) return "Innenstadt Süd";
+  if (z < 36) return "Innenstadt Nord";
+  return "Parkallee";
+}
