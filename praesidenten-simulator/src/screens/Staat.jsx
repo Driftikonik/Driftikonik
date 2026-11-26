@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import * as D from "../data.js";
 import { fmtEUR, fmtNum, fmtDay, fmtDate } from "../util.js";
-import { useGame, Card, Meter, Icon, ActionBtn, Seg, Chip, Row, Bar, Spark, Btn, Empty, Lock, PartyChip } from "../ui.jsx";
+import { useGame, Card, Meter, Icon, ActionBtn, Seg, Chip, Row, Bar, Spark, Btn, Empty, Lock, PartyChip, StatTile } from "../ui.jsx";
 import { person, fullName, rankTitle, budgetCalc, seats, nextKommunal, nextBundestag, nextPraesident, crisisDecider, REFORM_FIELDS, reformPop, bgCalc, lawActive } from "../engine.js";
 import { VoteList } from "./Amt.jsx";
 
@@ -37,50 +37,53 @@ export function StaatTab() {
   );
 }
 
-function Kpi({ label, value, unit, data, good, hint }) {
-  return (
-    <div className="kpi kpi-big">
-      <span className="kpi-l">{label}</span>
-      <span className="kpi-v">
-        {value}
-        {unit && <span className="text-[12px] text-mute font-normal"> {unit}</span>}
-      </span>
-      {data && <Spark data={data} toneName={good ? "good" : "bad"} h={24} w={100} />}
-      {hint && <span className="text-[11px] text-mute">{hint}</span>}
-    </div>
-  );
+// Trend aus dem Tagesverlauf: aktueller Wert minus Wert vor 7 Tagen
+function series(h, k) {
+  return h.map((x) => x[k]).filter((v) => Number.isFinite(v));
+}
+function trend7(h, k) {
+  const s = series(h, k);
+  if (s.length < 2) return null;
+  return s[s.length - 1] - s[Math.max(0, s.length - 8)];
 }
 
 function Lage() {
   const { g } = useGame();
   const n = g.nation;
   const h = g.hist.slice(-40);
-  const up = (k) => h.length > 1 && h[h.length - 1][k] >= h[0][k];
   const office = [
     ["Präsident", n.praesidentId],
     ["Bundeskanzler", n.kanzlerId],
     ["Stadtoberhaupt Kesselbach", n.buergermeisterId],
   ];
+  const locks = g.adminLocks || {};
+  const lk = (k) => (k in locks ? " · fixiert" : "");
+  const gauge = (v, inverse) => {
+    const x = inverse ? 100 - v : v;
+    return x >= 60 ? "good" : x >= 35 ? "warn" : "bad";
+  };
   return (
     <>
-      <Card title="Lage der Republik" icon="chart" sub={`Stand ${fmtDay(g.day)}`}>
-        <div className="kpi-grid">
-          <Kpi label="Zufriedenheit" value={fmtNum(n.zufriedenheit, 0)} unit="%" data={h.map((x) => x.zufr)} good={up("zufr")} />
-          <Kpi label="Arbeitslosigkeit" value={fmtNum(n.arbeitslosigkeit, 1)} unit="%" data={h.map((x) => x.alq)} good={!up("alq")} />
-          <Kpi label="Wachstum" value={fmtNum(n.wachstum, 1)} unit="%" />
-          <Kpi label="Inflation" value={fmtNum(n.inflation, 1)} unit="%" />
-          <Kpi label="Staatskasse" value={fmtNum(n.staatskasse, 1)} unit="Mrd. €" data={h.map((x) => x.kasse)} good={up("kasse")} />
-          <Kpi label="Saldo pro Monat" value={(n.saldo >= 0 ? "+" : "−") + fmtNum(Math.abs(n.saldo), 1)} unit="Mrd. €" />
-          <Kpi label="Staatsschulden" value={fmtNum(n.schulden, 0)} unit="Mrd. €" />
-          <Kpi label="Bürgergeld-Satz" value={fmtNum(n.bgSatz, 0)} unit="€" />
+      <Card title="Kennzahlen der Republik" icon="chart" sub={`Stand ${fmtDay(g.day)} · Trend gegenüber vor 7 Tagen`}>
+        <div className="tiles">
+          <StatTile id="kpi-zufr" label={"Zufriedenheit" + lk("zufriedenheit")} value={fmtNum(n.zufriedenheit, 0)} unit="%" trend={trend7(h, "zufr")} trendDigits={0} data={series(h, "zufr")} />
+          <StatTile id="kpi-alq" label={"Arbeitslosigkeit" + lk("arbeitslosigkeit")} value={fmtNum(n.arbeitslosigkeit, 1)} unit="%" trend={trend7(h, "alq")} upGood={false} data={series(h, "alq")} />
+          <StatTile id="kpi-kasse" label={"Staatskasse" + lk("staatskasse")} value={fmtNum(n.staatskasse, 1)} unit="Mrd. €" trend={trend7(h, "kasse")} data={series(h, "kasse")} />
+          <StatTile id="kpi-saldo" label="Haushaltssaldo" value={(n.saldo >= 0 ? "+" : "−") + fmtNum(Math.abs(n.saldo), 1)} unit="Mrd. €/Monat" trend={trend7(h, "saldo")} data={series(h, "saldo")} />
+          <StatTile id="kpi-infl" label={"Inflation" + lk("inflation")} value={fmtNum(n.inflation, 1)} unit="%" trend={trend7(h, "infl")} upGood={false} data={series(h, "infl")} />
+          <StatTile id="kpi-wachs" label={"Wachstum" + lk("wachstum")} value={fmtNum(n.wachstum, 1)} unit="%" trend={trend7(h, "wachs")} data={series(h, "wachs")} />
+          <StatTile id="kpi-schuld" label="Staatsschulden" value={fmtNum(n.schulden, 0)} unit="Mrd. €" trend={trend7(h, "schuld")} trendDigits={0} upGood={false} />
+          <StatTile id="kpi-bg" label="Bürgergeld-Satz" value={fmtNum(n.bgSatz, 0)} unit="€" hint={`${fmtNum(n.mindestlohn, 2)} € Mindestlohn`} />
         </div>
-        <div className="grid grid-cols-2 gap-x-4 gap-y-3 mt-4">
-          <Meter k="gesundheit" value={n.sicherheit} label="Innere Sicherheit" />
-          <Meter k="gesundheit" value={n.umwelt} label="Umwelt" />
-          <Meter k="bildung" value={n.bildung} label="Bildungsniveau" />
-          <Meter k="gesundheit" value={n.bereitschaft} label="Einsatzbereitschaft" />
-          <Meter k="stress" value={n.spannung} label="Internationale Spannung" />
-          <Meter k="gesundheit" value={n.stability} label="Koalitionsstabilität" />
+      </Card>
+      <Card title="Sicherheit, Umwelt, Politik" icon="shield" sub="Werte von 0 bis 100">
+        <div className="tiles">
+          <StatTile label="Innere Sicherheit" value={fmtNum(n.sicherheit, 0)} unit="/ 100" bar={n.sicherheit} barTone={gauge(n.sicherheit)} />
+          <StatTile label="Umwelt" value={fmtNum(n.umwelt, 0)} unit="/ 100" bar={n.umwelt} barTone={gauge(n.umwelt)} />
+          <StatTile label="Bildungsniveau" value={fmtNum(n.bildung, 0)} unit="/ 100" bar={n.bildung} barTone={gauge(n.bildung)} />
+          <StatTile label="Einsatzbereitschaft" value={fmtNum(n.bereitschaft, 0)} unit="/ 100" bar={n.bereitschaft} barTone={gauge(n.bereitschaft)} />
+          <StatTile label="Spannung Ostravien" value={fmtNum(n.spannung, 0)} unit="/ 100" bar={n.spannung} barTone={gauge(n.spannung, true)} />
+          <StatTile label="Koalitionsstabilität" value={fmtNum(n.stability, 0)} unit="/ 100" bar={n.stability} barTone={gauge(n.stability)} />
         </div>
       </Card>
       <Card title="Machtzentrum" icon="crown">

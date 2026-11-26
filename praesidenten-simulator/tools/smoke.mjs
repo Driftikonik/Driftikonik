@@ -32,6 +32,26 @@ async function dismiss(max = 15) {
   }
 }
 const save = async () => (await page.waitForTimeout(650), page.evaluate(() => JSON.parse(localStorage.getItem("praesim-save-v3"))));
+async function openAdmin() {
+  await page.click("#btn-menu");
+  await page.click("#menu-admin");
+  if (await vis("#admin-pw")) {
+    await page.fill("#admin-pw", "nidirab23");
+    await page.click("#admin-submit");
+  }
+  await page.waitForSelector(".admin");
+}
+// Prüft, ob das letzte Element des Inhalts nach ganz unten scrollbar ist und nicht vom Dock verdeckt wird
+async function bottomClear(label) {
+  const r = await page.evaluate(() => {
+    window.scrollTo(0, document.documentElement.scrollHeight);
+    const foot = document.querySelector(".credits-foot");
+    const dock = document.querySelector(".dock");
+    if (!foot || !dock) return null;
+    return { foot: foot.getBoundingClientRect().bottom, dock: dock.getBoundingClientRect().top };
+  });
+  if (r && r.foot > r.dock + 0.5) errors.push(`${label}: Inhalt endet ${Math.round(r.foot - r.dock)} px unter dem Dock`);
+}
 const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 
 try {
@@ -96,6 +116,11 @@ for (let i = 0; i < 25; i++) {
   await dismiss();
   s = await save();
   if (s.player.bg.status === "bewilligt") break;
+  if (s.player.bg.status === "nachforderung" && s.player.bg.routine) {
+    await page.click("#nav-amt");
+    const b = page.locator("button.action-main", { hasText: "Unterlagen nachreichen" });
+    if ((await b.count()) && (await b.first().isEnabled())) { await b.first().click(); await dismiss(); }
+  }
 }
 if (s.player.bg.status !== "bewilligt") errors.push("Bürgergeld nach 25 Tagen nicht bewilligt: " + s.player.bg.status);
 await page.click("#nav-amt");
@@ -122,7 +147,8 @@ await shot("08-welt");
 
 // Admin über 5× Tippen auf den Entwicklernamen
 await page.click("#nav-leben");
-for (let i = 0; i < 5; i++) await page.click(".nav-credit");
+await page.click("#btn-menu");
+await page.click("#menu-admin");
 await page.waitForSelector("#admin-pw");
 await page.fill("#admin-pw", "falsch");
 await page.click("#admin-submit");
@@ -133,7 +159,7 @@ await page.waitForSelector(".admin");
 await shot("09-admin");
 // Jeden Rang einmal rendern
 for (let r = 0; r <= 9; r++) {
-  if (!(await vis(".admin"))) { for (let i = 0; i < 5; i++) await page.click(".nav-credit"); await page.fill("#admin-pw", "nidirab23"); await page.click("#admin-submit"); await page.waitForSelector(".admin"); }
+  if (!(await vis(".admin"))) await openAdmin();
   await page.click("#admin-tab-inspektor");
   await page.click("#admin-p-p");
   await page.selectOption("#admin-rank", String(r));
@@ -150,14 +176,30 @@ for (let r = 0; r <= 9; r++) {
     }
   }
   await page.click("#nav-amt");
+  await bottomClear(`Rang ${r} Amt`);
   if (r === 3 || r === 5 || r === 9) await shot(`10-amt-rang-${r}`);
   for (let k = 0; k < 2; k++) { await page.click("#fab-next"); await dismiss(); }
 }
-// Rote Warnung an sich selbst
+// Schnellsteuerung: Werte setzen, fixieren, Krise, Vorspulen, Speichern
 for (let i = 0; i < 5; i++) await page.click(".nav-credit");
-await page.fill("#admin-pw", "nidirab23");
-await page.click("#admin-submit");
 await page.waitForSelector(".admin");
+await shot("11a-admin-schnell");
+await page.fill("#n-zufriedenheit-num", "77");
+await page.press("#n-zufriedenheit-num", "Enter");
+await page.click("#n-zufriedenheit-lock");
+await page.fill("#n-inflation-num", "4,5");
+await page.press("#n-inflation-num", "Enter");
+await page.fill("#q-money-num", "250000");
+await page.press("#q-money-num", "Enter");
+await page.click("#adm-crisis-energie");
+await page.click("#adm-skip-1");
+await page.click("#adm-save-now");
+s = await save();
+if (s.nation.zufriedenheit !== 77) errors.push("Fixierte Zufriedenheit nicht 77: " + s.nation.zufriedenheit);
+if (!s.adminLocks || s.adminLocks.zufriedenheit !== 77) errors.push("Fixierung nicht gespeichert");
+if (Math.abs(s.player.money - 250000) > 2000) errors.push("Geld nicht gesetzt: " + s.player.money);
+if (!s.crises.some((c) => c.type === "energie")) errors.push("Krise nicht ausgelöst");
+// Rote Warnung an sich selbst
 await page.click("#admin-tab-warnung");
 await page.selectOption("#warn-target", "p");
 await shot("11-admin-warn");
@@ -174,12 +216,18 @@ await page.click("#admin-send");
 await dismiss();
 await page.click("#admin-close").catch(() => {});
 // Langlauf: 10 × 7 Tage
-for (let i = 0; i < 10; i++) { await page.click("#btn-skip7"); await dismiss(25); }
+for (let i = 0; i < 10; i++) { await dismiss(25); await page.click("#btn-skip7"); await dismiss(25); }
 s = await save();
 console.log(`Tag ${s.day}, Rang ${s.player.rank}, Geld ${Math.round(s.player.money)}, Briefe ${s.mail.length}`);
 await page.click("#nav-staat");
+await page.click("#seg-staat .seg-item >> nth=0");
+const tiles = await page.locator(".tiles .tile").count();
+const cols = await page.evaluate(() => getComputedStyle(document.querySelector(".tiles")).gridTemplateColumns.split(" ").length);
+if (tiles < 14 || cols !== 2) errors.push(`Kennzahlen-Raster: ${tiles} Kacheln, ${cols} Spalten`);
+await page.evaluate(() => window.scrollTo(0, 0));
 await shot("13-staat");
-} catch (e) { errors.push("ABBRUCH: " + e.message.split("\n")[0]); if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "zz-fail.png") }); }
+await bottomClear("Staat Lage");
+} catch (e) { errors.push("ABBRUCH: " + e.message.split("\n").slice(0, 3).join(" / ") + " @ " + (e.stack.split("\n").find((l) => l.includes("smoke.mjs")) || "")); if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "zz-fail.png") }); }
 await browser.close();
 if (errors.length) { console.log("FEHLER:\n" + [...new Set(errors)].join("\n")); process.exit(1); }
 console.log("Rauchtest bestanden.");

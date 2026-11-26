@@ -79,7 +79,7 @@ export function CreateScreen({ onBack, onStart }) {
           </div>
         </section>
 
-        <section className="card mb-24">
+        <section className="card mb-3">
           <h2 className="h3 mb-3 flex items-center gap-2">
             <Icon name="eye" className="text-acc" /> Vorschau
           </h2>

@@ -94,7 +94,7 @@ export const makeAZ = (pre = "BG") => `${pre}-${rint(100, 999)}-${rint(10000, 99
 // ---------------------------------------------------------------------
 // Personen
 // ---------------------------------------------------------------------
-function emptyBG() {
+export function emptyBG() {
   return {
     status: "none", az: null, filedDay: null, checkDay: null, decisionDay: null, deadline: null, errors: [], form: null,
     amount: 0, breakdown: null, sanktion: 0, sanktionUntil: 0, sanktionGrund: null, termin: null, bewerbungenMonat: 0,
@@ -887,7 +887,7 @@ export function budgetCalc(g) {
   const sumA = aus.reduce((s, x) => s + x.v, 0);
   return { ein, aus, sumE: round2(sumE), sumA: round2(sumA), saldo: round2(sumE - sumA) };
 }
-function refreshBudget(g) {
+export function refreshBudget(g) {
   const b = budgetCalc(g);
   g.nation.einnahmen = b.sumE;
   g.nation.ausgaben = b.sumA;
@@ -1062,7 +1062,7 @@ function bgLetterNachf(g, p, errors, again = false) {
     body: `Guten Tag ${plainName(p)},\n\nbei der Prüfung Ihres Antrags sind folgende Punkte aufgefallen:\n\n${errors.map((e) => `• Ziffer ${e.ziffer}: ${e.msg}`).join("\n")}\n\nBitte reichen Sie die fehlenden Angaben und Nachweise bis zum ${fmtDate(b.deadline)} nach. Kommen Sie Ihrer Mitwirkungspflicht nicht nach, können die Leistungen nach § 66 SGB I ganz versagt werden.\n\nSachbearbeitung: N. Vogt, Zimmer 1.08`,
   };
 }
-function bgDecide(g, p, force = false) {
+export function bgDecide(g, p, force = false) {
   const b = p.bg;
   const w = wealth(g, p) - (p.hidden.schwarzgeld || 0);
   const fb = freibetrag(g, p);
@@ -1091,7 +1091,7 @@ function bgDecide(g, p, force = false) {
   pushPending(g, { type: "info", title: "Bürgergeld bewilligt", text: `Dein Antrag wurde bewilligt: ${fmtEUR(c.total, true)} pro Monat. Nachzahlung: ${fmtEUR(nachz, true)}. Erstgespräch am ${fmtDay(b.termin.day)} um ${b.termin.zeit} Uhr.`, tone: "good", deltas: [["geld", nachz]] });
   fx(p, { stress: -12, psyche: 5 }, null, g);
 }
-function bgReject(g, p, reason, kind) {
+export function bgReject(g, p, reason, kind) {
   const b = p.bg;
   b.status = "abgelehnt";
   b.reason = reason;
@@ -1542,6 +1542,7 @@ function monthly(g) {
   // Staat & Stadt
   refreshBudget(g);
   g.nation.staatskasse = round2(g.nation.staatskasse + g.nation.saldo);
+  applyOverrides(g);
   if (g.nation.staatskasse < -40) {
     g.nation.schulden = round2(g.nation.schulden + 20);
     g.nation.staatskasse += 20;
@@ -2240,12 +2241,13 @@ function nationDaily(g) {
   }
   normalizePolls(g);
   refreshBudget(g);
+  applyOverrides(g);
 }
 
 // ---------------------------------------------------------------------
 // Zufallsereignisse
 // ---------------------------------------------------------------------
-const EVENTS = [
+export const EVENTS = [
   { id: "waschmaschine", bad: true, w: (g, p) => (["notunterkunft", "eltern"].includes(p.housing) ? 0 : 1.6), run: (g, p) => {
       const c = rint(240, 420);
       issueBill(g, p, { from: "Elektro Wagner", title: "Reparatur Waschmaschine", amount: c, dueIn: 14 });
@@ -2695,7 +2697,7 @@ function dailyNews(g) {
 }
 function snapshot(g) {
   const p = g.player;
-  g.hist.push({ d: g.day, money: Math.round(p.money), w: Math.round(wealth(g, p)), bel: Math.round(p.beliebtheit), ans: Math.round(p.ansehen), stress: Math.round(p.stress), zufr: Math.round(g.nation.zufriedenheit), alq: g.nation.arbeitslosigkeit, kasse: round2(g.nation.staatskasse) });
+  g.hist.push({ d: g.day, money: Math.round(p.money), w: Math.round(wealth(g, p)), bel: Math.round(p.beliebtheit), ans: Math.round(p.ansehen), stress: Math.round(p.stress), zufr: Math.round(g.nation.zufriedenheit), alq: g.nation.arbeitslosigkeit, kasse: round2(g.nation.staatskasse), infl: g.nation.inflation, wachs: g.nation.wachstum, schuld: Math.round(g.nation.schulden), saldo: g.nation.saldo });
   if (g.hist.length > 150) g.hist.shift();
 }
 
@@ -2745,165 +2747,10 @@ export function skipDays(g, n) {
 }
 
 // ---------------------------------------------------------------------
-// Admin
+// Admin-Überschreibungen: fixierte Staatswerte (gesetzt in src/admin/)
 // ---------------------------------------------------------------------
-export const ADMIN_FIELDS = [
-  ["money", "Kontostand", -100000, 5000000],
-  ["health", "Gesundheit", 0, 100],
-  ["stress", "Stress", 0, 100],
-  ["psyche", "Psyche", 0, 100],
-  ["hunger", "Sättigung", 0, 100],
-  ["energie", "Energie", 0, 100],
-  ["ansehen", "Ansehen", 0, 100],
-  ["beliebtheit", "Beliebtheit", 0, 100],
-  ["netzwerk", "Netzwerk", 0, 100],
-  ["bildung", "Bildung", 0, 100],
-  ["erfahrung", "Erfahrung", 0, 500],
-  ["loyalitaet", "Parteiloyalität", 0, 100],
-  ["schufa", "Schufa", 0, 100],
-  ["relation", "Beziehung zu dir", -100, 100],
-  ["h:korruption", "Korruption (geheim)", 0, 100],
-  ["h:verdacht", "Verdacht (geheim)", 0, 100],
-  ["h:karma", "Karma (geheim)", -100, 100],
-  ["h:sucht", "Abhängigkeit (geheim)", 0, 100],
-  ["h:schwarzgeld", "Schwarzgeld (geheim)", 0, 5000000],
-];
-function adminLog(g, text) {
-  g.adminLog.unshift({ id: uid(), t: Date.now(), day: g.day, text });
-  if (g.adminLog.length > 80) g.adminLog.length = 80;
-}
-export function adminSet(g, id, key, value) {
-  const x = person(g, id);
-  if (!x) return;
-  const v = Number(value);
-  if (key.startsWith("h:")) {
-    const k = key.slice(2);
-    x.hidden[k] = k === "schwarzgeld" ? Math.max(0, v) : clamp(v, k === "karma" ? -100 : 0, 100);
-  } else if (key === "money") x.money = round2(v);
-  else if (key === "erfahrung") x.erfahrung = Math.max(0, v);
-  else if (key === "relation") x.relation = clamp(v, -100, 100);
-  else x[key] = clamp(v);
-  adminLog(g, `${fullName(x)}: ${key} → ${fmtNum(v, 0)}`);
-}
-export function adminMoney(g, id, delta) {
-  const x = person(g, id);
-  x.money = round2(x.money + delta);
-  adminLog(g, `${fullName(x)}: Geld ${delta >= 0 ? "+" : ""}${fmtEUR(delta)}`);
-}
-export function adminRank(g, id, rank) {
-  const x = person(g, id);
-  if (!x) return;
-  setRank(g, x, Number(rank), { kesselbach: Number(rank) === 5, force: true });
-  adminLog(g, `${fullName(x)}: Rang → ${D.RANKS[rank].name}`);
-}
-export function adminBG(g, id, op) {
-  const x = person(g, id);
-  if (!x) return;
-  const b = x.bg;
-  if (op === "bewilligen") {
-    if (x.isPlayer) {
-      if (b.status === "none" || !b.az) {
-        b.az = makeAZ();
-        b.filedDay = g.day;
-      }
-      bgDecideForce(g, x);
-    } else {
-      b.status = "bewilligt";
-      b.amount = g.nation.bgSatz + 410;
-      b.az = b.az || makeAZ();
-      b.since = g.day;
-      b.bis = g.day + 180;
-      b.termin = { day: nextWeekday(g.day + 4), zeit: "10:00", raum: "1.08", sb: "N. Vogt" };
-    }
-  } else if (op === "ablehnen") {
-    if (x.isPlayer) bgReject(g, x, "Ablehnung durch Systemeingriff.", "admin");
-    else b.status = "abgelehnt";
-  } else if (op === "nachforderung") {
-    b.status = "nachforderung";
-    b.az = b.az || makeAZ();
-    b.routine = x.isPlayer ? pick(D.ROUTINE_DOCS) : null;
-    b.deadline = g.day + 14;
-    b.fixDay = g.day + 3;
-  } else if (op === "sanktion") {
-    b.sanktion = 30;
-    b.sanktionUntil = g.day + 30;
-    b.sanktionGrund = "admin";
-  } else if (op === "sanktion_weg") {
-    b.sanktion = 0;
-  } else if (op === "beschleunigen") {
-    if (b.decisionDay) b.decisionDay = g.day + 1;
-    if (b.checkDay) b.checkDay = g.day + 1;
-  } else if (op === "reset") {
-    x.bg = emptyBG();
-  }
-  adminLog(g, `${fullName(x)}: Bürgergeld-Antrag → ${op}`);
-}
-function bgDecideForce(g, p) {
-  p.bg.status = "pruefung";
-  p.bg.errors = [];
-  bgDecide(g, p, true);
-}
-export function adminWarn(g, target, text, stress, ansehen) {
-  const ids = target === "all" ? everyone(g).map((x) => x.id) : [target];
-  for (const id of ids) {
-    const x = person(g, id);
-    if (!x) continue;
-    fx(x, { stress: stress, ansehen: -ansehen, psyche: -Math.round(stress / 4) });
-    x.warnings++;
-    x.warnedUntil = g.day + 3;
-    if (x.isPlayer) {
-      g.alerts.push({ id: uid(), text, stress, ansehen, day: g.day });
-      log(g, "system", `ADMIN-WARNUNG empfangen: „${text}“`, "bad");
-    } else {
-      if (x.hidden.verdacht > 30) {
-        x.hidden.verdacht = clamp(x.hidden.verdacht - 10);
-        x.current = "löscht panisch Chatverläufe und Dateien";
-      } else if (x.stress > 88) {
-        x.blockedUntil = g.day + 1;
-        x.blockReason = "liegt nach einer Panikattacke im Bett";
-        x.current = x.blockReason;
-      } else x.current = pick(["starrt fassungslos auf die rote Systemwarnung", "ruft panisch die Hotline an", "durchsucht hektisch die eigenen Unterlagen"]);
-      g.live.unshift({ t: Date.now(), id: x.id, text: x.current, alarm: true });
-      log(g, "mitspieler", `${fullName(x)} hat eine rote Systemwarnung erhalten und reagiert: ${x.current}.`, "bad");
-    }
-  }
-  if (g.live.length > 18) g.live.length = 18;
-  adminLog(g, `Warnung an ${target === "all" ? "ALLE" : fullName(person(g, target))}: „${text}“ (Stress +${stress}, Ansehen −${ansehen})`);
-}
-export function adminCrisis(g, type) {
-  spawnCrisis(g, type);
-  adminLog(g, `Krise ausgelöst: ${D.CRISES[type].name}`);
-}
-export function adminEvent(g, id) {
-  if (id === "random") {
-    const e = pick(EVENTS.filter((x) => x.w(g, g.player) > 0));
-    if (e) e.run(g, g.player);
-    adminLog(g, `Zufallsereignis: ${e?.id}`);
-  } else {
-    triggerEvent(g, id);
-    adminLog(g, `Ereignis ausgelöst: ${id}`);
-  }
-}
-export function adminNation(g, key, value) {
-  g.nation[key] = round2(Number(value));
-  adminLog(g, `Staat: ${key} → ${value}`);
-}
-export function adminProbabilities(g) {
-  const p = g.player;
-  const evTotal = EVENTS.reduce((s, e) => s + e.w(g, p) * (e.bad ? diff(g).bad : 1), 0);
-  const top = EVENTS.map((e) => ({ id: e.id, w: e.w(g, p) * (e.bad ? diff(g).bad : 1) })).filter((e) => e.w > 0).sort((a, b) => b.w - a.w).slice(0, 8);
-  const bd = bgDuration(g, p);
-  const tier = g.election.reg?.tier || tierForRank(p.rank);
-  return {
-    eventChance: 24,
-    events: top.map((e) => ({ id: e.id, pct: Math.round((e.w / evTotal) * 24 * 10) / 10 })),
-    bewerbung: bewerbungChance(g, p),
-    bgDays: bd,
-    raid: Math.round(((EVENTS.find((e) => e.id === "razzia").w(g, p) * diff(g).bad) / Math.max(0.01, evTotal)) * 24 * 10) / 10,
-    crisis: Math.round(1.4 * diff(g).bad * 10) / 10,
-    tier,
-    myScore: Math.round(electionScore(g, p, g.election.campaign, false)),
-    winThreshold: Math.round(40 * diff(g).req),
-    votes: g.votes.map((v) => ({ title: v.title, chance: voteForecast(g, { align: v.align, controversy: v.controversy }, person(g, v.by)).chance, day: v.day })),
-  };
+export function applyOverrides(g) {
+  const L = g.adminLocks;
+  if (!L) return;
+  for (const [k, v] of Object.entries(L)) if (typeof v === "number" && k in g.nation) g.nation[k] = v;
 }

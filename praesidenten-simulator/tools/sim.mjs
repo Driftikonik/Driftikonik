@@ -2,6 +2,7 @@
 import * as D from "../src/data.js";
 import * as E from "../src/engine.js";
 import * as A from "../src/actions.js";
+import * as ADM from "../src/admin/adminApi.js";
 import { fmtDate } from "../src/util.js";
 
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -94,14 +95,24 @@ for (let run = 0; run < RUNS; run++) {
         else E.resolvePending(g, it.id);
       }
       g.alerts = [];
-      if (d % 29 === 7) E.adminRank(g, "p", rint(0, 9));
-      if (d % 41 === 3) E.adminWarn(g, "all", "Test", 10, 3);
-      if (d % 53 === 5) E.adminCrisis(g, pick(Object.keys(D.CRISES)));
-      if (d % 31 === 9) E.adminBG(g, pick(["p", botId(g)]), pick(["bewilligen", "ablehnen", "nachforderung", "sanktion", "reset", "beschleunigen"]));
+      if (d % 29 === 7) ADM.adminRank(g, "p", rint(0, 9));
+      if (d % 41 === 3) ADM.adminWarn(g, "all", "Test", 10, 3);
+      if (d % 53 === 5) ADM.adminCrisis(g, pick(Object.keys(D.CRISES)));
+      if (d % 31 === 9) ADM.adminBG(g, pick(["p", botId(g)]), pick(["bewilligen", "ablehnen", "nachforderung", "sanktion", "reset", "beschleunigen"]));
+      if (d % 23 === 11) {
+        ADM.adminNation(g, "zufriedenheit", 77);
+        ADM.adminLock(g, "zufriedenheit", true);
+        E.endDay(g);
+        if (g.nation.zufriedenheit !== 77) throw new Error("Fixierung greift nicht: " + g.nation.zufriedenheit);
+        ADM.adminLock(g, "zufriedenheit", false);
+        ADM.adminNation(g, "inflation", 4.5);
+        ADM.adminSet(g, "p", "money", 12345);
+        if (g.player.money !== 12345) throw new Error("Geld setzen fehlgeschlagen");
+      }
       E.liveTick(g);
       E.monthItems(g, g.player);
       E.budgetCalc(g);
-      E.adminProbabilities(g);
+      ADM.adminProbabilities(g);
       for (const v2 of g.votes) E.voteForecast(g, { align: v2.align, controversy: v2.controversy }, E.person(g, v2.by));
       E.endDay(g);
       stats.ranksSeen.add(g.player.rank);

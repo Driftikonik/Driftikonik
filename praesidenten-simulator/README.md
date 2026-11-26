@@ -18,7 +18,8 @@ Alle Personen, Parteien, Firmen und Orte sind frei erfunden.
 6. [Eigene Grafiken, Musik und Sounds einbinden](#eigene-grafiken-musik-und-sounds-einbinden)
 7. [Das Spiel auf ca. 2 GB ausbauen](#das-spiel-auf-ca-2-gb-ausbauen)
 8. [Admin-Konsole](#admin-konsole)
-9. [Tests](#tests)
+9. [3D-Stadt und Multiplayer](#3d-stadt-und-multiplayer)
+10. [Tests](#tests)
 
 ---
 
@@ -76,10 +77,19 @@ praesidenten-simulator/
 │   ├── engine.js        Simulation: Tagesablauf, Bürgergeld-Verfahren, Wahlen, Parlament, Börse, Admin
 │   ├── actions.js       Alle Spieleraktionen mit Kosten, Voraussetzungen, Wirkung
 │   ├── sound.js         Synthetische Soundeffekte + Laden eigener Audiodateien
-│   ├── App.jsx          App-Schale: Speichern, Echtzeit, Navigation
-│   ├── ui.jsx           UI-Bausteine und Icons
-│   ├── styles.css       Design (Dunkelmodus, Farbwelt je Rang)
-│   └── screens/         Titel, Charaktererstellung, Leben, Amt, Staat, Welt, Post, Antrag, Admin, Overlays
+│   ├── App.jsx          App-Schale: Kopfzeile, Inhalt, Dock (Tagesleiste + Navigation), Speichern, Echtzeit
+│   ├── ui.jsx           UI-Bausteine, Icons, Kennzahl-Kacheln (StatTile)
+│   ├── styles.css       Design (Dunkelmodus, Farbwelt je Rang, Dock, 2-Spalten-Raster)
+│   ├── screens/         Titel, Charaktererstellung, Leben, Amt, Staat, Welt, Post, Antrag, Overlays
+│   └── admin/           Admin-Konsole, komplett getrennt vom Spielfeld
+│       ├── adminApi.js      alle Eingriffe in den Spielzustand
+│       ├── AdminLogin.jsx   Passwort-Login (gilt für die Browsersitzung)
+│       ├── AdminModal.jsx   Vollbild-Overlay in eigenem DOM-Knoten #admin-root
+│       ├── QuickControl.jsx Schnellsteuerung: Geld, Staatswerte, Krisen, Zeit, Speichern
+│       ├── Inspector.jsx    Spieler-Inspektor mit geheimen Werten
+│       └── controls.jsx     Schieberegler + Zahlenfeld + Fixieren
+├── server/              Echtzeit-Server (Socket.io) für die 3D-Stadt, mit Test-Client
+├── docs/                3D-MULTIPLAYER.md: Schritt-für-Schritt-Anleitung
 ├── public/              wird nach dist/pwa kopiert: Manifest, Service Worker, Icons, assets/
 ├── tools/               Icon-Generator, Headless-Simulation, Browser-Rauchtest
 ├── build.mjs            Build-Skript
@@ -232,15 +242,29 @@ Wichtig je nach Plattform:
 
 ## Admin-Konsole
 
-Versteckter Zugang auf drei Wegen:
+Die Konsole ist ein eigenes Vollbild-Overlay außerhalb des Spielfelds (eigener DOM-Knoten `#admin-root`). Solange sie offen ist, wird das Spielfeld nicht gerendert. Zugang:
 
+- im Spiel über **Menü (☰) → Admin-Konsole**,
 - im Titelbildschirm fünfmal schnell auf **„Entwickelt von Niyatim“** tippen,
 - im Spiel fünfmal auf **„Spieleentwickler: Niyatim“** unten in der Navigationsleiste tippen,
 - unter **Einstellungen → Systemdiagnose** (kleine graue Zeile ganz unten) oder in **Info & Credits** fünfmal auf den Namen.
 
-Nach drei falschen Passwörtern sperrt sich die Konsole für 30 Sekunden. Das Passwort steht in `src/screens/Admin.jsx` (Konstante `KEY`). Hinweis: Weil das Spiel komplett auf dem Gerät läuft, ist das ein Spielmechanik-Schutz, keine echte Sicherheit.
+Nach drei falschen Passwörtern sperrt sich die Konsole für 30 Sekunden. Nach erfolgreicher Anmeldung bleibt sie bis zum Schließen des Browsers (oder „Abmelden“ in der Konsole) freigeschaltet. Das Passwort steht in `src/screens/Admin.jsx` (Konstante `KEY`). Hinweis: Weil das Spiel komplett auf dem Gerät läuft, ist das ein Spielmechanik-Schutz, keine echte Sicherheit.
 
-Funktionen: Live-Inspektor aller elf Spieler mit allen Werten (auch geheimen wie Korruption, Verdacht, Karma, Schwarzgeld, Geheimnisse), Wahrscheinlichkeiten und Wartezeiten, Manipulation von Geld, Rang, Werten und Bürgergeld-Antrag, rotes Warnsystem an einzelne oder alle Spieler (blinkendes Vollbild-Overlay mit Alarmton, Stress- und Ansehensverlust, Panikreaktionen der Mitspieler), Weltsteuerung (Zeit, Krisen, Ereignisse, Staatswerte) und Eingriffsprotokoll.
+**Schnellsteuerung** (Startseite der Konsole): eigenes Geld, Energie, Gesundheit, Stress, Sättigung, Psyche, Ansehen, Beliebtheit und Rang sowie Staatskasse, Zufriedenheit, Arbeitslosigkeit, Inflation, Wachstum, Schulden, Bürgergeld-Satz, Sicherheit, Spannung, Koalitionsstabilität und Stadtkasse. Jeder Wert hat einen Schieberegler und ein Zahlenfeld (übernehmen mit Enter oder durch Verlassen des Feldes). Mit dem Schloss-Symbol fixierst du einen Staatswert, sonst entwickelt er sich ab dem nächsten Tag nach der Spiellogik weiter. Dazu: alle elf Krisen auslösen und beenden, Ereignisse auslösen, 1/7/30 Tage vorspulen, Zeitfluss, „Jetzt speichern“.
+
+Weitere Bereiche: Live-Inspektor aller elf Spieler mit allen Werten (auch geheimen wie Korruption, Verdacht, Karma, Schwarzgeld, Geheimnisse), Wahrscheinlichkeiten und Wartezeiten, Manipulation von Geld, Rang, Werten und Bürgergeld-Antrag, rotes Warnsystem an einzelne oder alle Spieler (blinkendes Vollbild-Overlay mit Alarmton, Stress- und Ansehensverlust, Panikreaktionen der Mitspieler), Weltsteuerung (Zeit, Krisen, Ereignisse, Staatswerte) und Eingriffsprotokoll.
+
+---
+
+## 3D-Stadt und Multiplayer
+
+Die Schritt-für-Schritt-Anleitung steht in [`docs/3D-MULTIPLAYER.md`](docs/3D-MULTIPLAYER.md). Ein getesteter Socket.io-Server liegt in `server/`:
+
+```bash
+cd server && npm install && npm start   # Port 3001
+npm test                                # zwei Test-Spieler
+```
 
 ---
 

@@ -356,3 +356,35 @@ export function Copy({ text, label = "Kopieren" }) {
     </span>
   );
 }
+
+// Kennzahl-Kachel für das 2-Spalten-Raster (.tiles)
+// trend: Veränderung gegenüber dem Vergleichswert, upGood: ob ein Anstieg positiv ist
+export function StatTile({ label, value, unit, trend, trendDigits = 1, trendLabel = "7 T.", upGood = true, data, bar, barTone, hint, id }) {
+  const hasTrend = Number.isFinite(trend) && Math.abs(trend) >= Math.pow(10, -trendDigits) / 2;
+  const good = hasTrend ? (trend > 0) === upGood : null;
+  return (
+    <div className="tile" id={id}>
+      <span className="tile-l">{label}</span>
+      <span className="tile-v num">
+        {value}
+        {unit && <span className="tile-u">{unit}</span>}
+      </span>
+      <span className="tile-meta">
+        {hasTrend ? (
+          <span className={`tile-trend ${good ? "up-good" : "up-bad"}`}>
+            {trend > 0 ? "▲" : "▼"} {fmtNum(Math.abs(trend), trendDigits)} <span className="tile-trend-l">{trendLabel}</span>
+          </span>
+        ) : (
+          <span className="tile-trend flat">± 0 <span className="tile-trend-l">{trendLabel}</span></span>
+        )}
+      </span>
+      {bar != null && <Bar value={bar} toneName={barTone || "acc"} h={5} className="tile-bar" />}
+      {data && data.length > 1 && (
+        <span className="tile-spark">
+          <Spark data={data} toneName={good == null ? "acc" : good ? "good" : "bad"} h={26} w={120} />
+        </span>
+      )}
+      {hint && <span className="tile-hint">{hint}</span>}
+    </div>
+  );
+}
