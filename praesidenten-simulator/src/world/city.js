@@ -1,0 +1,537 @@
+// =====================================================================
+//  3D-Stadt · Stadtbau
+//  Gebäude, Straßen, Gehwege, Laternen, Bänke, Brunnen, Plakate, Bäume, See.
+// =====================================================================
+import {
+  Group, Mesh, BoxGeometry, CylinderGeometry, SphereGeometry, PlaneGeometry, CircleGeometry, RingGeometry, IcosahedronGeometry,
+  MeshLambertMaterial, MeshBasicMaterial, InstancedMesh, Object3D, Color, DoubleSide, AdditiveBlending,
+} from "three";
+import * as L from "./layout.js";
+import { facade, textTexture, posterTexture, grassTexture, asphaltTexture, pavingTexture, rng, hash } from "./textures.js";
+
+const lam = (color, extra = {}) => new MeshLambertMaterial({ color, ...extra });
+const darker = (c, k) => "#" + new Color(c).multiplyScalar(k).getHexString();
+
+export const BUILDING_STYLE = {
+  jobcenter: "glass", rathaus: "old", getraenke: "shop", markt: "shop", sparkasse: "glass", vhs: "classic", partei: "classic",
+  kneipe: "old", arzt: "classic", presse: "glass", bundestag: "classic", ministerien: "glass", praesidialamt: "old",
+};
+const PITCHED = new Set(["kneipe", "home:eltern", "home:altbau", "home:villa", "home:zweizimmer"]);
+
+export class City {
+  constructor(scene, { quality, housing }) {
+    this.scene = scene;
+    this.q = quality;
+    this.colliders = [];
+    this.markers = [];
+    this.flags = [];
+    this.nightMats = [];
+    this.ducks = [];
+    this.group = new Group();
+    scene.add(this.group);
+    this.buildGround();
+    this.buildRoads();
+    for (const b of L.BUILDINGS) if (b.id !== "home" && !b.spot) this.buildBuilding(b);
+    this.homeHousing = null;
+    this.setHome(housing);
+    this.buildLake();
+    this.buildFountains();
+    this.buildTrees();
+    this.buildLamps();
+    this.buildBenches();
+    this.buildMarkers();
+    this.buildPosters();
+  }
+  add(o, { cast = false, receive = false } = {}) {
+    o.castShadow = cast && this.q.shadows;
+    o.receiveShadow = receive && this.q.shadows;
+    this.group.add(o);
+    return o;
+  }
+
+  // ---------------- Boden & Straßen ----------------
+  buildGround() {
+    const size = L.HALF * 2 + 80;
+    const g = new Mesh(new PlaneGeometry(size, size), lam("#ffffff", { map: grassTexture([size / 8, size / 8]) }));
+    g.rotation.x = -Math.PI / 2;
+    this.add(g, { receive: true });
+    const pav = pavingTexture([6, 6], "#a5a297");
+    for (const [x, z, w, d] of [[0, -44.5, 36, 9], [58, -46, 26, 6], [-58, -46, 20, 6], [18, 5, 20, 2]]) {
+      const t = pav.clone();
+      t.repeat.set(w / 3, d / 3);
+      t.needsUpdate = true;
+      const p = new Mesh(new PlaneGeometry(w, d), lam("#ffffff", { map: t }));
+      p.rotation.x = -Math.PI / 2;
+      p.position.set(x, 0.06, z);
+      this.add(p, { receive: true });
+    }
+  }
+  buildRoads() {
+    const asph = (len) => lam("#ffffff", { map: asphaltTexture([len / 8, 1]) });
+    const walkMat = lam("#ffffff", { map: pavingTexture([40, 1.4]) });
+    const curbMat = lam("#b9b8b2");
+    const W = L.ROAD_W;
+    const half = L.HALF;
+    // waagerechte Straßen
+    for (const z of L.ROADS_Z) {
+      const m = new Mesh(new PlaneGeometry(half * 2, W), asph(half * 2));
+      m.rotation.x = -Math.PI / 2;
+      m.position.set(0, 0.03, z);
+      this.add(m, { receive: true });
+      for (const s of [-1, 1]) {
+        const sw = new Mesh(new BoxGeometry(half * 2, 0.12, 2.4), walkMat);
+        sw.position.set(0, 0.06, z + s * (W / 2 + 1.2));
+        this.add(sw, { receive: true });
+        const c = new Mesh(new BoxGeometry(half * 2, 0.16, 0.18), curbMat);
+        c.position.set(0, 0.08, z + s * (W / 2 + 0.05));
+        this.add(c, { receive: true });
+      }
+    }
+    // senkrechte Straßen
+    for (const r of L.ROADS_X) {
+      const len = r.to - r.from, cz = (r.from + r.to) / 2;
+      const m = new Mesh(new PlaneGeometry(W, len), lam("#ffffff", { map: asphaltTexture([1, len / 8]) }));
+      m.rotation.x = -Math.PI / 2;
+      m.position.set(r.x, 0.035, cz);
+      this.add(m, { receive: true });
+      for (const s of [-1, 1]) {
+        const sw = new Mesh(new BoxGeometry(2.4, 0.12, len), lam("#ffffff", { map: pavingTexture([1.4, len / 2]) }));
+        sw.position.set(r.x + s * (W / 2 + 1.2), 0.061, cz);
+        this.add(sw, { receive: true });
+      }
+    }
+    // Mittelstreifen und Zebrastreifen
+    const dashes = [];
+    const zebras = [];
+    const isCross = (x, z, pad = 6) => L.ROADS_X.some((r) => Math.abs(x - r.x) < pad && z >= r.from - 2 && z <= r.to + 2) && L.ROADS_Z.some((rz) => Math.abs(z - rz) < pad);
+    for (const z of L.ROADS_Z) for (let x = -half + 3; x < half; x += 6) if (!isCross(x, z)) dashes.push([x, z, 0]);
+    for (const r of L.ROADS_X) for (let z = r.from + 3; z < r.to; z += 6) if (!isCross(r.x, z)) dashes.push([r.x, z, Math.PI / 2]);
+    for (const r of L.ROADS_X)
+      for (const z of L.ROADS_Z) {
+        if (z < r.from - 1 || z > r.to + 1) continue;
+        for (let i = -3; i <= 3; i++) {
+          zebras.push([r.x + i * 1.05, z - W / 2 - 1.3, Math.PI / 2]);
+          zebras.push([r.x + i * 1.05, z + W / 2 + 1.3, Math.PI / 2]);
+          zebras.push([r.x - W / 2 - 1.3, z + i * 1.05, 0]);
+          zebras.push([r.x + W / 2 + 1.3, z + i * 1.05, 0]);
+        }
+      }
+    const inst = (list, geo, mat, y) => {
+      const im = new InstancedMesh(geo, mat, list.length);
+      const o = new Object3D();
+      list.forEach(([x, z, rot], i) => {
+        o.position.set(x, y, z);
+        o.rotation.set(-Math.PI / 2, 0, rot);
+        o.updateMatrix();
+        im.setMatrixAt(i, o.matrix);
+      });
+      im.receiveShadow = this.q.shadows;
+      this.group.add(im);
+    };
+    inst(dashes, new PlaneGeometry(2.2, 0.2), lam("#e8e3cf"), 0.045);
+    inst(zebras, new PlaneGeometry(2.4, 0.55), lam("#ecebe4"), 0.046);
+  }
+
+  // ---------------- Gebäude ----------------
+  buildBuilding(b, homeStyle) {
+    const w = homeStyle?.w ?? b.w, h = homeStyle?.h ?? b.h, d = b.d;
+    const color = homeStyle?.color ?? b.color, roofC = homeStyle?.roof ?? b.roof;
+    const style = homeStyle?.facade ?? BUILDING_STYLE[b.id] ?? "classic";
+    const key = homeStyle ? `home:${homeStyle.key}` : b.id;
+    const grp = new Group();
+    grp.position.set(b.x, 0, b.z);
+    const f = b.face;
+    const seed = hash(key);
+    // Sockel
+    const plinth = new Mesh(new BoxGeometry(w + 0.4, 0.9, d + 0.4), lam(darker(color, 0.62)));
+    plinth.position.y = 0.45;
+    plinth.castShadow = plinth.receiveShadow = this.q.shadows;
+    grp.add(plinth);
+    // Fassade mit Fenstern (Tag) und Licht (Nacht)
+    const front = facade(w, h - 0.9, style, seed);
+    const side = facade(d, h - 0.9, style, seed + 7);
+    const mk = (tx) => {
+      const m = lam(color, { map: tx.map, emissiveMap: tx.emissive, emissive: "#ffffff", emissiveIntensity: 0 });
+      this.nightMats.push(m);
+      return m;
+    };
+    const mf = mk(front), ms = mk(side), mt = lam(roofC);
+    const body = new Mesh(new BoxGeometry(w, h - 0.9, d), [ms, ms, mt, mt, mf, mf]);
+    body.position.y = 0.9 + (h - 0.9) / 2;
+    body.castShadow = body.receiveShadow = this.q.shadows;
+    grp.add(body);
+    // Gesims
+    const cornice = new Mesh(new BoxGeometry(w + 0.6, 0.4, d + 0.6), lam(darker(roofC, 1.35)));
+    cornice.position.y = h + 0.1;
+    cornice.castShadow = this.q.shadows;
+    grp.add(cornice);
+    if (PITCHED.has(key)) {
+      const roof = new Mesh(new CylinderGeometry(0.01, 0.74, Math.min(5, w * 0.35), 4, 1), lam(roofC));
+      roof.scale.set(w, 1, d);
+      roof.rotation.y = Math.PI / 4;
+      roof.position.y = h + 0.3 + Math.min(5, w * 0.35) / 2;
+      roof.castShadow = this.q.shadows;
+      grp.add(roof);
+    } else {
+      // Flachdach mit Brüstung und Technik
+      const R = rng(seed);
+      const n = 1 + Math.floor(R() * 3);
+      for (let i = 0; i < n; i++) {
+        const u = new Mesh(new BoxGeometry(1.2 + R() * 1.4, 0.8 + R() * 0.6, 1 + R() * 1.2), lam("#8a8f96"));
+        u.position.set((R() - 0.5) * (w - 3), h + 0.7, (R() - 0.5) * (d - 3));
+        u.castShadow = this.q.shadows;
+        grp.add(u);
+      }
+    }
+    // Eingang mit Vordach und Schild
+    const door = new Mesh(new BoxGeometry(2.2, 2.8, 0.25), lam("#2a3442", { emissive: "#ffd28a", emissiveIntensity: 0 }));
+    door.position.set(0, 1.4 + 0.3, f * (d / 2 + 0.06));
+    this.nightMats.push(door.material);
+    grp.add(door);
+    const canopy = new Mesh(new BoxGeometry(3.8, 0.18, 1.6), lam(darker(roofC, 1.15)));
+    canopy.position.set(0, 3.45, f * (d / 2 + 0.75));
+    canopy.castShadow = this.q.shadows;
+    grp.add(canopy);
+    const signText = homeStyle?.sign ?? b.sign;
+    if (signText) {
+      const sw = Math.min(w - 1.2, 9);
+      const sign = new Mesh(new PlaneGeometry(sw, 1.4), new MeshBasicMaterial({ map: textTexture(signText), transparent: true }));
+      sign.position.set(0, Math.min(h - 1.4, 5.3), f * (d / 2 + 0.07));
+      sign.rotation.y = f > 0 ? 0 : Math.PI;
+      grp.add(sign);
+    }
+    // Stufen vor Regierungsgebäuden
+    if (["bundestag", "praesidialamt", "rathaus", "ministerien"].includes(b.id)) {
+      for (let i = 0; i < 3; i++) {
+        const st = new Mesh(new BoxGeometry(Math.min(w - 2, 14) - i * 0.8, 0.22, 0.6), lam("#d8d4c8"));
+        st.position.set(0, 0.11 + i * 0.22, f * (d / 2 + 2.1 - i * 0.55));
+        st.receiveShadow = this.q.shadows;
+        grp.add(st);
+      }
+    }
+    this.extras(b, grp, { w, h, d, f, color, roofC });
+    this.group.add(grp);
+    const col = { id: b.id, h: h + (b.id === "rathaus" ? 14 : b.id === "bundestag" ? 7 : 1), minX: b.x - w / 2 - 0.2, maxX: b.x + w / 2 + 0.2, minZ: b.z - d / 2 - 0.2, maxZ: b.z + d / 2 + 0.2 };
+    this.colliders.push(col);
+    return { grp, col };
+  }
+  extras(b, grp, { w, h, d, f, color, roofC }) {
+    const cast = this.q.shadows;
+    if (b.id === "rathaus") {
+      const tower = new Mesh(new BoxGeometry(4, 10, 4), lam(color));
+      tower.position.set(0, h + 5, 0);
+      tower.castShadow = cast;
+      const cap = new Mesh(new CylinderGeometry(0.01, 3.3, 4.2, 4), lam(roofC));
+      cap.position.set(0, h + 12.1, 0);
+      cap.rotation.y = Math.PI / 4;
+      cap.castShadow = cast;
+      const clock = new Mesh(new CircleGeometry(1.25, 28), lam("#f6f1e2", { emissive: "#fff4c2", emissiveIntensity: 0 }));
+      clock.position.set(0, h + 7.5, f * 2.02);
+      clock.rotation.y = f > 0 ? 0 : Math.PI;
+      this.nightMats.push(clock.material);
+      const hand = new Mesh(new BoxGeometry(0.08, 0.9, 0.02), lam("#222222"));
+      hand.position.set(0, h + 7.75, f * 2.05);
+      grp.add(tower, cap, clock, hand);
+      this.clockHand = hand;
+    }
+    if (b.id === "bundestag") {
+      const dome = new Mesh(new SphereGeometry(7, 30, 14, 0, Math.PI * 2, 0, Math.PI / 2), lam("#bcd8e8", { transparent: true, opacity: 0.78, emissive: "#ffe2a8", emissiveIntensity: 0 }));
+      dome.position.y = h + 0.5;
+      this.nightMats.push(dome.material);
+      grp.add(dome);
+      for (let i = 0; i < 6; i++) {
+        const rib = new Mesh(new BoxGeometry(0.12, 0.12, 14.2), lam("#9aa9b2"));
+        rib.position.y = h + 0.5;
+        rib.rotation.y = (i / 6) * Math.PI;
+        grp.add(rib);
+      }
+    }
+    if (b.id === "praesidialamt" || b.id === "bundestag") {
+      const n = b.id === "bundestag" ? 8 : 6;
+      const ch = Math.min(h - 1, 8);
+      for (let i = 0; i < n; i++) {
+        const col = new Mesh(new CylinderGeometry(0.36, 0.42, ch, 12), lam("#f5f2ea"));
+        col.position.set(-w / 2 + 2 + (i * (w - 4)) / (n - 1), 0.9 + ch / 2, f * (d / 2 + 1.4));
+        col.castShadow = cast;
+        grp.add(col);
+      }
+      const arch = new Mesh(new BoxGeometry(w - 2, 0.6, 2.2), lam("#ebe6da"));
+      arch.position.set(0, 0.9 + ch + 0.3, f * (d / 2 + 1.1));
+      arch.castShadow = cast;
+      grp.add(arch);
+      this.flagPole(grp, w / 2 - 1, h, b.id === "bundestag" ? "#e7c463" : "#3f63a8");
+    }
+    if (b.id === "rathaus" || b.id === "ministerien") this.flagPole(grp, -w / 2 + 1, h, "#e7c463");
+    if (b.id === "markt" || b.id === "getraenke") {
+      // Werbeschild am Mast
+      const pole = new Mesh(new CylinderGeometry(0.12, 0.12, 7, 8), lam("#7b7f86"));
+      pole.position.set(w / 2 + 2, 3.5, f * (d / 2 + 2));
+      const board = new Mesh(new BoxGeometry(2.6, 1.6, 0.3), lam(b.id === "markt" ? "#77b673" : "#e3b24f", { emissive: "#ffffff", emissiveIntensity: 0 }));
+      board.position.set(w / 2 + 2, 7.4, f * (d / 2 + 2));
+      this.nightMats.push(board.material);
+      grp.add(pole, board);
+    }
+  }
+  flagPole(grp, x, h, color) {
+    const pole = new Mesh(new CylinderGeometry(0.07, 0.07, 8, 8), lam("#d9d9d9"));
+    pole.position.set(x, h + 4, 0);
+    const flag = new Mesh(new PlaneGeometry(2.6, 1.6, 6, 1), lam(color, { side: DoubleSide }));
+    flag.position.set(x + 1.35, h + 7.1, 0);
+    flag.userData.base = flag.geometry.attributes.position.array.slice();
+    grp.add(pole, flag);
+    this.flags.push(flag);
+  }
+  setHome(housing) {
+    if (housing === this.homeHousing) return;
+    const b = L.byId.home;
+    if (this.home) {
+      this.group.remove(this.home.grp);
+      this.home.grp.traverse((o) => {
+        o.geometry?.dispose();
+        const ms = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
+        for (const m of ms) {
+          this.nightMats = this.nightMats.filter((x) => x !== m);
+          m.map?.dispose();
+          m.emissiveMap?.dispose();
+          m.dispose();
+        }
+      });
+      this.colliders = this.colliders.filter((c) => c !== this.home.col);
+    }
+    const hs = L.HOME_STYLE[housing] || L.HOME_STYLE.wg;
+    this.home = this.buildBuilding(b, { ...hs, key: housing });
+    this.homeHousing = housing;
+    if (housing === "villa") {
+      const pool = new Mesh(new BoxGeometry(6, 0.1, 3.2), lam("#5fb3d9", { emissive: "#5fb3d9", emissiveIntensity: 0.15 }));
+      pool.position.set(-hs.w / 2 - 4.2, 0.08, 0);
+      this.home.grp.add(pool);
+    }
+  }
+
+  // ---------------- Natur & Stadtmöbel ----------------
+  buildLake() {
+    const shore = new Mesh(new CircleGeometry(L.LAKE.r + 1.6, 56), lam("#cdb98f"));
+    shore.rotation.x = -Math.PI / 2;
+    shore.position.set(L.LAKE.x, 0.04, L.LAKE.z);
+    this.add(shore, { receive: true });
+    this.water = new Mesh(new CircleGeometry(L.LAKE.r, 56), lam("#3c7fb2", { emissive: "#1d4f7a", emissiveIntensity: 0.15 }));
+    this.water.rotation.x = -Math.PI / 2;
+    this.water.position.set(L.LAKE.x, 0.07, L.LAKE.z);
+    this.add(this.water, { receive: true });
+    for (let i = 0; i < 4; i++) {
+      const duck = new Group();
+      const bd = new Mesh(new SphereGeometry(0.28, 10, 8), lam(i % 2 ? "#f2f2f0" : "#7a5a3a"));
+      bd.scale.set(1, 0.7, 1.4);
+      const hd = new Mesh(new SphereGeometry(0.14, 10, 8), lam(i % 2 ? "#f2f2f0" : "#2f6b3a"));
+      hd.position.set(0, 0.22, 0.3);
+      const bk = new Mesh(new BoxGeometry(0.08, 0.05, 0.14), lam("#e0902f"));
+      bk.position.set(0, 0.2, 0.46);
+      duck.add(bd, hd, bk);
+      duck.position.y = 0.12;
+      this.group.add(duck);
+      this.ducks.push({ g: duck, r: 4 + i * 2.2, a: i * 1.7, s: 0.12 + i * 0.03 });
+    }
+  }
+  buildFountains() {
+    for (const x of [-12, 12]) {
+      const z = -44;
+      const basin = new Mesh(new CylinderGeometry(2.3, 2.5, 0.6, 24), lam("#c9c4b6"));
+      basin.position.set(x, 0.3, z);
+      const water = new Mesh(new CircleGeometry(2.05, 24), lam("#5aa2cf", { emissive: "#2a6a9a", emissiveIntensity: 0.2 }));
+      water.rotation.x = -Math.PI / 2;
+      water.position.set(x, 0.58, z);
+      const col = new Mesh(new CylinderGeometry(0.25, 0.35, 1.8, 12), lam("#d6d1c3"));
+      col.position.set(x, 1.2, z);
+      const jet = new Mesh(new CylinderGeometry(0.05, 0.35, 1.4, 10, 1, true), new MeshBasicMaterial({ color: "#cfe9fb", transparent: true, opacity: 0.55, depthWrite: false }));
+      jet.position.set(x, 2.6, z);
+      this.add(basin, { cast: true, receive: true });
+      this.group.add(water, col, jet);
+      this.colliders.push({ id: "brunnen", h: 2, minX: x - 2.6, maxX: x + 2.6, minZ: z - 2.6, maxZ: z + 2.6 });
+      this.jets = [...(this.jets || []), jet];
+    }
+  }
+  blocked(x, z, pad = 3) {
+    return (
+      this.colliders.some((c) => x > c.minX - pad && x < c.maxX + pad && z > c.minZ - pad && z < c.maxZ + pad) ||
+      L.ROADS_Z.some((rz) => Math.abs(z - rz) < L.ROAD_W / 2 + 3) ||
+      L.ROADS_X.some((r) => Math.abs(x - r.x) < L.ROAD_W / 2 + 3 && z > r.from - 3 && z < r.to + 3) ||
+      Math.hypot(x - L.LAKE.x, z - L.LAKE.z) < L.LAKE.r + 3 ||
+      (z < -40 && z > -50 && Math.abs(x) < 20)
+    );
+  }
+  buildTrees() {
+    const R = rng(4711);
+    const pts = [];
+    for (let i = 0; i < 2400 && pts.length < this.q.trees; i++) {
+      const park = i % 3 !== 0;
+      const x = (R() * 2 - 1) * (L.HALF - 3);
+      const z = park ? 46 + R() * 32 : (R() * 2 - 1) * (L.HALF - 3);
+      if (!this.blocked(x, z) && !pts.some((p) => Math.hypot(p[0] - x, p[1] - z) < 4)) pts.push([x, z, 0.8 + R() * 0.6, R()]);
+    }
+    const trunks = new InstancedMesh(new CylinderGeometry(0.16, 0.26, 2, 7), lam("#6b4a2e"), pts.length);
+    const crownA = new InstancedMesh(new IcosahedronGeometry(1.6, 1), lam("#3f7a3a", { flatShading: true }), pts.length);
+    const crownB = new InstancedMesh(new IcosahedronGeometry(1.1, 1), lam("#4d8c43", { flatShading: true }), pts.length);
+    const o = new Object3D();
+    pts.forEach(([x, z, s, r], i) => {
+      o.rotation.set(0, r * 6, 0);
+      o.scale.set(s, s, s);
+      o.position.set(x, 1 * s, z);
+      o.updateMatrix();
+      trunks.setMatrixAt(i, o.matrix);
+      o.position.set(x, 2.8 * s, z);
+      o.updateMatrix();
+      crownA.setMatrixAt(i, o.matrix);
+      o.position.set(x + 0.3 * s, 3.9 * s, z - 0.2 * s);
+      o.updateMatrix();
+      crownB.setMatrixAt(i, o.matrix);
+    });
+    for (const m of [trunks, crownA, crownB]) {
+      m.castShadow = this.q.shadows;
+      this.group.add(m);
+    }
+    this.treePts = pts;
+  }
+  buildLamps() {
+    const pts = [];
+    const doorNear = (x, z) => L.BUILDINGS.some((b) => {
+      const dp = L.door(b);
+      return Math.hypot(dp.x - x, dp.z - z) < 4;
+    });
+    const off = L.ROAD_W / 2 + 0.6;
+    for (const z of L.ROADS_Z)
+      for (let x = -L.HALF + 8; x < L.HALF; x += 16)
+        for (const s of [-1, 1]) {
+          const lz = z + s * off;
+          if (L.ROADS_X.some((r) => Math.abs(x - r.x) < 7 && lz >= r.from && lz <= r.to) || doorNear(x, lz)) continue;
+          pts.push([x, lz, s > 0 ? Math.PI : 0, "z"]);
+        }
+    for (const r of L.ROADS_X)
+      for (let z = r.from + 8; z < r.to; z += 16)
+        for (const s of [-1, 1]) {
+          const lx = r.x + s * off;
+          if (L.ROADS_Z.some((rz) => Math.abs(z - rz) < 7) || doorNear(lx, z)) continue;
+          pts.push([lx, z, s > 0 ? -Math.PI / 2 : Math.PI / 2, "x"]);
+        }
+    this.lampPts = pts;
+    const n = pts.length;
+    const poles = new InstancedMesh(new CylinderGeometry(0.07, 0.11, 4.6, 7), lam("#3a3f47"), n);
+    const arms = new InstancedMesh(new BoxGeometry(0.08, 0.08, 1), lam("#3a3f47"), n);
+    this.lampMat = lam("#f6edd2", { emissive: "#ffd98c", emissiveIntensity: 0 });
+    const heads = new InstancedMesh(new BoxGeometry(0.34, 0.14, 0.5), this.lampMat, n);
+    this.poolMat = new MeshBasicMaterial({ color: "#ffcf73", transparent: true, opacity: 0, depthWrite: false, blending: AdditiveBlending });
+    const pools = new InstancedMesh(new CircleGeometry(3.2, 20), this.poolMat, n);
+    const o = new Object3D();
+    pts.forEach(([x, z, rot, axis], i) => {
+      // Arm zeigt zur Straße
+      const dx = axis === "x" ? (rot < 0 ? -1 : 1) : 0;
+      const dz = axis === "z" ? (rot === 0 ? 1 : -1) : 0;
+      o.rotation.set(0, 0, 0);
+      o.scale.set(1, 1, 1);
+      o.position.set(x, 2.3, z);
+      o.updateMatrix();
+      poles.setMatrixAt(i, o.matrix);
+      o.position.set(x + dx * 0.5, 4.55, z + dz * 0.5);
+      o.rotation.set(0, axis === "x" ? Math.PI / 2 : 0, 0);
+      o.updateMatrix();
+      arms.setMatrixAt(i, o.matrix);
+      o.position.set(x + dx * 1.0, 4.45, z + dz * 1.0);
+      o.updateMatrix();
+      heads.setMatrixAt(i, o.matrix);
+      o.rotation.set(-Math.PI / 2, 0, 0);
+      o.position.set(x + dx * 1.4, 0.135, z + dz * 1.4);
+      o.updateMatrix();
+      pools.setMatrixAt(i, o.matrix);
+    });
+    poles.castShadow = this.q.shadows;
+    this.group.add(poles, arms, heads, pools);
+  }
+  buildBenches() {
+    const pts = [];
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2;
+      pts.push([L.LAKE.x + Math.cos(a) * (L.LAKE.r + 3.2), L.LAKE.z + Math.sin(a) * (L.LAKE.r + 3.2), -a + Math.PI / 2]);
+    }
+    for (const x of [-7, 7]) pts.push([x, -47, 0]);
+    const seats = new InstancedMesh(new BoxGeometry(1.8, 0.1, 0.5), lam("#8a5a34"), pts.length);
+    const backs = new InstancedMesh(new BoxGeometry(1.8, 0.45, 0.08), lam("#8a5a34"), pts.length);
+    const legs = new InstancedMesh(new BoxGeometry(1.7, 0.45, 0.08), lam("#3a3f47"), pts.length);
+    const o = new Object3D();
+    pts.forEach(([x, z, r], i) => {
+      o.rotation.set(0, r, 0);
+      o.position.set(x, 0.48, z);
+      o.updateMatrix();
+      seats.setMatrixAt(i, o.matrix);
+      o.position.set(x - Math.sin(r) * 0.22, 0.78, z - Math.cos(r) * 0.22);
+      o.updateMatrix();
+      backs.setMatrixAt(i, o.matrix);
+      o.position.set(x, 0.23, z);
+      o.updateMatrix();
+      legs.setMatrixAt(i, o.matrix);
+    });
+    for (const m of [seats, backs, legs]) {
+      m.castShadow = this.q.shadows;
+      this.group.add(m);
+    }
+  }
+  buildMarkers() {
+    for (const b of L.BUILDINGS) {
+      const dp = L.door(b);
+      const ring = new Mesh(new RingGeometry(0.9, 1.25, 32), new MeshBasicMaterial({ color: "#e7c463", transparent: true, opacity: 0.7, depthWrite: false }));
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(dp.x, 0.14, dp.z);
+      this.group.add(ring);
+      this.markers.push(ring);
+    }
+  }
+  buildPosters() {
+    // Plakate an jeder dritten Laterne
+    this.posters = [];
+    const pts = (this.lampPts || []).filter((_, i) => i % 3 === 1).slice(0, 18);
+    pts.forEach(([x, z, rot, axis], i) => {
+      const m = new Mesh(new PlaneGeometry(0.85, 1.2), new MeshBasicMaterial({ color: "#ffffff" }));
+      const nx = axis === "x" ? (rot < 0 ? 1 : -1) : 0;
+      const nz = axis === "z" ? (rot === 0 ? -1 : 1) : 0;
+      m.position.set(x + nx * 0.12, 2.4, z + nz * 0.12);
+      m.rotation.y = Math.atan2(nx, nz);
+      this.group.add(m);
+      this.posters.push(m);
+    });
+  }
+  setPosters(list) {
+    // list: [{title, sub, color}]
+    const key = JSON.stringify(list);
+    if (key === this.posterKey || !list.length) return;
+    this.posterKey = key;
+    const texes = list.map((p) => posterTexture(p.title, p.sub, p.color));
+    this.posters.forEach((m, i) => {
+      const old = m.material.map;
+      m.material.map = texes[i % texes.length];
+      m.material.needsUpdate = true;
+      if (old && !texes.includes(old)) old.dispose();
+    });
+  }
+
+  // ---------------- Animation ----------------
+  update(dt, t, night) {
+    for (const m of this.nightMats) m.emissiveIntensity = night * 1.05;
+    this.lampMat.emissiveIntensity = night * 1.6;
+    this.poolMat.opacity = night * 0.32;
+    for (const m of this.markers) m.material.opacity = 0.42 + Math.sin(t * 3) * 0.24;
+    for (const f of this.flags) {
+      const p = f.geometry.attributes.position;
+      const base = f.userData.base;
+      for (let i = 0; i < p.count; i++) {
+        const x = base[i * 3];
+        p.array[i * 3 + 2] = Math.sin(t * 4 + x * 2.2) * 0.12 * (x + 1.3);
+      }
+      p.needsUpdate = true;
+    }
+    for (const d of this.ducks) {
+      d.a += dt * d.s;
+      d.g.position.set(L.LAKE.x + Math.cos(d.a) * d.r, 0.12 + Math.sin(t * 2 + d.r) * 0.02, L.LAKE.z + Math.sin(d.a) * d.r);
+      d.g.rotation.y = -d.a;
+    }
+    for (const j of this.jets || []) j.scale.y = 1 + Math.sin(t * 6) * 0.06;
+    if (this.clockHand) this.clockHand.rotation.z = -t * 0.05;
+  }
+}

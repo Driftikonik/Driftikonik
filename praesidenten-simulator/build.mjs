@@ -15,7 +15,7 @@ const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"))
 const res = await build({
   entryPoints: [path.join(root, "src/main.jsx")],
   bundle: true,
-  minify: true,
+  minify: !process.env.NOMIN,
   format: "iife",
   target: ["es2020", "safari15", "chrome100"],
   write: false,

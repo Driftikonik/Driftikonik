@@ -68,6 +68,11 @@ await shot("02-create");
 await page.click("#btn-start");
 await page.waitForSelector("#nav-leben");
 await dismiss();
+// Startansicht ist die 3D-Stadt
+if (!(await vis("#world3d"))) errors.push("Startansicht ist nicht die 3D-Stadt");
+await page.waitForTimeout(600);
+await shot("03a-stadt");
+await page.click("#nav-leben");
 await shot("03-leben");
 if ((await overflow()) > 1) errors.push("Horizontaler Overflow auf Leben: " + (await overflow()));
 

@@ -107,7 +107,7 @@ Profil aus dem Spiel: `{ name: fullName(g.player), rank: g.player.rank, color: r
 
 ## Schritt 5: Die 3D-Stadt `src/world/` (umgesetzt)
 
-Phase 1 und 2 sind fertig: `layout.js` (Stadtplan), `CityWorld.js` (Three.js-Szene), `controls.js` (Joystick, WASD, Kamera), `World3D.jsx` (Oberfläche). Für Schritt 6 sind in `CityWorld` bereits `upsertRemote(id, name, color)`, `remoteState(id, x, z, ry, anim)` und `removeRemote(id)` samt Interpolation eingebaut; der Netzwerkcode muss diese nur noch aufrufen.
+Phase 1 und 2 sind fertig: `layout.js` (Stadtplan), `CityWorld.js` (Three.js-Szene), `controls.js` (Joystick, WASD, Kamera), `World3D.jsx` (Oberfläche). Für Schritt 6 sind in `CityWorld` bereits `upsertRemote(id, name, look, rank)`, `remoteState(id, x, z, ry, anim)` und `removeRemote(id)` samt Interpolation eingebaut; der Netzwerkcode muss diese nur noch aufrufen.
 
 Aufbau:
 

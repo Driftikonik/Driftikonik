@@ -167,7 +167,7 @@ function initBotBG(g, b, status) {
 // ---------------------------------------------------------------------
 // Neues Spiel
 // ---------------------------------------------------------------------
-export function newGame({ vorname, nachname, alter, bgId, diffId }) {
+export function newGame({ vorname, nachname, alter, bgId, diffId, look }) {
   const B = D.BACKGROUNDS[bgId] || D.BACKGROUNDS.strasse;
   const Df = D.DIFFS[diffId] || D.DIFFS.normal;
   const s = { ...B.stats };
@@ -183,6 +183,7 @@ export function newGame({ vorname, nachname, alter, bgId, diffId }) {
   }
   const p = basePerson({ id: "p", isPlayer: true, vorname, nachname, alter, bgId, ...s, rank: 0, daysInRank: 0, housing: B.housing, quals: B.quals, kinder: B.kinder || 0, vorrat: B.vorrat, color: "#e2bd5a", followers: rint(60, 240) });
   p.docs = makeDocs(p, alter, B);
+  p.look = look && typeof look === "object" ? { skin: look.skin, hair: look.hair, top: look.top, style: look.style | 0 } : null;
   if (B.anerkennung) p.flags.anerkennung = true;
   p.flags.beurteilung = 50;
   p.flags.akten = { ok: 0, fehl: 0 };

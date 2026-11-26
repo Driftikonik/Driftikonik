@@ -2,6 +2,8 @@ import React, { useRef, useState } from "react";
 import * as D from "../data.js";
 import { Btn, Icon, Modal, useGame } from "../ui.jsx";
 import { assetImage, hasMusic } from "../sound.js";
+import { CityBackdrop } from "../world/Backdrop.jsx";
+import { QUALITY_LABEL } from "../world/CityWorld.js";
 
 function useSecretTaps(onHit, n = 5) {
   const r = useRef({ n: 0, t: 0 });
@@ -38,6 +40,8 @@ export function TitleScreen({ hasSave, onNew, onContinue, onCredits, onSettings,
   const bg = assetImage("images.title");
   return (
     <div className="title-screen" style={bg ? { backgroundImage: `linear-gradient(180deg, rgba(8,11,18,.55), rgba(8,11,18,.95)), url(${bg})` } : undefined}>
+      {!bg && <CityBackdrop />}
+      {!bg && <div className="title-shade" aria-hidden="true" />}
       <div className="title-in">
         <div className="title-hero">
           <Seal size={112} />
@@ -152,6 +156,24 @@ export function SettingsModal({ open, onClose, onAdmin, onReset, hasSave }) {
             <input id="set-autoeat" type="checkbox" className="toggle" checked={!!g.opts.autoEat} onChange={(e) => run((d) => (d.opts.autoEat = e.target.checked))} />
           </label>
         )}
+        <label className="field" htmlFor="set-quality">
+          <span className="field-label">Grafikqualität der 3D-Stadt</span>
+          <select id="set-quality" className="input" value={settings.quality || "auto"} onChange={(e) => set("quality", e.target.value)}>
+            {Object.entries(QUALITY_LABEL).map(([k, v]) => (
+              <option key={k} value={k}>
+                {v}
+              </option>
+            ))}
+          </select>
+          <span className="text-[11.5px] text-mute">Hoch: Schatten, mehr Autos und Bäume. Niedrig schont Akku und ältere Handys.</span>
+        </label>
+        <label className="field" htmlFor="set-start">
+          <span className="field-label">Startansicht</span>
+          <select id="set-start" className="input" value={settings.startView || "stadt"} onChange={(e) => set("startView", e.target.value)}>
+            <option value="stadt">3D-Stadt (selbst herumlaufen)</option>
+            <option value="leben">Übersicht „Leben“ (Menüs)</option>
+          </select>
+        </label>
         <label className="field" htmlFor="set-time">
           <span className="field-label">Echtzeit-Zeitfluss</span>
           <select id="set-time" className="input" value={settings.timeflow} onChange={(e) => set("timeflow", Number(e.target.value))}>

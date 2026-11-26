@@ -1,0 +1,507 @@
+// =====================================================================
+//  3D-Stadt · Innenräume
+//  Jobcenter, Zuhause, Rathaus, Bundestag, Läden, VHS, Sparkasse, Kneipe,
+//  Ärztehaus, Büros. Jeder Raum liefert Kollisionen, Wände (für die
+//  Kamera-Ausblendung), Interaktionspunkte und Personen.
+// =====================================================================
+import { Group, Mesh, BoxGeometry, CylinderGeometry, SphereGeometry, PlaneGeometry, RingGeometry, MeshLambertMaterial, MeshBasicMaterial, DoubleSide } from "three";
+import { textTexture, screenTexture, woodFloorTexture, tileFloorTexture, carpetTexture, posterTexture, rng, hash } from "./textures.js";
+import { makeHumanoid, lookFor } from "./characters.js";
+import { PARTIES, HOUSING } from "../data.js";
+
+const lam = (c, extra = {}) => new MeshLambertMaterial({ color: c, ...extra });
+
+class Room {
+  constructor({ w, d, h = 3.6, floorTex, wall = "#e9e5dc", name, shadows }) {
+    this.w = w;
+    this.d = d;
+    this.h = h;
+    this.name = name;
+    this.shadows = shadows;
+    this.group = new Group();
+    this.colliders = [];
+    this.walls = [];
+    this.points = [];
+    this.npcs = [];
+    this.markers = [];
+    const floor = new Mesh(new PlaneGeometry(w, d), lam("#ffffff", { map: floorTex }));
+    floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = shadows;
+    this.group.add(floor);
+    const t = 0.3;
+    const wm = lam(wall);
+    const mk = (ww, dd, x, z, nx, nz) => {
+      const m = new Mesh(new BoxGeometry(ww, h, dd), wm.clone());
+      m.position.set(x, h / 2, z);
+      m.receiveShadow = shadows;
+      this.group.add(m);
+      this.walls.push({ mesh: m, x, z, nx, nz });
+      this.colliders.push({ minX: x - ww / 2, maxX: x + ww / 2, minZ: z - dd / 2, maxZ: z + dd / 2 });
+      // Fußleiste
+      const b = new Mesh(new BoxGeometry(Math.max(ww - 0.02, 0.1), 0.14, Math.max(dd - 0.02, 0.1)), lam("#5b5650"));
+      b.position.set(x + nx * 0.02, 0.07, z + nz * 0.02);
+      this.group.add(b);
+      this.walls[this.walls.length - 1].trim = b;
+    };
+    mk(w + t * 2, t, 0, -d / 2 - t / 2, 0, 1);
+    mk(w + t * 2, t, 0, d / 2 + t / 2, 0, -1);
+    mk(t, d, -w / 2 - t / 2, 0, 1, 0);
+    mk(t, d, w / 2 + t / 2, 0, -1, 0);
+    // Deckenleuchten als helle Paneele über dem Raum (nur Optik)
+    // Ausgang in der Südwand
+    const door = new Mesh(new BoxGeometry(2, 2.6, 0.12), lam("#3b4a5c", { emissive: "#9fc7ff", emissiveIntensity: 0.25 }));
+    door.position.set(0, 1.3, d / 2 - 0.02);
+    this.group.add(door);
+    this.walls[1].extra = door; // Südwand: wird mit der Tür ausgeblendet
+    this.spawn = { x: 0, z: d / 2 - 1.6, ry: Math.PI };
+    this.point("exit", "Ausgang", "Zurück auf die Straße", 0, d / 2 - 0.7, [], { exit: true });
+  }
+  box(w, h, d, color, x, y, z, { collide = false, rot = 0, cast = true, mat } = {}) {
+    const m = new Mesh(new BoxGeometry(w, h, d), mat || lam(color));
+    m.position.set(x, y, z);
+    m.rotation.y = rot;
+    m.castShadow = cast && this.shadows;
+    m.receiveShadow = this.shadows;
+    this.group.add(m);
+    if (collide) {
+      const sw = Math.abs(Math.sin(rot)) > 0.5;
+      const hw = (sw ? d : w) / 2, hd = (sw ? w : d) / 2;
+      this.colliders.push({ minX: x - hw, maxX: x + hw, minZ: z - hd, maxZ: z + hd });
+    }
+    return m;
+  }
+  cyl(r, h, color, x, y, z, { collide = false, seg = 14 } = {}) {
+    const m = new Mesh(new CylinderGeometry(r, r, h, seg), lam(color));
+    m.position.set(x, y, z);
+    m.castShadow = this.shadows;
+    this.group.add(m);
+    if (collide) this.colliders.push({ minX: x - r, maxX: x + r, minZ: z - r, maxZ: z + r });
+    return m;
+  }
+  plane(tex, w, h, x, y, z, rot = 0, basic = true) {
+    const m = new Mesh(new PlaneGeometry(w, h), basic ? new MeshBasicMaterial({ map: tex }) : lam("#ffffff", { map: tex }));
+    m.position.set(x, y, z);
+    m.rotation.y = rot;
+    this.group.add(m);
+    return m;
+  }
+  // Schild an der Nordwand
+  sign(text, x, y = 2.7, w = 4) {
+    return this.plane(textTexture(text, { size: 52 }), w, w / 4, x, y, -this.d / 2 + 0.02);
+  }
+  point(id, label, desc, x, z, actions = [], extra = {}) {
+    this.points.push({ id, label, desc, x, z, actions, ...extra });
+    const ring = new Mesh(new RingGeometry(0.55, 0.78, 28), new MeshBasicMaterial({ color: extra.exit ? "#9fc7ff" : "#e7c463", transparent: true, opacity: 0.7, depthWrite: false }));
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(x, 0.03, z);
+    this.group.add(ring);
+    this.markers.push(ring);
+  }
+  person({ id, name, look, rank = 0, accent, x, z, ry = 0, sit = false, botId = null, scale = 1, info = null }) {
+    const m = makeHumanoid({ id: id || name, name, look: look || lookFor(id || name), rank, accent, shadows: this.shadows, scale });
+    if (m.userData.tag) m.userData.tag.scale.multiplyScalar(0.62 / scale);
+    m.position.set(x, 0, z);
+    m.rotation.y = ry;
+    m.userData.sit = sit;
+    this.group.add(m);
+    this.npcs.push({ mesh: m, botId, name, info });
+    this.colliders.push({ minX: x - 0.35, maxX: x + 0.35, minZ: z - 0.35, maxZ: z + 0.35 });
+    return m;
+  }
+  // Möbel
+  desk(x, z, rot = 0, color = "#b08458") {
+    this.box(1.6, 0.06, 0.8, color, x, 0.76, z, { collide: true, rot });
+    for (const [dx, dz] of [[-0.72, -0.34], [0.72, -0.34], [-0.72, 0.34], [0.72, 0.34]]) {
+      const c = Math.cos(rot), s = Math.sin(rot);
+      this.box(0.06, 0.74, 0.06, "#4a4a4a", x + dx * c + dz * s, 0.37, z - dx * s + dz * c, { cast: false });
+    }
+  }
+  monitor(x, z, rot = 0) {
+    this.box(0.6, 0.38, 0.05, "#1e2633", x, 1.05, z, { rot });
+    this.box(0.08, 0.2, 0.08, "#333333", x, 0.86, z, { rot, cast: false });
+  }
+  chair(x, z, rot = 0, color = "#3b5b8a") {
+    this.box(0.46, 0.08, 0.46, color, x, 0.46, z, { rot });
+    const bx = x - Math.sin(rot) * 0.21, bz = z - Math.cos(rot) * 0.21;
+    this.box(0.46, 0.5, 0.06, color, bx, 0.74, bz, { rot });
+    this.box(0.08, 0.44, 0.08, "#333333", x, 0.22, z, { cast: false });
+  }
+  plant(x, z) {
+    this.cyl(0.26, 0.5, "#8b5a3c", x, 0.25, z, { collide: true });
+    const leaves = new Mesh(new SphereGeometry(0.55, 10, 8), lam("#3f7a3a", { flatShading: true }));
+    leaves.position.set(x, 1.0, z);
+    leaves.castShadow = this.shadows;
+    this.group.add(leaves);
+  }
+  shelf(x, z, w, rot = 0, seed = 1) {
+    this.box(w, 2, 0.5, "#d9d4c8", x, 1, z, { collide: true, rot });
+    const R = rng(seed);
+    const colors = ["#c0392b", "#f1c40f", "#27ae60", "#2980b9", "#e67e22", "#8e44ad", "#ecf0f1"];
+    for (let row = 0; row < 3; row++)
+      for (let i = 0; i < Math.floor(w / 0.45); i++) {
+        const off = -w / 2 + 0.25 + i * 0.45;
+        const c = Math.cos(rot), s = Math.sin(rot);
+        const side = row % 2 ? 0.27 : -0.27;
+        this.box(0.32, 0.32, 0.12, colors[Math.floor(R() * colors.length)], x + off * c + side * s, 0.45 + row * 0.6, z - off * s + side * c, { rot, cast: false });
+      }
+  }
+  bed(x, z, rot = 0, color = "#5c7fb0", wide = 1.4) {
+    this.box(wide, 0.4, 2.1, "#7a5a3a", x, 0.2, z, { collide: true, rot });
+    this.box(wide - 0.1, 0.2, 2, "#f2f0ea", x, 0.5, z, { rot, cast: false });
+    this.box(wide - 0.05, 0.08, 1.4, color, x + Math.sin(rot) * 0.3, 0.62, z + Math.cos(rot) * 0.3, { rot, cast: false });
+    this.box(wide * 0.7, 0.14, 0.4, "#ffffff", x - Math.sin(rot) * 0.75, 0.66, z - Math.cos(rot) * 0.75, { rot, cast: false });
+  }
+  sofa(x, z, rot = 0, color = "#6b7a8f") {
+    this.box(2.2, 0.45, 0.9, color, x, 0.25, z, { collide: true, rot });
+    this.box(2.2, 0.55, 0.22, color, x - Math.sin(rot) * 0.4, 0.7, z - Math.cos(rot) * 0.4, { rot });
+  }
+}
+
+// Gemeinsame Interaktions-Helfer
+const A = (id, arg) => (arg === undefined ? [id] : [id, arg]);
+
+function jobcenter(r, ctx) {
+  const { g } = ctx;
+  r.sign("JOBCENTER KESSELBACH · EMPFANG", -4, 3.0, 6);
+  // Nummernanzeige
+  r.plane(screenTexture(["AUFRUF  117", "→ SCHALTER 2"], { size: 52 }), 3, 1.5, 6, 2.6, -r.d / 2 + 0.03);
+  // Wartebereich
+  for (let row = 0; row < 3; row++) for (let i = 0; i < 5; i++) r.chair(-9 + i * 1.2, 1 + row * 1.6, Math.PI, "#3b5b8a");
+  // Schalter
+  for (let i = 0; i < 3; i++) {
+    const x = 1 + i * 4;
+    r.box(3, 1.1, 0.7, "#d8dde3", x, 0.55, -4, { collide: true });
+    r.box(3, 0.6, 0.06, "#bcd6ea", x, 1.45, -4.3, { mat: lam("#bcd6ea", { transparent: true, opacity: 0.45 }) });
+    r.monitor(x, -4.25, 0);
+    r.chair(x, -5.2, 0, "#555555");
+    r.plane(textTexture(`SCHALTER ${i + 1}`, { size: 56 }), 1.6, 0.4, x, 2.1, -4.32);
+  }
+  r.box(0.7, 1.4, 0.5, "#e0e4e8", -3.5, 0.7, 5.6, { collide: true });
+  r.plane(screenTexture(["NUMMER", "ZIEHEN"], { size: 48, bg: "#123a2a", fg: "#8ff0b5" }), 0.5, 0.3, -3.5, 1.15, 5.86);
+  r.box(0.2, 2.6, 2.2, "#7a8696", r.w / 2 - 0.2, 1.3, -3, { cast: false });
+  r.plane(textTexture("ZIMMER 1.08", { size: 50 }), 1.4, 0.35, r.w / 2 - 0.32, 2.4, -3, -Math.PI / 2);
+  r.plane(posterTexture("Rechte und Pflichten", "§ 60 SGB I", "#3f63a8"), 1.2, 1.7, -r.w / 2 + 0.03, 1.8, -2, Math.PI / 2, false);
+  r.plane(posterTexture("Stellen­angebote", "Aushang", "#e3b24f"), 1.2, 1.7, -r.w / 2 + 0.03, 1.8, 2.4, Math.PI / 2, false);
+  r.plant(-r.w / 2 + 0.8, -r.d / 2 + 0.8);
+  r.plant(r.w / 2 - 0.8, r.d / 2 - 2);
+  // Personal: Nadine Vogt, wenn sie Sachbearbeiterin ist
+  const nv = g.bots.find((b) => b.jobcenter && b.rank === 3 && b.blockedUntil <= g.day);
+  if (nv) r.person({ id: nv.id, name: `${nv.vorname} ${nv.nachname}`, rank: 3, accent: nv.color, x: 1, z: -5.2, ry: 0, sit: true, botId: nv.id });
+  else r.person({ id: "sb1", name: "Sachbearbeitung", rank: 3, x: 1, z: -5.2, ry: 0, sit: true, info: "Bitte ziehen Sie eine Nummer." });
+  r.person({ id: "sb2", name: "Leistungsabteilung", rank: 3, x: 5, z: -5.2, ry: 0, sit: true, info: "Weiterbewilligung und Widersprüche hier." });
+  // Wartende Mitspieler
+  ctx.waiting.slice(0, 4).forEach((b, i) => r.person({ id: b.id, name: `${b.vorname} ${b.nachname}`, rank: b.rank, accent: b.color, x: -9 + i * 2.4, z: 1, ry: Math.PI, sit: true, botId: b.id }));
+  if (g.player.rank === 3) {
+    r.desk(9, 3, 0);
+    r.monitor(9, 2.8);
+    r.point("schreibtisch", "Dein Schreibtisch", "Aktenstapel und Beratung", 9, 4.2, [A("sb_beratung"), A("sb_ueberstunden")], { nav: { label: "Aktenstapel öffnen", tab: "amt" } });
+  }
+  r.point("nummer", "Wartenummer ziehen", "Ohne Nummer geht hier gar nichts.", -3.5, 4.6, [], { kind: "ticket" });
+  r.point("schalter1", "Schalter 1 · Antragsannahme", "Anträge abgeben, Unterlagen nachreichen", 1, -2.9, [A("bg_nachreichen"), A("jc_wba_nachreichen"), A("jc_vm")], { nav: { label: "Bürgergeld-Antrag ausfüllen", form: true } });
+  r.point("schalter2", "Schalter 2 · Leistungsabteilung", "Weiterbewilligung, Widerspruch, Befreiungen", 5, -2.9, [A("jc_wba"), A("jc_widerspruch", "ablehnung"), A("jc_widerspruch", "sanktion"), A("jc_rundfunk")], { nav: { label: "Jobcenter-Bereich", tab: "amt" } });
+  r.point("zimmer", "Zimmer 1.08 · Termin", "Hier finden deine Jobcenter-Termine statt.", r.w / 2 - 1.3, -3, [A("jc_termin")]);
+  r.point("aushang", "Stellenaushang", "Minijobs, Praktika, Stellen im Jobcenter", -r.w / 2 + 1.2, 2.4, [A("minijob_suchen"), A("bewerbung"), A("bewerbung_sb")]);
+}
+
+function home(r, ctx) {
+  const { g } = ctx;
+  const p = g.player;
+  const hid = p.housing;
+  const label = HOUSING[hid]?.name || "Zuhause";
+  const big = ["altbau", "penthouse", "villa", "etw"].includes(hid);
+  if (hid === "notunterkunft") {
+    for (let i = 0; i < 3; i++) {
+      const x = -r.w / 2 + 1.6 + i * 2.6;
+      r.bed(x, -r.d / 2 + 1.4, 0, "#6d7a6a", 1);
+      r.box(1, 0.08, 2, "#6b6b6b", x, 1.6, -r.d / 2 + 1.4, { cast: false });
+      r.box(0.9, 0.16, 1.9, "#7c8a77", x, 1.72, -r.d / 2 + 1.4, { cast: false });
+    }
+    for (let i = 0; i < 4; i++) r.box(0.6, 1.9, 0.5, "#8b97a3", r.w / 2 - 0.5, 0.95, -2 + i * 0.65, { collide: true });
+    r.person({ id: "bewohner1", name: "Mitbewohner", x: 2, z: 0.5, ry: -1, info: "„Pass auf deine Sachen auf.“" });
+    r.person({ id: "sozial", name: "Sozialarbeit", rank: 2, x: -2.5, z: 1.6, ry: 2.5, info: "„Hast du schon Bürgergeld beantragt? Das Jobcenter ist zwei Straßen weiter.“" });
+    r.point("bett", "Dein Bett", "Schlafen beendet den Tag", -r.w / 2 + 1.6, -r.d / 2 + 2.9, [], { nav: { label: "Schlafen · Tag beenden", sleep: true } });
+    r.point("spind", "Spind", "Deine Habseligkeiten", r.w / 2 - 1.5, -1, [A("essen", "kochen"), A("akt", "meditation")], { nav: { label: "Leben verwalten", tab: "leben" } });
+  } else {
+    r.bed(-r.w / 2 + 1.6, -r.d / 2 + 1.5, 0, big ? "#8a3b4a" : "#5c7fb0", big ? 1.8 : 1.4);
+    r.box(0.5, 0.5, 0.45, "#7a5a3a", -r.w / 2 + 0.4 + (big ? 2.9 : 2.6), 0.25, -r.d / 2 + 0.5, { collide: true });
+    // Küche mit Kühlschrank
+    r.box(2.6, 0.9, 0.65, "#e7e3da", r.w / 2 - 1.6, 0.45, -r.d / 2 + 0.4, { collide: true });
+    r.box(2.6, 0.04, 0.68, "#555555", r.w / 2 - 1.6, 0.92, -r.d / 2 + 0.4, { cast: false });
+    r.box(0.75, 1.9, 0.7, "#dfe5ea", r.w / 2 - 0.45, 0.95, -r.d / 2 + 1.4, { collide: true });
+    // Schreibtisch mit Laptop
+    r.desk(-r.w / 2 + 1.2, 0.8, Math.PI / 2);
+    r.box(0.5, 0.03, 0.36, "#2b2f36", -r.w / 2 + 1.2, 0.81, 0.8, { cast: false });
+    r.plane(screenTexture(["Online-Banking", "Bewerbungen"], { size: 36 }), 0.46, 0.28, -r.w / 2 + 1.07, 0.98, 0.8, Math.PI / 2);
+    r.chair(-r.w / 2 + 2, 0.8, -Math.PI / 2, "#444444");
+    // Sofa und Fernseher
+    r.sofa(1, r.d / 2 - 2.2, Math.PI, big ? "#7b5ea7" : "#6b7a8f");
+    r.box(1.8, 1, 0.08, "#111111", 1, 1.3, -0.2, { cast: false });
+    r.box(1.9, 0.5, 0.45, "#5a4634", 1, 0.25, -0.2, { collide: true });
+    if (big) {
+      r.box(4, 0.04, 2.6, "#7a3b3b", 1, 0.02, r.d / 2 - 3.6, { cast: false, mat: lam("#ffffff", { map: carpetTexture([2, 2], "#7a3b3b") }) });
+      r.plant(r.w / 2 - 0.8, r.d / 2 - 1.5);
+      if (hid === "villa") {
+        r.box(2.2, 1.2, 0.6, "#8a8070", -r.w / 2 + 0.35, 0.6, r.d / 2 - 3, { collide: true });
+        r.box(1.4, 0.5, 0.2, "#ff9a3c", -r.w / 2 + 0.66, 0.4, r.d / 2 - 3, { mat: lam("#ff9a3c", { emissive: "#ff7a1c", emissiveIntensity: 0.8 }) });
+      }
+    }
+    r.box(0.5, 0.9, 0.3, "#c0392b", -1.6, 0.45, r.d / 2 - 0.35, { collide: true });
+    r.point("bett", "Bett", "Schlafen beendet den Tag", -r.w / 2 + 1.6, -r.d / 2 + 3.1, [], { nav: { label: "Schlafen · Tag beenden", sleep: true } });
+    r.point("kueche", `Küche · ${p.vorrat} Mahlzeiten im Vorrat`, "Kochen oder bestellen", r.w / 2 - 1.6, -r.d / 2 + 1.6, [A("essen", "kochen"), A("essen", "liefer")], { nav: { label: "Essen und Vorrat", tab: "leben", sub: "essen" } });
+    r.point("laptop", "Laptop", "Bewerbungen, Online-Banking, Social Media", -r.w / 2 + 2.4, 0.8, [A("bewerbung"), A("social_post", "sachlich"), A("lotto")], { nav: { label: "Online-Banking", tab: "leben", sub: "finanzen" }, nav2: { label: "Börse", tab: "leben", sub: "boerse" } });
+    r.point("sofa", "Sofa", "Abschalten", 1, r.d / 2 - 3.5, [A("hobby", "gaming"), A("akt", "meditation"), A("hobby", "gitarre")]);
+  }
+  const unread = g.mail.filter((m) => !m.read).length;
+  r.point("post", `Briefkasten · ${unread} ungelesen`, "Behördenbriefe, Rechnungen, Bescheide", -1.6, r.d / 2 - 1.1, [], { nav: { label: "Post öffnen", tab: "post" } });
+  if (p.partner?.zusammen) r.person({ id: "partner", name: p.partner.name, look: lookFor(p.partner.name), x: 2.2, z: r.d / 2 - 2.4, ry: Math.PI, sit: true, info: "partner" });
+  if (p.kinder) r.person({ id: "kind", name: p.bgId === "eltern" ? "Mia" : "Kind", look: lookFor("kind" + p.vorname), x: -0.5, z: 1.2, ry: 0.6, scale: 0.62, info: "kind" });
+  r.label = label;
+}
+
+function rathaus(r, ctx) {
+  const { g } = ctx;
+  r.sign("RATSSAAL DER STADT KESSELBACH", 0, 3.0, 7);
+  // Hufeisen-Tische
+  for (let i = -3; i <= 3; i++) {
+    r.box(1.4, 0.75, 0.7, "#8a6a4a", i * 1.5, 0.38, 0, { collide: true });
+    r.chair(i * 1.5, 0.9, Math.PI, "#7a2e2e");
+  }
+  for (const s of [-1, 1]) for (let i = 0; i < 3; i++) {
+    r.box(0.7, 0.75, 1.4, "#8a6a4a", s * 6, 0.38, -2 - i * 1.5, { collide: true });
+    r.chair(s * 6.9, -2 - i * 1.5, s > 0 ? -Math.PI / 2 : Math.PI / 2, "#7a2e2e");
+  }
+  // Pult des Stadtoberhaupts
+  r.box(3.2, 1, 0.8, "#6b4e33", 0, 0.5, -r.d / 2 + 1.6, { collide: true });
+  r.box(0.06, 2.4, 0.06, "#d9d9d9", -2.4, 1.2, -r.d / 2 + 1);
+  r.plane(textTexture("Kesselbach", { size: 40, bg: "#e7c463", fg: "#171204" }), 0.9, 0.55, -2.0, 2.1, -r.d / 2 + 1, 0, true);
+  const bmId = g.nation.buergermeisterId;
+  const bm = bmId && bmId !== "p" ? g.bots.find((b) => b.id === bmId) : null;
+  if (bm) r.person({ id: bm.id, name: `${bm.titel ? bm.titel + " " : ""}${bm.vorname} ${bm.nachname}`, rank: 5, accent: bm.color, x: 0, z: -r.d / 2 + 0.8, ry: 0, botId: bm.id });
+  ctx.byRank(4).slice(0, 4).forEach((b, i) => r.person({ id: b.id, name: `${b.vorname} ${b.nachname}`, rank: 4, accent: b.color, x: -6.9 + (i % 2) * 13.8, z: -2 - Math.floor(i / 2) * 1.5, ry: i % 2 ? -Math.PI / 2 : Math.PI / 2, sit: true, botId: b.id }));
+  r.plant(-r.w / 2 + 0.8, r.d / 2 - 1.2);
+  r.plant(r.w / 2 - 0.8, r.d / 2 - 1.2);
+  r.point("rat", "Ratssitzung", "Tagesordnung und Abstimmungen", 0, 1.8, [A("sr_sprechstunde"), A("sr_presse")], { nav: { label: "Tagesordnung öffnen", tab: "amt" } });
+  r.point("buero", "Büro des Stadtoberhaupts", "Stadtkasse, Projekte, Bürgerversammlung", 2.6, -r.d / 2 + 2.6, [A("bm_versammlung"), A("bm_einweihung"), A("bm_investor")], { nav: { label: "Rathaus-Cockpit", tab: "amt" } });
+  r.point("praktikum", "Praktikantenplatz", "Aufgaben der Büroleitung", -8, 4, [A("pr_kaffee")], { nav: { label: "Aufgabenboard", tab: "amt" } });
+  r.desk(-8, 2.6, 0);
+  r.monitor(-8, 2.4);
+}
+
+function plenum(r, ctx) {
+  const { g, seats } = ctx;
+  r.sign("DEUTSCHER BUNDESTAG · PLENARSAAL", 0, 3.4, 8);
+  // Halbrund mit Sitzen in Parteifarben (nach Sitzverteilung)
+  const order = Object.keys(seats).sort((a, b) => ["NB", "LR", "VdM", "OL", "SU"].indexOf(a) - ["NB", "LR", "VdM", "OL", "SU"].indexOf(b));
+  const total = order.reduce((s, k) => s + seats[k], 0) || 1;
+  const rows = 5, perRow = [12, 15, 18, 21, 24];
+  const all = perRow.reduce((s, n) => s + n, 0);
+  const colorAt = (k) => {
+    let acc = 0;
+    for (const p of order) {
+      acc += seats[p] / total;
+      if (k <= acc) return PARTIES[p].color;
+    }
+    return "#888888";
+  };
+  let idx = 0;
+  for (let row = 0; row < rows; row++) {
+    const rad = 4 + row * 1.5;
+    for (let i = 0; i < perRow[row]; i++) {
+      const a = Math.PI * (0.08 + (0.84 * i) / (perRow[row] - 1));
+      const sx = -Math.cos(a) * rad, sz = -2 + Math.sin(a) * rad * 0.62;
+      const color = colorAt((idx + 0.5) / all);
+      idx++;
+      // ansteigende Sitzreihen, Sitze zum Rednerpult gedreht
+      const rot = Math.atan2(-sx, -2 - sz - 6);
+      const base = row * 0.26;
+      if (row) r.box(0.95, base, 1.05, "#2c3546", sx, base / 2, sz, { cast: false, rot });
+      r.box(0.56, 0.4, 0.5, color, sx, base + 0.2, sz, { cast: false, rot });
+      r.box(0.56, 0.52, 0.1, color, sx - Math.sin(rot) * 0.26, base + 0.62, sz - Math.cos(rot) * 0.26, { cast: false, rot });
+    }
+  }
+  r.colliders.push({ minX: -10.6, maxX: 10.6, minZ: -1.8, maxZ: 4.8 });
+  // Präsidium und Rednerpult
+  r.box(6, 1.3, 1, "#6b4e33", 0, 0.65, -r.d / 2 + 1.4, { collide: true });
+  r.box(1.1, 1.2, 0.7, "#4b3a2a", 0, 0.6, -r.d / 2 + 3.2, { collide: true });
+  r.plane(textTexture("Bundestag", { size: 44, bg: "#1d2a44" }), 1, 0.3, 0, 1.1, -r.d / 2 + 3.56);
+  r.box(0.1, 4, 6, "#e7c463", -r.w / 2 + 0.25, 2, -4, { cast: false });
+  r.person({ id: "praesidium", name: "Sitzungsleitung", rank: 6, x: 0, z: -r.d / 2 + 0.7, ry: 0, info: "„Das Wort hat die nächste Rednerin bzw. der nächste Redner.“" });
+  ctx.byRank(6, 8).slice(0, 5).forEach((b, i) => r.person({ id: b.id, name: `${b.vorname} ${b.nachname}`, rank: b.rank, accent: b.color, x: -5 + i * 2.5, z: 5 + (i % 2) * 1.2, ry: Math.PI, sit: true, botId: b.id }));
+  r.point("pult", "Rednerpult", "Eine Rede halten", 0, -r.d / 2 + 4.4, [A("mdb_rede"), A("ka_erklaerung"), A("pr_rede")], { nav: { label: "Abstimmungen", tab: "staat", sub: "gesetze" } });
+  r.point("tribuene", g.player.rank >= 6 ? "Dein Platz im Plenum" : "Besuchertribüne", g.player.rank >= 6 ? "Abstimmen, Ausschussarbeit" : "Hier siehst du der Demokratie bei der Arbeit zu.", -r.w / 2 + 2, r.d / 2 - 3.5, [A("mdb_ausschuss")], { nav: { label: "Gesetze und Abstimmungen", tab: "staat", sub: "gesetze" } });
+  r.spawn = { x: 0, z: r.d / 2 - 1.6, ry: Math.PI };
+}
+
+function shop(r, ctx, kind) {
+  const isMarkt = kind === "markt";
+  r.sign(isMarkt ? "DISCOUNTER KESSELBACH" : "KESSEL-QUELLE GETRÄNKE", 0, 3.0, 6);
+  for (let i = 0; i < 3; i++) r.shelf(-5 + i * 4.2, -2.2, 3.6, 0, i + (isMarkt ? 3 : 9));
+  r.shelf(-r.w / 2 + 0.3, 0, 5, Math.PI / 2, 21);
+  r.box(2.2, 0.9, 0.8, "#cfd3d6", 4, 0.45, 4, { collide: true });
+  r.monitor(4, 3.8);
+  r.person({ id: kind + "kasse", name: "Kasse", rank: 1, look: lookFor(kind + "k"), x: 4, z: 3.1, ry: 0, info: isMarkt ? "„Haben Sie eine Payback-Karte?“" : "„Leergut bitte am Automaten.“" });
+  if (isMarkt) {
+    r.box(2.4, 0.85, 1, "#8a6a4a", -5, 0.43, 4.3, { collide: true });
+    for (let i = 0; i < 4; i++) r.box(0.5, 0.3, 0.4, ["#c0392b", "#27ae60", "#f39c12", "#2980b9"][i], -5.9 + i * 0.6, 1.0, 4.3, { cast: false });
+    r.plane(textTexture("TAFEL · DI + FR", { size: 50, bg: "#3e8f5a" }), 2.2, 0.55, -5, 2.4, r.d / 2 - 0.05, Math.PI);
+    r.point("regal", "Regale", "Wocheneinkauf für 10 Mahlzeiten", -0.8, 0, [A("essen", "einkauf"), A("essen", "bioeinkauf")], { nav: { label: "Essen und Vorrat", tab: "leben", sub: "essen" } });
+    r.point("tafel", "Tafel-Ausgabe", "Lebensmittel gegen 2 € Spende (Di + Fr)", -5, 3.1, [A("essen", "tafel")]);
+  } else {
+    r.box(1, 1.8, 0.7, "#2c7a4b", r.w / 2 - 0.6, 0.9, 2, { collide: true });
+    r.plane(screenTexture(["PFAND", "0,25 €"], { size: 46, bg: "#0f2a1c", fg: "#8ff0b5" }), 0.6, 0.35, r.w / 2 - 0.96, 1.3, 2, -Math.PI / 2);
+    r.point("kasse", "Kasse · Dein Arbeitsplatz", "Schicht oder Zusatzschicht", 4, 5, [A("schicht"), A("extraschicht"), A("minijob_suchen")], { nav: { label: "Schichtplan", tab: "amt" } });
+    r.point("pfand", "Pfandautomat", "Pfandflaschen abgeben", r.w / 2 - 1.6, 2, [A("mj_flaschen")]);
+  }
+}
+
+function classroom(r) {
+  r.sign("VOLKSHOCHSCHULE · RAUM 3", 0, 3.0, 5);
+  r.box(4.5, 1.4, 0.06, "#f6f6f2", 0, 1.8, -r.d / 2 + 0.05, { cast: false });
+  r.plane(screenTexture(["Heute: Weiterbildung", "Beginn 9:00 Uhr"], { size: 34, bg: "#f6f6f2", fg: "#1b3b6f" }), 4.2, 1.2, 0, 1.8, -r.d / 2 + 0.1);
+  for (let row = 0; row < 3; row++) for (let i = 0; i < 3; i++) {
+    r.desk(-4 + i * 4, -1 + row * 2.2, 0, "#c9b28c");
+    r.chair(-4 + i * 4, -0.2 + row * 2.2, Math.PI, "#4f7a5a");
+  }
+  r.person({ id: "dozent", name: "Kursleitung", rank: 4, x: 2.8, z: -r.d / 2 + 1.2, ry: 0.4, info: "„Schön, dass Sie da sind. Wir fangen gleich an.“" });
+  r.point("kurs", "Kursraum", "Am heutigen Kurstermin teilnehmen", 6.6, 1, [A("kurs_besuchen")], { nav: { label: "Kursprogramm", tab: "amt" } });
+}
+
+function bank(r) {
+  r.sign("SPARKASSE KESSELBACH", 0, 3.0, 5);
+  for (let i = 0; i < 2; i++) {
+    r.box(3, 1.1, 0.8, "#d0645a", -2 + i * 4.5, 0.55, -3, { collide: true });
+    r.monitor(-2 + i * 4.5, -3.25);
+    r.person({ id: "bank" + i, name: i ? "Kreditberatung" : "Service", rank: 4, x: -2 + i * 4.5, z: -4.2, ry: 0, info: i ? "„Ihre Schufa entscheidet über die Konditionen.“" : "„Was kann ich für Sie tun?“" });
+  }
+  for (let i = 0; i < 2; i++) {
+    r.box(0.8, 1.7, 0.5, "#9aa5b1", -r.w / 2 + 0.4, 0.85, 1 + i * 1.3, { collide: true });
+    r.plane(screenTexture(["GELD", "AUTOMAT"], { size: 40 }), 0.5, 0.36, -r.w / 2 + 0.66, 1.25, 1 + i * 1.3, Math.PI / 2);
+  }
+  r.box(1.2, 1.1, 0.6, "#2b3442", r.w / 2 - 0.5, 0.55, 2, { collide: true });
+  r.plane(screenTexture(["BÖRSE", "LIVE ▲▼"], { size: 40, bg: "#0b1d33", fg: "#ffd36b" }), 1, 0.5, r.w / 2 - 0.82, 1.4, 2, -Math.PI / 2);
+  r.plant(r.w / 2 - 0.8, -r.d / 2 + 0.8);
+  r.point("automat", "Geldautomat", "Kontostand, Rechnungen, Lastschriften", -r.w / 2 + 1.4, 1.6, [], { nav: { label: "Konto öffnen", tab: "leben", sub: "finanzen" } });
+  r.point("service", "Service-Schalter", "Lotto, Überweisungen", -2, -1.8, [A("lotto")], { nav: { label: "Rechnungen", tab: "leben", sub: "finanzen" } });
+  r.point("kredit", "Kreditberatung", "Ratenkredit über 1.000 €", 2.5, -1.8, [A("kredit_aufnehmen", 1000), A("kredit_tilgen")], { nav: { label: "Kredite und Immobilien", tab: "leben", sub: "finanzen" } });
+  r.point("boerse", "Börsenterminal", "Aktien kaufen und verkaufen", r.w / 2 - 1.6, 2, [], { nav: { label: "Börse öffnen", tab: "leben", sub: "boerse" } });
+}
+
+function bar(r, ctx) {
+  r.sign("GASTHAUS GOLDENER HIRSCH", 0, 2.9, 5);
+  r.box(5, 1.1, 0.7, "#6b3f22", -1, 0.55, -r.d / 2 + 1.6, { collide: true });
+  r.box(5, 2.2, 0.4, "#4e2d18", -1, 1.6, -r.d / 2 + 0.2, { cast: false });
+  for (let i = 0; i < 6; i++) r.box(0.12, 0.3, 0.12, ["#2e7d32", "#c62828", "#f9a825"][i % 3], -3 + i * 0.8, 1.35, -r.d / 2 + 0.45, { cast: false });
+  for (let i = 0; i < 4; i++) r.cyl(0.2, 0.75, "#3b2a1a", -3 + i * 1.3, 0.38, -r.d / 2 + 2.4, { collide: false });
+  for (const [x, z] of [[3, 0], [3, 2.6], [-3, 2]]) {
+    r.cyl(0.6, 0.06, "#8a5a34", x, 0.75, z, { collide: true });
+    r.cyl(0.08, 0.72, "#3a2a1a", x, 0.37, z);
+  }
+  r.cyl(0.35, 0.04, "#2c2c2c", r.w / 2 - 0.05, 1.7, -1).rotation.z = Math.PI / 2;
+  r.person({ id: "wirt", name: "Wirtin", rank: 1, x: -1, z: -r.d / 2 + 0.9, ry: 0, info: "„Was darf's sein?“" });
+  ctx.byRank(3, 5).slice(0, 2).forEach((b, i) => r.person({ id: b.id, name: `${b.vorname} ${b.nachname}`, rank: b.rank, accent: b.color, x: 3 + (i ? 0 : 0.9), z: i ? 2.6 + 0.9 : 0, ry: i ? Math.PI : -Math.PI / 2, botId: b.id }));
+  r.point("theke", "Theke", "Ein Feierabendbier oder Kellnern", -1, -r.d / 2 + 2.8, [A("akt", "kneipe"), A("mj_kellnern")]);
+  r.point("stammtisch", "Stammtisch", "Mit Freunden quatschen", -3, 3.4, [A("akt", "freunde")]);
+}
+
+function clinic(r) {
+  r.sign("ÄRZTEHAUS AM PARK · PRAXIS", 0, 3.0, 6);
+  r.box(3, 1.1, 0.8, "#e9eef2", -3, 0.55, -2, { collide: true });
+  r.monitor(-3, -2.25);
+  r.person({ id: "empfang", name: "Empfang", rank: 2, x: -3, z: -3, ry: 0, info: "„Haben Sie Ihre Versichertenkarte dabei?“" });
+  for (let i = 0; i < 5; i++) r.chair(-5 + i * 1.1, 3, Math.PI, "#4f8f8a");
+  r.box(0.2, 2.6, 4, "#cfd8dc", 3, 1.3, -1, { collide: true });
+  r.box(2, 0.7, 0.8, "#f2f2f2", 5.2, 0.35, -2.5, { collide: true });
+  r.plane(textTexture("PSYCHOTHERAPIE", { size: 46 }), 2.2, 0.5, 5.2, 2.6, -r.d / 2 + 0.03);
+  r.person({ id: "aerztin", name: "Praxis Dr. Hahn", rank: 4, x: 5.2, z: -1.2, ry: Math.PI, info: "„Wo drückt der Schuh?“" });
+  r.point("anmeldung", "Anmeldung", "Hausarzt und Krankschreibung", -3, -0.6, [A("akt", "arzt")]);
+  r.point("therapie", "Psychotherapie", "Erstgespräch und Sitzungen", 5.2, 0.2, [A("therapie_suchen"), A("akt", "therapie")]);
+}
+
+function office(r, ctx, kind) {
+  const { g } = ctx;
+  const T = { partei: "PARTEIHAUS · ORTSVEREIN", presse: "REDAKTION TAGESBLATT", ministerien: "KABINETTSSAAL", praesidialamt: "AMTSZIMMER DES PRÄSIDENTEN" }[kind];
+  r.sign(T, 0, 3.0, 6);
+  if (kind === "praesidialamt" || kind === "ministerien") {
+    r.box(6, 0.04, 4, "#6b2f3a", 0, 0.02, 0, { cast: false, mat: lam("#ffffff", { map: carpetTexture([3, 2], kind === "praesidialamt" ? "#6b2f3a" : "#2f4a6b") }) });
+    r.box(5, 0.78, 1.6, "#5a3a22", 0, 0.39, -1, { collide: true });
+    for (let i = -2; i <= 2; i++) {
+      r.chair(i * 1, 0.1, Math.PI, "#3a2a1a");
+      r.chair(i * 1, -2.1, 0, "#3a2a1a");
+    }
+    r.box(0.06, 2.8, 0.06, "#d9d9d9", -r.w / 2 + 1, 1.4, -r.d / 2 + 1);
+    r.plane(textTexture("", { bg: "#e7c463" }), 1, 0.65, -r.w / 2 + 1.55, 2.4, -r.d / 2 + 1, 0);
+  } else {
+    for (let i = 0; i < 4; i++) {
+      r.desk(-5 + (i % 2) * 4, -2 + Math.floor(i / 2) * 3, 0);
+      r.monitor(-5 + (i % 2) * 4, -2.2 + Math.floor(i / 2) * 3);
+      r.chair(-5 + (i % 2) * 4, -1.2 + Math.floor(i / 2) * 3, Math.PI, "#444444");
+    }
+    r.box(3, 0.75, 1.4, "#c9b28c", 4.5, 0.38, 0, { collide: true });
+  }
+  const parties = Object.keys(PARTIES);
+  if (kind === "partei") {
+    parties.forEach((p, i) => r.plane(posterTexture(PARTIES[p].name, "Mitmachen!", PARTIES[p].color), 1.1, 1.55, -r.w / 2 + 0.04, 1.8, -4 + i * 1.8, Math.PI / 2, false));
+    r.point("ortsverein", "Ortsverein", "Parteiversammlung und Netzwerk", 4.5, 1.6, [A("partei_versammlung"), A("partei_flyer")], { nav: { label: "Partei und Wahlkampf", tab: "amt" } });
+    r.point("wahlkampf", "Wahlkampfbüro", "Plakate, Haustürwahlkampf, Spenden", -5, 2.6, [A("wk_plakate"), A("wk_haustuer"), A("wk_spenden")], { nav: { label: "Wahlen", tab: "staat", sub: "wahlen" } });
+  }
+  if (kind === "presse") {
+    r.plane(screenTexture(["+++ EILMELDUNG +++", "Kesselbach aktuell"], { size: 36, bg: "#2a0b0b", fg: "#ffb3b3" }), 3, 1.2, 4.5, 2.3, -r.d / 2 + 0.04);
+    r.person({ id: "chefred", name: "Chefredaktion", rank: 5, x: 4.5, z: -1.2, ry: Math.PI, info: "„Haben Sie ein Statement für uns?“" });
+    r.point("redaktion", "Redaktion", "Pressemitteilung oder Post", 4.5, 1.6, [A("pressemitteilung"), A("social_post", "sachlich"), A("social_post", "emotional")], { nav: { label: "Medienspiegel", tab: "welt", sub: "medien" } });
+  }
+  if (kind === "ministerien") {
+    ctx.byRank(7, 7).slice(0, 4).forEach((b, i) => r.person({ id: b.id, name: `${b.vorname} ${b.nachname}`, rank: 7, accent: b.color, x: -1.5 + i, z: 0.1, ry: Math.PI, sit: true, botId: b.id }));
+    r.point("kabinett", "Kabinettstisch", "Kabinettssitzung, Ressorts", 0, 1.8, [A("mi_kabinett"), A("mi_bewerben"), A("mi_dienstreise")], { nav: { label: "Ministerium", tab: "amt" } });
+  }
+  if (kind === "praesidialamt") {
+    const pid = g.nation.praesidentId;
+    const pr = pid && pid !== "p" ? g.bots.find((b) => b.id === pid) : null;
+    if (pr) r.person({ id: pr.id, name: `${pr.vorname} ${pr.nachname}`, rank: 9, accent: pr.color, x: 0, z: -2.1, ry: 0, sit: true, botId: pr.id });
+    r.person({ id: "protokoll", name: "Protokoll", rank: 6, x: r.w / 2 - 1.5, z: 2, ry: -Math.PI / 2, info: "„Bitte warten Sie, bis Sie aufgerufen werden.“" });
+    r.point("amtszimmer", "Amtszimmer", "Reden, Staatsbesuche, Dekrete", 0, 1.8, [A("pr_rede"), A("pr_staatsbesuch"), A("pr_notstand")], { nav: { label: "Lage der Republik", tab: "staat", sub: "lage" } });
+  }
+}
+
+const SIZES = {
+  jobcenter: [24, 16], rathaus: [20, 16], bundestag: [30, 24], getraenke: [16, 12], markt: [18, 13], vhs: [16, 12],
+  sparkasse: [16, 12], kneipe: [13, 11], arzt: [16, 12], partei: [16, 12], presse: [16, 12], ministerien: [16, 12], praesidialamt: [16, 12],
+};
+const HOME_SIZE = { notunterkunft: [10, 8], eltern: [9, 8], wg: [9, 8], einzimmer: [10, 8], zweizimmer: [12, 9], altbau: [14, 11], penthouse: [16, 12], etw: [14, 11], villa: [18, 13] };
+
+export function buildInterior(id, ctx) {
+  const shadows = ctx.shadows;
+  const hid = ctx.g.player.housing;
+  const [w, d] = id === "home" ? HOME_SIZE[hid] || [10, 8] : SIZES[id] || [16, 12];
+  const floors = {
+    jobcenter: tileFloorTexture([w / 2, d / 2], "#cfd6dc", "#bfc8cf"),
+    rathaus: woodFloorTexture([w / 3, d / 3], "#8a6040"),
+    bundestag: carpetTexture([w / 3, d / 3], "#2d4d7a"),
+    getraenke: tileFloorTexture([w / 2, d / 2], "#e1dccf", "#d3cdbe"),
+    markt: tileFloorTexture([w / 2, d / 2], "#e8e8e2", "#d9d9d2"),
+    vhs: woodFloorTexture([w / 3, d / 3], "#b8946a"),
+    sparkasse: tileFloorTexture([w / 2, d / 2], "#e9e4de", "#d6d0c8"),
+    kneipe: woodFloorTexture([w / 3, d / 3], "#6e4a2c"),
+    arzt: tileFloorTexture([w / 2, d / 2], "#eef3f5", "#e1e8eb"),
+    home: hid === "notunterkunft" ? tileFloorTexture([w / 2, d / 2], "#b8b8b0", "#a9a9a0") : woodFloorTexture([w / 3, d / 3], ["penthouse", "villa"].includes(hid) ? "#c9a57a" : "#a77b52"),
+  };
+  const walls = { bundestag: "#e9e6de", kneipe: "#c9a77c", home: hid === "notunterkunft" ? "#d7d8d2" : "#efe8dc", praesidialamt: "#f2ecdf", rathaus: "#efe6d3" };
+  const r = new Room({ w, d, h: id === "bundestag" ? 5 : 3.6, floorTex: floors[id] || woodFloorTexture([w / 3, d / 3]), wall: walls[id] || "#ebe7de", shadows });
+  const helpers = {
+    ...ctx,
+    waiting: ctx.g.bots.filter((b) => b.rank <= 1 && ["eingereicht", "pruefung", "nachforderung"].includes(b.bg.status)).concat(ctx.g.bots.filter((b) => b.rank === 0)).filter((b, i, a) => a.indexOf(b) === i),
+    byRank: (min, max = min) => ctx.g.bots.filter((b) => b.rank >= min && b.rank <= max && b.blockedUntil <= ctx.g.day),
+  };
+  if (id === "jobcenter") jobcenter(r, helpers);
+  else if (id === "home") home(r, helpers);
+  else if (id === "rathaus") rathaus(r, helpers);
+  else if (id === "bundestag") plenum(r, helpers);
+  else if (id === "getraenke" || id === "markt") shop(r, helpers, id);
+  else if (id === "vhs") classroom(r, helpers);
+  else if (id === "sparkasse") bank(r, helpers);
+  else if (id === "kneipe") bar(r, helpers);
+  else if (id === "arzt") clinic(r, helpers);
+  else office(r, helpers, id);
+  return r;
+}
+
+export const HAS_INTERIOR = new Set(["jobcenter", "home", "rathaus", "bundestag", "getraenke", "markt", "vhs", "sparkasse", "kneipe", "arzt", "partei", "presse", "ministerien", "praesidialamt"]);

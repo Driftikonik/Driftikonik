@@ -48,15 +48,15 @@ export function nearestRoadZ(z) {
 
 // Aussehen des Zuhauses je nach Wohnung im Spiel
 export const HOME_STYLE = {
-  notunterkunft: { h: 4, w: 14, color: "#8b9096", roof: "#4d5257", sign: "NOTUNTERKUNFT" },
-  eltern: { h: 7, w: 11, color: "#d8c5a5", roof: "#7a4b32", sign: "ELTERNHAUS" },
-  wg: { h: 12, w: 12, color: "#b98f6b", roof: "#5a3d2b", sign: "WG" },
-  einzimmer: { h: 15, w: 12, color: "#a8b5c0", roof: "#56626d", sign: "APARTMENTS" },
-  zweizimmer: { h: 12, w: 12, color: "#c8b38b", roof: "#6b5a3a", sign: "WOHNHAUS" },
-  altbau: { h: 14, w: 12, color: "#e3d3b1", roof: "#8c5b3f", sign: "ALTBAU" },
-  penthouse: { h: 24, w: 12, color: "#9fb4c9", roof: "#405569", sign: "PENTHOUSE" },
-  etw: { h: 14, w: 12, color: "#cfd8dc", roof: "#5d6a70", sign: "EIGENTUM" },
-  villa: { h: 6, w: 16, color: "#f1ede3", roof: "#6f6a5c", sign: "VILLA" },
+  notunterkunft: { h: 4.5, w: 14, color: "#8b9096", roof: "#4d5257", sign: "NOTUNTERKUNFT", facade: "classic" },
+  eltern: { h: 7, w: 11, color: "#d8c5a5", roof: "#7a4b32", sign: "ELTERNHAUS", facade: "old" },
+  wg: { h: 12, w: 12, color: "#b98f6b", roof: "#5a3d2b", sign: "WG", facade: "classic" },
+  einzimmer: { h: 15, w: 12, color: "#a8b5c0", roof: "#56626d", sign: "APARTMENTS", facade: "classic" },
+  zweizimmer: { h: 11, w: 12, color: "#c8b38b", roof: "#6b4a32", sign: "WOHNHAUS", facade: "old" },
+  altbau: { h: 14, w: 12, color: "#e3d3b1", roof: "#8c5b3f", sign: "ALTBAU", facade: "old" },
+  penthouse: { h: 26, w: 12, color: "#9fb4c9", roof: "#405569", sign: "PENTHOUSE", facade: "glass" },
+  etw: { h: 14, w: 12, color: "#cfd8dc", roof: "#5d6a70", sign: "EIGENTUM", facade: "glass" },
+  villa: { h: 6.5, w: 16, color: "#f1ede3", roof: "#6f6a5c", sign: "VILLA", facade: "classic" },
 };
 
 // Wohin die Mitspieler je nach Rang gehen

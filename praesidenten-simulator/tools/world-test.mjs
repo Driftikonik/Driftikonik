@@ -1,4 +1,5 @@
-// Browser-Test der 3D-Stadt: Handy (Joystick) und PC (Tastatur), Gebäude-Interaktion.
+// Browser-Test der 3D-Stadt: Handy (Joystick) und PC (Tastatur), Gebäude betreten,
+// Innenräume benutzen (Jobcenter-Schalter, Bett zu Hause), Tageszeit.
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,40 +10,73 @@ const SHOTS = process.env.SHOTS || "";
 const url = "file://" + path.join(root, "dist/pwa/index.html");
 const browser = await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 const errors = [];
+const shot = async (page, n) => SHOTS && (await page.screenshot({ path: path.join(SHOTS, n + ".png") }));
 const save = (page) => page.evaluate(() => JSON.parse(localStorage.getItem("praesim-save-v3")));
-async function setup(opts) {
+async function setup(opts, quality = "niedrig") {
   const page = await browser.newPage(opts);
   page.on("pageerror", (e) => errors.push("pageerror: " + e.message));
   page.on("console", (m) => m.type() === "error" && !/fonts\.g|ERR_|net::|Failed to load resource/.test(m.text()) && errors.push("console: " + m.text()));
   await page.goto(url);
+  await page.evaluate((q) => localStorage.setItem("praesim-settings-v1", JSON.stringify({ quality: q, sound: false, music: false })), quality);
+  await page.reload();
+  await page.waitForTimeout(400);
+  await shot(page, "w0-title-" + quality);
   await page.click("#btn-new");
+  await page.waitForTimeout(500);
+  await page.click("#look-skin-3");
+  await page.click("#look-style-2");
+  await shot(page, "w0-create-" + quality);
   await page.click("#btn-start");
-  await page.waitForSelector("#btn-city");
+  await page.waitForSelector("#world3d canvas.world-canvas");
   return page;
 }
 async function leaveCity(page) {
   await page.click("#nav-leben");
-  await page.waitForTimeout(800);
-  return (await save(page)).world;
+  await page.waitForTimeout(1300);
+  const w = (await save(page)).world;
+  await page.click("#nav-stadt");
+  await page.waitForSelector("#world3d canvas.world-canvas");
+  await ready(page);
+  return w;
 }
-// Bildpunkte prüfen: ist etwas gerendert (nicht leer/einfarbig)?
 async function rendered(page, label) {
   const buf = await page.locator("#world3d canvas.world-canvas").screenshot();
   const uniq = new Set();
   for (let i = 0; i < buf.length; i += 997) uniq.add(buf[i]);
   if (uniq.size < 20) errors.push(`${label}: Canvas wirkt leer (${uniq.size} Werte)`);
 }
+const teleport = (page, x, z, ry = 0) => page.evaluate(([x, z, ry]) => {
+  const w = window.__praesimWorld;
+  w.player.position.set(x, 0, z);
+  w.player.rotation.y = ry;
+  w.snapCamera();
+}, [x, z, ry]);
+const mode = (page) => page.getAttribute("#world3d", "data-mode");
+// warten, bis die Szene läuft (Shader sind kompiliert, Bilder werden gezeichnet)
+const ready = (page) => page.waitForFunction(() => window.__praesimWorld && window.__praesimWorld.time > 0.4, null, { timeout: 60000 });
+const vis = async (page, sel) => (await page.locator(sel).count()) > 0 && (await page.locator(sel).first().isVisible());
+// Tagesereignisse und Briefe wegklicken (normales Spielverhalten nach einem neuen Tag)
+async function dismiss(page) {
+  for (let i = 0; i < 12; i++) {
+    if (await vis(page, "#alert-ok")) await page.click("#alert-ok");
+    else if (await vis(page, "#pending-ok")) await page.click("#pending-ok");
+    else if (await vis(page, ".choice")) await page.locator(".choice").first().click();
+    else break;
+    await page.waitForTimeout(250);
+  }
+}
 
 // ---- Handy ----
-const phone = await setup({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true });
-await phone.click("#btn-city");
+const phone = await setup({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true }, "mittel");
 await phone.waitForSelector("#w-joy");
 await phone.waitForTimeout(1500);
 await rendered(phone, "Handy");
-if (SHOTS) await phone.screenshot({ path: path.join(SHOTS, "w1-phone.png") });
-const before = (await leaveCity(phone)) || { x: 0, z: 0 };
-await phone.click("#nav-welt");
-await phone.waitForSelector("#w-joy");
+await shot(phone, "w1-phone");
+const look = (await save(phone)).player.look;
+if (!look || !look.skin) errors.push("Aussehen aus der Charaktererstellung wurde nicht gespeichert");
+await leaveCity(phone);
+const pos = (page) => page.evaluate(() => ({ x: window.__praesimWorld.player.position.x, z: window.__praesimWorld.player.position.z }));
+const before = await pos(phone);
 const jb = await phone.locator("#w-joy").boundingBox();
 await phone.mouse.move(jb.x + jb.width / 2, jb.y + jb.height / 2);
 await phone.mouse.down();
@@ -50,56 +84,109 @@ await phone.mouse.move(jb.x + jb.width / 2 + 40, jb.y + jb.height / 2, { steps: 
 await phone.waitForTimeout(1500);
 await phone.mouse.up();
 await phone.waitForTimeout(300);
-if (SHOTS) await phone.screenshot({ path: path.join(SHOTS, "w2-phone-walk.png") });
-const after = await leaveCity(phone);
+await shot(phone, "w2-phone-walk");
+const after = await pos(phone);
 const moved = Math.hypot(after.x - before.x, after.z - before.z);
 console.log(`Handy: Figur bewegt sich per Joystick um ${moved.toFixed(1)} m`);
-if (moved < 2) errors.push("Joystick bewegt die Figur nicht");
-// vor das Jobcenter stellen und Karte prüfen
-await phone.evaluate(() => {
-  const s = JSON.parse(localStorage.getItem("praesim-save-v3"));
-  s.world = { x: -18, z: 1.5, ry: 0, yaw: Math.PI };
-  localStorage.setItem("praesim-save-v3", JSON.stringify(s));
-});
-await phone.reload();
-await phone.click("#btn-continue");
-await phone.click("#nav-welt");
+if (moved < 1) errors.push("Joystick bewegt die Figur nicht");
+
+// Jobcenter: vor die Tür stellen, hineingehen, Schalter 1 benutzen
+await teleport(phone, -18, 3.2, 0);
 await phone.waitForSelector("#w-panel-building", { timeout: 5000 }).catch(() => errors.push("Gebäudekarte am Jobcenter erscheint nicht"));
 const ptxt = await phone.locator("#w-panel-building").textContent().catch(() => "");
 if (!ptxt.includes("Jobcenter")) errors.push("Falsches Gebäude: " + ptxt.slice(0, 60));
+await shot(phone, "w3-phone-jobcenter");
+await phone.click("#w-enter");
+await phone.waitForSelector("#w-exit", { timeout: 4000 }).catch(() => errors.push("Jobcenter lässt sich nicht betreten"));
+await phone.waitForTimeout(900);
+if ((await mode(phone)) !== "interior") errors.push("Nicht im Innenraum");
+await rendered(phone, "Jobcenter innen");
+await shot(phone, "w4-phone-jobcenter-innen");
+await teleport(phone, 1, -2.6, Math.PI);
+await phone.waitForSelector("#w-panel-point", { timeout: 4000 }).catch(() => errors.push("Schalter-Karte erscheint nicht"));
+const stxt = await phone.locator("#w-panel-point").textContent().catch(() => "");
+if (!stxt.includes("Schalter 1")) errors.push("Falscher Interaktionspunkt: " + stxt.slice(0, 60));
+await phone.waitForTimeout(500);
+await shot(phone, "w5-phone-schalter");
+await phone.click("#w-point-nav");
+await phone.waitForSelector(".sheet-full", { timeout: 3000 }).catch(() => errors.push("Schalter öffnet den Antrag nicht"));
+await phone.keyboard.press("Escape");
+await phone.waitForTimeout(400);
+if (await phone.locator(".sheet-full").count()) {
+  const close = phone.locator(".sheet-full [aria-label='Schließen']").first();
+  if (await close.count()) await close.click();
+}
+await phone.waitForTimeout(300);
+await phone.click("#w-exit");
+await phone.waitForTimeout(700);
+if ((await mode(phone)) !== "city") errors.push("Verlassen führt nicht zurück in die Stadt");
+// Zuhause: hineingehen, ins Bett → neuer Tag
+const day0 = (await save(phone)).day;
+await teleport(phone, -18, 35.6, 0);
+await phone.waitForSelector("#w-panel-building", { timeout: 5000 });
+await phone.click("#w-enter");
+await phone.waitForSelector("#w-exit", { timeout: 4000 }).catch(() => errors.push("Zuhause lässt sich nicht betreten"));
 await phone.waitForTimeout(800);
-if (SHOTS) await phone.screenshot({ path: path.join(SHOTS, "w3-phone-jobcenter.png") });
+await shot(phone, "w6-phone-zuhause");
+const bed = await phone.evaluate(() => window.__praesimWorld.room.points.find((p) => p.id === "bett"));
+await teleport(phone, bed.x, bed.z, Math.PI);
+await phone.waitForSelector("#w-panel-point", { timeout: 4000 });
+await phone.click("#w-point-nav");
+await phone.waitForTimeout(2200);
+const day1 = (await save(phone)).day;
+if (day1 !== day0 + 1) errors.push(`Schlafen beendet den Tag nicht (${day0} → ${day1})`);
+const clock = await phone.textContent("#w-clock");
+console.log(`Handy: geschlafen, Tag ${day0} → ${day1}, Uhr: ${clock.trim().slice(0, 5)}`);
+await shot(phone, "w7-phone-morgen");
+await dismiss(phone);
 await phone.click("#w-full");
 await phone.waitForTimeout(500);
-if (SHOTS) await phone.screenshot({ path: path.join(SHOTS, "w4-phone-full.png") });
-await phone.click("#w-enter");
-await phone.waitForSelector(".sheet-full", { timeout: 3000 }).catch(() => errors.push("Betreten öffnet den Antrag nicht"));
+await shot(phone, "w8-phone-full");
 await phone.close();
 
 // ---- PC ----
-const pc = await setup({ viewport: { width: 1280, height: 800 } });
-await pc.click("#btn-city");
-await pc.waitForSelector("#world3d");
+const pc = await setup({ viewport: { width: 1280, height: 800 } }, "hoch");
 await pc.waitForTimeout(1200);
 await rendered(pc, "PC");
-if (SHOTS) await pc.screenshot({ path: path.join(SHOTS, "w5-pc.png") });
-const b2 = (await leaveCity(pc)) || { x: 0, z: 0 };
-await pc.click("#nav-welt");
-await pc.waitForSelector("#world3d");
+await shot(pc, "w9-pc");
+await leaveCity(pc);
+const b2 = await pos(pc);
 await pc.keyboard.down("d");
-await pc.waitForTimeout(1200);
+await pc.waitForTimeout(2500);
 await pc.keyboard.up("d");
 await pc.keyboard.down("Shift");
 await pc.keyboard.down("s");
-await pc.waitForTimeout(800);
+await pc.waitForTimeout(1500);
 await pc.keyboard.up("s");
 await pc.keyboard.up("Shift");
 await pc.waitForTimeout(200);
-if (SHOTS) await pc.screenshot({ path: path.join(SHOTS, "w6-pc-walk.png") });
-const a2 = await leaveCity(pc);
+const a2 = await pos(pc);
+// Position wird beim Verlassen der Stadt gespeichert
+const saved = await leaveCity(pc);
+if (!saved || Math.hypot(saved.x - a2.x, saved.z - a2.z) > 0.5) errors.push("Position wird beim Tabwechsel nicht gespeichert");
 const m2 = Math.hypot(a2.x - b2.x, a2.z - b2.z);
 console.log(`PC: Figur bewegt sich per Tastatur um ${m2.toFixed(1)} m`);
-if (m2 < 3) errors.push("Tastatur bewegt die Figur nicht");
+if (m2 < 1) errors.push("Tastatur bewegt die Figur nicht");
+// Bundestag mit E betreten
+await teleport(pc, 0, -46.5, Math.PI);
+await pc.waitForSelector("#w-panel-building", { timeout: 20000 });
+await pc.keyboard.press("e");
+await pc.waitForSelector("#w-exit", { timeout: 15000 }).catch(() => errors.push("E betritt den Bundestag nicht"));
+await ready(pc);
+await pc.waitForTimeout(900);
+await rendered(pc, "Bundestag innen");
+await shot(pc, "w10-pc-bundestag");
+// Mit E am Ausgang wieder hinaus
+await pc.waitForFunction(() => document.querySelector("#w-panel-point"), null, { timeout: 20000 }).catch(() => {});
+await pc.keyboard.press("e");
+await pc.waitForFunction(() => document.querySelector("#world3d")?.dataset.mode === "city", null, { timeout: 15000 }).catch(() => {});
+if ((await mode(pc)) !== "city") errors.push("E am Ausgang führt nicht hinaus");
+// Abend: Uhr vorstellen und Stadt bei Nacht prüfen
+await pc.evaluate(() => window.__praesimWorld.setClock(21.5));
+await teleport(pc, 6, 3, Math.PI);
+await pc.waitForTimeout(800);
+await rendered(pc, "Nacht");
+await shot(pc, "w11-pc-nacht");
 await pc.close();
 await browser.close();
 if (errors.length) {

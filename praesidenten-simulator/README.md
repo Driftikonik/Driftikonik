@@ -259,17 +259,38 @@ Weitere Bereiche: Live-Inspektor aller elf Spieler mit allen Werten (auch geheim
 
 ## 3D-Stadt und Multiplayer
 
-**Welt → 3D-Stadt** (oder „In der 3D-Stadt herumlaufen“ in der Übersicht): begehbare Stadt Kesselbach mit 14 Gebäuden, Bürgerpark mit See, Minikarte und Vollbild. Dein Zuhause sieht aus wie deine Wohnung im Spiel (Notunterkunft, WG, Altbau, Penthouse, Villa …). Die zehn Mitspieler laufen als Figuren über das Straßennetz zu den Orten, die zu ihrem Rang passen. An goldenen Ringen vor den Eingängen kannst du Spielaktionen direkt ausführen (z. B. Schicht im Getränkemarkt, Tafel, Kurs an der VHS, Schlafen = Tag beenden) oder den passenden Bereich öffnen.
+Das Spiel startet direkt in der **3D-Stadt Kesselbach** (Tab „Stadt“ ganz links im Dock). Alle Menüs (Leben, Amt, Staat, Welt, Post) bleiben daneben erhalten; in den Einstellungen lässt sich die Startansicht auf „Leben“ umstellen.
+
+- **Begehbare Gebäude:** Jobcenter (Wartenummer, Schalter 1 = Antrag, Schalter 2 = Leistungsabteilung, Zimmer 1.08 = Termine), Zuhause (Bett = Tag beenden, Küche, Laptop, Sofa, Briefkasten, Partner/in und Kind), Rathaus mit Ratssaal, Bundestag mit Plenarsaal (Sitze in den Farben der aktuellen Sitzverteilung, Rednerpult), Getränkemarkt, Discounter mit Tafel, VHS, Sparkasse (Geldautomat, Kreditberatung, Börsenterminal), Kneipe, Ärztehaus, Parteihaus, Redaktion, Kabinettssaal und Präsidialamt. Drinnen markieren goldene Ringe die Stellen, an denen du etwas tun kannst; die Kamera blendet Wände automatisch aus (Puppenhaus-Ansicht).
+- **Figuren:** Arme, Beine, Lauf- und Rennanimation. Die Kleidung wechselt mit dem Rang (Kapuzenpulli → Arbeitsweste → Hemd → Lanyard → Sakko → Amtskette → Anzug → Präsidentenschärpe). Aussehen (Hautton, Haare, Frisur, Kleidung) wählst du in der Charaktererstellung mit 3D-Vorschau.
+- **Lebendige Stadt:** Tageszeit mit Sonnenstand, Abendrot und Sternenhimmel (ein neuer Spieltag beginnt um 7 Uhr), beleuchtete Fenster und Straßenlaternen bei Nacht, Schatten, Autos mit Rechtsverkehr (halten vor Fußgängern), Passanten, Enten auf dem See, Springbrunnen, wehende Flaggen und Wahlplakate (bei eigener Kandidatur mit deinem Namen).
+- **Grafikqualität** in den Einstellungen: Automatisch, Hoch (Schatten 2048, 14 Autos), Mittel (Schatten 1024), Niedrig (ohne Schatten, schont den Akku).
+- Das Titelbild zeigt einen Kameraflug über Kesselbach im Zeitraffer.
 
 | Steuerung | Handy | PC |
 | --- | --- | --- |
 | Laufen | Joystick links unten | WASD oder Pfeiltasten |
 | Rennen | Joystick ganz nach außen | Shift |
 | Kamera | auf dem Bild wischen | Maus ziehen, Mausrad zoomt |
-| Betreten | Knopf in der Karte | E |
+| Betreten / Benutzen | Knopf in der Karte | E |
+| Verlassen | „Verlassen“ oben links oder Ausgang | E am Ausgang |
 | Vollbild | Knopf unter der Minikarte | F |
 
-Code: `src/world/` (`layout.js` Stadtplan, `CityWorld.js` Three.js-Szene, `controls.js` Steuerung, `World3D.jsx` Oberfläche). Online-Spieler sind vorbereitet: `CityWorld.upsertRemote / remoteState / removeRemote`.
+Code in `src/world/`:
+
+| Datei | Inhalt |
+| --- | --- |
+| `layout.js` | Stadtplan: Straßen, Gebäude, Eingänge, Laufziele der Mitspieler |
+| `city.js` | Stadtbau: Fassaden, Dächer, Gehwege, Zebrastreifen, Laternen, Bänke, Brunnen, Bäume, See, Plakate |
+| `textures.js` | prozedurale Texturen (Fassaden mit Nachtlicht, Asphalt, Gras, Böden, Schilder) |
+| `sky.js` | Himmel, Sonne, Sterne, Licht je Uhrzeit |
+| `traffic.js` | Autoverkehr (InstancedMesh) |
+| `characters.js` | Spielfiguren mit Rangkleidung und Animationen |
+| `interiors.js` | alle Innenräume mit Möbeln, Personen und Interaktionspunkten |
+| `CityWorld.js` | Szene, Kamera mit Kollision, Innenräume betreten/verlassen, Online-Spieler |
+| `World3D.jsx`, `Backdrop.jsx`, `avatar.js` | Oberfläche, Titel-Hintergrund, Avatar-Vorschau |
+
+Online-Spieler sind vorbereitet: `CityWorld.upsertRemote(id, name, look, rank) / remoteState(id, x, z, ry, anim) / removeRemote(id)`.
 
 Die Schritt-für-Schritt-Anleitung steht in [`docs/3D-MULTIPLAYER.md`](docs/3D-MULTIPLAYER.md). Ein getesteter Socket.io-Server liegt in `server/`:
 

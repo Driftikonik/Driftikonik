@@ -2,6 +2,22 @@ import React, { useState } from "react";
 import * as D from "../data.js";
 import { pick, fmtEUR } from "../util.js";
 import { Btn, Icon, Field, Meter, Chip } from "../ui.jsx";
+import { SKINS, HAIRS, TOPS } from "../world/characters.js";
+import { AvatarCanvas } from "../world/Backdrop.jsx";
+
+const STYLES = ["Kurz", "Mittel", "Lang"];
+function Swatches({ id, label, list, value, onChange }) {
+  return (
+    <div className="mb-2.5">
+      <span className="field-label block mb-1">{label}</span>
+      <div className="swatches" role="radiogroup" aria-label={label}>
+        {list.map((c, i) => (
+          <button key={c} type="button" role="radio" aria-checked={value === c} aria-label={`${label} ${i + 1}`} className={`swatch ${value === c ? "on" : ""}`} style={{ background: c }} onClick={() => onChange(c)} id={`${id}-${i}`} />
+        ))}
+      </div>
+    </div>
+  );
+}
 
 export function CreateScreen({ onBack, onStart }) {
   const [vorname, setVorname] = useState(pick(D.FIRST));
@@ -9,6 +25,8 @@ export function CreateScreen({ onBack, onStart }) {
   const [alter, setAlter] = useState(29);
   const [bgId, setBg] = useState("strasse");
   const [diffId, setDiff] = useState("normal");
+  const [look, setLook] = useState(() => ({ skin: pick(SKINS), hair: pick(HAIRS), top: pick(TOPS), style: Math.floor(Math.random() * 3) }));
+  const upd = (k) => (v) => setLook((l) => ({ ...l, [k]: v }));
   const B = D.BACKGROUNDS[bgId];
   const Df = D.DIFFS[diffId];
   const money = Math.round(B.stats.money < 0 ? B.stats.money * (2 - Df.moneyMul) : B.stats.money * Df.moneyMul + Df.moneyAdd);
@@ -44,6 +62,29 @@ export function CreateScreen({ onBack, onStart }) {
             <input id="c-alter" type="range" min="18" max="65" value={alter} onChange={(e) => setAlter(Number(e.target.value))} className="range" />
             <span className="text-[11.5px] text-mute">{alter < 23 ? "Jung: mehr Gesundheit, weniger Ansehen." : alter > 45 ? "Erfahren: mehr Ansehen und Netzwerk, weniger Gesundheit." : "Ausgewogen."}</span>
           </label>
+        </section>
+
+        <section className="card mb-3" id="c-look">
+          <h2 className="h3 mb-3 flex items-center gap-2">
+            <Icon name="smile" className="text-acc" /> Aussehen
+          </h2>
+          <div className="look-grid">
+            <AvatarCanvas look={look} name={vorname + nachname} />
+            <div className="min-w-0">
+              <Swatches id="look-skin" label="Hautton" list={SKINS} value={look.skin} onChange={upd("skin")} />
+              <Swatches id="look-hair" label="Haarfarbe" list={HAIRS} value={look.hair} onChange={upd("hair")} />
+              <span className="field-label block mb-1">Frisur</span>
+              <div className="flex gap-1.5 mb-2.5 flex-wrap">
+                {STYLES.map((n, i) => (
+                  <button key={n} type="button" className={`chip-btn ${look.style === i ? "on" : ""}`} onClick={() => upd("style")(i)} id={`look-style-${i}`} aria-pressed={look.style === i}>
+                    {n}
+                  </button>
+                ))}
+              </div>
+              <Swatches id="look-top" label="Kleidung" list={TOPS} value={look.top} onChange={upd("top")} />
+            </div>
+          </div>
+          <p className="text-[12px] text-mute mt-1">Mit jedem Aufstieg ändert sich deine Kleidung: vom Kapuzenpulli bis zur Präsidentenschärpe.</p>
         </section>
 
         <section className="card mb-3">
@@ -104,7 +145,7 @@ export function CreateScreen({ onBack, onStart }) {
         </section>
       </div>
       <div className="create-cta">
-        <Btn onClick={() => ok && onStart({ vorname: vorname.trim(), nachname: nachname.trim(), alter, bgId, diffId })} disabled={!ok} className="w-full" id="btn-start">
+        <Btn onClick={() => ok && onStart({ vorname: vorname.trim(), nachname: nachname.trim(), alter, bgId, diffId, look })} disabled={!ok} className="w-full" id="btn-start">
           <Icon name="play" /> Leben in Kesselbach beginnen
         </Btn>
         <p className="text-center text-[11.5px] text-mute mt-1.5">Spieleentwickler: {D.DEVELOPER}</p>

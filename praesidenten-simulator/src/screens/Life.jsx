@@ -90,7 +90,7 @@ function Overview() {
           </div>
         </div>
       </Card>
-      <button className="city-cta" onClick={() => { ctx.setTab("welt"); ctx.setSub("welt", "stadt"); }} id="btn-city">
+      <button className="city-cta" onClick={() => ctx.setTab("stadt")} id="btn-city">
         <span className="city-cta-ico">
           <Icon name="globe" size={20} />
         </span>

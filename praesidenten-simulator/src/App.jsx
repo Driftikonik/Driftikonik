@@ -20,6 +20,7 @@ import { LifeTab } from "./screens/Life.jsx";
 import { AmtTab } from "./screens/Amt.jsx";
 import { StaatTab } from "./screens/Staat.jsx";
 import { WeltTab } from "./screens/Welt.jsx";
+import { World3D } from "./world/World3D.jsx";
 import { PostTab, LetterModal } from "./screens/Post.jsx";
 import { BgForm } from "./screens/BgForm.jsx";
 import { PendingModal, AlertOverlay } from "./screens/Overlays.jsx";
@@ -52,7 +53,7 @@ const store = {
     }
   },
 };
-const DEFAULT_SETTINGS = { sound: true, volume: 0.6, music: true, haptics: true, timeflow: 0, bigText: false };
+const DEFAULT_SETTINGS = { sound: true, volume: 0.6, music: true, haptics: true, timeflow: 0, bigText: false, quality: "auto", startView: "stadt" };
 
 // Misst die Höhe eines Elements und stellt sie als CSS-Variable bereit (--dock-h, --top-h)
 function useMeasureVar(ref, name, deps) {
@@ -84,7 +85,7 @@ export default function App({ initial }) {
   const gref = useRef(saved);
   const [screen, setScreen] = useState(initial?.screen === "game" && saved ? "game" : "title");
   const [settings, setSettings] = useState(() => ({ ...DEFAULT_SETTINGS, ...(store.get(SET_KEY) || {}) }));
-  const [tab, setTab] = useState(initial?.tab || "leben");
+  const [tab, setTab] = useState(() => initial?.tab || ({ ...DEFAULT_SETTINGS, ...(store.get(SET_KEY) || {}) }.startView === "leben" ? "leben" : "stadt"));
   const [toasts, setToasts] = useState([]);
   const [formOpen, setFormOpen] = useState(false);
   const [letter, setLetter] = useState(null);
@@ -207,7 +208,7 @@ export default function App({ initial }) {
     const ng = newGame(opts);
     gref.current = ng;
     setG(ng);
-    setTab("leben");
+    setTab(settings.startView === "leben" ? "leben" : "stadt");
     setSubState({});
     setScreen("game");
     playSfx("levelup");
@@ -281,9 +282,22 @@ export default function App({ initial }) {
     <GameCtx.Provider value={ctx}>
       {/* Spielfeld – während die Admin-Konsole offen ist, wird es nicht gerendert */}
       {!admin && (
-        <div className="app">
+        <div className={`app ${tab === "stadt" ? "app-world" : ""}`}>
           <Header ref={topRef} g={g} onMenu={() => setMenu(true)} settings={settings} setSettings={setSettings} />
-          <main className="content" id="main">
+          {tab === "stadt" && (
+            <div className="world-page" id="main">
+              {blocked && (
+                <div className="world-banner">
+                  <Icon name="bed" size={15} /> <b className="truncate">{p.blockReason}</b>
+                  <button className="world-banner-btn" onClick={() => nextDay(p.blockedUntil - g.day)}>
+                    Vorspulen
+                  </button>
+                </div>
+              )}
+              <World3D />
+            </div>
+          )}
+          {tab !== "stadt" && <main className="content" id="main">
             {blocked && (
               <div className="banner banner-warn">
                 <Icon name="bed" size={18} />
@@ -304,7 +318,7 @@ export default function App({ initial }) {
             <footer className="credits-foot">
               {D.GAME_TITLE} · Spieleentwickler: <b>{D.DEVELOPER}</b> · v{D.VERSION}
             </footer>
-          </main>
+          </main>}
           <Dock ref={dockRef} g={g} tab={tab} setTab={setTab} onNext={nextDay} choiceOpen={choiceOpen} onCredit={openAdmin} flash={dayFlash} />
         </div>
       )}
@@ -373,6 +387,7 @@ const Dock = React.forwardRef(function Dock({ g, tab, setTab, onNext, choiceOpen
   const p = g.player;
   const unread = g.mail.filter((m) => !m.read).length;
   const items = [
+    { id: "stadt", label: "Stadt", icon: "globe" },
     { id: "leben", label: "Leben", icon: "home" },
     { id: "amt", label: D.RANKS[p.rank].amt, icon: "briefcase", badge: p.rank === 3 ? g.akten.length : p.rank === 2 ? g.tasks.length : 0 },
     { id: "staat", label: "Staat", icon: "landmark", badge: g.crises.length },
