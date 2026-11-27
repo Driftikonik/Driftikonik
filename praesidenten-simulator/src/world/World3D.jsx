@@ -14,6 +14,7 @@ import { fmtClock } from "./sky.js";
 import { attachControls } from "./controls.js";
 import { lookFor } from "./characters.js";
 import * as L from "./layout.js";
+import { worldStatus } from "../game/status.js";
 
 export const TIER_COLOR = ["#e9a23b", "#3fbcac", "#a3c95c", "#79a3f3", "#e7c463"];
 const RANK_GATE = /^(Ab Rang|Nur als|In deinem Rang|Nur als Stadtoberhaupt)/;
@@ -61,6 +62,25 @@ function drawMinimap(cv, world) {
     x.arc(P(r.mesh.position.x), P(r.mesh.position.z), 2.4, 0, Math.PI * 2);
     x.fill();
   }
+  if (world.wp) {
+    const d = L.door(L.byId[world.wp.target]);
+    const pulse = 4 + Math.sin(performance.now() / 220) * 1.2;
+    x.fillStyle = "rgba(255,211,107,0.35)";
+    x.beginPath();
+    x.arc(P(d.x), P(d.z), pulse + 3, 0, Math.PI * 2);
+    x.fill();
+    x.fillStyle = "#ffd36b";
+    x.strokeStyle = "#171204";
+    x.lineWidth = 1.4;
+    x.beginPath();
+    x.moveTo(P(d.x), P(d.z) - 5);
+    x.lineTo(P(d.x) + 4, P(d.z));
+    x.lineTo(P(d.x), P(d.z) + 5);
+    x.lineTo(P(d.x) - 4, P(d.z));
+    x.closePath();
+    x.fill();
+    x.stroke();
+  }
   const p = world.player.position;
   x.save();
   x.translate(P(p.x), P(p.z));
@@ -91,7 +111,7 @@ function posterList(g) {
   return list;
 }
 
-export function World3D() {
+export function World3D({ active = true, objective = null, onReady, topButtons = null }) {
   const ctx = useGame();
   const { g, run, setTab, setSub, openForm, nextDay, info, toast, settings, sfx } = ctx;
   const wrapRef = useRef(null);
@@ -106,8 +126,15 @@ export function World3D() {
   const [hud, setHud] = useState({ mode: "city", near: null, npc: null, point: null, guest: null, zone: "", clock: "" });
   const hudRef = useRef(hud);
   hudRef.current = hud;
-  const [full, setFull] = useState(false);
-  const [help, setHelp] = useState(true);
+  const [fs, setFs] = useState(false);
+  const fsOk = typeof document !== "undefined" && !!document.fullscreenEnabled;
+  const [help, setHelp] = useState(false);
+  const activeRef = useRef(active);
+  activeRef.current = active;
+  const objRef = useRef(objective);
+  objRef.current = objective;
+  const readyRef = useRef(onReady);
+  readyRef.current = onReady;
   const [err, setErr] = useState(webglAvailable() ? null : "nogl");
   const [open, setOpen] = useState(false);
   const [fade, setFade] = useState(false);
@@ -171,7 +198,7 @@ export function World3D() {
   };
   const interact = () => {
     // Kein Betreten „durch“ ein offenes Fenster hindurch (Enter auf einem Dialog-Knopf)
-    if (document.querySelector(".modal-back, .sheet-full, .admin")) return;
+    if (!activeRef.current || document.querySelector(".modal-back, .sheet-full, .admin, .phone-open, .pause")) return;
     const h = hudRef.current;
     if (h.mode === "city") {
       if (h.near) enterBuilding(h.near);
@@ -203,19 +230,27 @@ export function World3D() {
     window.__praesimWorld = world;
     world.syncBots(gRef.current.bots, gRef.current.day);
     world.city.setPosters(posterList(gRef.current));
+    world.setWaypoint(objRef.current);
+    let readySent = false;
+    const toggleFs = () => {
+      if (!document.fullscreenEnabled) return;
+      if (document.fullscreenElement) document.exitFullscreen?.();
+      else document.documentElement.requestFullscreen?.().catch(() => {});
+    };
     const input = attachControls({
       canvas: canvasRef.current,
       joy: joyRef.current,
       knob: knobRef.current,
       onInteract: () => actRef.current.interact(),
-      onToggleFull: () => setFull((f) => !f),
+      onToggleFull: toggleFs,
     });
     let raf = 0, last = performance.now(), hudT = 1, miniT = 1, botT = 0;
     const loop = (t) => {
       raf = requestAnimationFrame(loop);
       const dt = Math.min(0.05, (t - last) / 1000);
       last = t;
-      if (document.hidden) return;
+      // Verdeckt (Handy/Pause am Handy) oder Tab im Hintergrund: nichts rechnen, Akku sparen
+      if (document.hidden || !activeRef.current) return;
       botT += dt;
       if (botT > 0.5) {
         botT = 0;
@@ -228,6 +263,13 @@ export function World3D() {
         hudT = 0;
         const n = { ...world.nearby(), clock: fmtClock(world.hours) };
         setHud((prev) => (prev.mode === n.mode && prev.near === n.near && prev.npc === n.npc && prev.point === n.point && prev.guest === n.guest && prev.zone === n.zone && prev.clock === n.clock ? prev : n));
+        const wp = world.waypointInfo();
+        worldStatus.set({ zone: n.zone, clock: n.clock, mode: n.mode, wp: wp ? { ...wp, dist: wp.dist == null ? null : Math.round(wp.dist), rel: wp.rel == null ? null : Math.round((wp.rel * 180) / Math.PI / 5) * 5 } : null });
+        if (!readySent && world.time > 0.25) {
+          readySent = true;
+          worldStatus.set({ ready: true });
+          readyRef.current?.();
+        }
       }
       miniT += dt;
       if (miniT > 0.2 && world.mode === "city") {
@@ -238,6 +280,8 @@ export function World3D() {
     raf = requestAnimationFrame(loop);
     const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => world.resize()) : null;
     ro?.observe(wrapRef.current);
+    const onFs = () => setFs(!!document.fullscreenElement);
+    document.addEventListener("fullscreenchange", onFs);
     const saveT = setInterval(() => {
       const pose = world.pose();
       run((d) => (d.world = pose));
@@ -246,6 +290,7 @@ export function World3D() {
       cancelAnimationFrame(raf);
       clearInterval(saveT);
       ro?.disconnect();
+      document.removeEventListener("fullscreenchange", onFs);
       input.detach();
       const pose = world.pose();
       poseRef.current = pose;
@@ -256,6 +301,22 @@ export function World3D() {
     };
   }, [quality.name, err]);
 
+  // Position sichern, sobald die Welt pausiert (Handy, Pause) oder die App in den Hintergrund geht
+  useEffect(() => {
+    if (active || !worldRef.current) return;
+    const pose = worldRef.current.pose();
+    run((d) => (d.world = pose));
+  }, [active]);
+  useEffect(() => {
+    const onHide = () => {
+      if (document.visibilityState === "hidden" && worldRef.current) {
+        const pose = worldRef.current.pose();
+        run((d) => (d.world = pose));
+      }
+    };
+    document.addEventListener("visibilitychange", onHide);
+    return () => document.removeEventListener("visibilitychange", onHide);
+  }, []);
   useEffect(() => {
     worldRef.current?.setHome(p.housing);
   }, [p.housing]);
@@ -266,21 +327,33 @@ export function World3D() {
   useEffect(() => {
     worldRef.current?.setClock(7);
   }, [g.day]);
+  useEffect(() => {
+    worldRef.current?.setWaypoint(objective);
+  }, [objective?.target, objective?.point]);
+  // Ohne WebGL gilt die Welt sofort als bereit (Ladebildschirm schließen)
+  useEffect(() => {
+    if (err) {
+      worldStatus.set({ ready: true, zone: "Kesselbach", mode: "city" });
+      readyRef.current?.();
+    }
+  }, [err]);
   const posterKey = JSON.stringify(posterList(g));
   useEffect(() => {
     worldRef.current?.city.setPosters(JSON.parse(posterKey));
   }, [posterKey]);
+  // Steuerungshilfe erst nach der Kapitel-Einblendung zeigen, dann wieder ausblenden
   useEffect(() => {
-    worldRef.current?.resize();
-  }, [full]);
-  useEffect(() => {
-    const t = setTimeout(() => setHelp(false), 9000);
-    return () => clearTimeout(t);
+    const a = setTimeout(() => setHelp(true), 5600);
+    const b = setTimeout(() => setHelp(false), 15600);
+    return () => {
+      clearTimeout(a);
+      clearTimeout(b);
+    };
   }, []);
   // Karte am Handy eingeklappt starten, am PC aufgeklappt; bei neuem Ort zurücksetzen
   useEffect(() => {
-    setOpen(!touch);
-  }, [hud.near, hud.npc, hud.point, hud.guest, hud.mode, touch]);
+    setOpen(false);
+  }, [hud.near, hud.npc, hud.point, hud.guest, hud.mode]);
   useEffect(() => {
     if (hud.npc) worldRef.current?.waveAt(hud.npc);
   }, [hud.npc]);
@@ -307,13 +380,12 @@ export function World3D() {
 
   if (err)
     return (
-      <div className="world world-page-inner" id="world3d">
+      <div className="world world-game world-nogl" id="world3d" data-mode="city">
         <div className="world-err">
           <Icon name="alert" size={22} />
-          <p>Dein Gerät oder Browser unterstützt kein WebGL. Die 3D-Stadt kann hier nicht angezeigt werden – alle Funktionen erreichst du über die Menüs unten.</p>
+          <p>Dein Gerät oder Browser unterstützt kein WebGL. Die 3D-Stadt kann hier nicht angezeigt werden – alles Weitere erreichst du über dein Handy (Knopf unten rechts).</p>
           <div className="flex gap-2 flex-wrap justify-center">
-            <Btn small onClick={() => setTab("leben")}>Leben</Btn>
-            <Btn small kind="ghost" onClick={() => setTab("amt")}>Amt</Btn>
+            <Btn small onClick={() => setTab("leben")}>Handy öffnen</Btn>
             <Btn small kind="ghost" onClick={openForm}>Bürgergeld-Antrag</Btn>
           </div>
         </div>
@@ -321,7 +393,7 @@ export function World3D() {
     );
 
   return (
-    <div ref={wrapRef} className={`world world-page-inner ${full ? "world-full" : ""} ${touch ? "world-touch" : "world-desk"} ${inside ? "world-inside" : ""}`} id="world3d" data-mode={hud.mode}>
+    <div ref={wrapRef} className={`world world-game ${touch ? "world-touch" : "world-desk"} ${inside ? "world-inside" : ""}`} id="world3d" data-mode={hud.mode}>
       <canvas ref={canvasRef} className="world-canvas" aria-label="3D-Stadt Kesselbach. Mit WASD oder Joystick bewegen." />
       <div className={`w-fade ${fade || sleep ? "on" : ""}`} aria-hidden="true">
         {sleep && (
@@ -330,40 +402,42 @@ export function World3D() {
           </span>
         )}
       </div>
-      <div className="w-tl">
-        {inside ? (
-          <button className="w-exit" onClick={leave} id="w-exit">
-            <Icon name="left" size={15} /> Verlassen
-          </button>
-        ) : null}
-        <span className="w-chip" id="w-zone">
-          <Icon name={inside ? "building" : "globe"} size={13} /> {inside ? hud.zone : `Kesselbach · ${hud.zone}`}
-        </span>
-        <span className="w-chip num" id="w-clock">
-          <Icon name="clock" size={13} /> {hud.clock} · {fmtDay(g.day)}
-        </span>
-        <span className="w-chip num">{fmtEUR(p.money)}</span>
-      </div>
       <div className="w-tr">
-        {!inside && <canvas ref={miniRef} className="w-mini" aria-label="Minikarte" />}
+        <div className="w-mini-wrap">
+          {!inside ? <canvas ref={miniRef} className="w-mini" aria-label="Minikarte" /> : <div className="w-mini w-mini-room"><Icon name="building" size={22} /><span>{hud.zone}</span></div>}
+        </div>
+        <span className="w-chip num" id="w-clock">
+          <Icon name="clock" size={13} /> {hud.clock} · {fmtDay(g.day).replace(/\d{4}$/, "")}
+        </span>
+        <span className="w-chip w-zone" id="w-zone">
+          <Icon name={inside ? "building" : "globe"} size={12} /> {inside ? hud.zone : hud.zone}
+        </span>
         <div className="w-btns">
-          <button className="w-btn" onClick={() => setFull((f) => !f)} aria-label={full ? "Vollbild verlassen" : "Vollbild"} id="w-full">
-            <Icon name={full ? "x" : "forward"} size={16} />
-          </button>
+          {topButtons}
+          {fsOk && (
+            <button className="w-btn" onClick={() => (document.fullscreenElement ? document.exitFullscreen?.() : document.documentElement.requestFullscreen?.().catch(() => {}))} aria-label={fs ? "Vollbild verlassen" : "Vollbild"} id="w-full">
+              <Icon name={fs ? "x" : "forward"} size={16} />
+            </button>
+          )}
           <button className="w-btn" onClick={() => setHelp((h) => !h)} aria-label="Steuerung anzeigen" id="w-help">
             <Icon name="info" size={16} />
           </button>
         </div>
       </div>
+      {inside && (
+        <button className="w-exit" onClick={leave} id="w-exit">
+          <Icon name="left" size={15} /> Verlassen
+        </button>
+      )}
       {help && (
-        <div className="w-help" role="note">
+        <div className="w-help" role="note" onClick={() => setHelp(false)}>
           {touch ? (
             <>
-              <b>Joystick</b> links unten: laufen (ganz nach außen = rennen) · <b>Wischen</b>: Kamera drehen · <b>Zwei Finger</b>: Zoom · goldene Ringe = Eingänge und Interaktionen
+              <b>Joystick</b> links unten: laufen (ganz nach außen = rennen) · <b>Wischen</b>: Kamera drehen · <b>Zwei Finger</b>: Zoom · goldene Säule = Missionsziel · goldene Ringe = Eingänge
             </>
           ) : (
             <>
-              <b>WASD</b> / Pfeiltasten: laufen · <b>Shift</b>: rennen · <b>Maus ziehen</b>: Kamera · <b>Mausrad</b>: Zoom · <b>E</b>: betreten / benutzen · <b>F</b>: Vollbild
+              <b>WASD</b>: laufen · <b>Shift</b>: rennen · <b>Maus ziehen</b>: Kamera · <b>Mausrad</b>: Zoom · <b>E</b>: betreten / benutzen · <b>M</b>: Handy · <b>Esc</b>: Pause · goldene Säule = Missionsziel
             </>
           )}
         </div>
@@ -372,11 +446,6 @@ export function World3D() {
         <div ref={joyRef} className="w-joy" id="w-joy" aria-label="Joystick">
           <div ref={knobRef} className="w-knob" />
         </div>
-      )}
-      {full && (
-        <button className="w-next" onClick={() => nextDay(1)} disabled={choiceOpen} id="w-next">
-          <Icon name="moon" size={15} /> Tag beenden
-        </button>
       )}
 
       {bot ? (

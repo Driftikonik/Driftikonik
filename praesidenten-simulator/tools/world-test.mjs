@@ -17,7 +17,10 @@ async function setup(opts, quality = "niedrig") {
   page.on("pageerror", (e) => errors.push("pageerror: " + e.message));
   page.on("console", (m) => m.type() === "error" && !/fonts\.g|ERR_|net::|Failed to load resource/.test(m.text()) && errors.push("console: " + m.text()));
   await page.goto(url);
-  await page.evaluate((q) => localStorage.setItem("praesim-settings-v1", JSON.stringify({ quality: q, sound: false, music: false })), quality);
+  await page.evaluate((q) => {
+    localStorage.setItem("praesim-settings-v1", JSON.stringify({ quality: q, sound: false, music: false }));
+    localStorage.setItem("praesim-test", "true");
+  }, quality);
   await page.reload();
   await page.waitForTimeout(400);
   await shot(page, "w0-title-" + quality);
@@ -28,14 +31,15 @@ async function setup(opts, quality = "niedrig") {
   await shot(page, "w0-create-" + quality);
   await page.click("#btn-start");
   await page.waitForSelector("#world3d canvas.world-canvas");
+  await page.waitForSelector("#loading", { state: "detached", timeout: 60000 }).catch(() => errors.push("Ladebildschirm verschwindet nicht"));
   return page;
 }
+// Pause öffnen (Welt hält an und sichert die Position), Spielstand lesen, weiterspielen
 async function leaveCity(page) {
-  await page.click("#nav-leben");
+  await page.click("#btn-menu");
   await page.waitForTimeout(1300);
   const w = (await save(page)).world;
-  await page.click("#nav-stadt");
-  await page.waitForSelector("#world3d canvas.world-canvas");
+  await page.click("#pause-resume");
   await ready(page);
   return w;
 }
@@ -139,9 +143,31 @@ const clock = await phone.textContent("#w-clock");
 console.log(`Handy: geschlafen, Tag ${day0} → ${day1}, Uhr: ${clock.trim().slice(0, 5)}`);
 await shot(phone, "w7-phone-morgen");
 await dismiss(phone);
-await phone.click("#w-full");
-await phone.waitForTimeout(500);
-await shot(phone, "w8-phone-full");
+await phone.click("#w-exit");
+await phone.waitForFunction(() => document.querySelector("#world3d")?.dataset.mode === "city", null, { timeout: 15000 }).catch(() => errors.push("Zuhause verlassen klappt nicht"));
+await phone.waitForTimeout(600);
+// Missionsziel: Lichtsäule am Jobcenter, Tracker zeigt Entfernung
+const wpT = await phone.evaluate(() => window.__praesimWorld.wp?.target);
+if (wpT !== "jobcenter") errors.push("Wegmarkierung zeigt nicht zum Jobcenter: " + wpT);
+const qtxt = await phone.textContent("#hud-quest");
+if (!/Bürgergeld/.test(qtxt) || !/\d+ m/.test(qtxt)) errors.push("Missions-Tracker unvollständig: " + qtxt.slice(0, 80));
+// Handy: Missionen-App und zurück in die Stadt
+await phone.click("#btn-phone");
+await phone.click("#app-missionen");
+await phone.waitForSelector(".mstep");
+await shot(phone, "w8-phone-missionen");
+await phone.click("#nav-stadt");
+await phone.waitForTimeout(300);
+if (await phone.locator("#phone").count()) errors.push("Handy schließt nicht");
+// Beförderung: Szene mit 3D-Figur, danach Kapitel-Einblendung
+await phone.evaluate(() => window.__praesimRun((d) => { d.player.rank = 1; d.player.daysInRank = 0; }));
+await phone.waitForSelector("#promo", { timeout: 5000 }).catch(() => errors.push("Beförderungsszene erscheint nicht"));
+await phone.waitForTimeout(800);
+await shot(phone, "w9-phone-befoerderung");
+await phone.click("#promo-ok");
+await phone.waitForSelector("#chapter-banner", { timeout: 3000 }).catch(() => errors.push("Kapitel-Einblendung fehlt"));
+const ch = await phone.textContent("#chapter-banner").catch(() => "");
+if (!ch.includes("Der erste Job")) errors.push("Falsches Kapitel: " + ch.slice(0, 60));
 await phone.close();
 
 // ---- PC ----
@@ -187,6 +213,18 @@ await teleport(pc, 6, 3, Math.PI);
 await pc.waitForTimeout(800);
 await rendered(pc, "Nacht");
 await shot(pc, "w11-pc-nacht");
+// Tastatur: M öffnet das Handy, Esc schließt es, Esc öffnet die Pause
+await pc.keyboard.press("m");
+await pc.waitForSelector("#phone", { timeout: 3000 }).catch(() => errors.push("M öffnet das Handy nicht"));
+await shot(pc, "w12-pc-handy");
+await pc.keyboard.press("Escape");
+await pc.waitForTimeout(300);
+if (await pc.locator("#phone").count()) errors.push("Esc schließt das Handy nicht");
+await pc.keyboard.press("Escape");
+await pc.waitForSelector("#pause", { timeout: 3000 }).catch(() => errors.push("Esc öffnet die Pause nicht"));
+await pc.keyboard.press("Escape");
+await pc.waitForTimeout(300);
+if (await pc.locator("#pause").count()) errors.push("Esc schließt die Pause nicht");
 await pc.close();
 await browser.close();
 if (errors.length) {

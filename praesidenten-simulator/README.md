@@ -47,7 +47,20 @@ Der Spielstand wird automatisch im Gerät gespeichert (localStorage).
 
 ## Spielinhalt im Überblick
 
-**Zehn Ränge, jeder mit eigenem Arbeitsbereich** (der zweite Tab der unteren Leiste wechselt Name, Farbe und Inhalt):
+### So ist das Spiel aufgebaut
+
+| Ebene | Was du siehst |
+| --- | --- |
+| **3D-Welt (Vollbild)** | Kesselbach mit begehbaren Gebäuden, Verkehr, Tageszeit. Hier spielst du. |
+| **HUD** | Links oben: Spielerkarte (Name, Rang, Geld, Energie, Sättigung, Gesundheit, Stress, Psyche) und Missions-Tracker mit Zielrichtung und Entfernung. Rechts oben: runde Minikarte, Uhrzeit, Ort, Pause. Rechts unten: Handy, Tag beenden, 7 Tage vorspulen. |
+| **Missionen** | Zehn Kapitel, eins pro Rang (von „Ganz unten“ bis „Staatsoberhaupt“). Jedes Kapitel listet die Schritte zur nächsten Beförderung; dazu Tagesziele (Hunger, Termine, Schichten, Rechnungen, Krisen …). Das verfolgte Ziel leuchtet als goldene Lichtsäule in der Stadt, drinnen zeigt ein Pfeil auf den richtigen Schalter. |
+| **Ingame-Handy** | Alle Menüs als Apps: Missionen, Status, Karriere (Jobcenter / Schichtplan / … / Präsidialamt), Bank, Börse, Essen, Wohnen, Beziehung, Freizeit, Unterlagen, Staat, Mitspieler, News, Live, Rangliste, Post. Am Handy Vollbild, am PC als Seitenleiste neben der Stadt. |
+| **Pausemenü** | Fortsetzen, Handy, Speichern, Einstellungen, Steuerung, Info & Credits, Admin-Konsole, Hauptmenü. |
+| **Szenen** | Ladebildschirm mit Tipps, Kapitel-Einblendung, Beförderungsszene mit deiner 3D-Figur im neuen Outfit. |
+
+Tastatur am PC: **WASD** laufen, **Shift** rennen, **E** betreten/benutzen, **M** Handy, **Esc** Pause bzw. Handy schließen, **F** Vollbild.
+
+**Zehn Ränge, jeder mit eigenem Arbeitsbereich** (die Karriere-App im Handy wechselt Name, Farbe und Inhalt):
 
 | Rang | Bereich | Was du dort tust |
 | --- | --- | --- |
@@ -77,10 +90,13 @@ praesidenten-simulator/
 │   ├── engine.js        Simulation: Tagesablauf, Bürgergeld-Verfahren, Wahlen, Parlament, Börse, Admin
 │   ├── actions.js       Alle Spieleraktionen mit Kosten, Voraussetzungen, Wirkung
 │   ├── sound.js         Synthetische Soundeffekte + Laden eigener Audiodateien
-│   ├── App.jsx          App-Schale: Kopfzeile, Inhalt, Dock (Tagesleiste + Navigation), Speichern, Echtzeit
+│   ├── App.jsx          Spielschale: 3D-Welt, HUD, Handy, Pause, Szenen, Speichern, Echtzeit
+│   ├── missions.js      Story-Kapitel je Rang und Tagesziele mit Ort in der Stadt
 │   ├── ui.jsx           UI-Bausteine, Icons, Kennzahl-Kacheln (StatTile)
-│   ├── styles.css       Design (Dunkelmodus, Farbwelt je Rang, Dock, 2-Spalten-Raster)
-│   ├── screens/         Titel, Charaktererstellung, Leben, Amt, Staat, Welt, Post, Antrag, Overlays
+│   ├── styles.css       Design (Dunkelmodus, Farbwelt je Rang, HUD, Handy, 2-Spalten-Raster)
+│   ├── game/            HUD, Ingame-Handy, Ladebildschirm, Kapitel, Beförderung, Pausemenü
+│   ├── world/           3D-Stadt (Three.js): Stadt, Innenräume, Figuren, Himmel, Verkehr
+│   ├── screens/         Titel, Charaktererstellung und die App-Inhalte (Leben, Amt, Staat, Welt, Post, Antrag)
 │   └── admin/           Admin-Konsole, komplett getrennt vom Spielfeld
 │       ├── adminApi.js      alle Eingriffe in den Spielzustand
 │       ├── AdminLogin.jsx   Passwort-Login (gilt für die Browsersitzung)
@@ -244,12 +260,12 @@ Wichtig je nach Plattform:
 
 Die Konsole ist ein eigenes Vollbild-Overlay außerhalb des Spielfelds (eigener DOM-Knoten `#admin-root`). Solange sie offen ist, wird das Spielfeld nicht gerendert. Zugang:
 
-- im Spiel über **Menü (☰) → Admin-Konsole**,
+- im Spiel über **Pause (Esc oder ⏸ oben rechts) → Admin-Konsole**,
 - im Titelbildschirm fünfmal schnell auf **„Entwickelt von Niyatim“** tippen,
-- im Spiel fünfmal auf **„Spieleentwickler: Niyatim“** unten in der Navigationsleiste tippen,
+- im Spiel fünfmal auf **„Spieleentwickler: Niyatim“** tippen (unten in der Mitte des Bildschirms, im Handy unter der App-Leiste oder im Pausemenü),
 - unter **Einstellungen → Systemdiagnose** (kleine graue Zeile ganz unten) oder in **Info & Credits** fünfmal auf den Namen.
 
-Nach drei falschen Passwörtern sperrt sich die Konsole für 30 Sekunden. Nach erfolgreicher Anmeldung bleibt sie bis zum Schließen des Browsers (oder „Abmelden“ in der Konsole) freigeschaltet. Das Passwort steht in `src/screens/Admin.jsx` (Konstante `KEY`). Hinweis: Weil das Spiel komplett auf dem Gerät läuft, ist das ein Spielmechanik-Schutz, keine echte Sicherheit.
+Nach drei falschen Passwörtern sperrt sich die Konsole für 30 Sekunden. Nach erfolgreicher Anmeldung bleibt sie bis zum Schließen des Browsers (oder „Abmelden“ in der Konsole) freigeschaltet. Das Passwort steht in `src/admin/AdminLogin.jsx` (Konstante `KEY`). Hinweis: Weil das Spiel komplett auf dem Gerät läuft, ist das ein Spielmechanik-Schutz, keine echte Sicherheit.
 
 **Schnellsteuerung** (Startseite der Konsole): eigenes Geld, Energie, Gesundheit, Stress, Sättigung, Psyche, Ansehen, Beliebtheit und Rang sowie Staatskasse, Zufriedenheit, Arbeitslosigkeit, Inflation, Wachstum, Schulden, Bürgergeld-Satz, Sicherheit, Spannung, Koalitionsstabilität und Stadtkasse. Jeder Wert hat einen Schieberegler und ein Zahlenfeld (übernehmen mit Enter oder durch Verlassen des Feldes). Mit dem Schloss-Symbol fixierst du einen Staatswert, sonst entwickelt er sich ab dem nächsten Tag nach der Spiellogik weiter. Dazu: alle elf Krisen auslösen und beenden, Ereignisse auslösen, 1/7/30 Tage vorspulen, Zeitfluss, „Jetzt speichern“.
 
@@ -259,7 +275,7 @@ Weitere Bereiche: Live-Inspektor aller elf Spieler mit allen Werten (auch geheim
 
 ## 3D-Stadt und Multiplayer
 
-Das Spiel startet direkt in der **3D-Stadt Kesselbach** (Tab „Stadt“ ganz links im Dock). Alle Menüs (Leben, Amt, Staat, Welt, Post) bleiben daneben erhalten; in den Einstellungen lässt sich die Startansicht auf „Leben“ umstellen.
+Das Spiel läuft komplett in der **3D-Stadt Kesselbach** (Vollbild). Alle Menüs stecken im Ingame-Handy; in den Einstellungen lässt sich einstellen, dass beim Start das Handy geöffnet ist.
 
 - **Begehbare Gebäude:** Jobcenter (Wartenummer, Schalter 1 = Antrag, Schalter 2 = Leistungsabteilung, Zimmer 1.08 = Termine), Zuhause (Bett = Tag beenden, Küche, Laptop, Sofa, Briefkasten, Partner/in und Kind), Rathaus mit Ratssaal, Bundestag mit Plenarsaal (Sitze in den Farben der aktuellen Sitzverteilung, Rednerpult), Getränkemarkt, Discounter mit Tafel, VHS, Sparkasse (Geldautomat, Kreditberatung, Börsenterminal), Kneipe, Ärztehaus, Parteihaus, Redaktion, Kabinettssaal und Präsidialamt. Drinnen markieren goldene Ringe die Stellen, an denen du etwas tun kannst; die Kamera blendet Wände automatisch aus (Puppenhaus-Ansicht).
 - **Figuren:** Arme, Beine, Lauf- und Rennanimation. Die Kleidung wechselt mit dem Rang (Kapuzenpulli → Arbeitsweste → Hemd → Lanyard → Sakko → Amtskette → Anzug → Präsidentenschärpe). Aussehen (Hautton, Haare, Frisur, Kleidung) wählst du in der Charaktererstellung mit 3D-Vorschau.

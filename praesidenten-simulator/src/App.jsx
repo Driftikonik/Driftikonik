@@ -1,9 +1,9 @@
 // =====================================================================
 //  Präsidenten-Simulator · App-Schale
-//  Aufbau (Mobile First):
-//    Kopfzeile (sticky)  →  Inhalt  →  Dock (fest unten: Tagesleiste + Navigation)
-//  Der Inhalt bekommt automatisch so viel Abstand nach unten, wie das Dock hoch ist
-//  (CSS-Variable --dock-h), damit nie etwas verdeckt wird.
+//  Aufbau wie ein Spiel:
+//    3D-Welt (Vollbild)  →  HUD (Spielerkarte, Missionen, Aktionsknöpfe)
+//    →  Ingame-Handy (alle Menüs als Apps)  →  Pausemenü (Esc)
+//  Missionen: src/missions.js · HUD/Handy/Szenen: src/game/
 //  Admin-Konsole: eigenes Overlay in #admin-root (src/admin/).
 //  Spieleentwickler: Niyatim
 // =====================================================================
@@ -16,12 +16,13 @@ import { GameCtx, Icon, Bar, tone, Delta, Modal, Btn } from "./ui.jsx";
 import { sfx as playSfx, configureSound, unlockAudio, vibrate, loadAssets, playMusic } from "./sound.js";
 import { TitleScreen, CreditsModal, SettingsModal } from "./screens/Title.jsx";
 import { CreateScreen } from "./screens/Create.jsx";
-import { LifeTab } from "./screens/Life.jsx";
-import { AmtTab } from "./screens/Amt.jsx";
-import { StaatTab } from "./screens/Staat.jsx";
-import { WeltTab } from "./screens/Welt.jsx";
 import { World3D } from "./world/World3D.jsx";
-import { PostTab, LetterModal } from "./screens/Post.jsx";
+import { LetterModal } from "./screens/Post.jsx";
+import { Hud } from "./game/Hud.jsx";
+import { Phone } from "./game/Phone.jsx";
+import { LoadingScreen, ChapterBanner, PromotionScene, PauseMenu } from "./game/Scenes.jsx";
+import { worldStatus } from "./game/status.js";
+import { mainMission, dailyGoals, focusObjective, openGoal } from "./missions.js";
 import { BgForm } from "./screens/BgForm.jsx";
 import { PendingModal, AlertOverlay } from "./screens/Overlays.jsx";
 import { AdminLogin, adminSession } from "./admin/AdminLogin.jsx";
@@ -55,26 +56,19 @@ const store = {
 };
 const DEFAULT_SETTINGS = { sound: true, volume: 0.6, music: true, haptics: true, timeflow: 0, bigText: false, quality: "auto", startView: "stadt" };
 
-// Misst die Höhe eines Elements und stellt sie als CSS-Variable bereit (--dock-h, --top-h)
-function useMeasureVar(ref, name, deps) {
-  useLayoutEffect(() => {
-    const el = ref.current;
-    const root = document.documentElement;
-    if (!el) {
-      root.style.removeProperty(name);
-      return;
-    }
-    const set = () => root.style.setProperty(name, Math.ceil(el.getBoundingClientRect().height) + "px");
-    set();
-    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(set) : null;
-    ro?.observe(el);
-    window.addEventListener("resize", set);
-    return () => {
-      ro?.disconnect();
-      window.removeEventListener("resize", set);
-    };
-  }, deps);
+function useMedia(q) {
+  const get = () => (typeof window !== "undefined" && window.matchMedia ? window.matchMedia(q).matches : false);
+  const [m, setM] = useState(get);
+  useEffect(() => {
+    if (!window.matchMedia) return;
+    const mq = window.matchMedia(q);
+    const on = () => setM(mq.matches);
+    mq.addEventListener?.("change", on);
+    return () => mq.removeEventListener?.("change", on);
+  }, [q]);
+  return m;
 }
+const typingTarget = (e) => e.target && e.target.closest && e.target.closest("input, textarea, select, [contenteditable]");
 
 export default function App({ initial }) {
   const saved = useMemo(() => {
@@ -85,11 +79,21 @@ export default function App({ initial }) {
   const gref = useRef(saved);
   const [screen, setScreen] = useState(initial?.screen === "game" && saved ? "game" : "title");
   const [settings, setSettings] = useState(() => ({ ...DEFAULT_SETTINGS, ...(store.get(SET_KEY) || {}) }));
-  const [tab, setTab] = useState(() => initial?.tab || ({ ...DEFAULT_SETTINGS, ...(store.get(SET_KEY) || {}) }.startView === "leben" ? "leben" : "stadt"));
+  // Handy statt Tab-Leiste: offen/zu und welche App
+  const [phone, setPhone] = useState(() => {
+    const sv = { ...DEFAULT_SETTINGS, ...(store.get(SET_KEY) || {}) }.startView;
+    return initial?.tab && initial.tab !== "stadt" ? { open: true, app: initial.tab } : { open: sv === "leben", app: sv === "leben" ? "leben" : null };
+  });
+  const setTab = useCallback((t) => setPhone((ph) => (t === "stadt" ? { ...ph, open: false } : { open: true, app: t })), []);
+  const [pause, setPause] = useState(false);
+  const [loading, setLoading] = useState(initial?.screen === "game" && !!saved);
+  const [banner, setBanner] = useState(null);
+  const [promo, setPromo] = useState(null);
+  const [tracked, setTracked] = useState(null);
+  const compact = useMedia("(max-width: 899px)");
   const [toasts, setToasts] = useState([]);
   const [formOpen, setFormOpen] = useState(false);
   const [letter, setLetter] = useState(null);
-  const [menu, setMenu] = useState(false);
   const [credits, setCredits] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [adminLogin, setAdminLogin] = useState(false);
@@ -98,13 +102,9 @@ export default function App({ initial }) {
   const [dayFlash, setDayFlash] = useState(null);
   const [sub, setSubState] = useState({});
   const setSub = useCallback((t, v) => setSubState((s) => ({ ...s, [t]: v })), []);
-  const dockRef = useRef(null);
-  const topRef = useRef(null);
-  useMeasureVar(dockRef, "--dock-h", [screen, !!g, admin]);
-  useMeasureVar(topRef, "--top-h", [screen, !!g, admin]);
 
   useEffect(() => {
-    window.claude?.hot?.snapshot?.(() => ({ game: gref.current, screen, tab }));
+    window.claude?.hot?.snapshot?.(() => ({ game: gref.current, screen, tab: phone.open ? phone.app || "leben" : "stadt" }));
   });
 
   useEffect(() => {
@@ -133,6 +133,8 @@ export default function App({ initial }) {
     setG(d);
     return res;
   }, []);
+  // Nur für automatische Tests (localStorage „praesim-test“): Zugriff auf den Spielzustand
+  if (store.get("praesim-test")) window.__praesimRun = run;
   const act = useCallback(
     (id, arg) => {
       const r = run((d) => doAction(d, id, arg));
@@ -187,13 +189,13 @@ export default function App({ initial }) {
 
   // Echtzeit: Mitspieler-Aktivität
   useEffect(() => {
-    if (screen !== "game") return;
+    if (screen !== "game" || pause) return;
     const t = setInterval(() => run((d) => liveTick(d)), 4200);
     return () => clearInterval(t);
-  }, [screen, run]);
+  }, [screen, run, pause]);
 
   // Echtzeit: Zeitfluss
-  const blockedByUI = formOpen || (g && (g.pending.length > 0 || g.alerts.length > 0 || g.over));
+  const blockedByUI = formOpen || pause || !!promo || loading || (g && (g.pending.length > 0 || g.alerts.length > 0 || g.over));
   useEffect(() => {
     const tf = D.TIMEFLOW[settings.timeflow];
     if (screen !== "game" || !tf?.ms || blockedByUI) return;
@@ -208,11 +210,48 @@ export default function App({ initial }) {
     const ng = newGame(opts);
     gref.current = ng;
     setG(ng);
-    setTab(settings.startView === "leben" ? "leben" : "stadt");
+    setPhone(settings.startView === "leben" ? { open: true, app: "leben" } : { open: false, app: null });
     setSubState({});
-    setScreen("game");
+    setTracked(null);
+    setPause(false);
+    prevRank.current = 0;
+    pendingBanner.current = { rank: 0 };
+    enterGame();
     playSfx("levelup");
   };
+  // Spiel betreten: Ladebildschirm, bis die 3D-Welt das erste Bild gezeichnet hat
+  const loadT = useRef({ start: 0, timer: null });
+  const enterGame = () => {
+    worldStatus.reset();
+    setLoading(true);
+    loadT.current.start = Date.now();
+    clearTimeout(loadT.current.timer);
+    loadT.current.timer = setTimeout(() => setLoading(false), 9000);
+    setScreen("game");
+  };
+  const onWorldReady = useCallback(() => {
+    const wait = Math.max(0, 900 - (Date.now() - loadT.current.start));
+    setTimeout(() => setLoading(false), wait);
+  }, []);
+  // Kapitel-Einblendung nach dem Laden
+  const pendingBanner = useRef(null);
+  useEffect(() => {
+    if (!loading && pendingBanner.current && screen === "game") {
+      setBanner({ ...pendingBanner.current, id: Date.now() });
+      pendingBanner.current = null;
+    }
+  }, [loading, screen]);
+  // Beförderung erkennen (nicht bei Eingriffen über die Admin-Konsole)
+  const prevRank = useRef(saved ? saved.player.rank : 0);
+  useEffect(() => {
+    if (!g) return;
+    const r = g.player.rank;
+    if (!admin && screen === "game" && r > prevRank.current) {
+      setPromo({ from: prevRank.current, to: r, id: Date.now() });
+      playSfx("levelup");
+    }
+    prevRank.current = r;
+  }, [g?.player?.rank, admin, screen]);
   const nextDay = (n = 1) => {
     const before = gref.current;
     const money = before.player.money;
@@ -251,6 +290,40 @@ export default function App({ initial }) {
 
   const ctx = { g, run, act, info, toast, sfx, settings, setSettings, openForm: () => setFormOpen(true), openLetter: setLetter, setTab, sub, setSub, openAdmin, saveNow, lastSave, nextDay };
 
+  // Missionen
+  const mission = useMemo(() => (g ? mainMission(g) : null), [g]);
+  const dailies = useMemo(() => (g ? dailyGoals(g) : []), [g]);
+  const focus = useMemo(() => (g ? focusObjective(g, tracked) : null), [g, tracked]);
+  const prevGoal = useRef(null);
+  useEffect(() => {
+    if (!mission || screen !== "game") return;
+    const prev = prevGoal.current;
+    prevGoal.current = { chapter: mission.chapter, step: mission.current };
+    if (prev && prev.chapter === mission.chapter && prev.step && prev.step.id !== mission.current?.id) {
+      const st = mission.steps.find((x) => x.id === prev.step.id);
+      if (st?.done) {
+        toast({ title: "Ziel erreicht", msg: st.text, tone: "good" });
+        playSfx("success");
+      }
+    }
+  }, [mission, screen]);
+
+  // Tastatur: Esc = Pause/Handy schließen, M = Handy
+  useEffect(() => {
+    if (screen !== "game") return;
+    const onKey = (e) => {
+      if (typingTarget(e) || e.repeat) return;
+      if (document.querySelector(".modal-back, .sheet-full, .admin, .promo, .alert-overlay, .loading")) return;
+      const k = e.key.toLowerCase();
+      if (k === "escape") {
+        if (phone.open) setPhone((ph) => ({ ...ph, open: false }));
+        else setPause((x) => !x);
+      } else if (k === "m" && !pause) setPhone((ph) => ({ ...ph, open: !ph.open }));
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [screen, phone.open, pause]);
+
   useEffect(() => {
     const u = () => unlockAudio();
     window.addEventListener("pointerdown", u, { once: true });
@@ -263,7 +336,7 @@ export default function App({ initial }) {
         {screen === "create" ? (
           <CreateScreen onBack={() => setScreen("title")} onStart={startGame} />
         ) : (
-          <TitleScreen hasSave={!!g} onNew={() => setScreen("create")} onContinue={() => setScreen("game")} onCredits={() => setCredits(true)} onSettings={() => setSettingsOpen(true)} onAdmin={openAdmin} />
+          <TitleScreen hasSave={!!g} onNew={() => setScreen("create")} onContinue={() => { prevRank.current = gref.current?.player.rank || 0; enterGame(); }} onCredits={() => setCredits(true)} onSettings={() => setSettingsOpen(true)} onAdmin={openAdmin} />
         )}
         <CreditsModal open={credits} onClose={() => setCredits(false)} onAdmin={openAdmin} />
         <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} onAdmin={openAdmin} onReset={() => { store.del(SAVE_KEY); gref.current = null; setG(null); }} hasSave={!!g} />
@@ -274,179 +347,132 @@ export default function App({ initial }) {
   }
 
   const p = g.player;
-  const blocked = p.blockedUntil > g.day;
   const pending = g.pending[0];
   const choiceOpen = g.pending.some((x) => x.type === "choice" || x.type === "quiz");
+  const phoneCovers = phone.open && compact;
+  const worldActive = !phoneCovers && !pause && !promo && !formOpen;
+
+  const phoneBadge = unread + dailies.filter((d) => d.tone === "bad").length;
+  const closePhone = () => setPhone((ph) => ({ ...ph, open: false }));
+  const openApp = (a) => {
+    if (a.sub) setSub(a.tab, a.sub);
+    setPhone({ open: true, app: a.tab });
+  };
 
   return (
     <GameCtx.Provider value={ctx}>
-      {/* Spielfeld – während die Admin-Konsole offen ist, wird es nicht gerendert */}
+      {/* Spielwelt – während die Admin-Konsole offen ist, wird sie nicht gerendert */}
       {!admin && (
-        <div className={`app ${tab === "stadt" ? "app-world" : ""}`}>
-          <Header ref={topRef} g={g} onMenu={() => setMenu(true)} settings={settings} setSettings={setSettings} />
-          {tab === "stadt" && (
-            <div className="world-page" id="main">
-              {blocked && (
-                <div className="world-banner">
-                  <Icon name="bed" size={15} /> <b className="truncate">{p.blockReason}</b>
-                  <button className="world-banner-btn" onClick={() => nextDay(p.blockedUntil - g.day)}>
-                    Vorspulen
-                  </button>
-                </div>
-              )}
-              <World3D />
-            </div>
+        <div className={`game ${phone.open ? "with-phone" : ""} ${pause ? "paused" : ""}`}>
+          <World3D
+            active={worldActive}
+            objective={focus}
+            onReady={onWorldReady}
+            topButtons={
+              <button className="w-btn" onClick={() => setPause(true)} aria-label="Pause und Spielmenü" id="btn-menu">
+                <Icon name="pause" size={16} />
+              </button>
+            }
+          />
+          {!phoneCovers && (
+            <Hud
+              g={g}
+              mission={mission}
+              dailies={dailies}
+              focus={focus}
+              tracked={tracked}
+              setTracked={setTracked}
+              onOpenGoal={(goal) => openGoal(ctx, goal)}
+              onMissions={() => setPhone({ open: true, app: "missionen" })}
+              onPhone={() => setPhone((ph) => ({ open: !ph.open, app: ph.app }))}
+              onNext={() => nextDay(1)}
+              onSkip={() => nextDay(7)}
+              choiceOpen={choiceOpen}
+              badge={phoneBadge}
+              onCredit={openAdmin}
+              flash={dayFlash}
+              onStatus={() => openApp({ tab: "leben", sub: "uebersicht" })}
+              onSkipBlocked={() => nextDay(p.blockedUntil - g.day)}
+              phoneOpen={phone.open}
+            />
           )}
-          {tab !== "stadt" && <main className="content" id="main">
-            {blocked && (
-              <div className="banner banner-warn">
-                <Icon name="bed" size={18} />
-                <div className="flex-1 min-w-0">
-                  <b>{p.blockReason}</b>
-                  <div className="text-[12.5px] text-mute">Bis {fmtDay(p.blockedUntil)}. Aktionen sind gesperrt.</div>
-                </div>
-                <Btn small kind="ghost" onClick={() => nextDay(p.blockedUntil - g.day)}>
-                  Vorspulen
-                </Btn>
-              </div>
-            )}
-            {tab === "leben" && <LifeTab />}
-            {tab === "amt" && <AmtTab />}
-            {tab === "staat" && <StaatTab />}
-            {tab === "welt" && <WeltTab />}
-            {tab === "post" && <PostTab />}
-            <footer className="credits-foot">
-              {D.GAME_TITLE} · Spieleentwickler: <b>{D.DEVELOPER}</b> · v{D.VERSION}
-            </footer>
-          </main>}
-          <Dock ref={dockRef} g={g} tab={tab} setTab={setTab} onNext={nextDay} choiceOpen={choiceOpen} onCredit={openAdmin} flash={dayFlash} />
+          <Phone
+            open={phone.open}
+            app={phone.app}
+            onApp={openApp}
+            onHome={() => setPhone({ open: true, app: null })}
+            onClose={closePhone}
+            mission={mission}
+            dailies={dailies}
+            focus={focus}
+            tracked={tracked}
+            onTrack={(id) => {
+              setTracked(id);
+              if (compact) closePhone();
+            }}
+            onNext={() => nextDay(1)}
+            onSkip={() => nextDay(7)}
+            choiceOpen={choiceOpen}
+            onCredit={openAdmin}
+            onSave={saveNow}
+            onSettings={() => setSettingsOpen(true)}
+            onPause={() => {
+              closePhone();
+              setPause(true);
+            }}
+            flash={dayFlash}
+          />
         </div>
       )}
 
-      {pending && !admin && <PendingModal item={pending} />}
-      {g.alerts.length > 0 && <AlertOverlay alert={g.alerts[0]} />}
+      {!(phone.open && compact) && !pause && !admin && <ChapterBanner banner={banner} onDone={() => setBanner(null)} />}
+      <PauseMenu
+        open={pause && !admin}
+        g={g}
+        lastSave={lastSave}
+        onResume={() => setPause(false)}
+        onPhone={() => {
+          setPause(false);
+          setPhone({ open: true, app: null });
+        }}
+        onSave={saveNow}
+        onSettings={() => setSettingsOpen(true)}
+        onCredits={() => setCredits(true)}
+        onAdmin={() => {
+          setPause(false);
+          openAdmin();
+        }}
+        onTitle={() => {
+          setPause(false);
+          saveNow();
+          setScreen("title");
+        }}
+      />
+      {pending && !admin && !loading && <PendingModal item={pending} />}
+      {g.alerts.length > 0 && !loading && <AlertOverlay alert={g.alerts[0]} />}
       {formOpen && <BgForm onClose={() => setFormOpen(false)} />}
       <LetterModal id={letter} onClose={() => setLetter(null)} />
-      <GameMenu open={menu} onClose={() => setMenu(false)} onAdmin={() => { setMenu(false); openAdmin(); }} onCredits={() => { setMenu(false); setCredits(true); }} onSettings={() => { setMenu(false); setSettingsOpen(true); }} onTitle={() => { setMenu(false); setScreen("title"); }} onSave={() => { saveNow(); setMenu(false); }} />
+      {!admin && (
+        <PromotionScene
+          promo={promo}
+          g={g}
+          onClose={() => {
+            const to = promo.to;
+            setPromo(null);
+            setTracked(null);
+            setBanner({ rank: to, id: Date.now() });
+          }}
+        />
+      )}
       <CreditsModal open={credits} onClose={() => setCredits(false)} onAdmin={openAdmin} />
       <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} onAdmin={openAdmin} onReset={() => { store.del(SAVE_KEY); gref.current = null; setG(null); setScreen("title"); setSettingsOpen(false); }} hasSave />
       <AdminLogin open={adminLogin} onClose={() => setAdminLogin(false)} onOk={adminOk} />
       {admin && <AdminModal onClose={closeAdmin} onLogout={logoutAdmin} nextDay={nextDay} />}
+      <LoadingScreen show={loading && !admin} />
       <Toasts toasts={toasts} />
     </GameCtx.Provider>
   );
 }
-
-const Header = React.forwardRef(function Header({ g, onMenu, settings, setSettings }, ref) {
-  const p = g.player;
-  const R = D.RANKS[p.rank];
-  const tf = D.TIMEFLOW[settings.timeflow];
-  const stats = [
-    ["geld", p.money],
-    ["energie", p.energie],
-    ["hunger", p.hunger],
-    ["gesundheit", p.health],
-    ["stress", p.stress],
-    ["psyche", p.psyche],
-  ];
-  return (
-    <header className="topbar" ref={ref}>
-      <div className="topbar-in">
-        <div className="flex items-center gap-2 min-w-0">
-          <span className="portal" title={rankTitle(g, p)}>
-            <Icon name={p.rank >= 8 ? "crown" : p.rank >= 6 ? "landmark" : p.rank >= 4 ? "building" : p.rank >= 2 ? "briefcase" : "user"} size={14} />
-            {R.portal}
-          </span>
-          <span className="flex-1" />
-          <button className={`icon-btn ${settings.timeflow ? "on" : ""}`} onClick={() => setSettings((s) => ({ ...s, timeflow: (s.timeflow + 1) % D.TIMEFLOW.length }))} aria-label={`Zeitfluss: ${tf.name}`} title={`Echtzeit: ${tf.name}`} id="btn-timeflow">
-            <Icon name={settings.timeflow ? "play" : "pause"} size={16} />
-            {settings.timeflow > 0 && <span className="text-[10px] font-bold">{settings.timeflow}×</span>}
-          </button>
-          <button className="icon-btn" onClick={onMenu} aria-label="Menü" id="btn-menu">
-            <Icon name="menu" size={18} />
-          </button>
-        </div>
-        <div className="hstats">
-          {stats.map(([k, v]) => (
-            <div key={k} className={`hstat ${k === "geld" ? "hstat-money" : ""}`} title={D.STAT_LABEL[k]}>
-              <span className="flex items-center gap-1 text-mute min-w-0">
-                <Icon name={{ geld: "wallet", energie: "zap", hunger: "utensils", gesundheit: "heart", stress: "activity", psyche: "smile" }[k]} size={12} />
-                <span className={`num font-semibold truncate ${k === "geld" && v < 0 ? "text-bad" : "text-fg"}`}>{k === "geld" ? fmtEUR(v) : Math.round(v)}</span>
-              </span>
-              {k !== "geld" ? <Bar value={v} toneName={tone(k, v)} h={3} /> : <span className="text-[10px] text-mute truncate">{rankTitle(g, p)}</span>}
-            </div>
-          ))}
-        </div>
-      </div>
-    </header>
-  );
-});
-
-// Dock: Tagesleiste (Datum, +7, Tag beenden) + Navigation + Credit, fest am unteren Rand
-const Dock = React.forwardRef(function Dock({ g, tab, setTab, onNext, choiceOpen, onCredit, flash }, ref) {
-  const p = g.player;
-  const unread = g.mail.filter((m) => !m.read).length;
-  const items = [
-    { id: "stadt", label: "Stadt", icon: "globe" },
-    { id: "leben", label: "Leben", icon: "home" },
-    { id: "amt", label: D.RANKS[p.rank].amt, icon: "briefcase", badge: p.rank === 3 ? g.akten.length : p.rank === 2 ? g.tasks.length : 0 },
-    { id: "staat", label: "Staat", icon: "landmark", badge: g.crises.length },
-    { id: "welt", label: "Welt", icon: "users" },
-    { id: "post", label: "Post", icon: "mail", badge: unread },
-  ];
-  const taps = useRef({ n: 0, t: 0 });
-  return (
-    <div className="dock" ref={ref}>
-      <div className="dock-day">
-        <span className="dock-date" key={"d" + g.day}>
-          <Icon name="calendar" size={14} />
-          <span className="num truncate dock-pulse">{fmtDay(g.day)}</span>
-          <span className="dock-daynum num">Tag {g.day}</span>
-          {flash && Math.abs(flash.dm) >= 1 && Date.now() - flash.id < 2500 && (
-            <span key={flash.id} className={`dock-flash num ${flash.dm < 0 ? "bad" : "good"}`}>
-              {flash.dm > 0 ? "+" : "−"}
-              {fmtEUR(Math.abs(flash.dm))}
-            </span>
-          )}
-          <span className="sr-only" aria-live="polite">
-            Tag {g.day}, {fmtDay(g.day)}
-          </span>
-        </span>
-        <button className="dock-skip" onClick={() => onNext(7)} disabled={choiceOpen} id="btn-skip7" aria-label="Sieben Tage vorspulen" title="7 Tage vorspulen">
-          <Icon name="forward" size={14} /> 7
-        </button>
-        <button className="dock-next" onClick={() => onNext(1)} disabled={choiceOpen} id="fab-next">
-          <Icon name="moon" size={16} /> Tag beenden
-        </button>
-      </div>
-      <nav className="dock-nav" aria-label="Hauptnavigation">
-        {items.map((it) => (
-          <button key={it.id} className={`nav-item ${tab === it.id ? "on" : ""}`} onClick={() => setTab(it.id)} id={`nav-${it.id}`} aria-current={tab === it.id ? "page" : undefined}>
-            <span className="relative">
-              <Icon name={it.icon} size={21} />
-              {it.badge ? <span className="nav-badge">{it.badge > 9 ? "9+" : it.badge}</span> : null}
-            </span>
-            <span className="nav-label">{it.label}</span>
-          </button>
-        ))}
-      </nav>
-      <button
-        className="nav-credit"
-        onClick={() => {
-          const now = Date.now();
-          taps.current.n = now - taps.current.t < 1500 ? taps.current.n + 1 : 1;
-          taps.current.t = now;
-          if (taps.current.n >= 5) {
-            taps.current.n = 0;
-            onCredit();
-          }
-        }}
-      >
-        Spieleentwickler: {D.DEVELOPER}
-      </button>
-    </div>
-  );
-});
 
 function Toasts({ toasts }) {
   return (
@@ -465,42 +491,5 @@ function Toasts({ toasts }) {
         </div>
       ))}
     </div>
-  );
-}
-
-function GameMenu({ open, onClose, onCredits, onSettings, onTitle, onSave, onAdmin }) {
-  const { g } = React.useContext(GameCtx);
-  if (!open) return null;
-  const p = g.player;
-  return (
-    <Modal open={open} onClose={onClose} title="Menü">
-      <div className="grid gap-2">
-        <div className="card-flat">
-          <div className="text-[12px] text-mute">Spielstand</div>
-          <div className="font-semibold">{fullName(p)}</div>
-          <div className="text-[13px] text-mute">
-            {rankTitle(g, p)} · {fmtLong(g.day)} · Schwierigkeit {D.DIFFS[g.diff].name}
-          </div>
-        </div>
-        <Btn kind="ghost" onClick={onSave} className="justify-start" id="menu-save">
-          <Icon name="check" /> Speichern
-        </Btn>
-        <Btn kind="ghost" onClick={onSettings} className="justify-start" id="menu-settings">
-          <Icon name="settings" /> Einstellungen
-        </Btn>
-        <Btn kind="ghost" onClick={onCredits} className="justify-start">
-          <Icon name="info" /> Info &amp; Credits
-        </Btn>
-        <Btn kind="ghost" onClick={onAdmin} className="justify-start menu-admin" id="menu-admin">
-          <Icon name="lock" /> Admin-Konsole
-        </Btn>
-        <Btn kind="ghost" onClick={onTitle} className="justify-start">
-          <Icon name="home" /> Hauptmenü
-        </Btn>
-        <p className="text-center text-[12px] text-mute mt-2">
-          {D.GAME_TITLE} · Spieleentwickler: <b className="text-fg">{D.DEVELOPER}</b>
-        </p>
-      </div>
-    </Modal>
   );
 }

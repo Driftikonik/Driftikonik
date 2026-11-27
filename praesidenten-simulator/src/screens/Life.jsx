@@ -4,31 +4,13 @@ import { fmtEUR, fmtNum, fmtDay, fmtDate, fmtIBAN, fmtSteuerId, weekday, isWeeke
 import { useGame, Card, Meter, Icon, ActionBtn, Seg, Chip, Row, Bar, Spark, Avatar, Btn, Empty, Modal, Copy, tone } from "../ui.jsx";
 import { rankTitle, fullName, monthItems, expectedBills, rentParts, wealth, portfolioValue, propsValue, openBills, billTotal, bgCalc, livingCost, dispo, person, crisisDecider } from "../engine.js";
 import { canRent, financing, DATES, courseCost } from "../actions.js";
+import { dailyGoals, openGoal } from "../missions.js";
 
+// Tagesziele kommen aus dem Missionssystem (mit Ort in der 3D-Stadt)
 export function todos(g, ctx) {
-  const p = g.player;
-  const out = [];
-  const go = (tab, sub) => () => {
-    ctx.setTab(tab);
-    if (sub) ctx.setSub(tab, sub);
-  };
-  if (p.hunger < 35) out.push({ icon: "utensils", tone: "bad", text: p.vorrat ? `Hunger! Iss etwas (${p.vorrat} Mahlzeiten im Vorrat).` : "Hunger und kein Vorrat. Einkaufen gehen!", go: go("leben", "essen") });
-  if (p.bg.status === "none" && p.rank === 0) out.push({ icon: "file", tone: "warn", text: "Du hast noch keinen Bürgergeld-Antrag gestellt.", go: () => ctx.openForm() });
-  if (p.bg.status === "nachforderung") out.push({ icon: "file", tone: "bad", text: `Jobcenter wartet auf Unterlagen (Frist ${fmtDate(p.bg.deadline)}).`, go: go("amt") });
-  if (p.bg.termin && p.bg.status === "bewilligt" && p.bg.termin.day === g.day) out.push({ icon: "calendar", tone: "bad", text: `Heute Jobcenter-Termin um ${p.bg.termin.zeit} Uhr!`, go: go("amt") });
-  if (p.bg.needsVM) out.push({ icon: "alert", tone: "bad", text: "Veränderungsmitteilung fehlt! Melde deinen Job beim Jobcenter.", go: go("amt") });
-  if (p.rank === 1 && p.flags.schichten?.includes(weekday(g.day)) && !g.today.schicht) out.push({ icon: "briefcase", tone: "warn", text: "Heute ist Schichttag im Getränkemarkt.", go: go("amt") });
-  if (p.rank === 2 && g.tasks.some((t) => t.due <= g.day)) out.push({ icon: "briefcase", tone: "warn", text: "Aufgaben im Rathaus sind heute fällig.", go: go("amt") });
-  if (p.rank === 3 && g.akten.length) out.push({ icon: "file", tone: "neutral", text: `${g.akten.length} Akten auf deinem Schreibtisch.`, go: go("amt") });
-  const ob = openBills(g);
-  const over = ob.filter((b) => b.stage > 0 || b.due <= g.day + 2);
-  if (over.length) out.push({ icon: "wallet", tone: over.some((b) => b.stage > 0) ? "bad" : "warn", text: `${over.length} Rechnung(en) fällig oder angemahnt.`, go: go("leben", "finanzen") });
-  if (g.election.reg) out.push({ icon: "vote", tone: "neutral", text: `Wahlkampf läuft: Wahl am ${fmtDay(g.election.reg.day)}.`, go: go("amt") });
-  if (g.crises.some((c) => crisisDecider(g, c) === "p")) out.push({ icon: "alert", tone: "bad", text: "Eine Krise wartet auf deine Entscheidung.", go: go("staat", "krisen") });
-  if (p.course && !g.today.kurs && !isWeekend(g.day)) out.push({ icon: "grad", tone: "neutral", text: `Kurstermin möglich: ${D.COURSES[p.course.id].name}.`, go: go("amt") });
-  if (p.rank >= 6 && g.votes.some((v) => !v.playerVote)) out.push({ icon: "vote", tone: "neutral", text: "Offene Abstimmungen im Plenum.", go: go("staat", "gesetze") });
-  if (p.money < 0) out.push({ icon: "wallet", tone: "bad", text: `Konto im Minus (Dispo ${fmtEUR(dispo(p))}). Dispozinsen laufen.`, go: go("leben", "finanzen") });
-  return out;
+  return dailyGoals(g)
+    .filter((x) => x.id !== "post" && x.id !== "energie")
+    .map((x) => ({ ...x, go: () => openGoal(ctx, x) }));
 }
 
 export function LifeTab() {
@@ -95,8 +77,8 @@ function Overview() {
           <Icon name="globe" size={20} />
         </span>
         <span className="flex-1 text-left">
-          <b className="block">In der 3D-Stadt herumlaufen</b>
-          <span className="block text-[12.5px] text-mute">Kesselbach erkunden, Mitspieler treffen, Gebäude betreten</span>
+          <b className="block">Zurück in die 3D-Stadt</b>
+          <span className="block text-[12.5px] text-mute">Handy weglegen, der goldenen Säule zum nächsten Ziel folgen</span>
         </span>
         <Icon name="right" size={18} />
       </button>

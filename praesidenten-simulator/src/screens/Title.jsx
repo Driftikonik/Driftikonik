@@ -171,7 +171,7 @@ export function SettingsModal({ open, onClose, onAdmin, onReset, hasSave }) {
           <span className="field-label">Startansicht</span>
           <select id="set-start" className="input" value={settings.startView || "stadt"} onChange={(e) => set("startView", e.target.value)}>
             <option value="stadt">3D-Stadt (selbst herumlaufen)</option>
-            <option value="leben">Übersicht „Leben“ (Menüs)</option>
+            <option value="leben">Handy geöffnet (Menüs zuerst)</option>
           </select>
         </label>
         <label className="field" htmlFor="set-time">

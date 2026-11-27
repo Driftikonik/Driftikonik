@@ -13,6 +13,7 @@ const url = "file://" + path.join(root, "dist/pwa/index.html");
 const browser = await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true });
 const errors = [];
+page.setDefaultTimeout(25000);
 page.on("pageerror", (e) => errors.push("pageerror: " + e.message));
 page.on("console", (m) => m.type() === "error" && !/fonts\.g|ERR_|net::|Failed to load resource/.test(m.text()) && errors.push("console: " + m.text()));
 const shot = async (n) => SHOTS && (await page.screenshot({ path: path.join(SHOTS, n + ".png") }));
@@ -21,6 +22,7 @@ async function dismiss(max = 15) {
   for (let i = 0; i < max; i++) {
     if (await vis("#alert-ok")) { await page.click("#alert-ok"); continue; }
     if (await vis("#pending-ok")) { await page.click("#pending-ok"); continue; }
+    if (await vis("#promo-ok")) { await page.click("#promo-ok"); continue; }
     if (await vis(".choice")) { await page.locator(".choice").first().click(); continue; }
     if (await vis("fieldset.quiz")) {
       const n = await page.locator("fieldset.quiz").count();
@@ -32,7 +34,17 @@ async function dismiss(max = 15) {
   }
 }
 const save = async () => (await page.waitForTimeout(650), page.evaluate(() => JSON.parse(localStorage.getItem("praesim-save-v3"))));
+// Navigation: Apps im Ingame-Handy (Handy bei Bedarf öffnen), "stadt" schließt das Handy
+async function nav(tab) {
+  if (tab === "stadt") {
+    if (await vis("#phone-close")) await page.click("#phone-close");
+    return;
+  }
+  if (!(await vis("#nav-" + tab))) await page.click("#btn-phone");
+  await page.click("#nav-" + tab);
+}
 async function openAdmin() {
+  await nav("stadt");
   await page.click("#btn-menu");
   await page.click("#menu-admin");
   if (await vis("#admin-pw")) {
@@ -44,13 +56,15 @@ async function openAdmin() {
 // Prüft, ob das letzte Element des Inhalts nach ganz unten scrollbar ist und nicht vom Dock verdeckt wird
 async function bottomClear(label) {
   const r = await page.evaluate(() => {
-    window.scrollTo(0, document.documentElement.scrollHeight);
-    const foot = document.querySelector(".credits-foot");
-    const dock = document.querySelector(".dock");
-    if (!foot || !dock) return null;
-    return { foot: foot.getBoundingClientRect().bottom, dock: dock.getBoundingClientRect().top };
+    const body = document.querySelector(".phone-body");
+    if (!body) return null;
+    body.scrollTop = body.scrollHeight;
+    const foot = body.querySelector(".credits-foot");
+    const bar = document.querySelector(".phone-day");
+    if (!foot || !bar) return null;
+    return { foot: foot.getBoundingClientRect().bottom, bar: bar.getBoundingClientRect().top };
   });
-  if (r && r.foot > r.dock + 0.5) errors.push(`${label}: Inhalt endet ${Math.round(r.foot - r.dock)} px unter dem Dock`);
+  if (r && r.foot > r.bar + 0.5) errors.push(`${label}: Inhalt endet ${Math.round(r.foot - r.bar)} px unter der Tagesleiste`);
 }
 const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 
@@ -66,18 +80,20 @@ await page.click("#bg-strasse");
 await page.click("#diff-normal");
 await shot("02-create");
 await page.click("#btn-start");
-await page.waitForSelector("#nav-leben");
+await page.waitForSelector("#btn-phone");
+await page.waitForSelector("#loading", { state: "detached", timeout: 30000 }).catch(() => errors.push("Ladebildschirm verschwindet nicht"));
 await dismiss();
+for (const sel of ["#hud-player", "#hud-quest", "#btn-phone", "#fab-next", "#btn-menu"]) if (!(await vis(sel))) errors.push("HUD-Element fehlt: " + sel);
 // Startansicht ist die 3D-Stadt
 if (!(await vis("#world3d"))) errors.push("Startansicht ist nicht die 3D-Stadt");
 await page.waitForTimeout(600);
 await shot("03a-stadt");
-await page.click("#nav-leben");
+await nav("leben");
 await shot("03-leben");
 if ((await overflow()) > 1) errors.push("Horizontaler Overflow auf Leben: " + (await overflow()));
 
 // Bürgergeld-Antrag korrekt ausfüllen
-await page.click("#nav-amt");
+await nav("amt");
 await page.click("#btn-bgform");
 await page.waitForTimeout(700);
 let s = await save();
@@ -122,22 +138,22 @@ for (let i = 0; i < 25; i++) {
   s = await save();
   if (s.player.bg.status === "bewilligt") break;
   if (s.player.bg.status === "nachforderung" && s.player.bg.routine) {
-    await page.click("#nav-amt");
+    await nav("amt");
     const b = page.locator("button.action-main", { hasText: "Unterlagen nachreichen" });
     if ((await b.count()) && (await b.first().isEnabled())) { await b.first().click(); await dismiss(); }
   }
 }
 if (s.player.bg.status !== "bewilligt") errors.push("Bürgergeld nach 25 Tagen nicht bewilligt: " + s.player.bg.status);
-await page.click("#nav-amt");
+await nav("amt");
 await shot("06-amt-bewilligt");
-await page.click("#nav-post");
+await nav("post");
 await page.locator(".letter-row").first().click();
 await shot("07-brief");
 await page.keyboard.press("Escape");
 
 // Alle Bereiche öffnen
 for (const tab of ["leben", "amt", "staat", "welt", "post"]) {
-  await page.click("#nav-" + tab);
+  await nav(tab);
   const segs = await page.locator(".seg-item").count();
   for (let i = 0; i < segs; i++) {
     await page.locator(".seg-item").nth(i).click();
@@ -146,12 +162,13 @@ for (const tab of ["leben", "amt", "staat", "welt", "post"]) {
     if (o > 1) errors.push(`Overflow ${tab}#${i}: ${o}px`);
   }
 }
-await page.click("#nav-welt");
+await nav("welt");
 await page.locator(".seg-item").first().click();
 await shot("08-welt");
 
 // Admin über 5× Tippen auf den Entwicklernamen
-await page.click("#nav-leben");
+await nav("leben");
+await nav("stadt");
 await page.click("#btn-menu");
 await page.click("#menu-admin");
 await page.waitForSelector("#admin-pw");
@@ -171,7 +188,7 @@ for (let r = 0; r <= 9; r++) {
   await page.click("#admin-close");
   await dismiss();
   for (const tab of ["amt", "staat", "leben"]) {
-    await page.click("#nav-" + tab);
+    await nav(tab);
     const segs = tab === "staat" ? await page.locator(".seg-item").count() : 1;
     for (let i = 0; i < segs; i++) {
       if (tab === "staat") await page.locator(".seg-item").nth(i).click();
@@ -180,7 +197,7 @@ for (let r = 0; r <= 9; r++) {
       if (o > 1) errors.push(`Overflow Rang ${r} ${tab}#${i}: ${o}px`);
     }
   }
-  await page.click("#nav-amt");
+  await nav("amt");
   await bottomClear(`Rang ${r} Amt`);
   if (r === 3 || r === 5 || r === 9) await shot(`10-amt-rang-${r}`);
   for (let k = 0; k < 2; k++) { await page.click("#fab-next"); await dismiss(); }
@@ -224,7 +241,7 @@ await page.click("#admin-close").catch(() => {});
 for (let i = 0; i < 10; i++) { await dismiss(25); await page.click("#btn-skip7"); await dismiss(25); }
 s = await save();
 console.log(`Tag ${s.day}, Rang ${s.player.rank}, Geld ${Math.round(s.player.money)}, Briefe ${s.mail.length}`);
-await page.click("#nav-staat");
+await nav("staat");
 await page.click("#seg-staat .seg-item >> nth=0");
 const tiles = await page.locator(".tiles .tile").count();
 const cols = await page.evaluate(() => getComputedStyle(document.querySelector(".tiles")).gridTemplateColumns.split(" ").length);

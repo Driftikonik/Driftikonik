@@ -5,7 +5,7 @@
 //  Für Multiplayer vorbereitet: upsertRemote / remoteState / removeRemote.
 //  Spieleentwickler: Niyatim
 // =====================================================================
-import { Scene, PerspectiveCamera, WebGLRenderer, Color, Fog, HemisphereLight, DirectionalLight, PCFSoftShadowMap, SRGBColorSpace, Vector3 } from "three";
+import { Scene, PerspectiveCamera, WebGLRenderer, Color, Fog, HemisphereLight, DirectionalLight, PCFSoftShadowMap, SRGBColorSpace, Vector3, Group, Mesh, CylinderGeometry, ConeGeometry, MeshBasicMaterial, AdditiveBlending, DoubleSide } from "three";
 import * as L from "./layout.js";
 import { City } from "./city.js";
 import { Sky } from "./sky.js";
@@ -133,6 +133,7 @@ export class CityWorld {
       this.camera.position.set(60, 40, 60);
     }
     this.camTarget = new Vector3();
+    this.buildWaypoint();
     this.applyLight();
     this.resize();
   }
@@ -307,6 +308,70 @@ export class CityWorld {
     }
   }
 
+  // ---------------- Wegmarkierung (Missionsziel) ----------------
+  buildWaypoint() {
+    this.wpBeamMat = new MeshBasicMaterial({ color: "#ffd36b", transparent: true, opacity: 0.2, depthWrite: false, blending: AdditiveBlending, side: DoubleSide, fog: false });
+    this.wpArrowGeo = new ConeGeometry(0.55, 1.2, 4);
+    this.wpArrowMat = new MeshBasicMaterial({ color: "#ffd36b", fog: false });
+    const beam = new Mesh(new CylinderGeometry(1.15, 1.15, 80, 24, 1, true), this.wpBeamMat);
+    beam.position.y = 40;
+    beam.renderOrder = 5;
+    this.wpArrow = new Mesh(this.wpArrowGeo, this.wpArrowMat);
+    this.wpArrow.rotation.x = Math.PI;
+    this.wpGroup = new Group();
+    this.wpGroup.add(beam, this.wpArrow);
+    this.wpGroup.visible = false;
+    this.scene.add(this.wpGroup);
+    this.wp = null;
+  }
+  setWaypoint(wp) {
+    this.wp = wp && wp.target && L.byId[wp.target] ? { target: wp.target, point: wp.point || null } : null;
+    this.placeWaypoint();
+  }
+  placeWaypoint() {
+    if (!this.wpGroup) return;
+    if (!this.wp) {
+      this.wpGroup.visible = false;
+      if (this.iArrow) this.iArrow.visible = false;
+      return;
+    }
+    const d = L.door(L.byId[this.wp.target]);
+    this.wpGroup.position.set(d.x, 0, d.z);
+    this.wpGroup.visible = this.mode === "city";
+    if (this.room && this.iArrow) {
+      const pt = this.wp.target === this.roomId && this.wp.point ? this.room.points.find((x) => x.id === this.wp.point) : null;
+      this.iArrow.visible = !!pt;
+      if (pt) this.iArrow.position.set(pt.x, 2.2, pt.z);
+    }
+  }
+  // Entfernung und Richtung zum Ziel (rel = Drehung des Bildschirmpfeils im Uhrzeigersinn)
+  waypointInfo() {
+    if (!this.wp || !this.player) return null;
+    const p = this.player.position;
+    if (this.mode === "interior") {
+      if (this.roomId !== this.wp.target) return { leave: true };
+      const pt = this.wp.point && this.room.points.find((x) => x.id === this.wp.point);
+      if (!pt) return { here: true, dist: 0 };
+      const dir = Math.atan2(pt.x - p.x, pt.z - p.z);
+      return { here: true, dist: Math.hypot(pt.x - p.x, pt.z - p.z), rel: this.yaw + Math.PI - dir };
+    }
+    const d = L.door(L.byId[this.wp.target]);
+    const dir = Math.atan2(d.x - p.x, d.z - p.z);
+    return { dist: Math.hypot(d.x - p.x, d.z - p.z), rel: this.yaw + Math.PI - dir };
+  }
+  animateWaypoint() {
+    const t = this.time;
+    if (this.wpGroup?.visible) {
+      this.wpArrow.position.y = 5.2 + Math.sin(t * 3) * 0.45;
+      this.wpArrow.rotation.y = t * 1.6;
+      this.wpBeamMat.opacity = 0.16 + Math.sin(t * 2.2) * 0.05;
+    }
+    if (this.iArrow?.visible) {
+      this.iArrow.position.y = 2.3 + Math.sin(t * 3) * 0.2;
+      this.iArrow.rotation.y = t * 1.6;
+    }
+  }
+
   // ---------------- Innenräume ----------------
   canEnter(id) {
     return HAS_INTERIOR.has(id);
@@ -335,6 +400,11 @@ export class CityWorld {
     this.roomId = id;
     this.mode = "interior";
     sc.add(this.player);
+    this.iArrow = new Mesh(this.wpArrowGeo, this.wpArrowMat);
+    this.iArrow.rotation.x = Math.PI;
+    this.iArrow.scale.setScalar(0.7);
+    sc.add(this.iArrow);
+    this.placeWaypoint();
     this.player.position.set(room.spawn.x, 0, room.spawn.z);
     this.player.rotation.y = room.spawn.ry;
     this.player.userData.sit = false;
@@ -357,9 +427,11 @@ export class CityWorld {
     this.dist = 9;
     disposeTree(this.room.group);
     this.iscene = null;
+    this.iArrow = null;
     this.room = null;
     this.roomId = null;
     this.mode = "city";
+    this.placeWaypoint();
     this.snapCamera();
   }
   // Nachts abgedunkelte Räume wirken unnatürlich: drinnen bleibt es hell
@@ -437,6 +509,7 @@ export class CityWorld {
     this.city.update(dt, this.time, this.light.night);
 
     if (inside) this.updateRoom(dt);
+    this.animateWaypoint();
     this.updateCamera(dt);
   }
   updateRoom(dt) {
