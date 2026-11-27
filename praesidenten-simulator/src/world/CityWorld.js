@@ -15,22 +15,30 @@ import { buildInterior, HAS_INTERIOR } from "./interiors.js";
 import { hash, rng } from "./textures.js";
 
 export const QUALITY = {
-  hoch: { pr: 2, shadows: true, shadowSize: 2048, cars: 14, trees: 160, crowd: 14, aa: true },
-  mittel: { pr: 1.5, shadows: true, shadowSize: 1024, cars: 10, trees: 120, crowd: 8, aa: true },
-  niedrig: { pr: 1, shadows: false, shadowSize: 0, cars: 6, trees: 80, crowd: 4, aa: false },
+  hoch: { pr: 2, shadows: true, shadowSize: 2048, cars: 14, trees: 160, crowd: 14, aa: true, tex: 512 },
+  mittel: { pr: 1.5, shadows: true, shadowSize: 1024, cars: 10, trees: 120, crowd: 8, aa: true, tex: 256 },
+  niedrig: { pr: 1, shadows: false, shadowSize: 0, cars: 6, trees: 80, crowd: 4, aa: false, tex: 192 },
 };
 export const QUALITY_LABEL = { auto: "Automatisch", hoch: "Hoch", mittel: "Mittel", niedrig: "Niedrig (Akku sparen)" };
 export function resolveQuality(name, touch) {
   const n = QUALITY[name] ? name : touch ? "mittel" : "hoch";
   return { name: n, ...QUALITY[n] };
 }
+// Einmal prüfen und den Test-Kontext sofort wieder freigeben.
+// (Jeder nicht freigegebene Kontext zählt beim Browser mit; ab ca. 16 wird der
+// älteste verworfen – das wäre die 3D-Stadt und das Bild würde weiß.)
+let glChecked = null;
 export function webglAvailable() {
+  if (glChecked !== null) return glChecked;
   try {
     const c = document.createElement("canvas");
-    return !!(window.WebGLRenderingContext && (c.getContext("webgl2") || c.getContext("webgl")));
+    const gl = c.getContext("webgl2") || c.getContext("webgl");
+    glChecked = !!gl;
+    gl?.getExtension("WEBGL_lose_context")?.loseContext();
   } catch {
-    return false;
+    glChecked = false;
   }
+  return glChecked;
 }
 
 const WALK = 4.3;

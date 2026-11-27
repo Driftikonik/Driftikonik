@@ -135,12 +135,28 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
   objRef.current = objective;
   const readyRef = useRef(onReady);
   readyRef.current = onReady;
-  const [err, setErr] = useState(webglAvailable() ? null : "nogl");
+  const [err, setErr] = useState(() => (webglAvailable() ? null : "nogl"));
+  const [glLost, setGlLost] = useState(false);
+  const [rebuild, setRebuild] = useState(0);
+  // Mehrere Grafikabstürze kurz hintereinander: Qualität automatisch senken
+  const lossesRef = useRef([]);
+  const noteRef = useRef(null);
   const [open, setOpen] = useState(false);
   const [fade, setFade] = useState(false);
   const [sleep, setSleep] = useState(false);
   const touch = useMemo(isTouch, []);
   const quality = useMemo(() => resolveQuality(settings.quality || "auto", touch), [settings.quality, touch]);
+  noteRef.current = () => {
+    const now = Date.now();
+    lossesRef.current = [...lossesRef.current.filter((t) => now - t < 120000), now];
+    if (lossesRef.current.length >= 2 && quality.name !== "niedrig") {
+      lossesRef.current = [];
+      // neue Leinwand + niedrige Qualität in einem Schritt (der alte Kontext ist verloren)
+      setRebuild((n) => n + 1);
+      ctx.setSettings((st) => ({ ...st, quality: "niedrig" }));
+      toast({ msg: "Die 3D-Grafik war auf diesem Gerät instabil. Grafikqualität wurde automatisch auf „Niedrig“ gestellt.", tone: "neutral", ms: 5000 });
+    }
+  };
   const p = g.player;
   const accent = TIER_COLOR[D.RANKS[p.rank].tier] || TIER_COLOR[0];
   const look = p.look || lookFor(p.vorname + p.nachname);
@@ -228,6 +244,24 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
     }
     worldRef.current = world;
     window.__praesimWorld = world;
+    // Grafikabsturz (Speicher knapp, App im Hintergrund): dunkle Meldung statt weißem Bild,
+    // nach kurzer Zeit wird die Stadt mit neuem Kontext komplett neu aufgebaut.
+    const cv = canvasRef.current;
+    let lostTimer = null;
+    const onLost = (e) => {
+      e.preventDefault();
+      setGlLost(true);
+      noteRef.current?.();
+      clearTimeout(lostTimer);
+      lostTimer = setTimeout(() => setRebuild((n) => n + 1), 2500);
+    };
+    const onRestored = () => {
+      clearTimeout(lostTimer);
+      setGlLost(false);
+      world.resize();
+    };
+    cv.addEventListener("webglcontextlost", onLost);
+    cv.addEventListener("webglcontextrestored", onRestored);
     world.syncBots(gRef.current.bots, gRef.current.day);
     world.city.setPosters(posterList(gRef.current));
     world.setWaypoint(objRef.current);
@@ -290,6 +324,10 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
       cancelAnimationFrame(raf);
       clearInterval(saveT);
       ro?.disconnect();
+      clearTimeout(lostTimer);
+      cv.removeEventListener("webglcontextlost", onLost);
+      cv.removeEventListener("webglcontextrestored", onRestored);
+      setGlLost(false);
       document.removeEventListener("fullscreenchange", onFs);
       input.detach();
       const pose = world.pose();
@@ -299,7 +337,7 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
       if (window.__praesimWorld === world) window.__praesimWorld = null;
       run((d) => (d.world = pose));
     };
-  }, [quality.name, err]);
+  }, [quality.name, err, rebuild]);
 
   // Position sichern, sobald die Welt pausiert (Handy, Pause) oder die App in den Hintergrund geht
   useEffect(() => {
@@ -394,7 +432,13 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
 
   return (
     <div ref={wrapRef} className={`world world-game ${touch ? "world-touch" : "world-desk"} ${inside ? "world-inside" : ""}`} id="world3d" data-mode={hud.mode}>
-      <canvas ref={canvasRef} className="world-canvas" aria-label="3D-Stadt Kesselbach. Mit WASD oder Joystick bewegen." />
+      <canvas key={rebuild} ref={canvasRef} className="world-canvas" aria-label="3D-Stadt Kesselbach. Mit WASD oder Joystick bewegen." />
+      {glLost && (
+        <div className="w-lost" role="status" id="w-lost">
+          <span className="w-lost-spin" aria-hidden="true" />
+          3D-Grafik wird neu geladen …
+        </div>
+      )}
       <div className={`w-fade ${fade || sleep ? "on" : ""}`} aria-hidden="true">
         {sleep && (
           <span className="w-sleep">

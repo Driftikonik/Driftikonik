@@ -148,8 +148,8 @@ export class City {
     plinth.castShadow = plinth.receiveShadow = this.q.shadows;
     grp.add(plinth);
     // Fassade mit Fenstern (Tag) und Licht (Nacht)
-    const front = facade(w, h - 0.9, style, seed);
-    const side = facade(d, h - 0.9, style, seed + 7);
+    const front = facade(w, h - 0.9, style, seed, this.q.tex || 512);
+    const side = facade(d, h - 0.9, style, seed + 7, this.q.tex || 512);
     const mk = (tx) => {
       const m = lam(color, { map: tx.map, emissiveMap: tx.emissive, emissive: "#ffffff", emissiveIntensity: 0 });
       this.nightMats.push(m);

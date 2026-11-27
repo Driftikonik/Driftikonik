@@ -144,10 +144,10 @@ export const carpetTexture = (rep, base = "#6b2f3a") =>
   }, { repeat: rep });
 
 // Fassade: map (Tag) + emissive (beleuchtete Fenster nachts)
-export function facade(wm, hm, style = "classic", seed = 1) {
+export function facade(wm, hm, style = "classic", seed = 1, maxPx = 512) {
   const px = 16;
-  const W = Math.min(512, Math.max(48, Math.round(wm * px)));
-  const H = Math.min(512, Math.max(48, Math.round(hm * px)));
+  const W = Math.min(maxPx, Math.max(48, Math.round(wm * px)));
+  const H = Math.min(maxPx, Math.max(48, Math.round(hm * px)));
   const floors = Math.max(1, Math.round(hm / 3.3));
   const cols = Math.max(1, Math.floor(wm / (style === "glass" ? 1.8 : 2.7)));
   const fh = H / floors, cw = W / cols;

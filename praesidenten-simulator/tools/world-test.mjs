@@ -14,6 +14,16 @@ const shot = async (page, n) => SHOTS && (await page.screenshot({ path: path.joi
 const save = (page) => page.evaluate(() => JSON.parse(localStorage.getItem("praesim-save-v3")));
 async function setup(opts, quality = "niedrig") {
   const page = await browser.newPage(opts);
+  // zählt neu erzeugte WebGL-Kontexte (ein Leck macht das Bild auf Handys weiß)
+  await page.addInitScript(() => {
+    window.__gl = 0;
+    const orig = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (t, ...a) {
+      if (/webgl/.test(t)) window.__gl++;
+      return orig.call(this, t, ...a);
+    };
+  });
+  page.on("console", (m) => /Too many active WebGL contexts/.test(m.text()) && errors.push("Zu viele WebGL-Kontexte"));
   page.on("pageerror", (e) => errors.push("pageerror: " + e.message));
   page.on("console", (m) => m.type() === "error" && !/fonts\.g|ERR_|net::|Failed to load resource/.test(m.text()) && errors.push("console: " + m.text()));
   await page.goto(url);
@@ -76,6 +86,10 @@ await phone.waitForSelector("#w-joy");
 await phone.waitForTimeout(1500);
 await rendered(phone, "Handy");
 await shot(phone, "w1-phone");
+const gl0 = await phone.evaluate(() => window.__gl);
+await phone.waitForTimeout(8000);
+const gl1 = await phone.evaluate(() => window.__gl);
+if (gl1 > gl0) errors.push(`Während des Spielens wurden ${gl1 - gl0} neue WebGL-Kontexte erzeugt`);
 const look = (await save(phone)).player.look;
 if (!look || !look.skin) errors.push("Aussehen aus der Charaktererstellung wurde nicht gespeichert");
 await leaveCity(phone);
@@ -159,6 +173,12 @@ await shot(phone, "w8-phone-missionen");
 await phone.click("#nav-stadt");
 await phone.waitForTimeout(300);
 if (await phone.locator("#phone").count()) errors.push("Handy schließt nicht");
+// Grafikabsturz simulieren: Hinweis statt weißem Bild, Stadt wird neu aufgebaut
+await phone.evaluate(() => { window.__old = window.__praesimWorld; window.__praesimWorld.renderer.getContext().getExtension("WEBGL_lose_context").loseContext(); });
+await phone.waitForSelector("#w-lost", { timeout: 3000 }).catch(() => errors.push("Kein Hinweis bei Grafikabsturz"));
+await phone.waitForFunction(() => window.__praesimWorld && window.__praesimWorld !== window.__old && window.__praesimWorld.time > 0.3, null, { timeout: 60000 }).catch(() => errors.push("Stadt wird nach Grafikabsturz nicht neu aufgebaut"));
+if (await phone.locator("#w-lost").count()) errors.push("Absturz-Hinweis bleibt stehen");
+await rendered(phone, "nach Grafikabsturz");
 // Beförderung: Szene mit 3D-Figur, danach Kapitel-Einblendung
 await phone.evaluate(() => window.__praesimRun((d) => { d.player.rank = 1; d.player.daysInRank = 0; }));
 await phone.waitForSelector("#promo", { timeout: 5000 }).catch(() => errors.push("Beförderungsszene erscheint nicht"));

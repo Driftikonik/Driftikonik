@@ -746,3 +746,8 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 .toasts { top: calc(12px + env(safe-area-inset-top, 0px)); bottom: auto; }
 @media (max-width: 899px) { body:has(.hud) .toasts { top: calc(222px + env(safe-area-inset-top, 0px)); } }
 @media (prefers-reduced-motion: reduce) { .promo-rays, .chapter, .loading-bar span, .phone { animation: none; } }
+
+/* Grafik wird nach einem Absturz neu aufgebaut (statt weißem Bild) */
+.world-canvas { background: #0d1118; }
+.w-lost { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; background: #0d1118; color: var(--c-mute); font-size: 14px; font-weight: 600; }
+.w-lost-spin { width: 34px; height: 34px; border-radius: 50%; border: 3px solid rgba(255, 255, 255, 0.15); border-top-color: var(--c-acc); animation: spin 0.9s linear infinite; }
