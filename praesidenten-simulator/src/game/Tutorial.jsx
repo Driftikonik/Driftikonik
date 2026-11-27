@@ -6,11 +6,11 @@
 // =====================================================================
 import React, { useEffect, useRef, useState } from "react";
 import { Icon, Btn } from "../ui.jsx";
-import { worldClock } from "./status.js";
+import { worldClock, worldStatus } from "./status.js";
 
 const isTouch = () => (window.matchMedia && window.matchMedia("(pointer: coarse)").matches) || "ontouchstart" in window;
 
-export function tutorialSteps(touch) {
+export function tutorialSteps(touch, password = "Kesselbach2026") {
   return [
     { id: "welcome", title: "Willkommen in Kesselbach!", text: "Du startest ganz unten: kein Job, kaum Geld, ein Bett in der Notunterkunft. Dein Ziel: dich hocharbeiten – über Minijob, Rathaus und Bundestag bis ins Präsidialamt. Dieses Tutorial zeigt dir in zwei Minuten, wie alles funktioniert." },
     { id: "player", target: "#hud-player", title: "Das bist du", text: "Oben links siehst du Name, Rang und Kontostand. Die fünf Balken: Energie, Sättigung, Gesundheit, Stress und Psyche. Wird ein Balken rot, wird es gefährlich (z. B. Burnout oder Hunger)." },
@@ -19,6 +19,10 @@ export function tutorialSteps(touch) {
       : { id: "move", title: "Laufen", text: "Lauf mit W A S D oder den Pfeiltasten, Shift zum Rennen. Mit gedrückter Maus drehst du die Kamera, mit dem Mausrad zoomst du. Lauf jetzt ein paar Schritte!", wait: "move" },
     { id: "quest", target: "#hud-quest", title: "Deine Mission", text: "Hier steht dein aktuelles Ziel – mit Richtungspfeil und Entfernung. In der Stadt zeigt eine goldene Lichtsäule, wo du hinmusst. Tippe auf „+“, um alle Schritte des Kapitels zu sehen." },
     { id: "map", target: ".w-mini-wrap", title: "Minikarte", text: "Der rote Pfeil bist du, die goldene Raute ist dein Ziel, weiße Punkte sind die anderen Mitspieler. Goldene Ringe vor Gebäuden sind Eingänge – stell dich darauf und tippe „Hineingehen“ (am PC: E)." },
+    { id: "password", title: "Dein persönliches Passwort", text: "In deiner Wohnung steht dein Laptop. Er ist mit einem Passwort geschützt – merk es dir gut:", code: password, after: "Du findest es später auch im Handy unter Status → Unterlagen." },
+    { id: "home", title: "Geh nach Hause", text: "Dein Zuhause ist direkt hier. Stell dich auf den goldenen Ring vor der Tür und tippe „Hineingehen“ (am PC: E).", wait: "inHome", banner: true },
+    { id: "laptop", title: "Laptop entsperren", text: "Geh zum Laptop (goldener Ring, der Pfeil zeigt hin) und tippe „Laptop öffnen“. Gib dann dein Passwort ein:", code: password, wait: "laptopUnlocked", banner: true },
+    { id: "desktop", title: "Dein Laptop", text: "Geschafft! Hier hast du Posteingang, Online-Banking, das Jobcenter-Portal mit dem Bürgergeld-Antrag, die Jobbörse und dein Klipp Studio. Schau dich um und klapp den Laptop dann zu (× unten rechts).", wait: "laptopClosed", banner: true },
     { id: "phone", target: "#btn-phone", title: "Dein Handy", text: "Fast alles erledigst du über dein Handy: Bank, Post, Karriere, Staat und mehr. Öffne es jetzt!", wait: "phoneOpen" },
     { id: "apps", target: ".app-grid", title: "Apps", text: "Jede App ist ein Bereich des Spiels. „Missionen“ zeigt dein Kapitel, „Bank“ deine Rechnungen, die Karriere-App wechselt mit deinem Rang (Jobcenter, Schichtplan, Rathaus …)." },
     { id: "klipp", target: "#app-klipp", title: "Klipp – Kurzvideos", text: "Mit Klipp drehst du eigene Kurzvideos: Thema, Einstieg und Länge wählen, Trends nutzen, Follower sammeln. Ab 1.000 Followern kannst du live gehen, ab 10.000 verdienst du im Creator-Programm Geld. Achtung: Einnahmen musst du versteuern und beim Jobcenter melden." },
@@ -26,13 +30,13 @@ export function tutorialSteps(touch) {
     { id: "time", target: "#w-clock", title: "Die Uhr läuft", text: "Ein Tag beginnt um 7 Uhr. Laufen kostet Zeit, jede Aktion auch (eine Schicht z. B. 6 Stunden). Gebäude haben Öffnungszeiten – das Jobcenter etwa Mo–Fr 7:30–16 Uhr. Nach 23 Uhr solltest du schlafen gehen." },
     { id: "day", target: "#fab-next", title: "Tag beenden", text: "Schlafen im eigenen Bett oder dieser Knopf beendet den Tag. Danach kommen Post, Rechnungen und Ereignisse – und die Mitspieler machen ihre Züge. „7“ spult eine Woche vor." },
     { id: "pause", target: "#btn-menu", title: "Pause", text: "Hier pausierst du das Spiel: speichern, Einstellungen (z. B. Grafikqualität), Steuerung – und dieses Tutorial wiederholen." },
-    { id: "done", title: "Los geht’s!", text: "Kapitel 1: Ganz unten. Dein erstes Ziel: Bürgergeld beantragen. Folge der goldenen Lichtsäule zum Jobcenter, zieh eine Nummer und geh zu Schalter 1. Viel Erfolg!" },
+    { id: "done", title: "Los geht’s!", text: "Kapitel 1: Ganz unten. Dein erstes Ziel: Bürgergeld beantragen – am Laptop im Jobcenter-Portal oder persönlich: Folge der goldenen Lichtsäule zum Jobcenter, zieh eine Nummer und geh zu Schalter 1. Viel Erfolg!" },
   ];
 }
 
-export function Tutorial({ step, onStep, onSkip, onDone }) {
+export function Tutorial({ step, onStep, onSkip, onDone, password }) {
   const touch = useRef(isTouch()).current;
-  const steps = tutorialSteps(touch);
+  const steps = tutorialSteps(touch, password);
   const s = steps[step];
   const [rect, setRect] = useState(null);
   const startPos = useRef(null);
@@ -58,6 +62,9 @@ export function Tutorial({ step, onStep, onSkip, onDone }) {
       }
       if (s.wait === "phoneOpen" && document.querySelector("#phone")) return onStep(step, 1);
       if (s.wait === "phoneClosed" && !document.querySelector("#phone")) return onStep(step, 1);
+      if (s.wait === "inHome" && worldStatus.get().room === "home") return onStep(step, 1);
+      if (s.wait === "laptopUnlocked" && document.querySelector("#laptop-desktop")) return onStep(step, 1);
+      if (s.wait === "laptopClosed" && !document.querySelector("#laptop")) return onStep(step, 1);
     };
     tick();
     const t = setInterval(tick, 250);
@@ -69,18 +76,22 @@ export function Tutorial({ step, onStep, onSkip, onDone }) {
 
   if (!s) return null;
   const last = step === steps.length - 1;
-  const centered = !s.target || !rect;
+  const centered = (!s.target || !rect) && !s.banner;
   // Sprechblase über oder unter dem markierten Element
   let style = {};
-  if (!centered) {
+  if (s.banner) {
+    // Hinweis oben, damit Stadt und Laptop bedienbar bleiben
+    const W = Math.min(460, vw - 16);
+    style = { left: (vw - W) / 2, width: W, top: 8 };
+  } else if (!centered) {
     const W = Math.min(340, vw - 24);
     const left = Math.max(12, Math.min(vw - W - 12, rect.x + rect.w / 2 - W / 2));
     const below = rect.y + rect.h / 2 < window.innerHeight * 0.5;
     style = below ? { left, width: W, top: Math.min(window.innerHeight - 220, rect.y + rect.h + 14) } : { left, width: W, bottom: Math.max(12, window.innerHeight - rect.y + 14) };
   }
   return (
-    <div className={`tut ${centered ? "tut-center" : ""}`} id="tutorial" role="dialog" aria-label={`Tutorial: ${s.title}`}>
-      {!centered && <div className="tut-ring" style={{ left: rect.x - 6, top: rect.y - 6, width: rect.w + 12, height: rect.h + 12 }} aria-hidden="true" />}
+    <div className={`tut ${centered ? "tut-center" : ""} ${s.banner ? "tut-banner" : ""}`} id="tutorial" role="dialog" aria-label={`Tutorial: ${s.title}`}>
+      {!centered && rect && s.target && <div className="tut-ring" style={{ left: rect.x - 6, top: rect.y - 6, width: rect.w + 12, height: rect.h + 12 }} aria-hidden="true" />}
       <div className="tut-card" style={style}>
         <div className="tut-head">
           <span className="tut-step num">
@@ -94,9 +105,15 @@ export function Tutorial({ step, onStep, onSkip, onDone }) {
           )}
         </div>
         <p className="tut-text">{s.text}</p>
+        {s.code && (
+          <p className="tut-code num" id="tut-password">
+            {s.code}
+          </p>
+        )}
+        {s.after && <p className="tut-after">{s.after}</p>}
         {s.wait ? (
           <p className="tut-wait">
-            <span className="tut-dot" /> {s.wait === "move" ? "Probier es aus …" : s.wait === "phoneOpen" ? "Tippe auf das Handy …" : "Schließ das Handy …"}
+            <span className="tut-dot" /> {{ move: "Probier es aus …", phoneOpen: "Tippe auf das Handy …", phoneClosed: "Schließ das Handy …", inHome: "Geh hinein …", laptopUnlocked: "Passwort eingeben …", laptopClosed: "Laptop zuklappen …" }[s.wait]}
             <button className="tut-later" onClick={() => onStep(step, 1)} id="tut-next">
               Weiter
             </button>

@@ -35,12 +35,12 @@ export function Seal({ size = 120 }) {
   );
 }
 
-export function TitleScreen({ hasSave, onNew, onContinue, onCredits, onSettings, onAdmin, onInstall }) {
+export function TitleScreen({ hasSave, onNew, onContinue, onCredits, onSettings, onAdmin, onInstall, backdrop = true }) {
   const tap = useSecretTaps(onAdmin);
   const bg = assetImage("images.title");
   return (
     <div className="title-screen" style={bg ? { backgroundImage: `linear-gradient(180deg, rgba(8,11,18,.55), rgba(8,11,18,.95)), url(${bg})` } : undefined}>
-      {!bg && <CityBackdrop />}
+      {!bg && backdrop && <CityBackdrop />}
       {!bg && <div className="title-shade" aria-hidden="true" />}
       <div className="title-in">
         <div className="title-hero">

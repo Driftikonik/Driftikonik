@@ -70,14 +70,60 @@ export const grassTexture = (rep) =>
     speckle(x, w, h, ["#55743f", "#6a8a55", "#4d6b3c", "#728f5a"], 2600, R, 3);
   }, { repeat: rep });
 
+function cracks(x, w, h, R, n, color, width) {
+  x.strokeStyle = color;
+  x.lineWidth = width;
+  for (let i = 0; i < n; i++) {
+    let cx = R() * w, cy = R() * h;
+    x.beginPath();
+    x.moveTo(cx, cy);
+    for (let k = 0; k < 6; k++) {
+      cx += (R() - 0.5) * 34;
+      cy += (R() - 0.5) * 34;
+      x.lineTo(cx, cy);
+    }
+    x.stroke();
+  }
+}
 export const asphaltTexture = (rep) =>
   make(256, 256, (x, w, h) => {
     const R = rng(23);
     x.fillStyle = "#3b3f46";
     x.fillRect(0, 0, w, h);
-    speckle(x, w, h, ["#34383f", "#43474e", "#2f3238", "#4a4e55"], 3800, R, 2);
+    // ausgebesserte Stellen
+    for (let i = 0; i < 5; i++) {
+      x.fillStyle = R() < 0.5 ? "rgba(20,22,26,0.16)" : "rgba(90,94,100,0.1)";
+      x.fillRect(R() * w, R() * h, 30 + R() * 60, 20 + R() * 40);
+    }
+    speckle(x, w, h, ["#34383f", "#43474e", "#2f3238", "#4a4e55", "#55595f"], 4200, R, 2);
+    cracks(x, w, h, R, 4, "rgba(15,16,18,0.55)", 1.2);
   }, { repeat: rep });
-
+// Relief für Asphalt: Körnung und Risse
+export const asphaltBump = (rep) =>
+  make(256, 256, (x, w, h) => {
+    const R = rng(23);
+    x.fillStyle = "#808080";
+    x.fillRect(0, 0, w, h);
+    speckle(x, w, h, ["#6a6a6a", "#9a9a9a", "#747474", "#8c8c8c", "#a8a8a8"], 6000, R, 2);
+    cracks(x, w, h, R, 4, "#3c3c3c", 1.6);
+  }, { repeat: rep, srgb: false });
+export const pavingBump = (rep) =>
+  make(128, 128, (x, w, h) => {
+    x.fillStyle = "#9a9a9a";
+    x.fillRect(0, 0, w, h);
+    const R = rng(5);
+    speckle(x, w, h, ["#8e8e8e", "#a6a6a6"], 700, R, 2);
+    x.strokeStyle = "#383838";
+    x.lineWidth = 3;
+    for (let i = 0; i <= 4; i++) {
+      x.beginPath();
+      x.moveTo(0, (i * h) / 4);
+      x.lineTo(w, (i * h) / 4);
+      x.moveTo((i * w) / 4, 0);
+      x.lineTo((i * w) / 4, h);
+      x.stroke();
+    }
+  }, { repeat: rep, srgb: false });
 export const pavingTexture = (rep, base = "#9a9b97") =>
   make(128, 128, (x, w, h) => {
     const R = rng(5);
@@ -144,7 +190,7 @@ export const carpetTexture = (rep, base = "#6b2f3a") =>
   }, { repeat: rep });
 
 // Fassade: map (Tag) + emissive (beleuchtete Fenster nachts)
-export function facade(wm, hm, style = "classic", seed = 1, maxPx = 512) {
+export function facade(wm, hm, style = "classic", seed = 1, maxPx = 512, withBump = true) {
   const px = 16;
   const W = Math.min(maxPx, Math.max(48, Math.round(wm * px)));
   const H = Math.min(maxPx, Math.max(48, Math.round(hm * px)));
@@ -158,6 +204,14 @@ export function facade(wm, hm, style = "classic", seed = 1, maxPx = 512) {
     x.fillStyle = "#ffffff";
     x.fillRect(0, 0, W, H);
     speckle(x, W, H, ["rgba(0,0,0,0.035)", "rgba(255,255,255,0.4)"], (W * H) / 60, R, 2);
+    if (style === "old") {
+      // Ziegelzeichnung, leicht unregelmäßig getönt
+      for (let y = 0; y < H; y += 5)
+        for (let bx = (y / 5) % 2 ? -6 : 0; bx < W; bx += 12) {
+          x.fillStyle = `rgba(${R() < 0.5 ? "0,0,0" : "255,255,255"},${0.03 + R() * 0.05})`;
+          x.fillRect(bx + 1, y + 1, 10, 3);
+        }
+    }
     for (let f = 0; f < floors; f++) {
       const y = f * fh;
       if (style === "old") {
@@ -225,7 +279,50 @@ export function facade(wm, hm, style = "classic", seed = 1, maxPx = 512) {
         else x.fillRect(gx + cw * 0.24, y + fh * 0.24, cw * 0.52, fh * 0.5);
       }
   });
-  return { map, emissive };
+  // Relief: Wand mit Putz- bzw. Ziegelstruktur, Fenster vertieft, Fensterbänke erhaben
+  const bump = !withBump ? null : make(W, H, (x) => {
+    const R2 = rng(seed + 3);
+    x.fillStyle = "#8a8a8a";
+    x.fillRect(0, 0, W, H);
+    speckle(x, W, H, ["#7c7c7c", "#989898", "#848484"], (W * H) / 25, R2, 2);
+    if (style === "old" || style === "classic") {
+      // Ziegel (Altbau) bzw. Putzfugen (klassisch)
+      const bh = style === "old" ? 5 : 16;
+      x.strokeStyle = style === "old" ? "#606060" : "#777777";
+      x.lineWidth = 1;
+      for (let y = 0; y < H; y += bh) {
+        x.beginPath();
+        x.moveTo(0, y);
+        x.lineTo(W, y);
+        x.stroke();
+        if (style === "old")
+          for (let bx = (y / bh) % 2 ? 0 : 6; bx < W; bx += 12) {
+            x.beginPath();
+            x.moveTo(bx, y);
+            x.lineTo(bx, y + bh);
+            x.stroke();
+          }
+      }
+    }
+    for (let f = 0; f < floors; f++)
+      for (let i = 0; i < cols; i++) {
+        const y = f * fh, gx = i * cw;
+        const shopFloor = style === "shop" && f === floors - 1;
+        let wx, wy, ww, wh;
+        if (style === "glass") [wx, ww, wy, wh] = [gx + 1, cw - 2, y + 2, fh - 4];
+        else if (shopFloor) [wx, ww, wy, wh] = [gx + cw * 0.08, cw * 0.84, y + fh * 0.18, fh * 0.7];
+        else [wx, ww, wy, wh] = [gx + cw * 0.24, cw * 0.52, y + fh * 0.24, fh * 0.5];
+        x.fillStyle = "#b4b4b4"; // Rahmen leicht erhaben
+        x.fillRect(wx - 2, wy - 2, ww + 4, wh + 4);
+        x.fillStyle = "#3a3a3a"; // Glas vertieft
+        x.fillRect(wx, wy, ww, wh);
+        if (style !== "glass") {
+          x.fillStyle = "#d6d6d6"; // Fensterbank
+          x.fillRect(wx - 3, wy + wh + 1, ww + 6, 3);
+        }
+      }
+  }, { srgb: false });
+  return { map, emissive, bump };
 }
 
 export function posterTexture(title, sub, color) {

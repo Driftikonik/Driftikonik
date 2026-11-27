@@ -11,6 +11,7 @@ import { AvatarCanvas } from "../world/Backdrop.jsx";
 import { lookFor } from "../world/characters.js";
 import { CHAPTERS } from "../missions.js";
 import { Seal } from "../screens/Title.jsx";
+import { StudioLogo } from "./Studio.jsx";
 import { useSecretTaps } from "./Hud.jsx";
 
 const TIPS = [
@@ -26,26 +27,70 @@ const TIPS = [
   "Kurse an der Volkshochschule bringen Bildung und schalten Ämter frei.",
 ];
 
-export function LoadingScreen({ show, label = "Kesselbach wird geladen" }) {
+// Ladebildschirm: Studio-Logo, Fortschritt 0–100 %, wechselnde Statustexte.
+// Bis die 3D-Welt bereit ist, nähert sich der Balken 90 %; danach füllt er sich und blendet aus.
+const STAGES = [
+  [0, "Lade Stadt Kesselbach …"],
+  [12, "Errichte Rathaus, Jobcenter und Bundestag …"],
+  [26, "Starte Verkehr und Ampelschaltung …"],
+  [40, "Synchronisiere Bundeshaushalt & Klipp-Algorithmus …"],
+  [54, "Wecke die zehn Mitspieler …"],
+  [66, "Berechne Sonnenstand, Wolken und Schatten …"],
+  [78, "Sortiere die Post im Briefkasten …"],
+  [88, "Kompiliere Grafik-Shader …"],
+  [99, "Willkommen in Kesselbach!"],
+];
+export function LoadingScreen({ show }) {
   const [gone, setGone] = useState(!show);
+  const [pct, setPct] = useState(0);
   const tip = useMemo(() => TIPS[Math.floor(Math.random() * TIPS.length)], [show]);
   useEffect(() => {
-    if (show) setGone(false);
-    else {
-      const t = setTimeout(() => setGone(true), 450);
-      return () => clearTimeout(t);
+    if (show) {
+      setGone(false);
+      setPct(0);
     }
   }, [show]);
+  useEffect(() => {
+    if (gone) return;
+    let raf = 0, last = performance.now();
+    const step = (t) => {
+      const dt = Math.max(0, Math.min(0.1, (t - last) / 1000));
+      last = t;
+      setPct((p) => {
+        if (show) return Math.min(90, p + (92 - p) * dt * 0.9 + dt * 4); // nähert sich 90 %
+        return Math.min(100, p + Math.max(40, (100 - p) * 6) * dt); // zügig auf 100 %
+      });
+      raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [show, gone]);
+  useEffect(() => {
+    if (!show && pct >= 100 && !gone) {
+      const t = setTimeout(() => setGone(true), 420);
+      return () => clearTimeout(t);
+    }
+  }, [show, pct, gone]);
   if (gone) return null;
+  const label = ([...STAGES].reverse().find(([v]) => pct >= v) || STAGES[0])[1];
+  const done = !show && pct >= 100;
   return (
-    <div className={`loading ${show ? "" : "out"}`} role="status" aria-live="polite" id="loading">
+    <div className={`loading ${done ? "out" : ""}`} role="status" aria-live="polite" id="loading">
+      <div className="loading-bg" aria-hidden="true" />
       <div className="loading-in">
-        <Seal size={92} />
+        <StudioLogo size={78} />
         <h2 className="loading-title">Präsidenten-Simulator</h2>
-        <div className="loading-bar">
-          <span />
+        <div className="loading-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)}>
+          <span style={{ width: pct + "%" }} />
         </div>
-        <p className="loading-label">{label} …</p>
+        <div className="loading-row">
+          <p className="loading-label" key={label}>
+            {label}
+          </p>
+          <span className="loading-pct num" id="loading-pct">
+            {Math.floor(pct)} %
+          </span>
+        </div>
         <p className="loading-tip">
           <b>Tipp:</b> {tip}
         </p>
@@ -168,6 +213,7 @@ export function PauseMenu({ open, g, lastSave, onResume, onPhone, onSave, onSett
             <Icon name="home" /> Hauptmenü
           </Btn>
         </div>
+        <StudioLogo size={34} sweep={false} className="pause-logo" />
         <button className="pause-credit" onClick={tap}>
           {D.GAME_TITLE} · Spieleentwickler: <b>{D.DEVELOPER}</b> · v{D.VERSION}
         </button>

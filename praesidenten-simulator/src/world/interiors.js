@@ -12,7 +12,8 @@ import { PARTIES, HOUSING } from "../data.js";
 const lam = (c, extra = {}) => new MeshLambertMaterial({ color: c, ...extra });
 
 class Room {
-  constructor({ w, d, h = 3.6, floorTex, wall = "#e9e5dc", name, shadows }) {
+  constructor({ w, d, h = 3.6, floorTex, wall = "#e9e5dc", name, shadows, detail = true }) {
+    this.detail = detail;
     this.w = w;
     this.d = d;
     this.h = h;
@@ -98,7 +99,7 @@ class Room {
     this.markers.push(ring);
   }
   person({ id, name, look, rank = 0, accent, x, z, ry = 0, sit = false, botId = null, scale = 1, info = null }) {
-    const m = makeHumanoid({ id: id || name, name, look: look || lookFor(id || name), rank, accent, shadows: this.shadows, scale });
+    const m = makeHumanoid({ id: id || name, name, look: look || lookFor(id || name), rank, accent, shadows: this.shadows, scale, detail: this.detail });
     if (m.userData.tag) m.userData.tag.scale.multiplyScalar(0.62 / scale);
     m.position.set(x, 0, z);
     m.rotation.y = ry;
@@ -221,6 +222,12 @@ function home(r, ctx) {
     r.person({ id: "sozial", name: "Sozialarbeit", rank: 2, x: -2.5, z: 1.6, ry: 2.5, info: "„Hast du schon Bürgergeld beantragt? Das Jobcenter ist zwei Straßen weiter.“" });
     r.point("bett", "Dein Bett", "Schlafen beendet den Tag", -r.w / 2 + 1.6, -r.d / 2 + 2.9, [], { nav: { label: "Schlafen · Tag beenden", sleep: true } });
     r.point("spind", "Spind", "Deine Habseligkeiten", r.w / 2 - 1.5, -1, [A("essen", "kochen"), A("akt", "meditation")], { nav: { label: "Leben verwalten", tab: "leben" } });
+    // Gemeinschafts-PC mit eigenem Benutzerkonto
+    r.desk(3.3, 2.6, Math.PI / 2, "#9a8c78");
+    r.box(0.5, 0.03, 0.36, "#2b2f36", 3.3, 0.81, 2.6, { cast: false });
+    r.plane(screenTexture(["Anmelden", "••••••••"], { size: 40 }), 0.46, 0.28, 3.15, 0.98, 2.6, -Math.PI / 2);
+    r.chair(2.5, 2.6, Math.PI / 2, "#444444");
+    r.point("laptop", "Gemeinschafts-PC", "Dein Konto: E-Mails, Online-Banking, Jobcenter-Portal, Klipp", 2.2, 2.6, [A("bewerbung")], { nav: { label: "Laptop öffnen", laptop: true } });
   } else {
     r.bed(-r.w / 2 + 1.6, -r.d / 2 + 1.5, 0, big ? "#8a3b4a" : "#5c7fb0", big ? 1.8 : 1.4);
     r.box(0.5, 0.5, 0.45, "#7a5a3a", -r.w / 2 + 0.4 + (big ? 2.9 : 2.6), 0.25, -r.d / 2 + 0.5, { collide: true });
@@ -248,7 +255,7 @@ function home(r, ctx) {
     r.box(0.5, 0.9, 0.3, "#c0392b", -1.6, 0.45, r.d / 2 - 0.35, { collide: true });
     r.point("bett", "Bett", "Schlafen beendet den Tag", -r.w / 2 + 1.6, -r.d / 2 + 3.1, [], { nav: { label: "Schlafen · Tag beenden", sleep: true } });
     r.point("kueche", `Küche · ${p.vorrat} Mahlzeiten im Vorrat`, "Kochen oder bestellen", r.w / 2 - 1.6, -r.d / 2 + 1.6, [A("essen", "kochen"), A("essen", "liefer")], { nav: { label: "Essen und Vorrat", tab: "leben", sub: "essen" } });
-    r.point("laptop", "Laptop", "Bewerbungen, Online-Banking, Social Media", -r.w / 2 + 2.4, 0.8, [A("bewerbung"), A("social_post", "sachlich"), A("lotto")], { nav: { label: "Online-Banking", tab: "leben", sub: "finanzen" }, nav2: { label: "Börse", tab: "leben", sub: "boerse" } });
+    r.point("laptop", "Laptop", "E-Mails, Online-Banking, Jobcenter-Portal, Klipp Studio", -r.w / 2 + 2.4, 0.8, [A("bewerbung"), A("social_post", "sachlich"), A("lotto")], { nav: { label: "Laptop öffnen", laptop: true } });
     r.point("sofa", "Sofa", "Abschalten", 1, r.d / 2 - 3.5, [A("hobby", "gaming"), A("akt", "meditation"), A("hobby", "gitarre")]);
   }
   const unread = g.mail.filter((m) => !m.read).length;
@@ -485,7 +492,7 @@ export function buildInterior(id, ctx) {
     home: hid === "notunterkunft" ? tileFloorTexture([w / 2, d / 2], "#b8b8b0", "#a9a9a0") : woodFloorTexture([w / 3, d / 3], ["penthouse", "villa"].includes(hid) ? "#c9a57a" : "#a77b52"),
   };
   const walls = { bundestag: "#e9e6de", kneipe: "#c9a77c", home: hid === "notunterkunft" ? "#d7d8d2" : "#efe8dc", praesidialamt: "#f2ecdf", rathaus: "#efe6d3" };
-  const r = new Room({ w, d, h: id === "bundestag" ? 5 : 3.6, floorTex: floors[id] || woodFloorTexture([w / 3, d / 3]), wall: walls[id] || "#ebe7de", shadows });
+  const r = new Room({ detail: ctx.detail !== false, w, d, h: id === "bundestag" ? 5 : 3.6, floorTex: floors[id] || woodFloorTexture([w / 3, d / 3]), wall: walls[id] || "#ebe7de", shadows });
   const helpers = {
     ...ctx,
     waiting: ctx.g.bots.filter((b) => b.rank <= 1 && ["eingereicht", "pruefung", "nachforderung"].includes(b.bg.status)).concat(ctx.g.bots.filter((b) => b.rank === 0)).filter((b, i, a) => a.indexOf(b) === i),

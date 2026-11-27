@@ -7,7 +7,8 @@ import {
   MeshLambertMaterial, MeshBasicMaterial, InstancedMesh, Object3D, Color, DoubleSide, AdditiveBlending,
 } from "three";
 import * as L from "./layout.js";
-import { facade, textTexture, posterTexture, grassTexture, asphaltTexture, pavingTexture, rng, hash } from "./textures.js";
+import { facade, textTexture, posterTexture, grassTexture, asphaltTexture, pavingTexture, asphaltBump, pavingBump, rng, hash } from "./textures.js";
+import { makeWaterMaterial, updateWater } from "./water.js";
 
 const lam = (color, extra = {}) => new MeshLambertMaterial({ color, ...extra });
 const darker = (c, k) => "#" + new Color(c).multiplyScalar(k).getHexString();
@@ -72,8 +73,10 @@ export class City {
     }
   }
   buildRoads() {
-    const asph = (len) => lam("#ffffff", { map: asphaltTexture([len / 8, 1]) });
-    const walkMat = lam("#ffffff", { map: pavingTexture([40, 1.4]) });
+    // Relief (Bump-Maps) nur bei mittlerer und hoher Grafikstufe
+    const B = this.q.tex >= 256;
+    const asph = (len) => lam("#ffffff", { map: asphaltTexture([len / 8, 1]), ...(B ? { bumpMap: asphaltBump([len / 8, 1]), bumpScale: 1.6 } : {}) });
+    const walkMat = lam("#ffffff", { map: pavingTexture([40, 1.4]), ...(B ? { bumpMap: pavingBump([40, 1.4]), bumpScale: 2.4 } : {}) });
     const curbMat = lam("#b9b8b2");
     const W = L.ROAD_W;
     const half = L.HALF;
@@ -95,12 +98,12 @@ export class City {
     // senkrechte Straßen
     for (const r of L.ROADS_X) {
       const len = r.to - r.from, cz = (r.from + r.to) / 2;
-      const m = new Mesh(new PlaneGeometry(W, len), lam("#ffffff", { map: asphaltTexture([1, len / 8]) }));
+      const m = new Mesh(new PlaneGeometry(W, len), lam("#ffffff", { map: asphaltTexture([1, len / 8]), ...(B ? { bumpMap: asphaltBump([1, len / 8]), bumpScale: 1.6 } : {}) }));
       m.rotation.x = -Math.PI / 2;
       m.position.set(r.x, 0.035, cz);
       this.add(m, { receive: true });
       for (const s of [-1, 1]) {
-        const sw = new Mesh(new BoxGeometry(2.4, 0.12, len), lam("#ffffff", { map: pavingTexture([1.4, len / 2]) }));
+        const sw = new Mesh(new BoxGeometry(2.4, 0.12, len), lam("#ffffff", { map: pavingTexture([1.4, len / 2]), ...(B ? { bumpMap: pavingBump([1.4, len / 2]), bumpScale: 2.4 } : {}) }));
         sw.position.set(r.x + s * (W / 2 + 1.2), 0.061, cz);
         this.add(sw, { receive: true });
       }
@@ -153,10 +156,11 @@ export class City {
     plinth.castShadow = plinth.receiveShadow = this.q.shadows;
     grp.add(plinth);
     // Fassade mit Fenstern (Tag) und Licht (Nacht)
-    const front = facade(w, h - 0.9, style, seed, this.q.tex || 512);
-    const side = facade(d, h - 0.9, style, seed + 7, this.q.tex || 512);
+    const bumpOn = this.q.tex >= 256;
+    const front = facade(w, h - 0.9, style, seed, this.q.tex || 512, bumpOn);
+    const side = facade(d, h - 0.9, style, seed + 7, this.q.tex || 512, bumpOn);
     const mk = (tx) => {
-      const m = lam(color, { map: tx.map, emissiveMap: tx.emissive, emissive: "#ffffff", emissiveIntensity: 0 });
+      const m = lam(color, { map: tx.map, emissiveMap: tx.emissive, emissive: "#ffffff", emissiveIntensity: 0, ...(tx.bump ? { bumpMap: tx.bump, bumpScale: 2.2 } : {}) });
       this.nightMats.push(m);
       return m;
     };
@@ -319,7 +323,9 @@ export class City {
     shore.rotation.x = -Math.PI / 2;
     shore.position.set(L.LAKE.x, 0.04, L.LAKE.z);
     this.add(shore, { receive: true });
-    this.water = new Mesh(new CircleGeometry(L.LAKE.r, 56), lam("#3c7fb2", { emissive: "#1d4f7a", emissiveIntensity: 0.15 }));
+    // Wasser mit Wellen, Himmelsspiegelung, Sonnenglitzern und Ringen um die Enten
+    this.waterMat = makeWaterMaterial(this.q.name === "hoch" ? 1 : 0);
+    this.water = new Mesh(new CircleGeometry(L.LAKE.r, 64), this.waterMat);
     this.water.rotation.x = -Math.PI / 2;
     this.water.position.set(L.LAKE.x, 0.07, L.LAKE.z);
     this.add(this.water, { receive: true });
@@ -468,6 +474,24 @@ export class City {
     });
     poles.castShadow = this.q.shadows;
     this.group.add(poles, arms, heads, pools);
+    // Lichtkegel der Laternen (nur nachts, nicht auf der niedrigsten Grafikstufe)
+    if (this.q.name !== "niedrig") {
+      const cg = new ConeGeometry(2.2, 4.3, 18, 1, true);
+      cg.translate(0, -2.15, 0); // Spitze am Lampenkopf
+      this.coneMat = new MeshBasicMaterial({ color: "#ffc56b", transparent: true, opacity: 0, depthWrite: false, blending: AdditiveBlending, side: DoubleSide });
+      this.cones = new InstancedMesh(cg, this.coneMat, n);
+      pts.forEach(([x, z, rot, axis], i) => {
+        const dx = axis === "x" ? (rot < 0 ? -1 : 1) : 0;
+        const dz = axis === "z" ? (rot === 0 ? 1 : -1) : 0;
+        o.rotation.set(0, 0, 0);
+        o.position.set(x + dx * 1.0, 4.4, z + dz * 1.0);
+        o.updateMatrix();
+        this.cones.setMatrixAt(i, o.matrix);
+      });
+      this.cones.visible = false;
+      this.cones.renderOrder = 2;
+      this.group.add(this.cones);
+    }
   }
   buildBenches() {
     const pts = [];
@@ -693,9 +717,14 @@ export class City {
     this.group.add(m);
   }
 
-  update(dt, t, night) {
+  update(dt, t, night, sky) {
     if (this.tlLamps) this.updateLights(t);
-    for (const m of this.nightMats) m.emissiveIntensity = night * 1.05;
+    if (this.waterMat) updateWater(this.waterMat, { t, sky, night, ducks: this.ducks });
+    if (this.coneMat) {
+      this.cones.visible = night > 0.12;
+      this.coneMat.opacity = night * 0.06;
+    }
+    for (const m of this.nightMats) m.emissiveIntensity = night * (this.q.tex >= 256 ? 1.25 : 1.05);
     this.lampMat.emissiveIntensity = night * 1.6;
     this.poolMat.opacity = night * 0.32;
     for (const m of this.markers) m.material.opacity = 0.42 + Math.sin(t * 3) * 0.24;

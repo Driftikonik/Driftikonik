@@ -168,6 +168,7 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
     if (!nav) return;
     if (nav.form) return openForm();
     if (nav.sleep) return doSleep();
+    if (nav.laptop) return ctx.openLaptop?.();
     if (nav.tab) {
       setTab(nav.tab);
       if (nav.sub) setSub(nav.tab, nav.sub);
@@ -222,7 +223,7 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
   };
   const interact = () => {
     // Kein Betreten „durch“ ein offenes Fenster hindurch (Enter auf einem Dialog-Knopf)
-    if (!activeRef.current || document.querySelector(".modal-back, .sheet-full, .admin, .phone-open, .pause")) return;
+    if (!activeRef.current || document.querySelector(".modal-back, .sheet-full, .admin, .phone-open, .pause, .laptop-back")) return;
     const h = hudRef.current;
     if (h.mode === "city") {
       if (h.near) enterBuilding(h.near);
@@ -309,7 +310,7 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
         worldClock.pos = world.mode === "city" ? { x: world.player.position.x, z: world.player.position.z } : worldClock.pos;
         ctxRef.current.checkNight?.(world.hours);
         const wp = world.waypointInfo();
-        worldStatus.set({ zone: n.zone, clock: n.clock, mode: n.mode, wp: wp ? { ...wp, dist: wp.dist == null ? null : Math.round(wp.dist), rel: wp.rel == null ? null : Math.round((wp.rel * 180) / Math.PI / 5) * 5 } : null });
+        worldStatus.set({ zone: n.zone, clock: n.clock, mode: n.mode, room: n.room || null, wp: wp ? { ...wp, dist: wp.dist == null ? null : Math.round(wp.dist), rel: wp.rel == null ? null : Math.round((wp.rel * 180) / Math.PI / 5) * 5 } : null });
         if (!readySent && world.time > 0.25) {
           readySent = true;
           worldStatus.set({ ready: true });
@@ -566,7 +567,7 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
         <div className="w-panel" id="w-panel-point">
           <div className="w-panel-h">
             <span className="w-panel-ico">
-              <Icon name={pt.exit ? "left" : pt.nav?.sleep ? "bed" : "right"} size={18} />
+              <Icon name={pt.exit ? "left" : pt.nav?.sleep ? "bed" : pt.nav?.laptop ? "terminal" : "right"} size={18} />
             </span>
             <div className="min-w-0">
               <b className="block truncate">{pointLabel(pt)}</b>

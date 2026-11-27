@@ -5,7 +5,7 @@
 //  Für Multiplayer vorbereitet: upsertRemote / remoteState / removeRemote.
 //  Spieleentwickler: Niyatim
 // =====================================================================
-import { Scene, PerspectiveCamera, WebGLRenderer, Color, Fog, HemisphereLight, DirectionalLight, PCFSoftShadowMap, SRGBColorSpace, Vector3, Group, Mesh, CylinderGeometry, ConeGeometry, MeshBasicMaterial, AdditiveBlending, DoubleSide } from "three";
+import { Scene, PerspectiveCamera, WebGLRenderer, Color, Fog, HemisphereLight, DirectionalLight, PCFSoftShadowMap, PCFShadowMap, SRGBColorSpace, Vector3, Group, Mesh, CylinderGeometry, ConeGeometry, MeshBasicMaterial, AdditiveBlending, DoubleSide } from "three";
 import * as L from "./layout.js";
 import { City } from "./city.js";
 import { Sky } from "./sky.js";
@@ -82,7 +82,8 @@ export class CityWorld {
     this.renderer.outputColorSpace = SRGBColorSpace;
     if (this.q.shadows) {
       this.renderer.shadowMap.enabled = true;
-      this.renderer.shadowMap.type = PCFSoftShadowMap;
+      // weiche Schattenkanten: gefiltert mit Radius (Hoch weicher als Mittel)
+      this.renderer.shadowMap.type = PCFShadowMap;
     }
     this.scene = new Scene();
     this.scene.fog = new Fog("#cfe4f5", 70, 230);
@@ -99,6 +100,8 @@ export class CityWorld {
       s.camera.updateProjectionMatrix();
       s.bias = -0.0006;
       s.normalBias = 0.035;
+      s.radius = this.q.name === "hoch" ? 3.5 : 2.2;
+      s.blurSamples = this.q.name === "hoch" ? 12 : 8;
       this.sun.castShadow = true;
       this.shadowExt = ext;
     }
@@ -153,7 +156,7 @@ export class CityWorld {
   // ---------------- Figuren ----------------
   makePlayer() {
     const o = this.playerOpts;
-    const m = makeHumanoid({ id: "player", name: o.name, look: o.look, rank: o.rank, accent: o.accent, tag: "player", shadows: this.q.shadows });
+    const m = makeHumanoid({ id: "player", name: o.name, look: o.look, rank: o.rank, accent: o.accent, tag: "player", shadows: this.q.shadows, detail: this.q.name !== "niedrig" });
     // Das eigene Namensschild braucht man in der Verfolgerkamera nicht (verdeckt sonst das Bild)
     if (m.userData.tag) m.userData.tag.visible = false;
     return m;
@@ -176,7 +179,7 @@ export class CityWorld {
   }
   addCitizen(i) {
     const id = "buerger" + i;
-    const mesh = makeHumanoid({ id, look: lookFor(id), rank: [0, 1, 1, 2, 2, 3, 4][i % 7], shadows: this.q.shadows });
+    const mesh = makeHumanoid({ id, look: lookFor(id), rank: [0, 1, 1, 2, 2, 3, 4][i % 7], shadows: this.q.shadows, detail: this.q.name !== "niedrig" });
     const b = L.BUILDINGS[(i * 5) % L.BUILDINGS.length];
     const d = L.door(b);
     mesh.position.set(d.x + ((i % 5) - 2), 0, d.z);
@@ -192,7 +195,7 @@ export class CityWorld {
       let n = this.npcs.get(b.id);
       if (n && n.rank !== b.rank) {
         // Beförderung: neue Kleidung
-        const m = makeHumanoid({ id: b.id, name: `${b.vorname} ${b.nachname}`, rank: b.rank, accent: b.color, shadows: this.q.shadows });
+        const m = makeHumanoid({ id: b.id, name: `${b.vorname} ${b.nachname}`, rank: b.rank, accent: b.color, shadows: this.q.shadows, detail: this.q.name !== "niedrig" });
         m.position.copy(n.mesh.position);
         m.rotation.y = n.mesh.rotation.y;
         this.scene.remove(n.mesh);
@@ -203,7 +206,7 @@ export class CityWorld {
         n.path = [];
       }
       if (!n) {
-        const mesh = makeHumanoid({ id: b.id, name: `${b.vorname} ${b.nachname}`, rank: b.rank, accent: b.color, shadows: this.q.shadows });
+        const mesh = makeHumanoid({ id: b.id, name: `${b.vorname} ${b.nachname}`, rank: b.rank, accent: b.color, shadows: this.q.shadows, detail: this.q.name !== "niedrig" });
         const places = L.BOT_PLACES[b.rank] || L.BOT_PLACES[0];
         const start = L.door(L.byId[places[hash(b.id) % places.length]]);
         mesh.position.set(start.x + ((hash(b.id) % 5) - 2), 0, start.z);
@@ -281,7 +284,7 @@ export class CityWorld {
   // ---------------- Online-Spieler (für den Multiplayer vorbereitet) ----------------
   upsertRemote(id, name, look, rank = 0) {
     if (this.remotes.has(id)) return;
-    const mesh = makeHumanoid({ id, name: name || "Gast", look: typeof look === "object" ? look : lookFor(id), rank, accent: "#79a3f3", shadows: this.q.shadows });
+    const mesh = makeHumanoid({ id, name: name || "Gast", look: typeof look === "object" ? look : lookFor(id), rank, accent: "#79a3f3", shadows: this.q.shadows, detail: this.q.name !== "niedrig" });
     this.scene.add(mesh);
     this.remotes.set(id, { mesh, buf: [] });
   }
@@ -386,7 +389,7 @@ export class CityWorld {
   }
   enter(id, ctx) {
     if (!this.player || !HAS_INTERIOR.has(id) || this.mode === "interior") return false;
-    const room = buildInterior(id, { ...ctx, shadows: this.q.shadows });
+    const room = buildInterior(id, { ...ctx, shadows: this.q.shadows, detail: this.q.name !== "niedrig" });
     const sc = new Scene();
     sc.background = new Color("#0d1118");
     const hemi = new HemisphereLight("#fff6e6", "#5d5248", 2.3);
@@ -515,7 +518,7 @@ export class CityWorld {
     for (const n of this.crowd) if (n.mesh.visible) peds.push(n.mesh.position);
     this.light = this.applyLight();
     this.traffic.update(dt, peds, this.light.night, this.time);
-    this.city.update(dt, this.time, this.light.night);
+    this.city.update(dt, this.time, this.light.night, this.sky);
 
     if (inside) this.updateRoom(dt);
     this.animateWaypoint();
@@ -578,7 +581,7 @@ export class CityWorld {
     const peds = this.crowd.filter((n) => n.mesh.visible).map((n) => n.mesh.position);
     this.light = this.applyLight();
     this.traffic.update(dt, peds, this.light.night, this.time);
-    this.city.update(dt, this.time, this.light.night);
+    this.city.update(dt, this.time, this.light.night, this.sky);
   }
   applyLight() {
     const res = this.sky.update(this.hours, this.camera.position);

@@ -30,9 +30,13 @@ async function setup(opts, quality = "niedrig") {
   await page.evaluate((q) => {
     localStorage.setItem("praesim-settings-v1", JSON.stringify({ quality: q, sound: false, music: false }));
     localStorage.setItem("praesim-test", "true");
+    sessionStorage.removeItem("praesim-intro"); // Intro soll beim Neuladen erscheinen
   }, quality);
-  await page.reload();
-  await page.waitForTimeout(400);
+  await page.reload({ waitUntil: "commit" });
+  await page.waitForSelector("#studio-intro", { timeout: 8000 }).catch(() => errors.push("Studio-Intro fehlt"));
+  const introTxt = await page.textContent("#studio-intro").catch(() => "");
+  if (!/Developer/i.test(introTxt) || !/Niyatim/.test(introTxt)) errors.push("Studio-Logo „Developer Niyatim“ fehlt");
+  await page.waitForSelector("#studio-intro", { state: "detached", timeout: 10000 });
   await shot(page, "w0-title-" + quality);
   await page.click("#btn-new");
   await page.waitForTimeout(500);
@@ -40,6 +44,7 @@ async function setup(opts, quality = "niedrig") {
   await page.click("#look-style-2");
   await shot(page, "w0-create-" + quality);
   await page.click("#btn-start");
+  await page.waitForSelector("#loading-pct", { timeout: 5000 }).catch(() => errors.push("Ladebildschirm mit Prozentanzeige fehlt"));
   await page.waitForSelector("#world3d canvas.world-canvas");
   await page.waitForSelector("#loading", { state: "detached", timeout: 60000 }).catch(() => errors.push("Ladebildschirm verschwindet nicht"));
   return page;
@@ -107,7 +112,33 @@ await tut(() => phone.click("#tut-next"), "Laufen");
   await phone.waitForTimeout(500);
 }
 await tut(() => phone.click("#tut-next"), "Minikarte");
-await tut(() => phone.click("#tut-next"), "Handy");
+await tut(() => phone.click("#tut-next"), "Passwort");
+const tutPw = (await phone.textContent("#tut-password")).trim();
+const savedPw = (await save(phone)).laptop?.password;
+if (!/^Kesselbach\d{4}$/.test(tutPw) || tutPw !== savedPw) errors.push(`Tutorial-Passwort stimmt nicht (${tutPw} / ${savedPw})`);
+await tut(() => phone.click("#tut-next"), "nach Hause");
+// zurück zur Haustür (beim Laufen hat man sich bewegt) und hineingehen
+await teleport(phone, -18, 35.8, Math.PI);
+await phone.waitForSelector("#w-panel-building", { timeout: 20000 });
+await tut(() => phone.click("#w-enter"), "Laptop entsperren");
+const lpPoint = await phone.evaluate(() => window.__praesimWorld.room.points.find((x) => x.id === "laptop"));
+if (!lpPoint) errors.push("Kein Laptop in der Wohnung");
+await teleport(phone, lpPoint.x, lpPoint.z, Math.PI);
+await phone.waitForSelector("#w-panel-point", { timeout: 20000 });
+await phone.click("#w-point-nav");
+await phone.waitForSelector("#laptop-pw");
+await shot(phone, "w0-laptop-lock");
+await phone.fill("#laptop-pw", "Falsch123");
+await phone.click("#laptop-login");
+await phone.waitForSelector("#laptop-err", { timeout: 3000 }).catch(() => errors.push("Falsches Passwort wird nicht abgelehnt"));
+if (await phone.locator("#laptop-desktop").count()) errors.push("Laptop entsperrt mit falschem Passwort");
+await phone.fill("#laptop-pw", tutPw);
+await tut(() => phone.click("#laptop-login"), "Dein Laptop");
+if (!(await phone.locator("#laptop-desktop").count())) errors.push("Laptop entsperrt nicht mit richtigem Passwort");
+await phone.click("#laptop-app-mail");
+await phone.waitForTimeout(300);
+await shot(phone, "w0-laptop-mail");
+await tut(() => phone.click("#laptop-close"), "Handy");
 await tut(() => phone.click("#btn-phone"), "Apps");
 await shot(phone, "w0-tut-apps");
 await tut(() => phone.click("#tut-next"), "Klipp");
@@ -118,6 +149,9 @@ await tut(() => phone.click("#tut-next"), "Pause");
 await tut(() => phone.click("#tut-next"), "Los geht");
 await phone.click("#tut-done");
 await phone.waitForTimeout(400);
+// wieder hinaus in die Stadt (das Tutorial endet in der Wohnung)
+await phone.click("#w-exit");
+await phone.waitForFunction(() => document.querySelector("#world3d")?.dataset.mode === "city", null, { timeout: 15000 }).catch(() => errors.push("Nach dem Tutorial nicht zurück in die Stadt"));
 if (await phone.locator("#tutorial").count()) errors.push("Tutorial endet nicht");
 const tdone = await phone.evaluate(() => JSON.parse(localStorage.getItem("praesim-save-v3"))?.tutorial?.done);
 if (!tdone) errors.push("Tutorial-Abschluss nicht gespeichert");

@@ -184,6 +184,7 @@ export function newGame({ vorname, nachname, alter, bgId, diffId, look }) {
   }
   const p = basePerson({ id: "p", isPlayer: true, vorname, nachname, alter, bgId, ...s, rank: 0, daysInRank: 0, housing: B.housing, quals: B.quals, kinder: B.kinder || 0, vorrat: B.vorrat, color: "#e2bd5a", followers: rint(60, 240) });
   p.docs = makeDocs(p, alter, B);
+  const laptopPw = "Kesselbach" + p.docs.geburtsdatum.slice(-4);
   p.look = look && typeof look === "object" ? { skin: look.skin, hair: look.hair, top: look.top, style: look.style | 0 } : null;
   if (B.anerkennung) p.flags.anerkennung = true;
   p.flags.beurteilung = 50;
@@ -215,7 +216,7 @@ export function newGame({ vorname, nachname, alter, bgId, diffId, look }) {
     budget: Object.fromEntries(Object.entries(D.BUDGET).map(([k, v]) => [k, v.base])),
     city: { kasse: 6.5, hebesatz: 400, projects: {}, antraege: {} },
     market: { stocks: {} },
-    clock: 7, tutorial: { step: 0 }, laws: {}, votes: [], crises: [], election: { reg: null, campaign: 0, tv: false, kanzlerKandidat: false },
+    clock: 7, tutorial: { step: 0 }, laptop: { password: laptopPw, logins: 0, remember: false }, laws: {}, votes: [], crises: [], election: { reg: null, campaign: 0, tv: false, kanzlerKandidat: false },
     pending: [], alerts: [], log: [], mail: [], news: [], hist: [], live: [], bills: [], akten: [], tasks: [], tops: [], adminLog: [],
     today: {}, over: null, terms: 0, victory: false, opts: { autoEat: true }, startedAt: Date.now(),
   };

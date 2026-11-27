@@ -22,6 +22,8 @@ import { Hud } from "./game/Hud.jsx";
 import { Phone } from "./game/Phone.jsx";
 import { LoadingScreen, ChapterBanner, PromotionScene, PauseMenu } from "./game/Scenes.jsx";
 import { Tutorial } from "./game/Tutorial.jsx";
+import { StudioIntro } from "./game/Studio.jsx";
+import { Laptop } from "./game/Laptop.jsx";
 import { InstallModal } from "./game/InstallModal.jsx";
 import { showInstall } from "./game/install.js";
 import { worldStatus, worldClock } from "./game/status.js";
@@ -91,7 +93,24 @@ export default function App({ initial }) {
   });
   const setTab = useCallback((t) => setPhone((ph) => (t === "stadt" ? { ...ph, open: false } : { open: true, app: t })), []);
   const [pause, setPause] = useState(false);
+  const [laptopOpen, setLaptopOpen] = useState(false);
   const [installOpen, setInstallOpen] = useState(false);
+  // Studio-Intro einmal pro App-Start
+  const [intro, setIntro] = useState(() => {
+    try {
+      return !sessionStorage.getItem("praesim-intro");
+    } catch {
+      return true;
+    }
+  });
+  const endIntro = useCallback(() => {
+    try {
+      sessionStorage.setItem("praesim-intro", "1");
+    } catch {
+      /* egal */
+    }
+    setIntro(false);
+  }, []);
   const [loading, setLoading] = useState(initial?.screen === "game" && !!saved);
   const [banner, setBanner] = useState(null);
   const [promo, setPromo] = useState(null);
@@ -330,12 +349,15 @@ export default function App({ initial }) {
     toast({ msg: "Admin abgemeldet.", tone: "neutral" });
   };
 
-  const ctx = { g, run, act, info, toast, sfx, settings, setSettings, openForm: () => setFormOpen(true), openLetter: setLetter, setTab, sub, setSub, openAdmin, saveNow, lastSave, nextDay, checkNight };
+  const ctx = { g, run, act, info, toast, sfx, settings, setSettings, openForm: () => setFormOpen(true), openLetter: setLetter, setTab, sub, setSub, openAdmin, saveNow, lastSave, nextDay, checkNight, openLaptop: () => setLaptopOpen(true) };
 
   // Missionen
   const mission = useMemo(() => (g ? mainMission(g) : null), [g]);
   const dailies = useMemo(() => (g ? dailyGoals(g) : []), [g]);
-  const focus = useMemo(() => (g ? focusObjective(g, tracked) : null), [g, tracked]);
+  const focusBase = useMemo(() => (g ? focusObjective(g, tracked) : null), [g, tracked]);
+  // Während des Tutorials (Passwort → Zuhause → Laptop) zeigt die Lichtsäule auf den Laptop
+  const tutStep = g?.tutorial && !g.tutorial.done ? g.tutorial.step || 0 : -1;
+  const focus = useMemo(() => (tutStep >= 5 && tutStep <= 7 ? { id: "tut-laptop", kind: "main", text: "Laptop zu Hause entsperren", target: "home", point: "laptop" } : focusBase), [tutStep, focusBase]);
   const prevGoal = useRef(null);
   useEffect(() => {
     if (!mission || screen !== "game") return;
@@ -358,13 +380,14 @@ export default function App({ initial }) {
       if (document.querySelector(".modal-back, .sheet-full, .admin, .promo, .alert-overlay, .loading")) return;
       const k = e.key.toLowerCase();
       if (k === "escape") {
-        if (phone.open) setPhone((ph) => ({ ...ph, open: false }));
+        if (laptopOpen) setLaptopOpen(false);
+        else if (phone.open) setPhone((ph) => ({ ...ph, open: false }));
         else setPause((x) => !x);
-      } else if (k === "m" && !pause) setPhone((ph) => ({ ...ph, open: !ph.open }));
+      } else if (k === "m" && !pause && !laptopOpen) setPhone((ph) => ({ ...ph, open: !ph.open }));
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [screen, phone.open, pause]);
+  }, [screen, phone.open, pause, laptopOpen]);
 
   useEffect(() => {
     const u = () => unlockAudio();
@@ -378,13 +401,14 @@ export default function App({ initial }) {
         {screen === "create" ? (
           <CreateScreen onBack={() => setScreen("title")} onStart={startGame} />
         ) : (
-          <TitleScreen hasSave={!!g} onNew={() => setScreen("create")} onContinue={() => { prevRank.current = gref.current?.player.rank || 0; enterGame(); }} onCredits={() => setCredits(true)} onSettings={() => setSettingsOpen(true)} onAdmin={openAdmin} onInstall={showInstall() ? () => setInstallOpen(true) : null} />
+          <TitleScreen hasSave={!!g} onNew={() => setScreen("create")} onContinue={() => { prevRank.current = gref.current?.player.rank || 0; enterGame(); }} onCredits={() => setCredits(true)} onSettings={() => setSettingsOpen(true)} onAdmin={openAdmin} onInstall={showInstall() ? () => setInstallOpen(true) : null} backdrop={!intro} />
         )}
         <CreditsModal open={credits} onClose={() => setCredits(false)} onAdmin={openAdmin} />
         <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} onAdmin={openAdmin} onReset={() => { store.del(SAVE_KEY); gref.current = null; setG(null); }} hasSave={!!g} />
         <AdminLogin open={adminLogin} onClose={() => setAdminLogin(false)} onOk={adminOk} />
         <InstallModal open={installOpen} onClose={() => setInstallOpen(false)} />
         <Toasts toasts={toasts} />
+        {intro && <StudioIntro onDone={endIntro} />}
       </GameCtx.Provider>
     );
   }
@@ -393,7 +417,7 @@ export default function App({ initial }) {
   const pending = g.pending[0];
   const choiceOpen = g.pending.some((x) => x.type === "choice" || x.type === "quiz");
   const phoneCovers = phone.open && compact;
-  const worldActive = !phoneCovers && !pause && !promo && !formOpen;
+  const worldActive = !phoneCovers && !pause && !promo && !formOpen && !laptopOpen;
 
   const phoneBadge = unread + dailies.filter((d) => d.tone === "bad").length;
   const closePhone = () => setPhone((ph) => ({ ...ph, open: false }));
@@ -519,6 +543,7 @@ export default function App({ initial }) {
       {admin && <AdminModal onClose={closeAdmin} onLogout={logoutAdmin} nextDay={nextDay} />}
       {g.tutorial && !g.tutorial.done && !loading && !admin && !promo && (
         <Tutorial
+          password={g.laptop?.password}
           step={g.tutorial.step || 0}
           onStep={(from, delta) =>
             run((d) => {
@@ -530,6 +555,7 @@ export default function App({ initial }) {
           onDone={() => run((d) => (d.tutorial = { done: true }))}
         />
       )}
+      {!admin && <Laptop open={laptopOpen} onClose={() => setLaptopOpen(false)} />}
       <InstallModal open={installOpen} onClose={() => setInstallOpen(false)} />
       <LoadingScreen show={loading && !admin} />
       <Toasts toasts={toasts} />

@@ -5,6 +5,7 @@ import { useGame, Card, Meter, Icon, ActionBtn, Seg, Chip, Row, Bar, Spark, Avat
 import { rankTitle, fullName, monthItems, expectedBills, rentParts, wealth, portfolioValue, propsValue, openBills, billTotal, bgCalc, livingCost, dispo, person, crisisDecider } from "../engine.js";
 import { canRent, financing, DATES, courseCost } from "../actions.js";
 import { dailyGoals, openGoal } from "../missions.js";
+import { laptopUser, laptopPassword } from "../laptop.js";
 
 // Tagesziele kommen aus dem Missionssystem (mit Ort in der 3D-Stadt)
 export function todos(g, ctx) {
@@ -587,6 +588,27 @@ function Leisure() {
   );
 }
 
+// Zugangsdaten für den Laptop zu Hause
+function LaptopCard() {
+  const { g } = useGame();
+  const [show, setShow] = useState(false);
+  const pw = g.laptop?.password || laptopPassword(g);
+  return (
+    <Card title="Zugangsdaten Laptop" icon="key" sub="Für E-Mails, Online-Banking, Jobcenter-Portal und Klipp Studio">
+      <Row label="Benutzer" value={<span className="num">{laptopUser(g)}</span>} />
+      <Row
+        label="Passwort"
+        value={
+          <button className="num underline" onClick={() => setShow((s) => !s)} id="docs-laptop-pw">
+            {show ? pw : "•••••••••• (anzeigen)"}
+          </button>
+        }
+      />
+      <p className="text-[12px] text-mute">Den Laptop findest du in deiner Wohnung. Passwort nicht weitergeben.</p>
+    </Card>
+  );
+}
+
 function Docs() {
   const { g } = useGame();
   const p = g.player;
@@ -595,6 +617,7 @@ function Docs() {
   return (
     <>
       <p className="text-[13px] text-mute px-1">Diese Daten brauchst du für Anträge. Tippe auf das Kopiersymbol, um Werte zu übernehmen.</p>
+      <LaptopCard />
       <Card title="Personalausweis" icon="card" accent>
         <Row label="Familienname" value={<Copy text={p.nachname} />} />
         <Row label="Vorname" value={<Copy text={p.vorname} />} />
