@@ -35,7 +35,7 @@ export function Seal({ size = 120 }) {
   );
 }
 
-export function TitleScreen({ hasSave, onNew, onContinue, onCredits, onSettings, onAdmin }) {
+export function TitleScreen({ hasSave, onNew, onContinue, onCredits, onSettings, onAdmin, onInstall }) {
   const tap = useSecretTaps(onAdmin);
   const bg = assetImage("images.title");
   return (
@@ -69,6 +69,11 @@ export function TitleScreen({ hasSave, onNew, onContinue, onCredits, onSettings,
               <Icon name="info" /> Info &amp; Credits
             </Btn>
           </div>
+          {onInstall && (
+            <Btn kind="ghost" onClick={onInstall} className="w-full" id="btn-install">
+              <Icon name="download" /> App installieren (iPhone &amp; Android)
+            </Btn>
+          )}
         </div>
         <div className="title-ladder" aria-hidden="true">
           {D.RANKS.map((r) => (

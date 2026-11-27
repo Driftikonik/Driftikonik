@@ -2,7 +2,7 @@
 //  3D-Stadt · Himmel und Tageszeit
 //  Himmelskuppel (Shader), Sonne, Sterne, Licht- und Nebelfarben je Uhrzeit.
 // =====================================================================
-import { Mesh, SphereGeometry, ShaderMaterial, BackSide, Color, Points, BufferGeometry, Float32BufferAttribute, PointsMaterial, Vector3 } from "three";
+import { Mesh, SphereGeometry, ShaderMaterial, BackSide, Color, Points, BufferGeometry, Float32BufferAttribute, PointsMaterial, Vector3, Sprite, SpriteMaterial, CanvasTexture, SRGBColorSpace, Group } from "three";
 import { rng } from "./textures.js";
 
 // Stützstellen: Stunde → Farben und Lichtstärken
@@ -61,6 +61,51 @@ export class Sky {
     this.starsMat = new PointsMaterial({ color: "#ffffff", size: 1.6, sizeAttenuation: false, transparent: true, opacity: 0, fog: false, depthWrite: false });
     this.stars = new Points(sg, this.starsMat);
     scene.add(this.stars);
+    this.buildClouds(scene);
+  }
+  // Wolken: weiche Sprites, ziehen langsam mit dem Wind über die Stadt
+  buildClouds(scene) {
+    const c = document.createElement("canvas");
+    c.width = 256;
+    c.height = 128;
+    const x = c.getContext("2d");
+    const R = rng(31);
+    for (let i = 0; i < 26; i++) {
+      const cx = 40 + R() * 176, cy = 52 + R() * 40, r = 18 + R() * 34;
+      const gr = x.createRadialGradient(cx, cy, 0, cx, cy, r);
+      gr.addColorStop(0, "rgba(255,255,255,0.9)");
+      gr.addColorStop(0.55, "rgba(255,255,255,0.55)");
+      gr.addColorStop(1, "rgba(255,255,255,0)");
+      x.fillStyle = gr;
+      x.beginPath();
+      x.arc(cx, cy, r, 0, Math.PI * 2);
+      x.fill();
+    }
+    const tex = new CanvasTexture(c);
+    tex.colorSpace = SRGBColorSpace;
+    this.cloudMat = new SpriteMaterial({ map: tex, transparent: true, depthWrite: false, fog: false, opacity: 0.92 });
+    this.clouds = new Group();
+    this.cloudData = [];
+    for (let i = 0; i < 22; i++) {
+      const sp = new Sprite(this.cloudMat);
+      const a = R() * Math.PI * 2, d = 40 + R() * 220;
+      const base = { x: Math.cos(a) * d, z: Math.sin(a) * d, y: 70 + R() * 50, s: 60 + R() * 90 };
+      sp.scale.set(base.s, base.s * (0.38 + R() * 0.2), 1);
+      sp.position.set(base.x, base.y, base.z);
+      sp.renderOrder = -0.5;
+      this.clouds.add(sp);
+      this.cloudData.push({ sp, ...base, v: 1.2 + R() * 1.6 });
+    }
+    scene.add(this.clouds);
+    this.white = new Color("#ffffff");
+  }
+  moveClouds() {
+    const t = performance.now() / 1000;
+    for (const c of this.cloudData) {
+      let x = c.x + t * c.v;
+      x = ((x + 300) % 600) - 300; // am Rand wieder hereinziehen
+      c.sp.position.x = x;
+    }
   }
   // hours: 0–24; liefert Lichtwerte für die Szene
   update(hours, camPos) {
@@ -81,6 +126,12 @@ export class Sky {
     this.sunDir.set(Math.cos(ang), Math.max(0.06, Math.sin(ang)) * 0.95, 0.35).normalize();
     this.mat.uniforms.sunStrength.value = Math.min(1, sun / 1.2);
     this.starsMat.opacity = Math.max(0, night - 0.3) * 1.2;
+    if (this.cloudMat) {
+      // tagsüber weiß, abends rosa-orange, nachts dunkelblau und durchscheinender
+      this.cloudMat.color.copy(this.white).lerp(this.bottom, 0.35 + night * 0.4).multiplyScalar(0.45 + Math.min(1, hemi / 2.2) * 0.6);
+      this.cloudMat.opacity = 0.92 - night * 0.45;
+      this.moveClouds();
+    }
     if (camPos) {
       this.dome.position.copy(camPos);
       this.stars.position.copy(camPos);

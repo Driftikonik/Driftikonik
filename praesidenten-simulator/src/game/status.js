@@ -22,6 +22,8 @@ export const worldStatus = {
     return () => subs.delete(f);
   },
 };
+// Laufende Uhrzeit der 3D-Welt (ändert sich ständig, daher ohne Benachrichtigung)
+export const worldClock = { hours: 7 };
 export function useWorldStatus() {
   return useSyncExternalStore(worldStatus.sub, worldStatus.get, worldStatus.get);
 }

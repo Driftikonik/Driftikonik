@@ -3,6 +3,7 @@
 //  Spieleentwickler: Niyatim
 // =====================================================================
 import * as D from "./data.js";
+import { socialDay } from "./social.js";
 import {
   rnd, rint, chance, pick, clamp, round2, wpick, uid, fmtEUR, fmtNum, fmtDate, fmtDay, dateOf, weekday, isWeekend,
   nextWeekday, lastDayOfMonth, makeIBAN, makeSteuerId, makeAusweisNr, validIBAN, validSteuerId, cleanIBAN, norm, num, MONTHS,
@@ -214,7 +215,7 @@ export function newGame({ vorname, nachname, alter, bgId, diffId, look }) {
     budget: Object.fromEntries(Object.entries(D.BUDGET).map(([k, v]) => [k, v.base])),
     city: { kasse: 6.5, hebesatz: 400, projects: {}, antraege: {} },
     market: { stocks: {} },
-    laws: {}, votes: [], crises: [], election: { reg: null, campaign: 0, tv: false, kanzlerKandidat: false },
+    clock: 7, tutorial: { step: 0 }, laws: {}, votes: [], crises: [], election: { reg: null, campaign: 0, tv: false, kanzlerKandidat: false },
     pending: [], alerts: [], log: [], mail: [], news: [], hist: [], live: [], bills: [], akten: [], tasks: [], tops: [], adminLog: [],
     today: {}, over: null, terms: 0, victory: false, opts: { autoEat: true }, startedAt: Date.now(),
   };
@@ -2717,6 +2718,7 @@ export function endDay(g) {
   p.money = round2(p.money - livingCost(g, p));
   g.day++;
   g.today = {};
+  g.clock = 7; // neuer Tag beginnt um 7 Uhr
   if (dateOf(g.day).getDate() === 1) monthly(g);
   dailyPlayer(g);
   bgTick(g);
@@ -2726,6 +2728,7 @@ export function endDay(g) {
   crisesTick(g);
   cityTick(g);
   marketTick(g);
+  socialDay(g);
   for (const b of g.bots) botDay(g, b);
   nationDaily(g);
   if (p.rank === 3) refillAkten(g);

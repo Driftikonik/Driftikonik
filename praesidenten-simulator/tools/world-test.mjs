@@ -83,6 +83,44 @@ async function dismiss(page) {
 // ---- Handy ----
 const phone = await setup({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true }, "mittel");
 await phone.waitForSelector("#w-joy");
+// ---- Tutorial komplett durchspielen ----
+await phone.waitForSelector("#tutorial", { timeout: 8000 }).catch(() => errors.push("Tutorial startet nicht"));
+await ready(phone);
+const tutStep = () => phone.evaluate(() => JSON.parse(localStorage.getItem("praesim-save-v3"))?.tutorial?.step);
+// wartet nach jedem Schritt auf die nächste Überschrift
+const tutTitle = () => phone.evaluate(() => document.querySelector(".tut-title")?.textContent || "");
+async function tut(action, next) {
+  await action();
+  await phone.waitForFunction((t) => (document.querySelector(".tut-title")?.textContent || "").includes(t), next, { timeout: 30000 }).catch(async () => errors.push(`Tutorial: „${next}“ erscheint nicht (steht bei „${await tutTitle()}“)`));
+}
+await tut(() => phone.click("#tut-next"), "Das bist du");
+await shot(phone, "w0-tut-1");
+await tut(() => phone.click("#tut-next"), "Laufen");
+{
+  // Laufen: der Schritt wartet, bis man sich bewegt hat
+  const jb0 = await phone.locator("#w-joy").boundingBox();
+  await phone.mouse.move(jb0.x + jb0.width / 2, jb0.y + jb0.height / 2);
+  await phone.mouse.down();
+  await phone.mouse.move(jb0.x + jb0.width - 6, jb0.y + jb0.height / 2, { steps: 4 });
+  await phone.waitForFunction(() => document.querySelector(".tut-title")?.textContent.includes("Mission"), null, { timeout: 30000 }).catch(() => errors.push("Tutorial erkennt das Laufen nicht"));
+  await phone.mouse.up();
+  await phone.waitForTimeout(500);
+}
+await tut(() => phone.click("#tut-next"), "Minikarte");
+await tut(() => phone.click("#tut-next"), "Handy");
+await tut(() => phone.click("#btn-phone"), "Apps");
+await shot(phone, "w0-tut-apps");
+await tut(() => phone.click("#tut-next"), "Klipp");
+await tut(() => phone.click("#tut-next"), "Zurück in die Stadt");
+await tut(() => phone.click("#phone-close"), "Uhr");
+await tut(() => phone.click("#tut-next"), "Tag beenden");
+await tut(() => phone.click("#tut-next"), "Pause");
+await tut(() => phone.click("#tut-next"), "Los geht");
+await phone.click("#tut-done");
+await phone.waitForTimeout(400);
+if (await phone.locator("#tutorial").count()) errors.push("Tutorial endet nicht");
+const tdone = await phone.evaluate(() => JSON.parse(localStorage.getItem("praesim-save-v3"))?.tutorial?.done);
+if (!tdone) errors.push("Tutorial-Abschluss nicht gespeichert");
 await phone.waitForTimeout(1500);
 await rendered(phone, "Handy");
 await shot(phone, "w1-phone");
@@ -108,7 +146,8 @@ const moved = Math.hypot(after.x - before.x, after.z - before.z);
 console.log(`Handy: Figur bewegt sich per Joystick um ${moved.toFixed(1)} m`);
 if (moved < 1) errors.push("Joystick bewegt die Figur nicht");
 
-// Jobcenter: vor die Tür stellen, hineingehen, Schalter 1 benutzen
+// Jobcenter: vor die Tür stellen, hineingehen, Schalter 1 benutzen (geöffnet ab 7:30 Uhr)
+await phone.evaluate(() => window.__praesimWorld.setClock(9));
 await teleport(phone, -18, 3.2, 0);
 await phone.waitForSelector("#w-panel-building", { timeout: 5000 }).catch(() => errors.push("Gebäudekarte am Jobcenter erscheint nicht"));
 const ptxt = await phone.locator("#w-panel-building").textContent().catch(() => "");
@@ -179,6 +218,25 @@ await phone.waitForSelector("#w-lost", { timeout: 3000 }).catch(() => errors.pus
 await phone.waitForFunction(() => window.__praesimWorld && window.__praesimWorld !== window.__old && window.__praesimWorld.time > 0.3, null, { timeout: 60000 }).catch(() => errors.push("Stadt wird nach Grafikabsturz nicht neu aufgebaut"));
 if (await phone.locator("#w-lost").count()) errors.push("Absturz-Hinweis bleibt stehen");
 await rendered(phone, "nach Grafikabsturz");
+// Klipp: Clip drehen, kostet Energie und Zeit, bringt Aufrufe
+{
+  const before = await save(phone);
+  await phone.click("#btn-phone");
+  if (await phone.locator("#phone-back").count()) await phone.click("#phone-back"); // zurück zur App-Übersicht
+  await phone.click("#app-klipp");
+  await phone.waitForSelector("#klipp-post");
+  await phone.click("#klipp-len-60");
+  await phone.click("#klipp-post");
+  await phone.waitForTimeout(900);
+  await shot(phone, "w8b-klipp");
+  const after = await save(phone);
+  const clip = after.social?.clips?.[0];
+  if (!clip || !(clip.views > 0)) errors.push("Klipp-Clip wurde nicht veröffentlicht");
+  if (!(after.player.energie < before.player.energie)) errors.push("Klipp kostet keine Energie");
+  if (!(after.clock >= 9.5)) errors.push("Klipp kostet keine Zeit (Uhr: " + after.clock + ")");
+  console.log(`Klipp: ${clip?.views} Aufrufe, Uhr danach ${after.clock}`);
+  await phone.click("#phone-close");
+}
 // Beförderung: Szene mit 3D-Figur, danach Kapitel-Einblendung
 await phone.evaluate(() => window.__praesimRun((d) => { d.player.rank = 1; d.player.daysInRank = 0; }));
 await phone.waitForSelector("#promo", { timeout: 5000 }).catch(() => errors.push("Beförderungsszene erscheint nicht"));
@@ -192,6 +250,7 @@ await phone.close();
 
 // ---- PC ----
 const pc = await setup({ viewport: { width: 1280, height: 800 } }, "hoch");
+await pc.waitForSelector("#tut-skip", { timeout: 8000 }).then(() => pc.click("#tut-skip")).catch(() => errors.push("PC: Tutorial fehlt"));
 await pc.waitForTimeout(1200);
 await rendered(pc, "PC");
 await shot(pc, "w9-pc");
@@ -213,6 +272,14 @@ if (!saved || Math.hypot(saved.x - a2.x, saved.z - a2.z) > 0.5) errors.push("Pos
 const m2 = Math.hypot(a2.x - b2.x, a2.z - b2.z);
 console.log(`PC: Figur bewegt sich per Tastatur um ${m2.toFixed(1)} m`);
 if (m2 < 1) errors.push("Tastatur bewegt die Figur nicht");
+// Öffnungszeiten: abends ist das Jobcenter zu
+await pc.evaluate(() => window.__praesimWorld.setClock(20.5));
+await teleport(pc, -18, 3.2, 0);
+await pc.waitForSelector("#w-closed", { timeout: 20000 }).catch(() => errors.push("Kein Hinweis „Geschlossen“ am Jobcenter um 20:30"));
+await pc.keyboard.press("e");
+await pc.waitForTimeout(800);
+if ((await mode(pc)) !== "city") errors.push("Geschlossenes Jobcenter ließ sich betreten");
+await pc.evaluate(() => window.__praesimWorld.setClock(9));
 // Bundestag mit E betreten
 await teleport(pc, 0, -46.5, Math.PI);
 await pc.waitForSelector("#w-panel-building", { timeout: 20000 });

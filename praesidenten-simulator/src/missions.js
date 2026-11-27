@@ -124,6 +124,8 @@ export function dailyGoals(g) {
   if (p.course && !g.today.kurs && !isWeekend(g.day)) add({ id: "kurs", icon: "grad", tone: "neutral", text: `Kurstermin möglich: ${D.COURSES[p.course.id].name}.`, target: "vhs", point: "kurs", tab: "amt" });
   if (p.rank >= 6 && g.votes.some((v) => !v.playerVote)) add({ id: "votes", icon: "vote", tone: "neutral", text: "Offene Abstimmungen im Plenum.", target: "bundestag", point: "tribuene", tab: "staat", sub: "gesetze" });
   if (p.money < 0) add({ id: "minus", icon: "wallet", tone: "bad", text: `Konto im Minus (Dispo ${fmtEUR(dispo(p))}). Dispozinsen laufen.`, target: "sparkasse", point: "kredit", tab: "leben", sub: "finanzen" });
+  if (g.social?.deal) add({ id: "deal", icon: "video", tone: "warn", text: `Werbeclip für ${g.social.deal.brand} drehen (${fmtEUR(g.social.deal.pay)}).`, tab: "klipp" });
+  else if (g.social?.offers?.length) add({ id: "offers", icon: "video", tone: "neutral", text: `${g.social.offers.length} Kooperationsanfrage(n) auf Klipp.`, tab: "klipp" });
   const unread = g.mail.filter((m) => !m.read).length;
   if (unread) add({ id: "post", icon: "mail", tone: "neutral", text: `${unread} ungelesene Brief${unread > 1 ? "e" : ""} im Briefkasten.`, target: "home", point: "post", tab: "post" });
   return out;

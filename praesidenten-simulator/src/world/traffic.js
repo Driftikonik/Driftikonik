@@ -6,6 +6,7 @@
 import { InstancedMesh, BoxGeometry, CylinderGeometry, MeshLambertMaterial, MeshBasicMaterial, Object3D, Color } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import * as L from "./layout.js";
+import { lightState } from "./layout.js";
 import { rng } from "./textures.js";
 
 const COLORS = ["#c0392b", "#2c3e50", "#ecf0f1", "#2980b9", "#16a085", "#f39c12", "#7f8c8d", "#1b1b1b", "#8e44ad", "#d35400"];
@@ -26,7 +27,7 @@ const CROSS = [];
 for (const r of L.ROADS_X) for (const z of L.ROADS_Z) if (z >= r.from && z <= r.to) CROSS.push({ x: r.x, z });
 
 export class Traffic {
-  constructor(scene, count, shadows) {
+  constructor(scene, count, shadows, parked = []) {
     const R = rng(99);
     const L2 = lanes();
     this.cars = [];
@@ -73,13 +74,31 @@ export class Traffic {
     this.darks.castShadow = shadows;
     scene.add(this.bodies, this.darks, this.heads, this.tails);
     this.o = new Object3D();
+    // parkende Autos (stehen still, sind aber Hindernisse)
+    this.parked = parked;
+    if (parked.length) {
+      const pb = new InstancedMesh(body, this.bodies.material, parked.length);
+      const pd = new InstancedMesh(this.darks.geometry, this.darks.material, parked.length);
+      parked.forEach((pc, i) => {
+        this.o.position.set(pc.x, 0.02, pc.z);
+        this.o.rotation.set(0, pc.rot, 0);
+        this.o.updateMatrix();
+        pb.setMatrixAt(i, this.o.matrix);
+        pd.setMatrixAt(i, this.o.matrix);
+        pb.setColorAt(i, c.set(pc.color));
+      });
+      pb.castShadow = pd.castShadow = shadows;
+      scene.add(pb, pd);
+    }
+    this.t = 0;
     this.update(0, []);
   }
   xz(car) {
     return car.lane.axis === "x" ? [car.pos, car.lane.line] : [car.lane.line, car.pos];
   }
   // pedestrians: Liste von {x, z} (Spieler und Figuren)
-  update(dt, pedestrians, night = 0) {
+  update(dt, pedestrians, night = 0, t = this.t + dt) {
+    this.t = t;
     const cars = this.cars;
     for (const car of cars) {
       const [x, z] = this.xz(car);
@@ -107,6 +126,8 @@ export class Traffic {
           return Math.abs(ox - k.x) < 5.5 && Math.abs(oz - k.z) < 5.5;
         });
         if (busy) target = Math.min(target, (ahead - 6) * 1.5);
+        // Ampel: bei Rot oder Gelb vor der Haltelinie stehen bleiben
+        if (lightState(car.lane.axis, t) !== "green" && ahead > 4.6) target = Math.min(target, (ahead - 6.4) * 1.6);
       }
       target = Math.max(0, target);
       car.speed += (target - car.speed) * Math.min(1, dt * 2.5);
@@ -130,6 +151,11 @@ export class Traffic {
   }
   // Autos als Hindernis für den Spieler
   blocks(x, z, r = 0.5) {
+    for (const pc of this.parked) {
+      const along = Math.abs(Math.cos(pc.rot)) > 0.5;
+      const hx = along ? 0.95 : 2.1, hz = along ? 2.1 : 0.95;
+      if (Math.abs(x - pc.x) < hx + r && Math.abs(z - pc.z) < hz + r) return true;
+    }
     for (const car of this.cars) {
       const [cx, cz] = this.xz(car);
       const hx = car.lane.axis === "x" ? 2.1 : 0.95, hz = car.lane.axis === "x" ? 0.95 : 2.1;

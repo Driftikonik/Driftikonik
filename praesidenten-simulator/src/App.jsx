@@ -21,7 +21,12 @@ import { LetterModal } from "./screens/Post.jsx";
 import { Hud } from "./game/Hud.jsx";
 import { Phone } from "./game/Phone.jsx";
 import { LoadingScreen, ChapterBanner, PromotionScene, PauseMenu } from "./game/Scenes.jsx";
-import { worldStatus } from "./game/status.js";
+import { Tutorial } from "./game/Tutorial.jsx";
+import { InstallModal } from "./game/InstallModal.jsx";
+import { showInstall } from "./game/install.js";
+import { worldStatus, worldClock } from "./game/status.js";
+import { actionHours, clockOf, COLLAPSE, LATE } from "./time.js";
+const round1 = (v) => Math.round(v * 100) / 100;
 import { mainMission, dailyGoals, focusObjective, openGoal } from "./missions.js";
 import { BgForm } from "./screens/BgForm.jsx";
 import { PendingModal, AlertOverlay } from "./screens/Overlays.jsx";
@@ -86,6 +91,7 @@ export default function App({ initial }) {
   });
   const setTab = useCallback((t) => setPhone((ph) => (t === "stadt" ? { ...ph, open: false } : { open: true, app: t })), []);
   const [pause, setPause] = useState(false);
+  const [installOpen, setInstallOpen] = useState(false);
   const [loading, setLoading] = useState(initial?.screen === "game" && !!saved);
   const [banner, setBanner] = useState(null);
   const [promo, setPromo] = useState(null);
@@ -137,7 +143,12 @@ export default function App({ initial }) {
   if (store.get("praesim-test")) window.__praesimRun = run;
   const act = useCallback(
     (id, arg) => {
-      const r = run((d) => doAction(d, id, arg));
+      const r = run((d) => {
+        const res = doAction(d, id, arg);
+        // Jede Aktion kostet Zeit; Ausgangspunkt ist die aktuelle Uhrzeit in der Stadt
+        if (!res.error) d.clock = round1(Math.max(clockOf(d), worldClock.hours || 0) + actionHours(id, arg));
+        return res;
+      });
       if (!r) return r;
       if (r.error) {
         toast({ msg: r.error, tone: "bad" });
@@ -236,11 +247,12 @@ export default function App({ initial }) {
   // Kapitel-Einblendung nach dem Laden
   const pendingBanner = useRef(null);
   useEffect(() => {
-    if (!loading && pendingBanner.current && screen === "game") {
+    const tutActive = gref.current?.tutorial && !gref.current.tutorial.done;
+    if (!loading && pendingBanner.current && screen === "game" && !tutActive) {
       setBanner({ ...pendingBanner.current, id: Date.now() });
       pendingBanner.current = null;
     }
-  }, [loading, screen]);
+  }, [loading, screen, g?.tutorial?.done]);
   // Beförderung erkennen (nicht bei Eingriffen über die Admin-Konsole)
   const prevRank = useRef(saved ? saved.player.rank : 0);
   useEffect(() => {
@@ -261,6 +273,36 @@ export default function App({ initial }) {
     // Kein Einblend-Hinweis mehr: der Tagwechsel wird direkt in der Tagesleiste angezeigt
     setDayFlash({ id: Date.now(), dm: after.player.money - money, days: after.day - before.day });
   };
+
+  // Nachts: Warnung ab 23 Uhr, um 1:30 Uhr schläft man erschöpft ein
+  const lateRef = useRef({ day: -1, warned: false, collapsed: -1 });
+  const checkNight = useCallback((hours) => {
+    const cur = gref.current;
+    if (!cur || screen !== "game") return;
+    const L = lateRef.current;
+    if (L.day !== cur.day) {
+      L.day = cur.day;
+      L.warned = false;
+    }
+    if (hours >= LATE && !L.warned) {
+      L.warned = true;
+      toast({ title: "Es ist spät", msg: "Nach 23 Uhr wird es Zeit fürs Bett. Um 1:30 Uhr schläfst du vor Erschöpfung ein.", tone: "neutral", ms: 4500 });
+    }
+    if (hours >= COLLAPSE && L.collapsed !== cur.day && !cur.pending.some((x) => x.type === "choice" || x.type === "quiz")) {
+      L.collapsed = cur.day;
+      nextDayRef.current(1);
+      run((d) => {
+        d.player.energie = Math.max(0, d.player.energie - 15);
+        d.player.stress = Math.min(100, d.player.stress + 8);
+      });
+      toast({ title: "Übermüdet", msg: "Du bist mitten in der Nacht eingeschlafen. −15 Energie, +8 Stress.", tone: "bad", ms: 5000 });
+    }
+  }, [screen, toast, run]);
+  const nextDayRef = useRef(null);
+  nextDayRef.current = nextDay;
+  useEffect(() => {
+    if (g && Number.isFinite(g.clock)) checkNight(g.clock);
+  }, [g?.clock]);
 
   // Admin-Zugang: Login nur, wenn in dieser Sitzung noch nicht angemeldet
   const openAdmin = useCallback(() => {
@@ -288,7 +330,7 @@ export default function App({ initial }) {
     toast({ msg: "Admin abgemeldet.", tone: "neutral" });
   };
 
-  const ctx = { g, run, act, info, toast, sfx, settings, setSettings, openForm: () => setFormOpen(true), openLetter: setLetter, setTab, sub, setSub, openAdmin, saveNow, lastSave, nextDay };
+  const ctx = { g, run, act, info, toast, sfx, settings, setSettings, openForm: () => setFormOpen(true), openLetter: setLetter, setTab, sub, setSub, openAdmin, saveNow, lastSave, nextDay, checkNight };
 
   // Missionen
   const mission = useMemo(() => (g ? mainMission(g) : null), [g]);
@@ -336,11 +378,12 @@ export default function App({ initial }) {
         {screen === "create" ? (
           <CreateScreen onBack={() => setScreen("title")} onStart={startGame} />
         ) : (
-          <TitleScreen hasSave={!!g} onNew={() => setScreen("create")} onContinue={() => { prevRank.current = gref.current?.player.rank || 0; enterGame(); }} onCredits={() => setCredits(true)} onSettings={() => setSettingsOpen(true)} onAdmin={openAdmin} />
+          <TitleScreen hasSave={!!g} onNew={() => setScreen("create")} onContinue={() => { prevRank.current = gref.current?.player.rank || 0; enterGame(); }} onCredits={() => setCredits(true)} onSettings={() => setSettingsOpen(true)} onAdmin={openAdmin} onInstall={showInstall() ? () => setInstallOpen(true) : null} />
         )}
         <CreditsModal open={credits} onClose={() => setCredits(false)} onAdmin={openAdmin} />
         <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} onAdmin={openAdmin} onReset={() => { store.del(SAVE_KEY); gref.current = null; setG(null); }} hasSave={!!g} />
         <AdminLogin open={adminLogin} onClose={() => setAdminLogin(false)} onOk={adminOk} />
+        <InstallModal open={installOpen} onClose={() => setInstallOpen(false)} />
         <Toasts toasts={toasts} />
       </GameCtx.Provider>
     );
@@ -447,6 +490,12 @@ export default function App({ initial }) {
           saveNow();
           setScreen("title");
         }}
+        onInstall={showInstall() ? () => setInstallOpen(true) : null}
+        onTutorial={() => {
+          setPause(false);
+          setPhone((ph) => ({ ...ph, open: false }));
+          run((d) => (d.tutorial = { step: 1 }));
+        }}
       />
       {pending && !admin && !loading && <PendingModal item={pending} />}
       {g.alerts.length > 0 && !loading && <AlertOverlay alert={g.alerts[0]} />}
@@ -468,6 +517,20 @@ export default function App({ initial }) {
       <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} onAdmin={openAdmin} onReset={() => { store.del(SAVE_KEY); gref.current = null; setG(null); setScreen("title"); setSettingsOpen(false); }} hasSave />
       <AdminLogin open={adminLogin} onClose={() => setAdminLogin(false)} onOk={adminOk} />
       {admin && <AdminModal onClose={closeAdmin} onLogout={logoutAdmin} nextDay={nextDay} />}
+      {g.tutorial && !g.tutorial.done && !loading && !admin && !promo && (
+        <Tutorial
+          step={g.tutorial.step || 0}
+          onStep={(from, delta) =>
+            run((d) => {
+              // nur vom aktuellen Schritt aus weiter (doppeltes Tippen überspringt nichts)
+              if (d.tutorial && !d.tutorial.done && (d.tutorial.step || 0) === from) d.tutorial = { step: Math.max(0, from + delta) };
+            })
+          }
+          onSkip={() => run((d) => (d.tutorial = { done: true }))}
+          onDone={() => run((d) => (d.tutorial = { done: true }))}
+        />
+      )}
+      <InstallModal open={installOpen} onClose={() => setInstallOpen(false)} />
       <LoadingScreen show={loading && !admin} />
       <Toasts toasts={toasts} />
     </GameCtx.Provider>

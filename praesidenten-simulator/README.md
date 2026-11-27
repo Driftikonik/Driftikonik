@@ -58,6 +58,13 @@ Der Spielstand wird automatisch im Gerät gespeichert (localStorage).
 | **Pausemenü** | Fortsetzen, Handy, Speichern, Einstellungen, Steuerung, Info & Credits, Admin-Konsole, Hauptmenü. |
 | **Szenen** | Ladebildschirm mit Tipps, Kapitel-Einblendung, Beförderungsszene mit deiner 3D-Figur im neuen Outfit. |
 
+### Neu: Tutorial, Uhrzeit und Klipp
+
+- **Tutorial:** Beim ersten Spiel führt ein geführter Rundgang durch alles Wichtige (Spielerkarte, Laufen, Missionen, Minikarte, Handy, Klipp, Uhrzeit, Tag beenden, Pause). Einzelne Schritte warten, bis du es selbst ausprobiert hast. Wiederholen: Pausemenü → **Tutorial wiederholen**.
+- **Uhrzeit als Ressource:** Ein Tag beginnt um 7 Uhr. Laufen kostet Zeit (1 Spielstunde = 30 Sekunden), jede Aktion zusätzlich (Schicht 6 Std., Kurs 3 Std., Arztbesuch 2 Std. …). Gebäude haben Öffnungszeiten (Jobcenter Mo–Fr 7:30–16 Uhr, Sparkasse 9–17 Uhr, Kneipe 16–2 Uhr …); wer dort arbeitet, hat Mitarbeiterzugang. Ab 23 Uhr kommt eine Warnung, um 1:30 Uhr schläfst du erschöpft ein (−15 Energie, +8 Stress).
+- **Klipp (Kurzvideo-App):** Clips drehen (Thema, Hook, Länge), Tagestrends nutzen, Drehort in der Stadt (Bundestag, Kesselsee bringen mehr). Ein Algorithmus berechnet Aufrufe, Likes, Kommentare und neue Follower über mehrere Tage; manche Clips gehen viral. Ausrüstung (Ringlicht, Mikro, Kamera …) erhöht die Qualität. Ab 1.000 Followern Live-Streams mit Geschenken, ab 10.000 Followern und 100.000 Aufrufen in 30 Tagen das Creator-Programm (bezahlt werden Clips über einer Minute, ca. 0,40–0,95 € pro 1.000 qualifizierte Aufrufe, Auszahlung monatlich ab 10 €). Kooperationen mit Marken (Werbung muss gekennzeichnet werden, sonst droht eine Abmahnung). Realistische Pflichten: Gewerbeanmeldung, Einkommensteuer über dem Grundfreibetrag, Meldung beim Jobcenter (Einnahmen werden aufs Bürgergeld angerechnet). Politische Clickbait-Clips können einen Shitstorm oder Verwarnungen auslösen (3 Verwarnungen = 30 Tage Sperre).
+- **Grafik:** Figuren mit Gesicht und runden Gliedmaßen, Wolken, Ampeln (Autos halten bei Rot), Bushaltestellen, Mülleimer, Parkplatz mit parkenden Autos, Nadel- und Laubbäume, Büsche.
+
 Tastatur am PC: **WASD** laufen, **Shift** rennen, **E** betreten/benutzen, **M** Handy, **Esc** Pause bzw. Handy schließen, **F** Vollbild.
 
 **Zehn Ränge, jeder mit eigenem Arbeitsbereich** (die Karriere-App im Handy wechselt Name, Farbe und Inhalt):
@@ -132,24 +139,28 @@ Auf dem Samsung-Handy:
    Samsung Internet: Menü (☰) → **Seite hinzufügen zu** → **Startbildschirm**.
 3. Das Spiel startet danach im Vollbild wie eine normale App und läuft auch offline.
 
-### Weg B: Echte Android-App (APK) mit Capacitor
+### Weg B: Fertige Android-App (APK) installieren
 
-Voraussetzung: [Android Studio](https://developer.android.com/studio) (Windows, macOS oder Linux).
+Die Android-App ist bereits fertig eingerichtet (Ordner `android/`, App-Symbol, Startbild, Vollbild, Paket `de.niyatim.praesidentensimulator`).
+
+**APK direkt installieren (Samsung):**
+
+1. `praesidenten-simulator.apk` aufs Handy laden (z. B. per Mail, Google Drive oder USB).
+2. Datei antippen. Beim ersten Mal fragt Android: „Aus dieser Quelle installieren?“ → **Einstellungen** → erlauben → zurück → **Installieren**.
+3. Das Spiel liegt danach als App „Präsidenten-Simulator“ auf dem Startbildschirm.
+
+**APK selbst bauen** (Java 21 und Android-SDK nötig, z. B. über Android Studio):
 
 ```bash
 npm install
 npm run build
-npm install @capacitor/core @capacitor/cli @capacitor/android
-npx cap add android          # legt den Ordner android/ an (nur einmal)
-npx cap sync android         # kopiert dist/pwa in die App (nach jeder Änderung)
-npx cap open android         # öffnet Android Studio
+npx cap sync android         # kopiert das Spiel in die App (nach jeder Änderung)
+cd android && ./gradlew assembleDebug        # → android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-In Android Studio:
-
-- **Zum Testen auf dem eigenen Handy:** Am Samsung unter Einstellungen → Telefoninfo → Softwareinformationen siebenmal auf **Buildnummer** tippen, dann unter Entwickleroptionen **USB-Debugging** einschalten. Handy per USB verbinden und in Android Studio auf **Run ▶** klicken.
-- **APK-Datei bauen:** Build → **Build App Bundle(s) / APK(s)** → **Build APK(s)**. Die APK auf das Handy kopieren und öffnen; beim ersten Mal „Installation aus unbekannten Quellen“ für die Dateien-App erlauben.
-- **Für den Play Store:** Build → **Generate Signed App Bundle / APK** → Android App Bundle (AAB). Für die Veröffentlichung brauchst du ein Google-Play-Entwicklerkonto (einmalige Gebühr).
+- **Signierte Release-APK / Play Store:** Eine Datei `android/keystore.properties` mit `storeFile`, `storePassword`, `keyAlias`, `keyPassword` anlegen (wird nie ins Repository übernommen), dann `./gradlew assembleRelease` bzw. `./gradlew bundleRelease` (AAB für den Play Store). Den Schlüssel gut aufheben: Updates müssen mit demselben Schlüssel signiert sein.
+- **Automatisch in der Cloud:** Der Workflow `.github/workflows/android-apk.yml` baut bei jedem Push die APK. Auf GitHub unter **Actions** → letzter Lauf → **Artifacts** herunterladen.
+- **Mit Android Studio:** `npx cap open android`, dann **Run ▶** (Handy per USB mit aktivem USB-Debugging) oder Build → Build APK(s).
 
 ---
 
@@ -163,15 +174,13 @@ In Android Studio:
 
 Hinweise für iOS: Töne starten erst nach der ersten Berührung, Vibration wird von iOS nicht unterstützt. Der Spielstand der Home-Bildschirm-App ist getrennt vom Safari-Spielstand.
 
-### Weg B: Echte iOS-App mit Capacitor
+### Weg B: Echte iOS-App mit Xcode
 
-Voraussetzung: ein **Mac mit Xcode** (aus dem App Store) und eine Apple-ID.
+Das iOS-Projekt ist bereits angelegt (Ordner `ios/`, Swift Package Manager, App-Symbol, Startbild). Apple erlaubt das Bauen nur auf einem **Mac mit Xcode**:
 
 ```bash
 npm install
 npm run build
-npm install @capacitor/core @capacitor/cli @capacitor/ios
-npx cap add ios
 npx cap sync ios
 npx cap open ios             # öffnet Xcode
 ```
@@ -182,7 +191,9 @@ In Xcode:
 2. iPhone per Kabel verbinden, oben als Ziel auswählen, **Run ▶** klicken.
 3. Auf dem iPhone beim ersten Start: Einstellungen → Allgemein → VPN & Geräteverwaltung → Entwickler-App **vertrauen**. Seit iOS 16 muss außerdem unter Datenschutz & Sicherheit der **Entwicklermodus** aktiv sein.
 
-Mit dem kostenlosen Konto läuft die App 7 Tage, danach einfach erneut aus Xcode installieren. Für dauerhafte Installation, TestFlight oder den App Store brauchst du das kostenpflichtige Apple Developer Program.
+Mit dem kostenlosen Konto läuft die App 7 Tage, danach einfach erneut aus Xcode installieren. Für dauerhafte Installation, TestFlight oder den App Store brauchst du das kostenpflichtige Apple Developer Program. Ohne Mac ist die Web-App (Weg A) der Weg aufs iPhone: Im Spiel gibt es dafür den Knopf **„App installieren“** (Titelbild und Pausemenü) mit Anleitung.
+
+Die Web-App veröffentlichst du automatisch mit `.github/workflows/web-pages.yml` (GitHub Pages aktivieren: Settings → Pages → Source „GitHub Actions“).
 
 ---
 

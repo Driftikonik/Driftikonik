@@ -13,6 +13,7 @@ import { AmtTab } from "../screens/Amt.jsx";
 import { StaatTab } from "../screens/Staat.jsx";
 import { WeltTab } from "../screens/Welt.jsx";
 import { PostTab } from "../screens/Post.jsx";
+import { KlippApp } from "./KlippApp.jsx";
 import { CHAPTERS, WORKPLACE } from "../missions.js";
 import { useWorldStatus } from "./status.js";
 import { useSecretTaps, TIER_RING } from "./Hud.jsx";
@@ -23,6 +24,7 @@ function appList(g) {
   const p = g.player;
   return [
     { id: "missionen", label: "Missionen", icon: "star", color: "#e7c463", tab: "missionen" },
+    { id: "klipp", label: "Klipp", icon: "video", color: "#ff3b6b", tab: "klipp", badge: (g.social?.offers?.length || 0) + (g.social?.deal ? 1 : 0) },
     { id: "status", label: "Status", icon: "user", color: "#6f95e8", tab: "leben", sub: "uebersicht" },
     { id: "karriere", label: D.RANKS[p.rank].amt, icon: "briefcase", color: "#3fbcac", tab: "amt", badge: p.rank === 3 ? g.akten.length : p.rank === 2 ? g.tasks.length : 0 },
     { id: "bank", label: "Bank", icon: "wallet", color: "#d0645a", tab: "leben", sub: "finanzen", badge: openBills(g).length },
@@ -40,7 +42,7 @@ function appList(g) {
     { id: "post", label: "Post", icon: "mail", color: "#79a3f3", tab: "post", badge: g.mail.filter((m) => !m.read).length },
   ];
 }
-const TITLES = { leben: "Leben", amt: null, staat: "Staat", welt: "Welt", post: "Post", missionen: "Missionen" };
+const TITLES = { leben: "Leben", amt: null, staat: "Staat", welt: "Welt", post: "Post", missionen: "Missionen", klipp: "Klipp" };
 const DOCK = [
   ["stadt", "Stadt", "globe"],
   ["leben", "Leben", "home"],
@@ -219,6 +221,7 @@ export function Phone({ open, app, onApp, onHome, onClose, mission, dailies, foc
         {app === "staat" && <StaatTab />}
         {app === "welt" && <WeltTab />}
         {app === "post" && <PostTab />}
+        {app === "klipp" && <KlippApp />}
         {app && (
           <footer className="credits-foot">
             {D.GAME_TITLE} · Spieleentwickler: <b>{D.DEVELOPER}</b> · v{D.VERSION}

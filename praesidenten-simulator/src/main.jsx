@@ -1,6 +1,7 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App.jsx";
+import "./game/install.js";
 import { DEVELOPER, GAME_TITLE } from "./data.js";
 
 class ErrorBoundary extends React.Component {
@@ -59,7 +60,7 @@ const hot = window.claude?.hot;
 if (hot?.ready) hot.ready(start);
 else start(hot?.data ?? {});
 
-if (window.__PWA__ && "serviceWorker" in navigator) {
+if (window.__PWA__ && "serviceWorker" in navigator && !window.Capacitor) {
   window.addEventListener("load", () => {
     navigator.serviceWorker.register("sw.js").catch(() => {});
   });

@@ -101,7 +101,7 @@ export function PromotionScene({ promo, g, onClose }) {
   );
 }
 
-export function PauseMenu({ open, g, lastSave, onResume, onPhone, onSave, onSettings, onCredits, onAdmin, onTitle }) {
+export function PauseMenu({ open, g, lastSave, onResume, onPhone, onSave, onSettings, onCredits, onAdmin, onTitle, onTutorial, onInstall }) {
   const [help, setHelp] = useState(false);
   const tap = useSecretTaps(onAdmin);
   useEffect(() => {
@@ -149,6 +149,14 @@ export function PauseMenu({ open, g, lastSave, onResume, onPhone, onSave, onSett
                 <b>Ziel:</b> Folge der goldenen Lichtsäule. Jedes Kapitel endet mit einer Beförderung – vom Bürgergeld bis ins Präsidialamt.
               </p>
             </div>
+          )}
+          <Btn kind="ghost" onClick={onTutorial} className="w-full" id="pause-tutorial">
+            <Icon name="book" /> Tutorial wiederholen
+          </Btn>
+          {onInstall && (
+            <Btn kind="ghost" onClick={onInstall} className="w-full" id="pause-install">
+              <Icon name="download" /> App installieren
+            </Btn>
           )}
           <Btn kind="ghost" onClick={onCredits} className="w-full" id="pause-credits">
             <Icon name="award" /> Info &amp; Credits

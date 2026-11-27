@@ -80,3 +80,20 @@ export function zoneName(x, z) {
   if (z < 36) return "Innenstadt Nord";
   return "Parkallee";
 }
+
+// Ampelphasen (Sekunden): Straßen entlang x und entlang z wechseln sich ab
+export const LIGHT_CYCLE = 20;
+export function lightState(axis, t) {
+  const c = ((t % LIGHT_CYCLE) + LIGHT_CYCLE) % LIGHT_CYCLE;
+  if (axis === "x") return c < 8 ? "green" : c < 10 ? "yellow" : "red";
+  return c < 10 ? "red" : c < 18 ? "green" : "yellow";
+}
+export const CROSSINGS = [];
+for (const r of ROADS_X) for (const z of ROADS_Z) if (z >= r.from && z <= r.to) CROSSINGS.push({ x: r.x, z });
+// Parkplatz hinter dem Discounter
+export const PARKING = { x: 58, z: 25, w: 16, d: 9 };
+export const BUS_STOPS = [
+  { x: -29.6, z: 5.25, name: "Jobcenter" },
+  { x: 29.8, z: 5.25, name: "Rathaus" },
+  { x: 8, z: -41.6, name: "Bundestag", face: 1 },
+];

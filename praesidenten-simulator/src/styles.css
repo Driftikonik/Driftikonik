@@ -751,3 +751,47 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 .world-canvas { background: #0d1118; }
 .w-lost { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; background: #0d1118; color: var(--c-mute); font-size: 14px; font-weight: 600; }
 .w-lost-spin { width: 34px; height: 34px; border-radius: 50%; border: 3px solid rgba(255, 255, 255, 0.15); border-top-color: var(--c-acc); animation: spin 0.9s linear infinite; }
+
+/* Klipp (Kurzvideo-App) */
+.klipp-profile { display: flex; align-items: center; gap: 10px; padding: 12px; border-radius: 16px; background: linear-gradient(135deg, rgba(255, 59, 107, 0.22), rgba(37, 244, 238, 0.1) 70%), var(--c-s1); border: 1px solid rgba(255, 59, 107, 0.35); }
+.klipp-logo { width: 42px; height: 42px; border-radius: 13px; display: grid; place-items: center; color: #fff; background: linear-gradient(135deg, #ff3b6b, #ff8a3d); box-shadow: 0 6px 14px -6px #ff3b6b; flex-shrink: 0; }
+.klipp-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.klipp-stats > div { display: flex; flex-direction: column; align-items: center; padding: 8px 4px; border-radius: 12px; background: var(--c-s1); border: 1px solid var(--c-line); min-width: 0; }
+.klipp-stats b { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.klipp-stats span { font-size: 10.5px; color: var(--c-mute); white-space: nowrap; }
+.klipp-topics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.klipp-topics .pick { padding: 9px 10px; }
+.klipp-post { display: grid; gap: 6px; padding: 12px; border-radius: 16px; background: var(--c-s1); border: 1px solid var(--c-line); }
+.klipp-post .btn { background: linear-gradient(90deg, #ff3b6b, #ff8a3d); color: #fff; }
+.klipp-clip { display: flex; gap: 10px; align-items: flex-start; padding: 8px; border-radius: 12px; background: var(--c-s2); border: 1px solid var(--c-line); }
+.klipp-clip.flag { border-color: color-mix(in srgb, var(--c-bad) 50%, var(--c-line)); }
+.klipp-thumb { position: relative; width: 44px; height: 62px; flex-shrink: 0; border-radius: 8px; display: grid; place-items: center; color: #fff; background: linear-gradient(160deg, #3a2f5c, #1a2436); }
+.klipp-thumb .num { position: absolute; right: 3px; bottom: 2px; font-size: 9px; font-weight: 700; color: rgba(255, 255, 255, 0.85); }
+.klipp-gear { display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: 12px; background: var(--c-s2); border: 1px solid var(--c-line); }
+
+.w-chip-late { background: rgba(120, 70, 10, 0.85) !important; color: #ffe2a6 !important; }
+.w-closed { color: #ffcf8a; font-weight: 650; }
+
+/* Tutorial */
+.tut { position: fixed; inset: 0; z-index: 70; pointer-events: none; }
+.tut-center { pointer-events: auto; background: rgba(3, 6, 12, 0.62); display: grid; place-items: center; padding: 16px; }
+.tut-ring { position: fixed; border-radius: 16px; border: 2.5px solid var(--c-acc); box-shadow: 0 0 0 9999px rgba(3, 6, 12, 0.55), 0 0 24px 4px rgba(231, 196, 99, 0.55); pointer-events: none; transition: left 0.2s, top 0.2s, width 0.2s, height 0.2s; animation: tutPulse 1.6s ease-in-out infinite; }
+@keyframes tutPulse { 50% { box-shadow: 0 0 0 9999px rgba(3, 6, 12, 0.55), 0 0 34px 8px rgba(231, 196, 99, 0.75); } }
+.tut-card { position: fixed; pointer-events: auto; padding: 14px; border-radius: 16px; background: var(--c-s1); border: 1px solid color-mix(in srgb, var(--c-acc) 55%, var(--c-line)); box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55); color: var(--c-fg); animation: up 0.2s ease-out; }
+.tut-center .tut-card { position: relative; width: min(420px, 100%); }
+.tut-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.tut-step { font-size: 11px; font-weight: 800; color: var(--c-acc-ink); background: var(--c-acc); padding: 1px 7px; border-radius: 99px; }
+.tut-title { flex: 1; min-width: 0; font-family: var(--f-display); font-size: 19px; line-height: 1.1; }
+.tut-x { font-size: 12px; color: var(--c-mute); text-decoration: underline; flex-shrink: 0; }
+.tut-text { font-size: 13.5px; line-height: 1.5; }
+.tut-foot { display: flex; justify-content: flex-end; align-items: center; gap: 10px; margin-top: 10px; }
+.tut-back { font-size: 13px; color: var(--c-mute); }
+.tut-wait { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 13px; font-weight: 650; color: var(--c-acc); }
+.tut-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--c-acc); animation: tutBlink 1s ease-in-out infinite; }
+@keyframes tutBlink { 50% { opacity: 0.25; } }
+.tut-later { margin-left: auto; font-size: 12.5px; color: var(--c-mute); text-decoration: underline; }
+@media (prefers-reduced-motion: reduce) { .tut-ring, .tut-dot { animation: none; } }
+
+.install-box { padding: 12px; border-radius: 12px; background: var(--c-s2); border: 1px solid var(--c-line); }
+.install-box.on { border-color: color-mix(in srgb, var(--c-acc) 55%, var(--c-line)); }
+.text-warn { color: var(--c-warn); }

@@ -14,7 +14,8 @@ import { fmtClock } from "./sky.js";
 import { attachControls } from "./controls.js";
 import { lookFor } from "./characters.js";
 import * as L from "./layout.js";
-import { worldStatus } from "../game/status.js";
+import { worldStatus, worldClock } from "../game/status.js";
+import { isOpen } from "../time.js";
 
 export const TIER_COLOR = ["#e9a23b", "#3fbcac", "#a3c95c", "#79a3f3", "#e7c463"];
 const RANK_GATE = /^(Ab Rang|Nur als|In deinem Rang|Nur als Stadtoberhaupt)/;
@@ -135,6 +136,8 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
   objRef.current = objective;
   const readyRef = useRef(onReady);
   readyRef.current = onReady;
+  const ctxRef = useRef(ctx);
+  ctxRef.current = ctx;
   const [err, setErr] = useState(() => (webglAvailable() ? null : "nogl"));
   const [glLost, setGlLost] = useState(false);
   const [rebuild, setRebuild] = useState(0);
@@ -191,6 +194,11 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
     const b = L.byId[id];
     if (!w || !b) return;
     if (!w.canEnter(id)) return go(b.nav);
+    const o = isOpen(gRef.current, id, w.hours);
+    if (!o.open) {
+      sfx?.("fail");
+      return toast({ title: `${b.name} ist geschlossen`, msg: `Öffnungszeiten: ${o.label}. Die Online-Dienste erreichst du über dein Handy.`, tone: "neutral", ms: 4200 });
+    }
     sfx?.("tap");
     transition(() => w.enter(id, { g: gRef.current, seats: seats(gRef.current) }));
   };
@@ -235,7 +243,7 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
         name: "Du",
         start: poseRef.current || gRef.current.world,
         quality,
-        clock: 7.5,
+        clock: Number.isFinite(gRef.current.clock) ? gRef.current.clock : 7,
       });
     } catch (e) {
       console.warn(e);
@@ -297,6 +305,9 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
         hudT = 0;
         const n = { ...world.nearby(), clock: fmtClock(world.hours) };
         setHud((prev) => (prev.mode === n.mode && prev.near === n.near && prev.npc === n.npc && prev.point === n.point && prev.guest === n.guest && prev.zone === n.zone && prev.clock === n.clock ? prev : n));
+        worldClock.hours = world.hours;
+        worldClock.pos = world.mode === "city" ? { x: world.player.position.x, z: world.player.position.z } : worldClock.pos;
+        ctxRef.current.checkNight?.(world.hours);
         const wp = world.waypointInfo();
         worldStatus.set({ zone: n.zone, clock: n.clock, mode: n.mode, wp: wp ? { ...wp, dist: wp.dist == null ? null : Math.round(wp.dist), rel: wp.rel == null ? null : Math.round((wp.rel * 180) / Math.PI / 5) * 5 } : null });
         if (!readySent && world.time > 0.25) {
@@ -318,7 +329,11 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
     document.addEventListener("fullscreenchange", onFs);
     const saveT = setInterval(() => {
       const pose = world.pose();
-      run((d) => (d.world = pose));
+      const h = Math.round(world.hours * 100) / 100;
+      run((d) => {
+        d.world = pose;
+        d.clock = h;
+      });
     }, 15000);
     return () => {
       cancelAnimationFrame(raf);
@@ -343,7 +358,11 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
   useEffect(() => {
     if (active || !worldRef.current) return;
     const pose = worldRef.current.pose();
-    run((d) => (d.world = pose));
+    const h = Math.round(worldRef.current.hours * 100) / 100;
+    run((d) => {
+      d.world = pose;
+      d.clock = Math.max(Number.isFinite(d.clock) ? d.clock : 7, h);
+    });
   }, [active]);
   useEffect(() => {
     const onHide = () => {
@@ -361,10 +380,14 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
   useEffect(() => {
     worldRef.current?.setPlayer({ rank: p.rank, look, accent });
   }, [p.rank, accent, JSON.stringify(look)]);
-  // Neuer Tag: Es wird wieder Morgen
+  // Uhrzeit aus dem Spielstand übernehmen (neuer Tag = 7 Uhr, Aktionen kosten Zeit)
   useEffect(() => {
-    worldRef.current?.setClock(7);
-  }, [g.day]);
+    const w = worldRef.current;
+    if (!w) return;
+    const h = Number.isFinite(g.clock) ? g.clock : 7;
+    if (Math.abs(w.hours - h) > 0.02) w.setClock(h);
+    worldClock.hours = h;
+  }, [g.day, g.clock]);
   useEffect(() => {
     worldRef.current?.setWaypoint(objective);
   }, [objective?.target, objective?.point]);
@@ -407,6 +430,7 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
       return i && !(typeof i.ok === "string" && RANK_GATE.test(i.ok));
     });
   const canEnter = B && worldRef.current?.canEnter(B.id);
+  const bOpen = canEnter ? isOpen(g, B.id, worldClock.hours) : null;
   const choiceOpen = g.pending.some((x) => x.type === "choice" || x.type === "quiz");
   // Interaktionspunkte zeigen aktuelle Werte (Vorrat, ungelesene Post)
   const pointLabel = (x) => {
@@ -450,7 +474,7 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
         <div className="w-mini-wrap">
           {!inside ? <canvas ref={miniRef} className="w-mini" aria-label="Minikarte" /> : <div className="w-mini w-mini-room"><Icon name="building" size={22} /><span>{hud.zone}</span></div>}
         </div>
-        <span className="w-chip num" id="w-clock">
+        <span className={`w-chip num ${hud.clock && Number(hud.clock.slice(0, 2)) >= 22 || Number(hud.clock?.slice(0, 2)) < 5 ? "w-chip-late" : ""}`} id="w-clock">
           <Icon name="clock" size={13} /> {hud.clock} · {fmtDay(g.day).replace(/\d{4}$/, "")}
         </span>
         <span className="w-chip w-zone" id="w-zone">
@@ -593,7 +617,13 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
             </span>
             <div className="min-w-0">
               <b className="block truncate">{B.id === "home" ? `${B.name} · ${D.HOUSING[p.housing].name}` : B.name}</b>
-              <span className="block text-[12px] text-mute truncate">{B.desc}</span>
+              {bOpen && !bOpen.open ? (
+                <span className="block text-[12px] truncate w-closed" id="w-closed">
+                  Geschlossen · {bOpen.label}
+                </span>
+              ) : (
+                <span className="block text-[12px] text-mute truncate">{B.desc}</span>
+              )}
             </div>
             {visibleActions(B.actions).length > 0 && (
               <button className="w-more" onClick={() => setOpen((o) => !o)} aria-expanded={open} id="w-more">

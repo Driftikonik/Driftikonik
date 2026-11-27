@@ -23,6 +23,7 @@ async function dismiss(max = 15) {
     if (await vis("#alert-ok")) { await page.click("#alert-ok"); continue; }
     if (await vis("#pending-ok")) { await page.click("#pending-ok"); continue; }
     if (await vis("#promo-ok")) { await page.click("#promo-ok"); continue; }
+    if (await vis("#tut-skip")) { await page.click("#tut-skip"); continue; }
     if (await vis(".choice")) { await page.locator(".choice").first().click(); continue; }
     if (await vis("fieldset.quiz")) {
       const n = await page.locator("fieldset.quiz").count();

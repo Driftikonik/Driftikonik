@@ -2,6 +2,21 @@
   "appId": "de.niyatim.praesidentensimulator",
   "appName": "Präsidenten-Simulator",
   "webDir": "dist/pwa",
-  "android": { "backgroundColor": "#0a0e16" },
-  "ios": { "backgroundColor": "#0a0e16", "contentInset": "never" }
+  "android": {
+    "backgroundColor": "#0a0e16",
+    "allowMixedContent": false,
+    "webContentsDebuggingEnabled": false
+  },
+  "ios": {
+    "backgroundColor": "#0a0e16",
+    "contentInset": "never",
+    "scrollEnabled": false
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 1200,
+      "backgroundColor": "#0a0e16",
+      "showSpinner": false
+    }
+  }
 }

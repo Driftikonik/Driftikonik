@@ -3,7 +3,7 @@
 //  Gebäude, Straßen, Gehwege, Laternen, Bänke, Brunnen, Plakate, Bäume, See.
 // =====================================================================
 import {
-  Group, Mesh, BoxGeometry, CylinderGeometry, SphereGeometry, PlaneGeometry, CircleGeometry, RingGeometry, IcosahedronGeometry,
+  Group, Mesh, BoxGeometry, CylinderGeometry, SphereGeometry, PlaneGeometry, CircleGeometry, RingGeometry, IcosahedronGeometry, ConeGeometry,
   MeshLambertMaterial, MeshBasicMaterial, InstancedMesh, Object3D, Color, DoubleSide, AdditiveBlending,
 } from "three";
 import * as L from "./layout.js";
@@ -41,6 +41,11 @@ export class City {
     this.buildBenches();
     this.buildMarkers();
     this.buildPosters();
+    this.buildTrafficLights();
+    this.buildBusStops();
+    this.buildBins();
+    this.buildParking();
+    this.buildBushes();
   }
   add(o, { cast = false, receive = false } = {}) {
     o.castShadow = cast && this.q.shadows;
@@ -356,7 +361,8 @@ export class City {
       L.ROADS_Z.some((rz) => Math.abs(z - rz) < L.ROAD_W / 2 + 3) ||
       L.ROADS_X.some((r) => Math.abs(x - r.x) < L.ROAD_W / 2 + 3 && z > r.from - 3 && z < r.to + 3) ||
       Math.hypot(x - L.LAKE.x, z - L.LAKE.z) < L.LAKE.r + 3 ||
-      (z < -40 && z > -50 && Math.abs(x) < 20)
+      (z < -40 && z > -50 && Math.abs(x) < 20) ||
+      (Math.abs(x - L.PARKING.x) < L.PARKING.w / 2 + pad && Math.abs(z - L.PARKING.z) < L.PARKING.d / 2 + pad)
     );
   }
   buildTrees() {
@@ -368,9 +374,13 @@ export class City {
       const z = park ? 46 + R() * 32 : (R() * 2 - 1) * (L.HALF - 3);
       if (!this.blocked(x, z) && !pts.some((p) => Math.hypot(p[0] - x, p[1] - z) < 4)) pts.push([x, z, 0.8 + R() * 0.6, R()]);
     }
+    // Laubbäume und Nadelbäume (etwa jeder vierte)
+    const leaf = pts.filter((p) => p[3] >= 0.25), pine = pts.filter((p) => p[3] < 0.25);
     const trunks = new InstancedMesh(new CylinderGeometry(0.16, 0.26, 2, 7), lam("#6b4a2e"), pts.length);
-    const crownA = new InstancedMesh(new IcosahedronGeometry(1.6, 1), lam("#3f7a3a", { flatShading: true }), pts.length);
-    const crownB = new InstancedMesh(new IcosahedronGeometry(1.1, 1), lam("#4d8c43", { flatShading: true }), pts.length);
+    const crownA = new InstancedMesh(new IcosahedronGeometry(1.6, 1), lam("#3f7a3a", { flatShading: true }), leaf.length);
+    const crownB = new InstancedMesh(new IcosahedronGeometry(1.1, 1), lam("#4d8c43", { flatShading: true }), leaf.length);
+    const pineA = new InstancedMesh(new ConeGeometry(1.45, 3.2, 8), lam("#2e5d3a", { flatShading: true }), pine.length);
+    const pineB = new InstancedMesh(new ConeGeometry(1.0, 2.4, 8), lam("#356b42", { flatShading: true }), pine.length);
     const o = new Object3D();
     pts.forEach(([x, z, s, r], i) => {
       o.rotation.set(0, r * 6, 0);
@@ -378,6 +388,10 @@ export class City {
       o.position.set(x, 1 * s, z);
       o.updateMatrix();
       trunks.setMatrixAt(i, o.matrix);
+    });
+    leaf.forEach(([x, z, s, r], i) => {
+      o.rotation.set(0, r * 6, 0);
+      o.scale.set(s, s, s);
       o.position.set(x, 2.8 * s, z);
       o.updateMatrix();
       crownA.setMatrixAt(i, o.matrix);
@@ -385,7 +399,17 @@ export class City {
       o.updateMatrix();
       crownB.setMatrixAt(i, o.matrix);
     });
-    for (const m of [trunks, crownA, crownB]) {
+    pine.forEach(([x, z, s, r], i) => {
+      o.rotation.set(0, r * 6, 0);
+      o.scale.set(s, s * 1.15, s);
+      o.position.set(x, 3.2 * s, z);
+      o.updateMatrix();
+      pineA.setMatrixAt(i, o.matrix);
+      o.position.set(x, 4.8 * s, z);
+      o.updateMatrix();
+      pineB.setMatrixAt(i, o.matrix);
+    });
+    for (const m of [trunks, crownA, crownB, pineA, pineB]) {
       m.castShadow = this.q.shadows;
       this.group.add(m);
     }
@@ -512,7 +536,165 @@ export class City {
   }
 
   // ---------------- Animation ----------------
+  // ---------------- Ampeln, Haltestellen, Stadtmöbel ----------------
+  buildTrafficLights() {
+    const off = L.ROAD_W / 2 + 0.55;
+    const heads = [];
+    for (const k of L.CROSSINGS) {
+      // je Ecke ein Mast; zwei Ecken zeigen die Phase der x-Straße, zwei die der z-Straße
+      heads.push({ x: k.x + off, z: k.z + off, axis: "x", rot: Math.PI / 2 });
+      heads.push({ x: k.x - off, z: k.z - off, axis: "x", rot: -Math.PI / 2 });
+      heads.push({ x: k.x + off, z: k.z - off, axis: "z", rot: Math.PI });
+      heads.push({ x: k.x - off, z: k.z + off, axis: "z", rot: 0 });
+    }
+    const n = heads.length;
+    const poles = new InstancedMesh(new CylinderGeometry(0.07, 0.09, 3.4, 7), lam("#2f343b"), n);
+    const boxes = new InstancedMesh(new BoxGeometry(0.34, 0.95, 0.26), lam("#1c1f24"), n);
+    this.lightMat = new MeshBasicMaterial({ color: "#ffffff" });
+    const lamps = new InstancedMesh(new SphereGeometry(0.085, 10, 8), this.lightMat, n * 3);
+    const o = new Object3D();
+    heads.forEach((h, i) => {
+      o.rotation.set(0, h.rot, 0);
+      o.position.set(h.x, 1.7, h.z);
+      o.updateMatrix();
+      poles.setMatrixAt(i, o.matrix);
+      o.position.set(h.x, 3.2, h.z);
+      o.updateMatrix();
+      boxes.setMatrixAt(i, o.matrix);
+      for (let j = 0; j < 3; j++) {
+        const fx = Math.sin(h.rot) * 0.14, fz = Math.cos(h.rot) * 0.14;
+        o.position.set(h.x + fx, 3.5 - j * 0.3, h.z + fz);
+        o.updateMatrix();
+        lamps.setMatrixAt(i * 3 + j, o.matrix);
+      }
+    });
+    poles.castShadow = this.q.shadows;
+    this.group.add(poles, boxes, lamps);
+    this.tlHeads = heads;
+    this.tlLamps = lamps;
+    this.tlKey = "";
+    this.tlColors = { red: new Color("#ff3b30"), yellow: new Color("#ffcc00"), green: new Color("#34d158"), off: new Color("#262a30") };
+    this.updateLights(0);
+  }
+  updateLights(t) {
+    const sx = L.lightState("x", t), sz = L.lightState("z", t);
+    const key = sx + sz;
+    if (key === this.tlKey) return;
+    this.tlKey = key;
+    const C = this.tlColors;
+    this.tlHeads.forEach((h, i) => {
+      const st = h.axis === "x" ? sx : sz;
+      this.tlLamps.setColorAt(i * 3, st === "red" ? C.red : C.off);
+      this.tlLamps.setColorAt(i * 3 + 1, st === "yellow" ? C.yellow : C.off);
+      this.tlLamps.setColorAt(i * 3 + 2, st === "green" ? C.green : C.off);
+    });
+    this.tlLamps.instanceColor.needsUpdate = true;
+  }
+  buildBusStops() {
+    for (const b of L.BUS_STOPS) {
+      const grp = new Group();
+      grp.position.set(b.x, 0.12, b.z);
+      const f = b.face || -1; // Wartende schauen zur Straße
+      grp.rotation.y = f > 0 ? Math.PI : 0;
+      const roof = new Mesh(new BoxGeometry(3.4, 0.1, 1.4), lam("#3a4250"));
+      roof.position.set(0, 2.45, 0.1);
+      roof.castShadow = this.q.shadows;
+      const back = new Mesh(new BoxGeometry(3.3, 2.1, 0.05), new MeshLambertMaterial({ color: "#b9d4e6", transparent: true, opacity: 0.35 }));
+      back.position.set(0, 1.25, 0.75);
+      const ad = new Mesh(new PlaneGeometry(1.1, 1.6), new MeshBasicMaterial({ map: posterTexture("Klipp", "Werde Creator!", "#ff3b6b") }));
+      ad.position.set(1.05, 1.25, 0.72);
+      ad.rotation.y = Math.PI;
+      const bench = new Mesh(new BoxGeometry(2, 0.1, 0.42), lam("#8a5a34"));
+      bench.position.set(-0.3, 0.46, 0.45);
+      for (const x of [-1.6, 1.6]) {
+        const post = new Mesh(new CylinderGeometry(0.05, 0.05, 2.45, 6), lam("#3a4250"));
+        post.position.set(x, 1.22, 0.7);
+        grp.add(post);
+      }
+      // Haltestellenschild: grünes H auf gelbem Grund
+      const signPole = new Mesh(new CylinderGeometry(0.045, 0.045, 2.9, 6), lam("#9aa0a6"));
+      signPole.position.set(-2.1, 1.45, -0.2);
+      const sign = new Mesh(new CircleGeometry(0.32, 24), new MeshBasicMaterial({ map: textTexture("H", { w: 128, h: 128, bg: "#f2c618", fg: "#13873e", size: 96, radius: 64 }), side: DoubleSide }));
+      sign.position.set(-2.1, 2.75, -0.2);
+      grp.add(roof, back, ad, bench, signPole, sign);
+      this.group.add(grp);
+    }
+  }
+  buildBins() {
+    const pts = [];
+    const off = L.ROAD_W / 2 + 0.42;
+    const free = (x, z) => !L.CROSSINGS.some((k) => Math.abs(k.x - x) < 7 && Math.abs(k.z - z) < 7) && !L.BUILDINGS.some((b) => {
+      const d = L.door(b);
+      return Math.hypot(d.x - x, d.z - z) < 3.5;
+    }) && !L.BUS_STOPS.some((b) => Math.hypot(b.x - x, b.z - z) < 4);
+    for (const z of L.ROADS_Z) for (let x = -L.HALF + 12; x < L.HALF; x += 22) for (const s of [-1, 1]) if (free(x, z + s * off)) pts.push([x, z + s * off]);
+    const bins = new InstancedMesh(new CylinderGeometry(0.22, 0.19, 0.8, 10), lam("#3d6b4a"), pts.length);
+    const lids = new InstancedMesh(new CylinderGeometry(0.24, 0.24, 0.06, 10), lam("#2c2f33"), pts.length);
+    const o = new Object3D();
+    pts.forEach(([x, z], i) => {
+      o.position.set(x, 0.52, z);
+      o.updateMatrix();
+      bins.setMatrixAt(i, o.matrix);
+      o.position.set(x, 0.95, z);
+      o.updateMatrix();
+      lids.setMatrixAt(i, o.matrix);
+    });
+    bins.castShadow = this.q.shadows;
+    this.group.add(bins, lids);
+  }
+  buildParking() {
+    const P = L.PARKING;
+    const lot = new Mesh(new PlaneGeometry(P.w, P.d), lam("#ffffff", { map: asphaltTexture([P.w / 8, P.d / 8]) }));
+    lot.rotation.x = -Math.PI / 2;
+    lot.position.set(P.x, 0.05, P.z);
+    this.add(lot, { receive: true });
+    const lines = [];
+    for (let i = 0; i <= 6; i++) lines.push(P.x - P.w / 2 + 1.2 + i * 2.25);
+    const lm = new InstancedMesh(new PlaneGeometry(0.12, 4.6), lam("#ecebe4"), lines.length);
+    const o = new Object3D();
+    lines.forEach((x, i) => {
+      o.position.set(x, 0.06, P.z - P.d / 2 + 2.6);
+      o.rotation.set(-Math.PI / 2, 0, 0);
+      o.updateMatrix();
+      lm.setMatrixAt(i, o.matrix);
+    });
+    this.group.add(lm);
+    const sign = new Mesh(new PlaneGeometry(1.2, 1.2), new MeshBasicMaterial({ map: textTexture("P", { w: 128, h: 128, bg: "#1f5fbf", fg: "#ffffff", size: 100, radius: 14 }) }));
+    sign.position.set(P.x - P.w / 2 - 0.4, 2.4, P.z + P.d / 2);
+    const sp = new Mesh(new CylinderGeometry(0.05, 0.05, 2.4, 6), lam("#9aa0a6"));
+    sp.position.set(P.x - P.w / 2 - 0.4, 1.2, P.z + P.d / 2 - 0.05);
+    this.group.add(sign, sp);
+    // Stellplätze für parkende Autos (werden vom Verkehr gezeichnet)
+    const R = rng(8);
+    const colors = ["#c0392b", "#2c3e50", "#ecf0f1", "#7f8c8d", "#1b1b1b", "#2980b9"];
+    this.parkedCars = lines.slice(0, -1).filter(() => R() < 0.75).map((x, i) => ({ x: x + 1.12, z: P.z - P.d / 2 + 2.6, rot: 0, color: colors[i % colors.length] }));
+  }
+  buildBushes() {
+    const R = rng(2024);
+    const pts = [];
+    for (let i = 0; i < 26; i++) {
+      const a = (i / 26) * Math.PI * 2 + R() * 0.1;
+      pts.push([L.LAKE.x + Math.cos(a) * (L.LAKE.r + 5.6), L.LAKE.z + Math.sin(a) * (L.LAKE.r + 5.6), 0.7 + R() * 0.5]);
+    }
+    for (const b of ["bundestag", "praesidialamt", "ministerien", "rathaus"]) {
+      const B = L.byId[b];
+      for (const s of [-1, 1]) pts.push([B.x + s * (B.w / 2 - 1), B.z + B.face * (B.d / 2 + 0.9), 0.75]);
+    }
+    const m = new InstancedMesh(new IcosahedronGeometry(0.9, 1), lam("#3c6e36", { flatShading: true }), pts.length);
+    const o = new Object3D();
+    pts.forEach(([x, z, s], i) => {
+      o.position.set(x, 0.45 * s, z);
+      o.scale.set(1.4 * s, 0.75 * s, 1.4 * s);
+      o.rotation.set(0, i, 0);
+      o.updateMatrix();
+      m.setMatrixAt(i, o.matrix);
+    });
+    m.castShadow = this.q.shadows;
+    this.group.add(m);
+  }
+
   update(dt, t, night) {
+    if (this.tlLamps) this.updateLights(t);
     for (const m of this.nightMats) m.emissiveIntensity = night * 1.05;
     this.lampMat.emissiveIntensity = night * 1.6;
     this.poolMat.opacity = night * 0.32;

@@ -105,7 +105,7 @@ export class CityWorld {
     this.scene.add(this.hemi, this.sun, this.sun.target);
     this.sky = new Sky(this.scene);
     this.city = new City(this.scene, { quality: this.q, housing: opts.housing || "wg" });
-    this.traffic = new Traffic(this.scene, this.showcase ? this.q.cars + 4 : this.q.cars, this.q.shadows);
+    this.traffic = new Traffic(this.scene, this.showcase ? this.q.cars + 4 : this.q.cars, this.q.shadows, this.city.parkedCars || []);
 
     this.npcs = new Map();
     this.remotes = new Map();
@@ -130,9 +130,9 @@ export class CityWorld {
       const st = opts.start && Number.isFinite(opts.start.x) ? opts.start : null;
       const home = L.door(L.byId.home);
       this.player.position.set(st ? st.x : home.x, 0, st ? st.z : home.z + 1.6);
-      // Neues Spiel: Blick auf das eigene Zuhause, Kamera auf der Straßenseite
-      this.player.rotation.y = st?.ry ?? Math.PI;
-      if (!st) this.yaw = 0;
+      // Neues Spiel: auf dem Gehweg vor dem Zuhause, Blick die Straße entlang Richtung Innenstadt
+      this.player.rotation.y = st?.ry ?? Math.PI / 2;
+      if (!st) this.yaw = -Math.PI / 2 + 0.35;
       this.scene.add(this.player);
       if (this.collideCity(this.player.position.x, this.player.position.z)) this.player.position.set(home.x, 0, home.z + 1.6);
       this.camera.position.set(this.player.position.x, 6, this.player.position.z + 10);
@@ -467,7 +467,8 @@ export class CityWorld {
   // ---------------- Hauptschleife ----------------
   update(dt, input) {
     this.time += dt;
-    this.hours = (this.hours + dt * this.clockRate) % 24;
+    // in der Stadt läuft die Uhr bis in die Nacht weiter (kein Sprung auf 0 Uhr), im Titelbild endlos
+    this.hours = this.showcase ? (this.hours + dt * this.clockRate) % 24 : Math.min(30, this.hours + dt * this.clockRate);
     if (this.showcase) {
       this.updateShowcase(dt);
       return;
@@ -513,7 +514,7 @@ export class CityWorld {
     for (const n of this.npcs.values()) if (n.mesh.visible) peds.push(n.mesh.position);
     for (const n of this.crowd) if (n.mesh.visible) peds.push(n.mesh.position);
     this.light = this.applyLight();
-    this.traffic.update(dt, peds, this.light.night);
+    this.traffic.update(dt, peds, this.light.night, this.time);
     this.city.update(dt, this.time, this.light.night);
 
     if (inside) this.updateRoom(dt);
@@ -576,7 +577,7 @@ export class CityWorld {
     for (const n of this.crowd) this.stepWalker(n, dt);
     const peds = this.crowd.filter((n) => n.mesh.visible).map((n) => n.mesh.position);
     this.light = this.applyLight();
-    this.traffic.update(dt, peds, this.light.night);
+    this.traffic.update(dt, peds, this.light.night, this.time);
     this.city.update(dt, this.time, this.light.night);
   }
   applyLight() {
@@ -649,6 +650,8 @@ export class CityWorld {
         npc = id;
       }
     }
+    // Wer direkt auf dem goldenen Eingangsring steht, will hinein – nicht mit Passanten reden
+    if (near && nd < 2.2) npc = null;
     return { mode: "city", near, npc, point: null, guest: null, room: null, zone: L.zoneName(p.x, p.z) };
   }
   roomPoint(id) {
