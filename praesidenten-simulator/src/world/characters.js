@@ -237,6 +237,13 @@ function shapes(lod) {
     noseBridge: new CapsuleGeometry(0.0085, 0.028, 3, 8),
     noseTip: new SphereGeometry(0.0125, lo ? 6 : 10, lo ? 4 : 8),
     lip: new CapsuleGeometry(0.0055, 0.026, 3, 8),
+    lipUp: lipGeo(0.028, 0.0052, 9),
+    lips: new SphereGeometry(1, 18, 12),
+    lipLow: lipGeo(0.024, 0.0062, 7),
+    mouthLine: lipGeo(0.032, 0.0022, 10),
+    tuft: new SphereGeometry(0.05, lod === "hi" ? 12 : 8, lod === "hi" ? 9 : 6),
+    strand: new CapsuleGeometry(0.018, 0.16, 3, lod === "hi" ? 10 : 6),
+    fringe: new CapsuleGeometry(0.02, 0.085, 3, lod === "hi" ? 10 : 6),
     hairShort: new SphereGeometry(0.119, lo ? 11 : R + 6, lo ? 5 : 10, 0, Math.PI * 2, 0, Math.PI * 0.42),
     hairCap0: hairCap(lo ? 12 : lod === "hi" ? 40 : 28, lo ? 9 : lod === "hi" ? 30 : 22, 0),
     hairCap1: hairCap(lo ? 12 : lod === "hi" ? 40 : 28, lo ? 9 : lod === "hi" ? 30 : 22, 1),
@@ -322,15 +329,42 @@ function hairTint(x, y, z, c) {
   if (ny < 0.1) c.multiplyScalar(Math.max(0.72, 0.88 + ny * 0.4));
 }
 // Kopfform: Kiefer schmaler, Kinn etwas vor, Hinterkopf voller
+// Menschlicher Kopf statt Ei: runder Schädel mit vollem Hinterkopf, flaches
+// Gesicht, senkrechte Stirn, Schläfen, Wangenknochen, schmale Kieferpartie
+// mit Kinn, leichte Augenhöhlen
 function headShape(v) {
-  const y = v.y / 0.112;
-  if (y < -0.1) {
-    const k = ramp(-y, 0.1, 1);
-    v.x *= 1 - 0.28 * k;
-    if (v.z > 0) v.z *= 1 + 0.06 * k;
+  const r = 0.112;
+  let x = v.x / r, y = v.y / r, z = v.z / r;
+  if (z < 0) z *= 1.1; // Hinterkopf
+  // Gesicht vorn abflachen (sonst wirkt der Kopf wie ein Ei)
+  if (z > 0.5 && y > -0.6) z = 0.5 + (z - 0.5) * 0.5;
+  // Kieferpartie: nach unten schmaler, Kinn etwas vor, Kinnboden flacher
+  if (y < -0.12) {
+    const k = ramp(-y, 0.12, 1);
+    x *= 1 - 0.36 * k * k;
+    if (z > 0) z *= 1 + 0.12 * k;
+    if (y < -0.86) y = -0.86 + (y + 0.86) * 0.45;
   }
-  if (v.z < 0) v.z *= 1.06;
-  if (y > 0.2 && v.z > 0) v.z *= 0.97;
+  // Wangenknochen leicht betont, Schläfen leicht eingezogen
+  const cheek = Math.exp(-((y + 0.05) ** 2) / 0.03) * ramp(z, 0.1, 0.6);
+  x *= 1 + 0.05 * cheek;
+  const temple = Math.exp(-((y - 0.28) ** 2) / 0.02) * ramp(Math.abs(x), 0.55, 0.9) * ramp(z, -0.2, 0.4);
+  x *= 1 - 0.06 * temple;
+  // Augenhöhlen und Nasenwurzel
+  if (z > 0.35) {
+    for (const sx of [-0.36, 0.36]) z -= 0.045 * Math.exp(-((x - sx) ** 2) / 0.018 - ((y - 0.12) ** 2) / 0.01);
+    z += 0.02 * Math.exp(-(x * x) / 0.006 - ((y - 0.05) ** 2) / 0.02);
+  }
+  v.set(x * r, y * r, z * r);
+}
+// gebogene Lippe (Mundwinkel leicht nach oben = freundlich)
+function lipGeo(len, rad, curve) {
+  const g = new CapsuleGeometry(rad, len, 3, 10);
+  g.rotateZ(Math.PI / 2);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) + curve * p.getX(i) * p.getX(i));
+  g.computeVertexNormals();
+  return g;
 }
 
 export function makeHumanoid({ id, name, look, rank = 0, accent = "#e7c463", tag = "dark", shadows = true, scale = 1, detail = true }) {
@@ -351,9 +385,10 @@ export function makeHumanoid({ id, name, look, rank = 0, accent = "#e7c463", tag
   const sleeve = W.vest ? L.top : top;
   const shoeC = rank >= 4 ? "#121212" : ["#3a2c22", "#2b2f36", "#5a4634", "#1c1c1c"][h % 4];
   const soleC = rank >= 4 ? "#0a0a0a" : "#d8d2c4";
-  const lipC = new Color(L.skin).multiplyScalar(0.78).lerp(new Color("#a0574e"), 0.45).getStyle();
+  const lipC = new Color(L.skin).multiplyScalar(0.86).lerp(new Color("#b0645a"), female ? 0.42 : 0.28).getStyle();
   const eyeC = EYES[(h >>> 4) % EYES.length];
-  const beard = rank !== 9 && ((h >>> 12) & 7) === 0;
+  // Bart nur bei erwachsenen Männern (nie bei Frauen oder Kindern)
+  const beard = !female && age >= 20 && rank !== 9 && ((h >>> 12) & 7) === 0;
   const style = L.style === 2 && ((h >>> 14) & 1) ? 3 : L.style; // 3 = Dutt
   // Teile je Detailstufe; fern stehende Figuren nutzen die einfache Stufe
   const build = (lod) => {
@@ -373,7 +408,7 @@ export function makeHumanoid({ id, name, look, rank = 0, accent = "#e7c463", tag
   add(S.pelvis, W.bottom, BONE.body, { scale: female ? [1.08, 1, 0.7] : [1, 1, 0.68], cloth: 0.6, blend: (vx, vy) => [vx < 0 ? BONE.legL : BONE.legR, ramp(HIP_Y - vy, 0, 0.09) * 0.4] });
   add(W.suit ? S.jacket : S.torso, top, BONE.chest, { scale: female ? [0.93, 1, 0.66] : [1, 1, 0.64], cloth: 1, tint: clothTint, blend: (vx, vy) => [BONE.body, ramp(1.1 - vy, 0, 0.12) * 0.7] });
   // Frauen: Brust unter der Kleidung
-  if (female && age >= 13) for (const sd of [-1, 1]) add(S.bust, top, BONE.chest, { pos: [sd * 0.058, 1.305, 0.094], scale: [1, 0.86, 0.72], cloth: 0.6 });
+  if (female && age >= 13) for (const sd of [-1, 1]) add(S.bust, top, BONE.chest, { pos: [sd * 0.058, 1.3, 0.088], scale: [1, 0.85, 0.58], cloth: 0.6 });
   add(S.neck, L.skin, BONE.head, { blend: (vx, vy) => [BONE.chest, ramp(1.55 - vy, 0, 0.05)] });
   // Schulterschräge (Trapezmuskel) vom Hals zum Arm – keine Kugelschultern
   for (const side of [-1, 1]) add(S.trap, sleeve, BONE.chest, { pos: [side * 0.122, 1.49, -0.008], rot: [0, 0, side * (Math.PI / 2 - 0.36)], scale: [0.86, 1, 1.08], cloth: 0.8, blend: () => [side < 0 ? BONE.armL : BONE.armR, 0.25] });
@@ -406,7 +441,7 @@ export function makeHumanoid({ id, name, look, rank = 0, accent = "#e7c463", tag
   // Haut mit Wangenröte, etwas Schatten unter dem Kinn
   const blush = new Color("#d0705f");
   add(S.head, L.skin, hb, {
-    pos: HC, scale: [0.86, 1.08, 0.96], shape: headShape,
+    pos: HC, scale: [0.84, 1.06, 0.98], shape: headShape,
     tint: (x, y, z, c) => {
       const nx = x / 0.112, ny = y / 0.112, nz = z / 0.112;
       const front = ramp(nz, 0.35, 0.75);
@@ -430,38 +465,69 @@ export function makeHumanoid({ id, name, look, rank = 0, accent = "#e7c463", tag
   for (const sd of [-1, 1]) {
     add(S.ear, L.skin, hb, { pos: [HC[0] + sd * 0.094, HC[1] - 0.004, HC[2] - 0.006], scale: [0.38, 1, 0.75], rot: [0, sd * 0.25, 0] });
     if (lod !== "lo") {
-      add(S.eye, "#ece6dd", hb, { pos: [sd * 0.035, HC[1] + 0.014, HC[2] + 0.088], scale: [1.08, 0.86, 0.72] });
-      add(S.iris, eyeC, hb, { pos: [sd * 0.035, HC[1] + 0.013, HC[2] + 0.0965], scale: [1.08, 1.08, 0.42] });
-      add(S.pupil, "#0a0806", hb, { pos: [sd * 0.035, HC[1] + 0.013, HC[2] + 0.0995], scale: [1.05, 1.05, 0.4] });
-      add(S.lid, new Color(L.skin).multiplyScalar(0.9).getStyle(), hb, { pos: [sd * 0.035, HC[1] + 0.0175, HC[2] + 0.0875], rot: [0.75, 0, 0], scale: [1.1, 0.9, 0.8] });
+      add(S.eye, "#e4ddd4", hb, { pos: [sd * 0.0365, HC[1] + 0.0135, HC[2] + 0.0845], scale: [1.12, 0.66, 0.7] });
+      add(S.iris, eyeC, hb, { pos: [sd * 0.0365, HC[1] + 0.0128, HC[2] + 0.0928], scale: [1.06, 1.06, 0.42] });
+      add(S.pupil, "#0a0806", hb, { pos: [sd * 0.0365, HC[1] + 0.0128, HC[2] + 0.0962], scale: [1, 1, 0.4] });
+      add(S.lid, new Color(L.skin).multiplyScalar(0.93).getStyle(), hb, { pos: [sd * 0.0365, HC[1] + 0.0172, HC[2] + 0.0832], rot: [0.38, 0, 0], scale: [1.2, 0.95, 0.86] });
       // Wimpernlinie (bei Frauen kräftiger) und weiches Unterlid
-      add(S.brow, female ? "#1b1410" : "#2c211b", hb, { pos: [sd * 0.035, HC[1] + 0.0225, HC[2] + 0.0985], rot: [0, 0, Math.PI / 2 - sd * 0.05], scale: [female ? 0.8 : 0.55, 0.92, 0.45] });
-      add(S.brow, new Color(L.skin).multiplyScalar(0.86).getStyle(), hb, { pos: [sd * 0.035, HC[1] + 0.0035, HC[2] + 0.0975], rot: [0, 0, Math.PI / 2], scale: [0.6, 0.8, 0.4] });
-      add(S.brow, L.hair, hb, { pos: [sd * 0.036, HC[1] + 0.039, HC[2] + 0.087], rot: [0, 0, Math.PI / 2 + sd * 0.12], scale: [1, 1, 0.8] });
+      add(S.brow, female ? "#1b1410" : "#3a2c24", hb, { pos: [sd * 0.0365, HC[1] + 0.0225, HC[2] + 0.0935], rot: [0, 0, Math.PI / 2 - sd * 0.05], scale: [female ? 0.7 : 0.45, 1.0, 0.4] });
+      add(S.brow, new Color(L.skin).multiplyScalar(0.9).getStyle(), hb, { pos: [sd * 0.0365, HC[1] + 0.0052, HC[2] + 0.0925], rot: [0, 0, Math.PI / 2], scale: [0.6, 0.85, 0.4] });
+      // Glanzpunkt im Auge (lebendiger Blick)
+      add(S.pupil, "#ffffff", hb, { pos: [sd * 0.0365 - 0.003, HC[1] + 0.0155, HC[2] + 0.0976], scale: [0.36, 0.36, 0.3] });
+      // geschwungene Augenbraue: inneres und äußeres Stück
+      const browC = new Color(L.hair).multiplyScalar(0.8).lerp(new Color(L.skin), 0.22).getStyle();
+      add(S.brow, browC, hb, { pos: [sd * 0.026, HC[1] + 0.0355, HC[2] + 0.0895], rot: [0, 0, Math.PI / 2 + sd * 0.05], scale: [female ? 0.62 : 0.85, 0.5, 0.6] });
+      add(S.brow, browC, hb, { pos: [sd * 0.046, HC[1] + 0.0372, HC[2] + 0.0825], rot: [0, sd * -0.5, Math.PI / 2 - sd * 0.3], scale: [female ? 0.52 : 0.72, 0.44, 0.55] });
     } else {
       add(S.pupil, "#141010", hb, { pos: [sd * 0.035, HC[1] + 0.013, HC[2] + 0.094], scale: [2.2, 2.4, 1] });
     }
   }
   // Nase und Lippen (aus der Ferne nur die Nasenspitze)
   if (lod !== "lo") {
-    add(S.noseBridge, L.skin, hb, { pos: [0, HC[1] - 0.006, HC[2] + 0.094], rot: [-0.32, 0, 0] });
-    add(S.lip, lipC, hb, { pos: [0, HC[1] - 0.053, HC[2] + 0.092], rot: [0, 0, Math.PI / 2], scale: [1, 1, 0.8] });
-    add(S.lip, new Color(lipC).multiplyScalar(0.9).getStyle(), hb, { pos: [0, HC[1] - 0.063, HC[2] + 0.09], rot: [0, 0, Math.PI / 2], scale: [1.1, 0.9, 0.85] });
+    add(S.noseBridge, L.skin, hb, { pos: [0, HC[1] - 0.009, HC[2] + 0.0905], rot: [-0.36, 0, 0], scale: [0.82, 0.78, 0.72] });
+    // Mund aus einem Stück: Ober- und Unterlippe mit lächelnder Mundlinie
+    const lipLo = new Color(lipC).lerp(new Color(L.skin), 0.12);
+    const lipDark = new Color(lipC).multiplyScalar(0.5);
+    add(S.lips, lipC, hb, {
+      pos: [0, HC[1] - 0.0585, HC[2] + 0.0868], scale: [female ? 0.0172 : 0.0178, female ? 0.0082 : 0.0068, 0.0062],
+      tint: (x, y, z, c) => {
+        const smile = y - 0.32 * x * x + 0.05; // Mundwinkel leicht nach oben
+        if (Math.abs(smile) < 0.13) c.lerp(lipDark, 1 - Math.abs(smile) / 0.13);
+        else if (smile < 0) c.copy(lipLo);
+        if (Math.abs(x) > 0.82) c.lerp(new Color(L.skin), (Math.abs(x) - 0.82) / 0.18);
+      },
+    });
   }
-  add(S.noseTip, L.skin, hb, { pos: [0, HC[1] - 0.027, HC[2] + 0.099], scale: [0.95, 0.78, 0.78] });
+  add(S.noseTip, L.skin, hb, { pos: [0, HC[1] - 0.027, HC[2] + 0.0965], scale: [0.86, 0.72, 0.7] });
   if (lod !== "lo") {
     for (const sd of [-1, 1]) {
-      add(S.noseTip, new Color(L.skin).multiplyScalar(0.95).getStyle(), hb, { pos: [sd * 0.0115, HC[1] - 0.031, HC[2] + 0.0925], scale: [0.62, 0.55, 0.6] });
-      add(S.pupil, new Color(L.skin).multiplyScalar(0.45).getStyle(), hb, { pos: [sd * 0.0062, HC[1] - 0.0355, HC[2] + 0.0975], scale: [0.7, 0.45, 0.5] });
+      add(S.noseTip, new Color(L.skin).multiplyScalar(0.96).getStyle(), hb, { pos: [sd * 0.0105, HC[1] - 0.0305, HC[2] + 0.0905], scale: [0.55, 0.5, 0.55] });
+      add(S.pupil, new Color(L.skin).multiplyScalar(0.62).getStyle(), hb, { pos: [sd * 0.0058, HC[1] - 0.0345, HC[2] + 0.0945], scale: [0.55, 0.32, 0.45] });
     }
-    // Mundlinie zwischen den Lippen
-    add(S.lip, new Color(lipC).multiplyScalar(0.55).getStyle(), hb, { pos: [0, HC[1] - 0.058, HC[2] + 0.0955], rot: [0, 0, Math.PI / 2], scale: [0.95, 0.25, 0.4] });
+
   }
   // Frisuren: 0 kurz, 1 mittel, 2 lang, 3 Dutt
   const hp = [HC[0], HC[1] + 0.006, HC[2] - 0.006];
   // Oberkopf mit Haaransatz über der Stirn (Gesicht bleibt frei)
   // Frisur mit Haaransatz (kurz bzw. mittel/lang voller und tiefer)
   add(style === 0 ? S.hairCap0 : S.hairCap1, L.hair, hb, { pos: hp, scale: [0.9, 1.07, 1.0], cloth: -1, tint: hairTint });
+  if (lod !== "lo") {
+    // Volumen oben: Haarbüschel rund um den Scheitel
+    const tufts = style === 0 ? 7 : 6;
+    for (let i = 0; i < tufts; i++) {
+      const a = (i / tufts) * Math.PI * 2 + (h % 7) * 0.2;
+      const rr = style === 0 ? 0.052 : 0.06;
+      add(S.tuft, L.hair, hb, { pos: [hp[0] + Math.sin(a) * rr, hp[1] + 0.082 + (Math.cos(a) > 0 ? 0.004 : -0.004), hp[2] + Math.cos(a) * rr * 0.92 - 0.012], rot: [Math.cos(a) * 0.5, 0, -Math.sin(a) * 0.5], scale: style === 0 ? [0.78, 0.38, 0.78] : [0.85, 0.42, 0.85], cloth: -1, tint: hairTint });
+    }
+    // Pony bzw. Stirnlocke (seitlich gekämmt)
+    const side = h & 1 ? 1 : -1;
+    if (style === 0) add(S.fringe, L.hair, hb, { pos: [hp[0] + side * 0.018, hp[1] + 0.07, hp[2] + 0.078], rot: [0.35, 0, Math.PI / 2 + side * 0.35], scale: [1, 1, 0.5], cloth: -1, tint: hairTint });
+    else {
+      add(S.fringe, L.hair, hb, { pos: [hp[0] + side * 0.02, hp[1] + 0.058, hp[2] + 0.084], rot: [0.5, 0, Math.PI / 2 + side * 0.42], scale: [1.1, 1, 0.42], cloth: -1, tint: hairTint });
+    }
+    // lange Haare: zwei Strähnen rahmen das Gesicht bis zur Schulter
+    if (style === 2) for (const sd of [-1, 1]) add(S.strand, L.hair, hb, { pos: [hp[0] + sd * 0.088, hp[1] - 0.1, hp[2] + 0.012], rot: [0.08, 0, sd * 0.06], scale: [1, 1, 0.62], cloth: -1, tint: hairTint, blend: (vx, vy) => [BONE.chest, ramp(NECK_Y - vy, 0, 0.1) * 0.6] });
+  }
   if (style === 2) add(S.hairLong, L.hair, hb, { pos: [hp[0], hp[1] - 0.02, hp[2] - 0.035], scale: [0.95, 1.05, 0.75], cloth: -1, tint: hairTint, blend: (vx, vy) => [BONE.chest, ramp(NECK_Y - vy, 0, 0.08) * 0.6] });
   if (style === 3) add(S.bun, L.hair, hb, { pos: [hp[0], hp[1] + 0.06, hp[2] - 0.1], cloth: -1 });
   if (beard) add(S.beard, L.hair, hb, { pos: [HC[0], HC[1] + 0.002, HC[2] + 0.006], scale: [0.84, 1.08, 0.99], cloth: -1 });
@@ -573,17 +639,33 @@ export function makeHumanoid({ id, name, look, rank = 0, accent = "#e7c463", tag
   const bs = bodyScale(age);
   root.scale.setScalar(scale * bs);
   if (bs < 1) head.scale.setScalar(1 + (1 - bs) * 0.62);
-  root.userData = { body, chest, legL, legR, kneeL, kneeR, armL, armR, elbowL, elbowR, head, torso: mesh, tag: tagSprite, blob, phase: hash(id) % 10, amp: 0, wave: 0, sit: false, t: (hash(id) % 100) / 10, look: 0, own };
+  root.userData = { body, chest, legL, legR, kneeL, kneeR, armL, armR, elbowL, elbowR, head, torso: mesh, tag: tagSprite, blob, phase: hash(id) % 10, amp: 0, wave: 0, sit: false, t: (hash(id) % 100) / 10, look: 0, own, gait: gaitFor(age, female) };
   return root;
 }
 
+// Gangbild je Alter und Geschlecht
+const GAITS = {
+  // Kleinkind: kurze, schnelle Tippelschritte, Arme zum Ausbalancieren seitlich, Watscheln
+  toddler: { cadence: 1.35, stride: 0.55, knee: 0.75, arm: 0.2, armOut: 0.5, sway: 0.1, bob: 1.7, hunch: 0.04 },
+  // Kind: federnd, schneller, kräftiger Armschwung
+  kid: { cadence: 1.15, stride: 0.95, knee: 1.1, arm: 1.05, armOut: 0.04, sway: 0.025, bob: 1.35, hunch: 0 },
+  adult: { cadence: 1, stride: 1, knee: 1, arm: 0.8, armOut: 0, sway: 0, bob: 1, hunch: 0 },
+  // Senior/in: langsamer, kleinere Schritte, leicht gebeugt, wenig Armschwung
+  senior: { cadence: 0.8, stride: 0.68, knee: 0.72, arm: 0.42, armOut: 0.04, sway: 0.015, bob: 0.55, hunch: 0.13 },
+};
+export function gaitFor(age = 30, female = false) {
+  const base = age < 3 ? GAITS.toddler : age < 14 ? GAITS.kid : age >= 67 ? GAITS.senior : GAITS.adult;
+  // Frauen: Hüftschwung, Arme etwas näher am Körper
+  return female && age >= 14 ? { ...base, hip: 0.045, arm: base.arm * 0.85, armOut: base.armOut - 0.02 } : { ...base, hip: 0 };
+}
 // mode: 0 = stehen, 1 = gehen, 2 = rennen
 export function animateHumanoid(m, mode, dt) {
   const u = m.userData;
+  const G = u.gait || GAITS.adult;
   u.t += dt;
   const target = mode === 2 ? 0.95 : mode === 1 ? 0.62 : 0;
   u.amp += (target - u.amp) * Math.min(1, dt * 10);
-  if (mode) u.phase += dt * (mode === 2 ? 12.5 : 8.2);
+  if (mode) u.phase += dt * (mode === 2 ? 12.5 : 8.2) * G.cadence;
   const k = Math.min(1, dt * 10);
   // Atmen: Brustkorb hebt und weitet sich leicht
   const br = Math.sin(u.t * (mode === 2 ? 4.2 : 1.7));
@@ -600,25 +682,28 @@ export function animateHumanoid(m, mode, dt) {
     return;
   }
   if (u.blob) u.blob.visible = true;
-  const s = Math.sin(u.phase) * u.amp;
+  const s = Math.sin(u.phase) * u.amp * G.stride;
   const c = Math.cos(u.phase);
   // Beine: Oberschenkel pendeln, Knie beugen sich in der Schwungphase
   u.legL.rotation.x = s;
   u.legR.rotation.x = -s;
-  u.kneeL.rotation.x = Math.max(0, c) * u.amp * 1.25 + 0.04;
-  u.kneeR.rotation.x = Math.max(0, -c) * u.amp * 1.25 + 0.04;
+  u.kneeL.rotation.x = (Math.max(0, c) * u.amp * 1.25 + 0.04) * G.knee + G.hunch * 0.3;
+  u.kneeR.rotation.x = (Math.max(0, -c) * u.amp * 1.25 + 0.04) * G.knee + G.hunch * 0.3;
   // Arme gegengleich, Ellbogen leicht gebeugt (beim Rennen stärker)
-  u.armL.rotation.x = -s * 0.8;
-  u.armR.rotation.x = s * 0.8;
+  u.armL.rotation.x = -s * G.arm;
+  u.armR.rotation.x = s * G.arm;
+  u.armL.rotation.z += (-(0.07 + G.armOut) - u.armL.rotation.z) * Math.min(1, dt * 8);
   const eb = mode === 2 ? -1.1 : -0.14 - u.amp * 0.35;
   u.elbowL.rotation.x += (eb - Math.max(0, s) * 0.3 - u.elbowL.rotation.x) * k;
   u.elbowR.rotation.x += (eb - Math.max(0, -s) * 0.3 - u.elbowR.rotation.x) * k;
   // Körper: Wippen beim Gehen, im Stand Gewicht verlagern; Becken und Brust drehen gegeneinander
   const idle = 1 - Math.min(1, u.amp * 3);
-  u.body.position.y = Math.abs(c) * 0.04 * u.amp + Math.sin(u.t * 2.1) * 0.003 * idle;
-  u.body.position.x = Math.sin(u.t * 0.55) * 0.016 * idle;
-  u.body.rotation.z = Math.sin(u.t * 0.55) * 0.02 * idle + s * 0.03;
-  u.body.rotation.x = mode === 2 ? 0.14 : 0;
+  u.body.position.y = Math.abs(c) * 0.04 * u.amp * G.bob + Math.sin(u.t * 2.1) * 0.003 * idle;
+  u.body.position.x = Math.sin(u.t * 0.55) * 0.016 * idle + Math.sin(u.phase) * u.amp * G.sway * 0.4;
+  // Watscheln (Kleinkind) bzw. Hüftschwung
+  u.body.rotation.z = Math.sin(u.t * 0.55) * 0.02 * idle + s * 0.03 + Math.sin(u.phase) * u.amp * (G.sway + G.hip);
+  u.body.rotation.x = mode === 2 ? 0.14 : G.hunch;
+  if (u.chest) u.chest.rotation.x = G.hunch * 0.6;
   u.body.rotation.y = Math.sin(u.phase) * 0.08 * u.amp;
   if (u.chest) u.chest.rotation.y = -Math.sin(u.phase) * 0.13 * u.amp;
   // Kopf: beim Gehen ruhig nach vorn, im Stand gelegentlich umschauen
@@ -630,7 +715,9 @@ export function animateHumanoid(m, mode, dt) {
     u.armR.rotation.x = 0;
     u.armR.rotation.z = 2.6;
     u.elbowR.rotation.x = -0.5 + Math.sin(u.t * 14) * 0.35;
-  } else u.armR.rotation.z += (0.07 - u.armR.rotation.z) * Math.min(1, dt * 10);
+  } else u.armR.rotation.z += (0.07 + G.armOut - u.armR.rotation.z) * Math.min(1, dt * 10);
+  // Senioren schauen beim Gehen etwas mehr nach vorn (Kopf gleicht die Beugung aus)
+  if (G.hunch) u.head.rotation.x -= G.hunch * 0.7;
 }
 
 export function disposeHumanoid(m) {
