@@ -1045,7 +1045,7 @@ export class City {
     this.applyWet(dt);
     if (this.tlLamps) this.updateLights(t);
     wind.value = t;
-    if (this.waterMat) this.waterPBR ? updateWaterPBR(this.waterMat, { t, ducks: this.ducks }) : updateWater(this.waterMat, { t, sky, night, ducks: this.ducks });
+    if (this.waterMat) this.waterPBR ? updateWaterPBR(this.waterMat, { t, ducks: this.ducks, night }) : updateWater(this.waterMat, { t, sky, night, ducks: this.ducks });
     if (this.coneMat) {
       this.cones.visible = night > 0.12 && !this.blackout;
       // auf „Hoch“ übernimmt der Bloom den Lichtschein, die Kegel bleiben aus

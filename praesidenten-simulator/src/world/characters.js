@@ -10,9 +10,9 @@
 //  11 Knochen). Auf „Niedrig“ gröbere Geometrie ohne Finger und Lider.
 //  Die Animation (gehen, rennen, sitzen, winken, atmen) bewegt die Knochen.
 // =====================================================================
-import { Group, LOD, Mesh, Bone, Skeleton, SkinnedMesh, BoxGeometry, SphereGeometry, CylinderGeometry, CapsuleGeometry, PlaneGeometry, TorusGeometry, LatheGeometry, MeshBasicMaterial, Sprite, SpriteMaterial, Matrix4, Euler, Quaternion, Vector3, Vector2, Color, Float32BufferAttribute, Uint16BufferAttribute } from "three";
+import { Shape, ExtrudeGeometry, Group, LOD, Mesh, Bone, Skeleton, SkinnedMesh, BoxGeometry, SphereGeometry, CylinderGeometry, CapsuleGeometry, PlaneGeometry, TorusGeometry, LatheGeometry, MeshBasicMaterial, Sprite, SpriteMaterial, Matrix4, Euler, Quaternion, Vector3, Vector2, Color, Float32BufferAttribute, Uint16BufferAttribute } from "three";
 import { surface, materialTier } from "./materials.js";
-import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { mergeGeometries, mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import { textTexture, hash, blobTexture } from "./textures.js";
 import { bodyScale } from "../life.js";
 
@@ -97,7 +97,7 @@ const blobMat = () => (BLOB ||= new MeshBasicMaterial({ map: blobTexture(), tran
 const blobGeo = new PlaneGeometry(0.9, 0.9).rotateX(-Math.PI / 2);
 
 // ---------------- Teile vorbereiten ----------------
-const _m = new Matrix4(), _q = new Quaternion(), _e = new Euler(), _s = new Vector3(), _p = new Vector3(), _c = new Color(), _v = new Vector3();
+const _m = new Matrix4(), _q = new Quaternion(), _e = new Euler(), _s = new Vector3(), _p = new Vector3(), _c = new Color(), _v = new Vector3(), _hi = new Color();
 // g: Grundform · color · bone · weight(fn(x,y,z) → [bone2, w2]) · cloth 0–1
 function piece(g, color, bone, { pos = [0, 0, 0], rot = [0, 0, 0], scale = [1, 1, 1], blend = null, cloth = 0, shape = null, tint = null } = {}) {
   const c = g.clone();
@@ -198,6 +198,18 @@ function hairCap(seg, rings, level) {
   g.computeVertexNormals();
   return g;
 }
+function lapelGeo(sd) {
+  const P = [[-0.026, 0.1], [0.022, 0.1], [0.03, 0.072], [0.036, 0.064], [0.03, 0.03], [0.006, -0.1], [-0.008, -0.1], [-0.026, 0.05]];
+  const sh = new Shape();
+  P.forEach(([x, y], i) => (i ? sh.lineTo(sd * x, y) : sh.moveTo(sd * x, y)));
+  sh.closePath();
+  const g = new ExtrudeGeometry(sh, { depth: 0.005, bevelEnabled: true, bevelThickness: 0.003, bevelSize: 0.0028, bevelSegments: 1, curveSegments: 1 });
+  g.translate(0, 0, -0.0025);
+  g.deleteAttribute("uv");
+  const m = mergeVertices(g);
+  m.computeVertexNormals();
+  return m;
+}
 function shapes(lod) {
   if (CACHE[lod]) return CACHE[lod];
   const R = lod === "hi" ? 18 : lod === "mid" ? 14 : 8; // Segmente rundherum
@@ -243,6 +255,9 @@ function shapes(lod) {
     sole: new BoxGeometry(0.098, 0.022, 0.27),
     collar: new TorusGeometry(0.062, 0.014, lo ? 4 : 6, lo ? 8 : R + 4, Math.PI * 1.5),
     lapel: new BoxGeometry(0.06, 0.2, 0.012),
+    // geformte Revers mit Kerbe (links/rechts gespiegelt), weich abgeschrägt
+    lapelL: lapelGeo(-1),
+    lapelR: lapelGeo(1),
     shirtV: lathe([[0, -0.11], [0.034, 0.08], [0.034, 0.09], [0, 0.091]], 3),
     tie: lathe([[0, -0.2], [0.022, -0.175], [0.018, -0.02], [0.011, 0.0], [0, 0.012]], 4),
     belt: new TorusGeometry(0.164, 0.012, 5, R + 6),
@@ -271,6 +286,30 @@ export function lookFor(id) {
   return { skin: SKINS[h % SKINS.length], hair: HAIRS[(h >>> 3) % HAIRS.length], top: TOPS[(h >>> 6) % TOPS.length], style: gender === "w" ? 1 + ((h >>> 9) % 2) : (h >>> 9) % 2, gender, alter };
 }
 
+// Stoff: Seiten und Taille etwas dunkler, leichte senkrechte Falten, Brust heller
+function clothTint(x, y, z, c) {
+  const r = Math.hypot(x, z) || 1;
+  const front = z / r;
+  const side = Math.abs(x) / r;
+  const fold = Math.sin(Math.atan2(x, z) * 9 + y * 3) * 0.5 + Math.sin(Math.atan2(x, z) * 23 - y * 7) * 0.25;
+  let k = 0.93 + front * 0.07 - side * 0.05 + fold * 0.035;
+  if (y < 1.12) k -= (1.12 - y) * 0.25; // Taille im Schatten der Brust
+  if (y > 1.36 && front > 0.3) k += 0.04; // Brustpartie fängt Licht
+  c.multiplyScalar(Math.max(0.7, k));
+  // sehr dunkle Stoffe bekommen einen Hauch Glanz, damit die Form lesbar bleibt
+  const l = c.r + c.g + c.b;
+  if (l < 0.25) c.offsetHSL(0, 0, (0.25 - l) * 0.12 * (0.6 + front * 0.4));
+}
+// Haare: feine Strähnen (helle und dunkle Bahnen) und ein Glanzlicht oben
+function hairTint(x, y, z, c) {
+  const phi = Math.atan2(x, z);
+  const ny = y / 0.118;
+  const strand = Math.sin(phi * 37 + ny * 9) * 0.5 + Math.sin(phi * 83 - ny * 21) * 0.3 + Math.sin(phi * 151 + ny * 4) * 0.2;
+  c.multiplyScalar(0.9 + strand * 0.09);
+  const sheen = Math.exp(-((ny - 0.62) ** 2) / 0.02) * Math.max(0, Math.cos(phi));
+  c.lerp(_hi.set(c).offsetHSL(0, -0.05, 0.16), sheen * 0.45);
+  if (ny < 0.1) c.multiplyScalar(Math.max(0.72, 0.88 + ny * 0.4));
+}
 // Kopfform: Kiefer schmaler, Kinn etwas vor, Hinterkopf voller
 function headShape(v) {
   const y = v.y / 0.112;
@@ -321,14 +360,14 @@ export function makeHumanoid({ id, name, look, rank = 0, accent = "#e7c463", tag
   }
   // ---------- Becken, Rumpf, Hals ----------
   add(S.pelvis, W.bottom, BONE.body, { scale: female ? [1.08, 1, 0.7] : [1, 1, 0.68], cloth: 0.6, blend: (vx, vy) => [vx < 0 ? BONE.legL : BONE.legR, ramp(HIP_Y - vy, 0, 0.09) * 0.4] });
-  add(W.suit ? S.jacket : S.torso, top, BONE.chest, { scale: female ? [0.93, 1, 0.66] : [1, 1, 0.64], cloth: 1, blend: (vx, vy) => [BONE.body, ramp(1.1 - vy, 0, 0.12) * 0.7] });
+  add(W.suit ? S.jacket : S.torso, top, BONE.chest, { scale: female ? [0.93, 1, 0.66] : [1, 1, 0.64], cloth: 1, tint: clothTint, blend: (vx, vy) => [BONE.body, ramp(1.1 - vy, 0, 0.12) * 0.7] });
   // Frauen: Brust unter der Kleidung
   if (female && age >= 13) for (const sd of [-1, 1]) add(S.bust, top, BONE.chest, { pos: [sd * 0.058, 1.305, 0.094], scale: [1, 0.86, 0.72], cloth: 0.6 });
   add(S.neck, L.skin, BONE.head, { blend: (vx, vy) => [BONE.chest, ramp(1.55 - vy, 0, 0.05)] });
   // Schulterschräge (Trapezmuskel) vom Hals zum Arm – keine Kugelschultern
-  for (const side of [-1, 1]) add(S.trap, sleeve, BONE.chest, { pos: [side * 0.125, 1.497, -0.006], rot: [0, 0, side * (Math.PI / 2 - 0.36)], scale: [1, 1, 1.25], cloth: 0.8, blend: () => [side < 0 ? BONE.armL : BONE.armR, 0.25] });
+  for (const side of [-1, 1]) add(S.trap, sleeve, BONE.chest, { pos: [side * 0.122, 1.49, -0.008], rot: [0, 0, side * (Math.PI / 2 - 0.36)], scale: [0.86, 1, 1.08], cloth: 0.8, blend: () => [side < 0 ? BONE.armL : BONE.armR, 0.25] });
   // Schultern rund (Deltamuskel unter dem Stoff)
-  for (const side of [-1, 1]) add(S.deltoid, sleeve, side < 0 ? BONE.armL : BONE.armR, { pos: [side * (armX - 0.03), SHOULDER_Y - 0.026, 0], scale: [0.92, 0.7, 1.08], cloth: 0.9, blend: () => [BONE.chest, 0.45] });
+  for (const side of [-1, 1]) add(S.deltoid, sleeve, side < 0 ? BONE.armL : BONE.armR, { pos: [side * (armX - 0.032), SHOULDER_Y - 0.03, 0], scale: [0.8, 0.58, 0.94], cloth: 0.9, blend: () => [BONE.chest, 0.45] });
 
   // ---------- Arme mit Händen ----------
   for (const [side, sh, el] of [[-1, BONE.armL, BONE.elbowL], [1, BONE.armR, BONE.elbowR]]) {
@@ -359,18 +398,34 @@ export function makeHumanoid({ id, name, look, rank = 0, accent = "#e7c463", tag
     pos: HC, scale: [0.86, 1.08, 0.96], shape: headShape,
     tint: (x, y, z, c) => {
       const nx = x / 0.112, ny = y / 0.112, nz = z / 0.112;
-      const cheek = Math.exp(-((Math.abs(nx) - 0.45) ** 2) / 0.03 - ((ny + 0.2) ** 2) / 0.04) * ramp(nz, 0.4, 0.7);
+      const front = ramp(nz, 0.35, 0.75);
+      const ax = Math.abs(nx);
+      const cheek = Math.exp(-((ax - 0.45) ** 2) / 0.03 - ((ny + 0.2) ** 2) / 0.04) * front;
       c.lerp(blush, cheek * 0.16);
+      // Augenhöhlen etwas dunkler (gibt dem Blick Tiefe), Brauenbogen und Wangenknochen heller
+      const socket = Math.exp(-((ax - 0.36) ** 2) / 0.016 - ((ny - 0.1) ** 2) / 0.012) * front;
+      c.multiplyScalar(1 - socket * 0.16);
+      const ridge = Math.exp(-((ax - 0.3) ** 2) / 0.05 - ((ny - 0.33) ** 2) / 0.006) * front;
+      const bone = Math.exp(-((ax - 0.55) ** 2) / 0.02 - ((ny + 0.06) ** 2) / 0.01) * front;
+      c.lerp(_hi.set(c).offsetHSL(0, -0.04, 0.08), (ridge + bone) * 0.5);
+      // Nasenflanken und Nasolabialfalte leicht schattiert
+      const side = Math.exp(-((ax - 0.16) ** 2) / 0.004 - ((ny + 0.18) ** 2) / 0.02) * front;
+      const fold = Math.exp(-((ax - 0.24) ** 2) / 0.005 - ((ny + 0.42) ** 2) / 0.015) * front;
+      c.multiplyScalar(1 - side * 0.1 - fold * 0.07);
+      // Kinn und Unterkiefer
       if (ny < -0.55) c.multiplyScalar(1 - (Math.min(1, (-0.55 - ny) / 0.4)) * 0.12);
     },
   });
   for (const sd of [-1, 1]) {
     add(S.ear, L.skin, hb, { pos: [HC[0] + sd * 0.094, HC[1] - 0.004, HC[2] - 0.006], scale: [0.38, 1, 0.75], rot: [0, sd * 0.25, 0] });
     if (lod !== "lo") {
-      add(S.eye, "#f5f2ec", hb, { pos: [sd * 0.035, HC[1] + 0.014, HC[2] + 0.088], scale: [1, 0.82, 0.72] });
-      add(S.iris, eyeC, hb, { pos: [sd * 0.035, HC[1] + 0.013, HC[2] + 0.0965], scale: [1, 1, 0.42] });
-      add(S.pupil, "#0a0806", hb, { pos: [sd * 0.035, HC[1] + 0.013, HC[2] + 0.0995], scale: [1, 1, 0.4] });
-      add(S.lid, new Color(L.skin).multiplyScalar(0.92).getStyle(), hb, { pos: [sd * 0.035, HC[1] + 0.0175, HC[2] + 0.0875], rot: [0.75, 0, 0], scale: [1.04, 0.9, 0.8] });
+      add(S.eye, "#ece6dd", hb, { pos: [sd * 0.035, HC[1] + 0.014, HC[2] + 0.088], scale: [1.08, 0.86, 0.72] });
+      add(S.iris, eyeC, hb, { pos: [sd * 0.035, HC[1] + 0.013, HC[2] + 0.0965], scale: [1.08, 1.08, 0.42] });
+      add(S.pupil, "#0a0806", hb, { pos: [sd * 0.035, HC[1] + 0.013, HC[2] + 0.0995], scale: [1.05, 1.05, 0.4] });
+      add(S.lid, new Color(L.skin).multiplyScalar(0.9).getStyle(), hb, { pos: [sd * 0.035, HC[1] + 0.0175, HC[2] + 0.0875], rot: [0.75, 0, 0], scale: [1.1, 0.9, 0.8] });
+      // Wimpernlinie (bei Frauen kräftiger) und weiches Unterlid
+      add(S.brow, female ? "#1b1410" : "#2c211b", hb, { pos: [sd * 0.035, HC[1] + 0.0225, HC[2] + 0.0985], rot: [0, 0, Math.PI / 2 - sd * 0.05], scale: [female ? 0.8 : 0.55, 0.92, 0.45] });
+      add(S.brow, new Color(L.skin).multiplyScalar(0.86).getStyle(), hb, { pos: [sd * 0.035, HC[1] + 0.0035, HC[2] + 0.0975], rot: [0, 0, Math.PI / 2], scale: [0.6, 0.8, 0.4] });
       add(S.brow, L.hair, hb, { pos: [sd * 0.036, HC[1] + 0.039, HC[2] + 0.087], rot: [0, 0, Math.PI / 2 + sd * 0.12], scale: [1, 1, 0.8] });
     } else {
       add(S.pupil, "#141010", hb, { pos: [sd * 0.035, HC[1] + 0.013, HC[2] + 0.094], scale: [2.2, 2.4, 1] });
@@ -383,12 +438,20 @@ export function makeHumanoid({ id, name, look, rank = 0, accent = "#e7c463", tag
     add(S.lip, new Color(lipC).multiplyScalar(0.9).getStyle(), hb, { pos: [0, HC[1] - 0.063, HC[2] + 0.09], rot: [0, 0, Math.PI / 2], scale: [1.1, 0.9, 0.85] });
   }
   add(S.noseTip, L.skin, hb, { pos: [0, HC[1] - 0.027, HC[2] + 0.099], scale: [0.95, 0.78, 0.78] });
+  if (lod !== "lo") {
+    for (const sd of [-1, 1]) {
+      add(S.noseTip, new Color(L.skin).multiplyScalar(0.95).getStyle(), hb, { pos: [sd * 0.0115, HC[1] - 0.031, HC[2] + 0.0925], scale: [0.62, 0.55, 0.6] });
+      add(S.pupil, new Color(L.skin).multiplyScalar(0.45).getStyle(), hb, { pos: [sd * 0.0062, HC[1] - 0.0355, HC[2] + 0.0975], scale: [0.7, 0.45, 0.5] });
+    }
+    // Mundlinie zwischen den Lippen
+    add(S.lip, new Color(lipC).multiplyScalar(0.55).getStyle(), hb, { pos: [0, HC[1] - 0.058, HC[2] + 0.0955], rot: [0, 0, Math.PI / 2], scale: [0.95, 0.25, 0.4] });
+  }
   // Frisuren: 0 kurz, 1 mittel, 2 lang, 3 Dutt
   const hp = [HC[0], HC[1] + 0.006, HC[2] - 0.006];
   // Oberkopf mit Haaransatz über der Stirn (Gesicht bleibt frei)
   // Frisur mit Haaransatz (kurz bzw. mittel/lang voller und tiefer)
-  add(style === 0 ? S.hairCap0 : S.hairCap1, L.hair, hb, { pos: hp, scale: [0.9, 1.07, 1.0], cloth: -1 });
-  if (style === 2) add(S.hairLong, L.hair, hb, { pos: [hp[0], hp[1] - 0.02, hp[2] - 0.035], scale: [0.95, 1.05, 0.75], cloth: -1, blend: (vx, vy) => [BONE.chest, ramp(NECK_Y - vy, 0, 0.08) * 0.6] });
+  add(style === 0 ? S.hairCap0 : S.hairCap1, L.hair, hb, { pos: hp, scale: [0.9, 1.07, 1.0], cloth: -1, tint: hairTint });
+  if (style === 2) add(S.hairLong, L.hair, hb, { pos: [hp[0], hp[1] - 0.02, hp[2] - 0.035], scale: [0.95, 1.05, 0.75], cloth: -1, tint: hairTint, blend: (vx, vy) => [BONE.chest, ramp(NECK_Y - vy, 0, 0.08) * 0.6] });
   if (style === 3) add(S.bun, L.hair, hb, { pos: [hp[0], hp[1] + 0.06, hp[2] - 0.1], cloth: -1 });
   if (beard) add(S.beard, L.hair, hb, { pos: [HC[0], HC[1] + 0.002, HC[2] + 0.006], scale: [0.84, 1.08, 0.99], cloth: -1 });
 
@@ -399,7 +462,7 @@ export function makeHumanoid({ id, name, look, rank = 0, accent = "#e7c463", tag
     add(S.shirtV, "#f2f2f0", BONE.chest, { pos: [0, 1.405, chestZ - 0.002], rot: [0, Math.PI / 6, 0], scale: [1, 1, 0.25] });
     if (W.tie) add(S.tie, accent, BONE.chest, { pos: [0, 1.48, chestZ + 0.008], scale: [1, 1, 0.35] });
     const lapC = new Color(top).getHSL({}).l < 0.25 ? new Color(top).lerp(new Color("#ffffff"), 0.05).getStyle() : new Color(top).multiplyScalar(0.88).getStyle();
-    for (const sd of [-1, 1]) add(S.lapel, lapC, BONE.chest, { pos: [sd * 0.045, 1.395, chestZ + 0.004], rot: [0, sd * -0.3, sd * 0.36], scale: [0.8, 1, 1] });
+    for (const sd of [-1, 1]) add(lod === "lo" ? S.lapel : sd < 0 ? S.lapelL : S.lapelR, lapC, BONE.chest, lod === "lo" ? { pos: [sd * 0.045, 1.395, chestZ + 0.004], rot: [0, sd * -0.3, sd * 0.36], scale: [0.8, 1, 1] } : { pos: [sd * 0.04, 1.4, chestZ + 0.006], rot: [0.06, sd * -0.28, sd * 0.3], scale: [1, 1, 1] });
     if (lod !== "lo") for (const by of [1.2, 1.12]) add(S.button, "#1a1a1a", BONE.chest, { pos: [0.012, by, chestZ + 0.006], rot: [Math.PI / 2, 0, 0] });
   }
   if (W.collar || W.suit) add(S.collar, W.suit ? "#f2f2f0" : "#ffffff", BONE.chest, { pos: [0, 1.53, 0.01], rot: [Math.PI / 2 + 0.25, 0, Math.PI * 0.75], scale: [1, 1.05, 1] });
@@ -488,7 +551,7 @@ export function makeHumanoid({ id, name, look, rank = 0, accent = "#e7c463", tag
   let tagSprite = null;
   if (name) {
     const player = tag === "player";
-    tagSprite = new Sprite(new SpriteMaterial({ map: textTexture(name, { w: 320, h: 72, size: 40, bg: player ? "rgba(231,196,99,0.94)" : "rgba(12,16,26,0.78)", fg: player ? "#171204" : "#ffffff", radius: 30 }), depthTest: false, transparent: true, toneMapped: false }));
+    tagSprite = new Sprite(new SpriteMaterial({ map: textTexture(name, { w: 320, h: 72, size: 40, bg: player ? "rgba(231,196,99,0.94)" : "rgba(12,16,26,0.78)", fg: player ? "#171204" : "#ffffff", radius: 30 }), depthTest: true, depthWrite: false, transparent: true, toneMapped: false }));
     if (player) tagSprite.scale.set(1.2, 0.27, 1);
     else tagSprite.scale.set(1.8, 0.4, 1);
     tagSprite.position.y = 2.18;

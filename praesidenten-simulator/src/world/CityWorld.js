@@ -5,7 +5,7 @@
 //  Für Multiplayer vorbereitet: upsertRemote / remoteState / removeRemote.
 //  Spieleentwickler: Niyatim
 // =====================================================================
-import { Scene, PerspectiveCamera, WebGLRenderer, Color, FogExp2, HemisphereLight, DirectionalLight, PCFSoftShadowMap, PCFShadowMap, SRGBColorSpace, ACESFilmicToneMapping, Vector3, Group, Mesh, CylinderGeometry, ConeGeometry, MeshBasicMaterial, AdditiveBlending, DoubleSide, RingGeometry, MeshStandardMaterial } from "three";
+import { Scene, PerspectiveCamera, WebGLRenderer, Color, FogExp2, HemisphereLight, DirectionalLight, PCFSoftShadowMap, PCFShadowMap, SRGBColorSpace, ACESFilmicToneMapping, Vector3, Group, Mesh, CylinderGeometry, ConeGeometry, MeshBasicMaterial, AdditiveBlending, DoubleSide, RingGeometry, MeshStandardMaterial, Shape, ExtrudeGeometry } from "three";
 import { setMaterialTier } from "./materials.js";
 import { SkyEnvironment, PostFX, roomEnvironment } from "./render.js";
 import * as L from "./layout.js";
@@ -77,6 +77,7 @@ function disposeTree(root) {
   walk(root);
 }
 
+const cNightSky = new Color("#6f84c9"), cLampBounce = new Color("#8a6a3e");
 export class CityWorld {
   constructor(canvas, opts = {}) {
     this.canvas = canvas;
@@ -372,17 +373,25 @@ export class CityWorld {
     this.wpRing.renderOrder = 4;
     this.wpGroup = new Group();
     this.wpGroup.add(beam, this.wpArrow, this.wpRing);
-    // goldener 3D-Navigationspfeil über der eigenen Figur, zeigt zum Ziel
-    const navMat = new MeshStandardMaterial({ color: "#f4c84a", emissive: "#a8741a", emissiveIntensity: 0.9, metalness: 0.65, roughness: 0.28 });
-    const head = new Mesh(new ConeGeometry(0.34, 0.62, 18), navMat);
-    head.rotation.x = Math.PI / 2;
-    head.position.z = 0.5;
-    const shaft = new Mesh(new CylinderGeometry(0.11, 0.11, 0.62, 12), navMat);
-    shaft.rotation.x = Math.PI / 2;
-    shaft.position.z = -0.08;
+    // goldener 3D-Navigationspfeil: flacher, abgeschrägter Pfeil knapp über dem
+    // Boden vor der Figur (verdeckt weder Gesicht noch Kamera), zeigt zum Ziel
+    const navMat = new MeshStandardMaterial({ color: "#f2c64f", emissive: "#b07a12", emissiveIntensity: 0.75, metalness: 0.7, roughness: 0.25 });
+    const sh = new Shape();
+    sh.moveTo(0, 0.62);
+    sh.lineTo(0.42, 0.12);
+    sh.lineTo(0.15, 0.12);
+    sh.lineTo(0.15, -0.38);
+    sh.lineTo(-0.15, -0.38);
+    sh.lineTo(-0.15, 0.12);
+    sh.lineTo(-0.42, 0.12);
+    sh.closePath();
+    const navGeo = new ExtrudeGeometry(sh, { depth: 0.05, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.022, bevelSegments: 2 });
+    navGeo.translate(0, 0, -0.025);
+    const arrow = new Mesh(navGeo, navMat);
+    arrow.rotation.x = -Math.PI / 2; // flach legen, Spitze zeigt nach +z
+    arrow.castShadow = !!this.q.shadows;
     this.navArrow = new Group();
-    this.navArrow.add(head, shaft);
-    this.navArrow.scale.setScalar(1.3);
+    this.navArrow.add(arrow);
     this.navArrow.visible = false;
     this.navArrowMat = navMat;
     this.scene.add(this.navArrow);
@@ -437,14 +446,20 @@ export class CityWorld {
     }
     // Navigationspfeil über dem Kopf (bzw. über dem Auto) in Zielrichtung
     if (this.navArrow) {
-      const info = this.wp && this.mode === "city" && !this.fly && !this.lesson ? this.waypointInfo() : null;
-      const show = !!info && info.dist > 6;
+      const info = this.wp && this.mode === "city" && !this.fly && !this.lesson && !this.selfie && !this.debugCam ? this.waypointInfo() : null;
+      // nicht in Nahansichten (Kamera dicht an der Figur)
+      const show = !!info && info.dist > 6 && this.camDist > 2.4;
       this.navArrow.visible = show;
       if (show) {
         const p = this.player.position;
         const d = L.door(L.byId[this.wp.target]);
-        this.navArrow.position.set(p.x, (this.driving ? 3.1 : 2.45 * (this.player.scale?.y || 1)) + Math.sin(t * 3.2) * 0.08, p.z);
-        this.navArrow.rotation.y = Math.atan2(d.x - p.x, d.z - p.z);
+        const a = Math.atan2(d.x - p.x, d.z - p.z);
+        const k = this.player.scale?.y || 1;
+        const off = this.driving ? 4.6 : 1.25 * Math.max(0.6, k);
+        this.navArrow.position.set(p.x + Math.sin(a) * off, (this.driving ? 0.45 : 0.28) + Math.sin(t * 3.2) * 0.05, p.z + Math.cos(a) * off);
+        this.navArrow.rotation.y = a;
+        this.navArrow.scale.setScalar((this.driving ? 2 : 1) * Math.max(0.7, k));
+        this.navArrowMat.emissiveIntensity = 0.6 + Math.sin(t * 4) * 0.2;
       }
     }
     if (this.iArrow?.visible) {
@@ -1218,8 +1233,13 @@ export class CityWorld {
     // Die Umgebungs-Map liefert schon indirektes Licht: Halbkugellicht etwas zurücknehmen
     if (this.envGen) this.hemi.intensity *= 0.62;
     // Nachts: etwas Mond-Aufhellung und Augen-Anpassung (Belichtung), damit Figuren lesbar bleiben
-    this.hemi.intensity += res.night * 0.16;
-    this.cityExposure = 1.08 + res.night * 0.28;
+    // (bläuliches Mondlicht von oben, warmer Widerschein der Laternen vom Boden)
+    this.hemi.intensity += res.night * 0.3;
+    if (res.night > 0.05) {
+      this.hemi.color.lerp(cNightSky, res.night * 0.55);
+      this.hemi.groundColor.lerp(cLampBounce, res.night * 0.5);
+    }
+    this.cityExposure = 1.08 + res.night * 0.34;
     return res;
   }
 

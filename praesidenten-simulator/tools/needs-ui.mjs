@@ -77,7 +77,7 @@ try {
   else {
     if (!nav.arrow) errors.push("Navigationspfeil über der Figur fehlt");
     if (!nav.ring) errors.push("Zielkreis am Ziel fehlt");
-    if (!(nav.y > 2 && nav.y < 3.2)) errors.push(`Pfeil-Höhe unpassend (${nav.y})`);
+    if (!(nav.y > 0.1 && nav.y < 0.8)) errors.push(`Pfeil-Höhe unpassend (${nav.y})`);
   }
   await shot("n2-pfeil");
 

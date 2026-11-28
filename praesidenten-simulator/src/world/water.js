@@ -90,7 +90,7 @@ export function updateWater(mat, { t, sky, night, ducks }) {
 // PBR-Wasser (Hoch/Mittel): echte Umgebungs-Spiegelung, Sonnenreflex und Schatten,
 // Wellen-Normalen im Shader, flaches Ufer heller, Ringe um die Enten
 export function makeWaterPBR(quality = 1) {
-  const u = { time: { value: 0 }, center: { value: new Vector2(0, 63) }, radius: { value: 13 }, ducks: { value: [new Vector2(), new Vector2(), new Vector2(), new Vector2()] } };
+  const u = { time: { value: 0 }, night: { value: 0 }, center: { value: new Vector2(0, 63) }, radius: { value: 13 }, ducks: { value: [new Vector2(), new Vector2(), new Vector2(), new Vector2()] } };
   const m = new MeshPhysicalMaterial({ color: "#1d4a5e", roughness: 0.04, metalness: 0, ior: 1.33, reflectivity: 0.6, envMapIntensity: 1.3 });
   m.userData.u = u;
   m.onBeforeCompile = (sh) => {
@@ -100,11 +100,12 @@ export function makeWaterPBR(quality = 1) {
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;");
     sh.fragmentShader = sh.fragmentShader
       .replace("#include <common>", `#include <common>
-        varying vec3 vWPos; uniform float time; uniform vec2 center; uniform float radius; uniform vec2 ducks[4];
+        varying vec3 vWPos; uniform float time; uniform float night; uniform vec2 center; uniform float radius; uniform vec2 ducks[4];
         vec2 wave(vec2 p, vec2 d, float f, float sp, float a) { float ph = dot(p, d) * f + time * sp; return d * cos(ph) * a * f; }`)
       .replace("#include <color_fragment>", `#include <color_fragment>
         float dEdge = length(vWPos.xz - center) / radius;
-        diffuseColor.rgb = mix(vec3(0.05, 0.16, 0.22), vec3(0.2, 0.42, 0.44), smoothstep(0.6, 1.0, dEdge));`)
+        diffuseColor.rgb = mix(vec3(0.05, 0.16, 0.22), vec3(0.2, 0.42, 0.44), smoothstep(0.6, 1.0, dEdge));
+        diffuseColor.rgb *= mix(1.0, 0.3, night);`)
       .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
         vec2 p = vWPos.xz;
         vec2 g = wave(p, normalize(vec2(1.0, 0.3)), 0.9, 1.6, 0.03) + wave(p, normalize(vec2(-0.4, 1.0)), 1.7, 2.3, 0.018);
@@ -116,8 +117,11 @@ export function makeWaterPBR(quality = 1) {
   m.customProgramCacheKey = () => "wasser" + quality;
   return m;
 }
-export function updateWaterPBR(mat, { t, ducks }) {
+export function updateWaterPBR(mat, { t, ducks, night = 0 }) {
   const u = mat.userData.u;
   u.time.value = t;
+  // nachts spiegelt der See vor allem Mond und Laternen, nicht den hellen Himmel
+  u.night.value = night;
+  mat.envMapIntensity = 1.3 - night * 0.9;
   if (ducks) ducks.forEach((d, i) => i < 4 && u.ducks.value[i].set(d.g.position.x, d.g.position.z));
 }
