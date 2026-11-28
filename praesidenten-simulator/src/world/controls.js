@@ -126,6 +126,22 @@ export function attachControls({ canvas, joy, knob, onInteract, onToggleFull }) 
 
   return {
     state,
+    // beim Raumwechsel: Joystick, Tasten und Kamera-Ziehen sauber zurücksetzen
+    reset() {
+      keys.clear();
+      joyId = null;
+      camId = null;
+      state.jx = state.jy = 0;
+      state.jrun = false;
+      state.yawDelta = state.pitchDelta = state.zoomDelta = 0;
+      if (knob) knob.style.transform = "translate(0px, 0px)";
+      if (joy) {
+        joy.style.transform = "";
+        joy.classList.remove("float");
+      }
+      floating = false;
+      recompute();
+    },
     setSprint(on) {
       state.sprint = !!on;
       recompute();

@@ -18,7 +18,7 @@ import { RenoPanel } from "./game/RenoPanel.jsx";
 import { AutohausPanel, TalkPanel, PressPanel, RallyPanel, DynastyModal } from "./game/Panels.jsx";
 import { GameCtx, Icon, Bar, tone, Delta, Modal, Btn } from "./ui.jsx";
 import { sfx as playSfx, configureSound, unlockAudio, vibrate, loadAssets, playMusic } from "./sound.js";
-import { configureSpeech, unlockSpeech, say, voiceFor } from "./speech.js";
+import { configureSpeech, unlockSpeech, say, voiceFor, stopSpeech } from "./speech.js";
 import { lockLandscape, isPortraitTouch } from "./platform.js";
 import { TitleScreen, CreditsModal, SettingsModal } from "./screens/Title.jsx";
 import { CreateScreen } from "./screens/Create.jsx";
@@ -760,6 +760,17 @@ export default function App({ initial }) {
           setPause(false);
           setPhone((ph) => ({ ...ph, open: false }));
           run((d) => (d.tutorial = { step: 1 }));
+        }}
+        onNewLife={() => {
+          // komplett zurücksetzen: Spielstand löschen, zurück zur Charakter-Auswahl
+          setPause(false);
+          stopSpeech();
+          setPhone({ open: false, app: null });
+          store.del(SAVE_KEY);
+          gref.current = null;
+          setG(null);
+          setScreen("create");
+          playSfx("tap");
         }}
       />
       {pending && !admin && !loading && pending.type !== "dynasty" && <PendingModal item={pending} />}

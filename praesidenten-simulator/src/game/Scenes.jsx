@@ -147,11 +147,15 @@ export function PromotionScene({ promo, g, onClose }) {
   );
 }
 
-export function PauseMenu({ open, g, lastSave, onResume, onPhone, onSave, onSettings, onCredits, onAdmin, onTitle, onTutorial, onInstall }) {
+export function PauseMenu({ open, g, lastSave, onResume, onPhone, onSave, onSettings, onCredits, onAdmin, onTitle, onTutorial, onInstall, onNewLife }) {
   const [help, setHelp] = useState(false);
+  const [confirmNew, setConfirmNew] = useState(false);
   const tap = useSecretTaps(onAdmin);
   useEffect(() => {
-    if (!open) setHelp(false);
+    if (!open) {
+      setHelp(false);
+      setConfirmNew(false);
+    }
   }, [open]);
   if (!open) return null;
   const p = g.player;
@@ -213,6 +217,24 @@ export function PauseMenu({ open, g, lastSave, onResume, onPhone, onSave, onSett
           <Btn kind="ghost" onClick={onTitle} className="w-full" id="pause-title">
             <Icon name="home" /> Hauptmenü
           </Btn>
+          {onNewLife && !confirmNew && (
+            <Btn kind="ghost" onClick={() => setConfirmNew(true)} className="w-full pause-newlife" id="pause-newlife">
+              <Icon name="refresh" /> Neues Leben starten (Zurücksetzen)
+            </Btn>
+          )}
+          {onNewLife && confirmNew && (
+            <div className="pause-confirm" id="pause-newlife-confirm">
+              <p>Wirklich komplett von vorn beginnen? Der aktuelle Spielstand wird gelöscht. Danach wählst du Figur, Startalter (z. B. 0 Jahre) und Lebenslauf neu.</p>
+              <div className="flex gap-2">
+                <Btn onClick={onNewLife} id="pause-newlife-yes">
+                  Ja, neues Leben
+                </Btn>
+                <Btn kind="ghost" onClick={() => setConfirmNew(false)} id="pause-newlife-no">
+                  Abbrechen
+                </Btn>
+              </div>
+            </div>
+          )}
         </div>
         <StudioLogo size={34} sweep={false} className="pause-logo" />
         <button className="pause-credit" onClick={tap}>

@@ -474,7 +474,7 @@ function TrophyShelf({ got }) {
       } catch {
         return;
       }
-      renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+      renderer.setPixelRatio(Math.min(1.25, window.devicePixelRatio || 1));
       const scene = new T.Scene();
       const cam = new T.PerspectiveCamera(32, 2, 0.1, 100);
       cam.position.set(0, 1.2, 15.5);

@@ -280,6 +280,35 @@ function jobcenter(r, ctx) {
   r.point("aushang", "Stellenaushang", "Minijobs, Praktika, Stellen im Jobcenter", -r.w / 2 + 1.2, 2.4, [A("minijob_suchen"), A("bewerbung"), A("bewerbung_sb")]);
 }
 
+// freie Fläche für ein Objekt (w × d) suchen: keine Möbel, keine Ringe, Türgasse frei
+function freeRect(r, w, d, cands) {
+  const m = 0.45;
+  for (const [x, z] of cands) {
+    if (Math.abs(x) + w / 2 > r.w / 2 - 0.3 || Math.abs(z) + d / 2 > r.d / 2 - 0.3) continue;
+    if (Math.abs(x) < w / 2 + 0.9 && z > r.d / 2 - 2.6) continue; // Türgasse
+    const hit = r.colliders.some((c) => x + w / 2 + m > c.minX && x - w / 2 - m < c.maxX && z + d / 2 + m > c.minZ && z - d / 2 - m < c.maxZ);
+    const near = r.points.some((q) => Math.hypot(q.x - x, q.z - z) < Math.max(w, d) / 2 + 0.9);
+    if (!hit && !near) return [x, z];
+  }
+  return null;
+}
+function climbCorner(r) {
+  const W = 1.5, D = 1.2;
+  const cands = [];
+  for (let gx = -r.w / 2 + 1.2; gx <= r.w / 2 - 1.2; gx += 0.5) for (let gz = -r.d / 2 + 1.2; gz <= r.d / 2 - 1.2; gz += 0.5) cands.push([gx, gz]);
+  cands.sort((a, b) => Math.hypot(a[0], a[1] - 0.5) - Math.hypot(b[0], b[1] - 0.5));
+  const pos = freeRect(r, W, D, cands);
+  if (!pos) return;
+  const [x, z] = pos;
+  // Spielmatte, Treppe aus Schaumstoffblöcken, kleine Rutsche, Bogen
+  r.box(W + 0.4, 0.04, D + 0.4, "#5aa6d6", x, 0.02, z, { cast: false });
+  const C = ["#f2c14e", "#e2584f", "#4fb38a", "#7a6ad8"];
+  [[0.42, 0.18], [0.42, 0.36], [0.42, 0.54]].forEach(([s, h], i) => r.box(s, h, 0.5, C[i], x - 0.45 + i * 0.36, h / 2, z - 0.25));
+  const slide = r.box(0.46, 0.05, 1.0, C[3], x + 0.62, 0.3, z + 0.05, {});
+  slide.rotation.x = -0.52;
+  r.box(0.5, 0.56, 0.5, C[0], x + 0.62, 0.28, z - 0.62);
+  r.point("klettern", "Kletter-Parcours", "Laufen und klettern üben – Schritt für Schritt", x, z + D / 2 + 0.45, [A("laufen_lernen"), A("sprechen_lernen")]);
+}
 function home(r, ctx) {
   const { g } = ctx;
   const p = g.player;
@@ -317,9 +346,10 @@ function home(r, ctx) {
     r.plane(screenTexture(["Online-Banking", "Bewerbungen"], { size: 36 }), 0.46, 0.28, -r.w / 2 + 1.07, 0.98, 0.8, Math.PI / 2);
     r.chair(-r.w / 2 + 2, 0.8, -Math.PI / 2, "#444444");
     // Sofa und Fernseher
-    r.sofa(1, r.d / 2 - 2.2, Math.PI, big ? "#7b5ea7" : "#6b7a8f");
-    r.box(1.8, 1, 0.08, "#111111", 1, 1.3, -0.2, { cast: false });
-    r.box(1.9, 0.5, 0.45, "#5a4634", 1, 0.25, -0.2, { collide: true });
+    // Sofa und Fernseher seitlich (die Gasse von der Tür in den Raum bleibt frei)
+    r.sofa(1.75, r.d / 2 - 2.2, Math.PI, big ? "#7b5ea7" : "#6b7a8f");
+    r.box(1.8, 1, 0.08, "#111111", 1.75, 1.3, -0.2, { cast: false });
+    r.box(1.9, 0.5, 0.45, "#5a4634", 1.75, 0.25, -0.2, { collide: true });
     if (big) {
       r.box(4, 0.04, 2.6, "#7a3b3b", 1, 0.02, r.d / 2 - 3.6, { cast: false, mat: lam("#ffffff", { map: carpetTexture([2, 2], "#7a3b3b") }) });
       r.plant(r.w / 2 - 0.8, r.d / 2 - 1.5);
@@ -332,8 +362,10 @@ function home(r, ctx) {
     r.point("bett", "Bett", "Schlafen beendet den Tag", -r.w / 2 + 1.6, -r.d / 2 + 3.1, [], { nav: { label: "Schlafen · Tag beenden", sleep: true } });
     r.point("kueche", `Küche · ${p.vorrat} Mahlzeiten im Vorrat`, "Kochen oder bestellen", r.w / 2 - 1.6, -r.d / 2 + 1.6, [A("essen", "kochen"), A("essen", "liefer")], { nav: { label: "Essen und Vorrat", tab: "leben", sub: "essen" } });
     r.point("laptop", "Laptop", "E-Mails, Online-Banking, Jobcenter-Portal, Klipp Studio", -r.w / 2 + 2.4, 0.8, [A("bewerbung"), A("social_post", "sachlich"), A("lotto")], { nav: { label: "Laptop öffnen", laptop: true } });
-    r.point("sofa", "Sofa", "Abschalten", 1, r.d / 2 - 3.5, [A("hobby", "gaming"), A("akt", "meditation"), A("hobby", "gitarre")]);
+    r.point("sofa", "Sofa", "Abschalten", 1.75, r.d / 2 - 3.5, [A("hobby", "gaming"), A("akt", "meditation"), A("hobby", "gitarre")]);
   }
+  // Kleinkinder: Kletter-Parcours aus Schaumstoff auf freier Fläche (Lebensaufgabe „laufen und klettern“)
+  if ((p.alter ?? 30) < 6) climbCorner(r);
   const unread = g.mail.filter((m) => !m.read).length;
   r.point("post", `Briefkasten · ${unread} ungelesen`, "Behördenbriefe, Rechnungen, Bescheide", -1.6, r.d / 2 - 1.1, [], { nav: { label: "Post öffnen", tab: "post" } });
   if (p.partner?.zusammen) r.person({ id: "partner", name: p.partner.name, look: lookFor(p.partner.name), x: 2.2, z: r.d / 2 - 2.4, ry: Math.PI, sit: true, info: "partner" });
@@ -660,6 +692,7 @@ function renoHome(r, ctx) {
   r.point("post", `Briefkasten · ${unread} ungelesen`, "Behördenbriefe, Rechnungen, Bescheide", -1.6, Dp / 2 - 1.1, [], { nav: { label: "Post öffnen", tab: "post" } });
   if (p.partner?.zusammen) r.person({ id: "partner", name: p.partner.name, look: lookFor(p.partner.name), x: 2.2, z: Dp / 2 - 2.6, ry: Math.PI, sit: has("sofa"), info: "partner" });
   if (p.kinder) r.person({ id: "kind", name: "Kind", look: lookFor("kind" + p.vorname), x: -0.5, z: 1.2, ry: 0.6, scale: 0.62, info: "kind" });
+  if ((p.alter ?? 30) < 6) climbCorner(r);
   petAtHome(r, p, 0.2, Dp / 2 - 2.4);
   r.label = site ? `Baustelle Lindenweg 7 · ${Math.round(done)} %` : "Eigenheim Lindenweg 7";
 }

@@ -229,8 +229,10 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
   };
   const transition = (fn) => {
     setFade(true);
+    inputRef.current?.reset();
     setTimeout(() => {
       fn();
+      inputRef.current?.reset();
       setTimeout(() => setFade(false), 60);
     }, 230);
   };
@@ -404,6 +406,12 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
     });
     inputRef.current = input;
     input.setSprint(sprintRef.current);
+    // nur für automatische Tests: Joystick-Zustand direkt setzen
+    try {
+      if (localStorage.getItem("praesim-test")) window.__praesimInput = input.state;
+    } catch {
+      /* egal */
+    }
     let raf = 0, last = performance.now(), hudT = 1, miniT = 1, botT = 0;
     const loop = (t) => {
       raf = requestAnimationFrame(loop);

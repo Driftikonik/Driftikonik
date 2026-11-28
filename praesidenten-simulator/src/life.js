@@ -124,10 +124,10 @@ export function ageMissions(p) {
   const a = p.alter;
   const L = [];
   if (a === 0) {
-    L.push(M("laufen", "Laufen lernen: erste Schritte üben", { need: 2, act: "laufen_lernen", target: "home", point: "bett" }));
+    L.push(M("laufen", "Laufen lernen: erste Schritte üben", { need: 2, act: "laufen_lernen", target: "home", point: "klettern" }));
     L.push(M("sprechen", "Das erste Wort sprechen", { act: "sprechen_lernen", target: "home", point: "kueche" }));
   } else if (a < 3) {
-    L.push(M("laufen", "Sicher laufen und klettern üben", { act: "laufen_lernen", target: "home", point: "bett" }));
+    L.push(M("laufen", "Sicher laufen und klettern üben", { act: "laufen_lernen", target: "home", point: "klettern" }));
     L.push(M("spielen", "Im Bürgerpark spielen", { need: 2, act: "spielen", target: "park" }));
     L.push(M("sprechen", "Neue Wörter lernen", { act: "sprechen_lernen", target: "home", point: "kueche" }));
   } else if (a < 6) {

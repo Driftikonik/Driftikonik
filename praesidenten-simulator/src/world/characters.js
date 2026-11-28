@@ -300,6 +300,17 @@ function clothTint(x, y, z, c) {
   const l = c.r + c.g + c.b;
   if (l < 0.25) c.offsetHSL(0, 0, (0.25 - l) * 0.12 * (0.6 + front * 0.4));
 }
+// Hosenbeine und Ärmel: Vorderseite heller, Seiten dunkler, Knitterfalten an den Enden
+function limbTint(x, y, z, c) {
+  const r = Math.hypot(x, z) || 1;
+  const a = Math.atan2(x, z);
+  const front = z / r;
+  const ends = Math.exp(-((y + 0.05) ** 2) / 0.004) + Math.exp(-((y + 0.4) ** 2) / 0.003);
+  const crease = Math.sin(a * 6 + y * 26) * ends * 0.05 + Math.sin(a * 2) * 0.015;
+  c.multiplyScalar(Math.max(0.72, 0.93 + front * 0.06 - Math.abs(x / r) * 0.04 + crease));
+  const l = c.r + c.g + c.b;
+  if (l < 0.25) c.offsetHSL(0, 0, (0.25 - l) * 0.1 * (0.6 + front * 0.4));
+}
 // Haare: feine Strähnen (helle und dunkle Bahnen) und ein Glanzlicht oben
 function hairTint(x, y, z, c) {
   const phi = Math.atan2(x, z);
@@ -353,8 +364,8 @@ export function makeHumanoid({ id, name, look, rank = 0, accent = "#e7c463", tag
   // ---------- Beine ----------
   for (const [side, hip, knee] of [[-1, BONE.legL, BONE.kneeL], [1, BONE.legR, BONE.kneeR]]) {
     const x = side * LEG_X;
-    add(S.thigh, W.bottom, hip, { pos: [x, HIP_Y, 0], cloth: 1, blend: (vx, vy) => [knee, ramp(KNEE_Y + 0.06 - vy, 0, 0.08) * 0.5] });
-    add(S.shin, W.bottom, knee, { pos: [x, KNEE_Y, 0.005], cloth: 0.8, blend: (vx, vy) => [hip, ramp(vy - (KNEE_Y - 0.04), 0, 0.06) * 0.45] });
+    add(S.thigh, W.bottom, hip, { pos: [x, HIP_Y, 0], cloth: 1, tint: limbTint, blend: (vx, vy) => [knee, ramp(KNEE_Y + 0.06 - vy, 0, 0.08) * 0.5] });
+    add(S.shin, W.bottom, knee, { pos: [x, KNEE_Y, 0.005], cloth: 0.8, tint: limbTint, blend: (vx, vy) => [hip, ramp(vy - (KNEE_Y - 0.04), 0, 0.06) * 0.45] });
     add(S.shoe, shoeC, knee, { pos: [x, 0.058, 0.035], rot: [Math.PI / 2, 0, 0], scale: [1.02, 1, 0.82] });
     add(S.sole, soleC, knee, { pos: [x, 0.012, 0.035] });
   }
@@ -372,8 +383,8 @@ export function makeHumanoid({ id, name, look, rank = 0, accent = "#e7c463", tag
   // ---------- Arme mit Händen ----------
   for (const [side, sh, el] of [[-1, BONE.armL, BONE.elbowL], [1, BONE.armR, BONE.elbowR]]) {
     const x = side * armX;
-    add(S.upper, sleeve, sh, { pos: [x, SHOULDER_Y - 0.02, 0], cloth: 1, blend: (vx, vy) => [el, ramp(ELBOW_Y + 0.05 - vy, 0, 0.07) * 0.5] });
-    add(S.fore, sleeve, el, { pos: [x, ELBOW_Y, 0], cloth: 0.85, blend: (vx, vy) => [sh, ramp(vy - (ELBOW_Y - 0.03), 0, 0.05) * 0.45] });
+    add(S.upper, sleeve, sh, { pos: [x, SHOULDER_Y - 0.02, 0], cloth: 1, tint: limbTint, blend: (vx, vy) => [el, ramp(ELBOW_Y + 0.05 - vy, 0, 0.07) * 0.5] });
+    add(S.fore, sleeve, el, { pos: [x, ELBOW_Y, 0], cloth: 0.85, tint: limbTint, blend: (vx, vy) => [sh, ramp(vy - (ELBOW_Y - 0.03), 0, 0.05) * 0.45] });
     // Manschette / Handgelenk
     const wristY = ELBOW_Y - 0.25 - 0.034;
     if (lod === "lo") {

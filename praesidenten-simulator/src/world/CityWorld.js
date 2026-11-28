@@ -28,8 +28,19 @@ export const QUALITY = {
 export const QUALITY_LABEL = { auto: "Automatisch", hoch: "Hoch", mittel: "Mittel", niedrig: "Niedrig (Akku sparen)" };
 export function resolveQuality(name, touch) {
   const n = QUALITY[name] ? name : touch ? "mittel" : "hoch";
-  return { name: n, ...QUALITY[n] };
+  const q = { name: n, ...QUALITY[n], touch: !!touch };
+  // Handy/Tablet: leichtere Schatten und weniger Statisten für flüssige 60 FPS
+  if (touch) {
+    q.shadowSize = Math.min(q.shadowSize, n === "hoch" ? 2048 : 1024);
+    q.crowd = Math.min(q.crowd, n === "hoch" ? 10 : 6);
+    q.cars = Math.min(q.cars, n === "hoch" ? 10 : 8);
+    q.trees = Math.min(q.trees, n === "hoch" ? 130 : 100);
+    q.ao = false; // Umgebungsverdeckung (SSAO) ist auf Handys der teuerste Effekt
+  }
+  return q;
 }
+// Höchstens 1,25-fache Pixeldichte: scharf genug, aber spürbar schneller auf Retina-/OLED-Displays
+export const MAX_PR = 1.25;
 // Einmal prüfen und den Test-Kontext sofort wieder freigeben.
 // (Jeder nicht freigegebene Kontext zählt beim Browser mit; ab ca. 16 wird der
 // älteste verworfen – das wäre die 3D-Stadt und das Bild würde weiß.)
@@ -49,7 +60,7 @@ export function webglAvailable() {
 
 const WALK = 4.3;
 const RUN = 7.6;
-const R_CHAR = 0.42;
+const R_CHAR = 0.35; // Kollisionsradius der Figur (schlank, damit man durch Zimmer passt)
 const WALK_OFF = L.ROAD_W / 2 + 0.3; // Laufweg der Passanten: Gehweg direkt an der Bordsteinkante
 const angleLerp = (a, b, t) => {
   let d = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI;
@@ -87,7 +98,7 @@ export class CityWorld {
     const dpr = window.devicePixelRatio || 1;
     this.renderer = new WebGLRenderer({ canvas, antialias: this.q.aa, powerPreference: "high-performance", alpha: false });
     // Grundauflösung; sinkt die Bildrate, regelt die dynamische Auflösung nach (bis 60 %)
-    this.prBase = Math.min(dpr, this.q.pr);
+    this.prBase = Math.min(dpr, this.q.pr, MAX_PR);
     this.renderer.setPixelRatio(this.prBase);
     this.renderer.outputColorSpace = SRGBColorSpace;
     // Filmisches Tonemapping (ACES) für satte, kinoreife Farben
@@ -96,7 +107,7 @@ export class CityWorld {
     if (this.q.shadows) {
       this.renderer.shadowMap.enabled = true;
       // Hoch: weiche Schatten (PCFSoft, 4096), Mittel: gefiltert (PCF, 2048)
-      this.renderer.shadowMap.type = this.q.name === "hoch" ? PCFSoftShadowMap : PCFShadowMap;
+      this.renderer.shadowMap.type = this.q.name === "hoch" && !this.q.touch ? PCFSoftShadowMap : PCFShadowMap;
     }
     this.scene = new Scene();
     // Tiefennebel: exponentiell, schluckt den Horizont weich
@@ -173,7 +184,7 @@ export class CityWorld {
     }
     this.camTarget = new Vector3();
     // Post-Processing (Bloom + ACES) nur auf „Hoch“
-    this.post = this.q.post ? new PostFX(this.renderer, this.scene, this.camera, { samples: this.q.aa ? 4 : 0, ao: !!this.q.ao && !this.showcase }) : null;
+    this.post = this.q.post ? new PostFX(this.renderer, this.scene, this.camera, { samples: this.q.aa && !this.q.touch ? 4 : 0, ao: !!this.q.ao && !this.showcase }) : null;
     this.fpsAvg = 60;
     this.buildWaypoint();
     this.applyLight();
@@ -508,7 +519,8 @@ export class CityWorld {
     this.iArrow.scale.setScalar(0.7);
     sc.add(this.iArrow);
     this.placeWaypoint();
-    this.player.position.set(room.spawn.x, 0, room.spawn.z);
+    const sp = this.freeSpot(room.spawn.x, room.spawn.z, (x, z) => this.collideRoom(x, z)) || [room.spawn.x, room.spawn.z];
+    this.player.position.set(sp[0], 0, sp[1]);
     this.player.rotation.y = room.spawn.ry;
     this.player.userData.sit = false;
     this.yaw = 0;
@@ -894,6 +906,19 @@ export class CityWorld {
     for (const t of this.city.treePts || []) if (Math.abs(t[0] - x) < 0.8 && Math.abs(t[1] - z) < 0.8 && Math.hypot(t[0] - x, t[1] - z) < 0.35 * t[2] + R_CHAR) return true;
     return cars && this.traffic.blocks(x, z, R_CHAR);
   }
+  // nächste freie Stelle in Ringen um (x, z) suchen (bevorzugt nahe am Ausgangspunkt)
+  freeSpot(x, z, blocked, maxR = 4) {
+    if (!blocked(x, z)) return [x, z];
+    for (let r = 0.15; r <= maxR; r += 0.15) {
+      const n = Math.max(8, Math.round(r * 14));
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2;
+        const px = x + Math.sin(a) * r, pz = z + Math.cos(a) * r;
+        if (!blocked(px, pz)) return [px, pz];
+      }
+    }
+    return null;
+  }
   collideRoom(x, z) {
     const r = this.room;
     if (Math.abs(x) > r.w / 2 - R_CHAR || Math.abs(z) > r.d / 2 - R_CHAR) return true;
@@ -940,7 +965,17 @@ export class CityWorld {
     this.running = !!(input.run || input.jrun);
     if (this.driving) this.updateCar(dt, input);
     if (this.lesson) this.updateLesson(dt);
-    else if (this.moving) {
+    // Sicherheitsnetz: steht die Figur in einem Hindernis (Möbel, Teleport, Raumwechsel),
+    // wird sie sofort auf die nächste freie Bodenfläche gesetzt – nie mehr festsitzen
+    const onStage = !inside && this.fx?.layers.rally?.children.length && Math.abs(p.x - L.RALLY.x) < 2.6 && Math.abs(p.z - L.RALLY.z) < 1.6;
+    if (!this.driving && !(this.ghost && !inside) && !onStage) {
+      const blocked = inside ? (x, z) => this.collideRoom(x, z) : (x, z) => this.collideCity(x, z, false, false);
+      if (blocked(p.x, p.z)) {
+        const f = this.freeSpot(p.x, p.z, blocked);
+        if (f) p.set(f[0], p.y, f[1]);
+      }
+    }
+    if (!this.driving && !this.lesson && this.moving) {
       this.player.userData.sit = false;
       const sp = (this.running ? RUN : WALK) * (inside ? 0.7 : 1) * Math.min(1, len) * dt;
       const hit = this.ghost && !inside ? () => false : inside ? (x, z) => this.collideRoom(x, z) : (() => {
