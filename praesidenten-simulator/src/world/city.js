@@ -27,7 +27,7 @@ export const BUILDING_STYLE = {
 const PITCHED = new Set(["kneipe", "home:eltern", "home:altbau", "home:villa", "home:zweizimmer", "home:sanierung", "home:eigenheim"]);
 
 export class City {
-  constructor(scene, { quality, housing }) {
+  constructor(scene, { quality, housing, showcase = false }) {
     this.scene = scene;
     this.q = quality;
     this.colliders = [];
@@ -64,7 +64,8 @@ export class City {
     buildStreetDetails(this.group, this.q, { isFree: (x, z, pad) => this.propFree(x, z, pad) });
     this.neonMats = buildNeon(this.group, this.neonList());
     // 3D-Gras zuletzt, wenn alle Hindernisse bekannt sind
-    this.grass = buildGrass(this.group, this.q, (x, z) => this.grassFree(x, z));
+    // (in der Titel-Kulisse aus 34 m Höhe unsichtbar – dort weglassen)
+    this.grass = showcase ? null : buildGrass(this.group, this.q, (x, z) => this.grassFree(x, z));
   }
   // PBR-Material aus prozeduralen Karten (Niedrig: nur Farbkarte, Lambert)
   pmat(kind, rx, ry, extra = {}) {
@@ -271,10 +272,29 @@ export class City {
     const doorFrame = new Mesh(new BoxGeometry(2.5, 3.0, 0.2), metal("#2b3038", { roughness: 0.45, metalness: 0.7 }));
     doorFrame.position.set(0, 0.9 + 1.5 - 0.6, f * (d / 2 + 0.06));
     grp.add(doorFrame);
-    const door = new Mesh(new BoxGeometry(2.1, 2.7, 0.08), lam("#22303d", { emissive: "#ffd28a", emissiveIntensity: 0, roughness: 0.15, metalness: 0.4 }));
+    // Glas-Doppeltür: spiegelt tagsüber den Himmel, nachts von innen beleuchtet
+    const door = new Mesh(new BoxGeometry(2.1, 2.7, 0.08), lam("#5a6b7a", { emissive: "#ffd28a", emissiveIntensity: 0, roughness: 0.06, metalness: 0.85, envMapIntensity: 1.4 }));
     door.position.set(0, 0.9 + 1.35 - 0.6, f * (d / 2 + 0.17));
     this.nightMats.push(door.material);
     grp.add(door);
+    if (!this.doorParts) {
+      const fm = metal("#2b3038", { roughness: 0.4, metalness: 0.75 }), hm = metal("#c9ccd1", { roughness: 0.25, metalness: 0.95 });
+      this.doorParts = { fm, hm, mull: new BoxGeometry(0.08, 2.7, 0.06), rail: new BoxGeometry(2.1, 0.12, 0.05), bar: new BoxGeometry(0.03, 0.75, 0.03) };
+    }
+    const DP = this.doorParts;
+    const dz = f * (d / 2 + 0.23);
+    const mull = new Mesh(DP.mull, DP.fm);
+    mull.position.set(0, 1.65, dz);
+    const rail = new Mesh(DP.rail, DP.fm);
+    rail.position.set(0, 0.36, dz);
+    grp.add(mull, rail);
+    for (const sx of [-0.16, 0.16]) {
+      const bar = new Mesh(DP.bar, DP.hm);
+      bar.userData.sharedGeo = true;
+      bar.position.set(sx, 1.35, dz + f * 0.05);
+      grp.add(bar);
+    }
+    for (const m of [mull, rail]) m.userData.sharedGeo = true;
     for (let i = 0; i < 2; i++) {
       const st = new Mesh(new BoxGeometry(3.2 - i * 0.4, 0.15, 0.55), this.stoneMat);
       st.position.set(0, 0.075 + i * 0.15, f * (d / 2 + 0.55 - i * 0.3));
@@ -413,7 +433,7 @@ export class City {
         if (!o.userData?.sharedGeo) o.geometry?.dispose();
         const ms = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
         for (const m of ms) {
-          if (m === this.stoneMat) continue;
+          if (m === this.stoneMat || m === this.doorParts?.fm || m === this.doorParts?.hm) continue;
           this.nightMats = this.nightMats.filter((x) => x !== m);
           m.map?.dispose();
           m.emissiveMap?.dispose();
@@ -707,20 +727,25 @@ export class City {
     this.posters = [];
     const pts = (this.lampPts || []).filter((_, i) => i % 3 === 1).slice(0, 18);
     // beleuchtetes Material (nachts nur im Laternenschein sichtbar) mit Rahmen und Rückwand
-    const frameMat = metal("#2a2e35", { roughness: 0.5 });
-    const frameGeo = new BoxGeometry(0.93, 1.28, 0.04);
+    // Plakattafel am Mast: Rahmen, beidseitig beklebt
+    const frameMat = metal("#8a9098", { roughness: 0.45 });
+    const frameGeo = new BoxGeometry(0.93, 1.28, 0.05);
     pts.forEach(([x, z, rot, axis], i) => {
-      const m = new Mesh(new PlaneGeometry(0.85, 1.2), surface("#ffffff", { roughness: 0.55 }));
       const nx = axis === "x" ? (rot < 0 ? 1 : -1) : 0;
       const nz = axis === "z" ? (rot === 0 ? -1 : 1) : 0;
-      m.position.set(x + nx * 0.145, 2.4, z + nz * 0.145);
-      m.rotation.y = Math.atan2(nx, nz);
+      const ry = Math.atan2(nx, nz);
       const fr = new Mesh(frameGeo, frameMat);
-      fr.position.set(x + nx * 0.12, 2.4, z + nz * 0.12);
-      fr.rotation.y = m.rotation.y;
+      fr.position.set(x + nx * 0.14, 2.4, z + nz * 0.14);
+      fr.rotation.y = ry;
       fr.castShadow = this.q.shadows;
-      this.group.add(fr, m);
-      this.posters.push(m);
+      this.group.add(fr);
+      for (const sd of [1, -1]) {
+        const m = new Mesh(new PlaneGeometry(0.85, 1.2), surface("#ffffff", { roughness: 0.55 }));
+        m.position.set(x + nx * (0.14 + sd * 0.027), 2.4, z + nz * (0.14 + sd * 0.027));
+        m.rotation.y = sd > 0 ? ry : ry + Math.PI;
+        this.group.add(m);
+        this.posters.push(m);
+      }
     });
   }
   setPosters(list) {

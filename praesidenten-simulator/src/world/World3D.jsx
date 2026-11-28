@@ -275,8 +275,21 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
   const actRef = useRef({});
   actRef.current = { interact };
 
+  // Stadt erst bauen, nachdem der Ladebildschirm einmal gezeichnet wurde (sonst
+  // blockiert der Aufbau den Hauptthread, bevor die Ladeanzeige sichtbar ist)
+  const [painted, setPainted] = useState(false);
   useEffect(() => {
-    if (err) return;
+    let t = 0;
+    const r = requestAnimationFrame(() => {
+      t = setTimeout(() => setPainted(true), 0);
+    });
+    return () => {
+      cancelAnimationFrame(r);
+      clearTimeout(t);
+    };
+  }, []);
+  useEffect(() => {
+    if (err || !painted) return;
     let world;
     try {
       world = new CityWorld(canvasRef.current, {
@@ -375,7 +388,12 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
         drawMinimap(miniRef.current, world);
       }
     };
-    raf = requestAnimationFrame(loop);
+    // Shader zuerst parallel vorkompilieren (der Ladebildschirm bleibt flüssig),
+    // spätestens nach 6 s startet die Stadt trotzdem
+    let alive = true;
+    Promise.race([world.precompile(), new Promise((r) => setTimeout(r, 6000))]).then(() => {
+      if (alive) raf = requestAnimationFrame(loop);
+    });
     const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => world.resize()) : null;
     ro?.observe(wrapRef.current);
     const onFs = () => setFs(!!document.fullscreenElement);
@@ -393,6 +411,7 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
       });
     }, 15000);
     return () => {
+      alive = false;
       cancelAnimationFrame(raf);
       clearInterval(saveT);
       ro?.disconnect();
@@ -413,7 +432,7 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
         if (km > 0) addKm(d, km);
       });
     };
-  }, [quality.name, err, rebuild]);
+  }, [quality.name, err, rebuild, painted]);
 
   // Position sichern, sobald die Welt pausiert (Handy, Pause) oder die App in den Hintergrund geht
   useEffect(() => {

@@ -9,7 +9,7 @@
 //  vorn/hinten, Kennzeichen) – ideal für InstancedMesh im Verkehr.
 //  Spieleentwickler: Niyatim
 // =====================================================================
-import { Shape, ExtrudeGeometry, BoxGeometry, CylinderGeometry, LatheGeometry, TorusGeometry, SphereGeometry, PlaneGeometry, Vector2 } from "three";
+import { Shape, ExtrudeGeometry, BoxGeometry, CylinderGeometry, CapsuleGeometry, LatheGeometry, TorusGeometry, SphereGeometry, PlaneGeometry, Vector2 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 // Karosserieformen (Maße in Metern, Front bei +z)
@@ -83,6 +83,27 @@ function cabinShape(d, inset = 0) {
   return s;
 }
 
+// Dach als gewölbte Schale mit runden Kanten (folgt Frontscheibe und Heckscheibe)
+function roofShape(d) {
+  const L2 = d.L / 2;
+  const front = L2 - d.hood, back = -L2 + d.trunk;
+  const roofF = front - d.ws, roofB = back + d.rear;
+  const y0 = d.roofH - 0.075, y1 = d.roofH + 0.025;
+  const s = new Shape();
+  s.moveTo(roofB - d.rear * 0.1, y0);
+  s.lineTo(roofF + d.ws * 0.1, y0);
+  s.quadraticCurveTo(roofF + d.ws * 0.04, y1, roofF - 0.08, y1);
+  s.lineTo(roofB + 0.08, y1);
+  s.quadraticCurveTo(roofB - d.rear * 0.04, y1, roofB - d.rear * 0.1, y0);
+  return s;
+}
+// runde Säule (abgeflachte Kapsel) entlang y
+function pillar(len, rx, rz) {
+  const g = new CapsuleGeometry(0.04, Math.max(0.05, len - 0.08), 2, 8);
+  g.scale(rx / 0.04, 1, rz / 0.04);
+  return g;
+}
+
 // Reifen mit Profilblöcken (Achse entlang x)
 function tire(r, w, seg) {
   const pts = [[r * 0.66, -w / 2], [r * 0.9, -w / 2], [r * 0.98, -w * 0.44], [r, -w * 0.3], [r, w * 0.3], [r * 0.98, w * 0.44], [r * 0.9, w / 2], [r * 0.66, w / 2]].map(([a, b]) => new Vector2(a, b));
@@ -136,20 +157,23 @@ export function carParts(style = "sedan", lod = "hi") {
   const glassG = extrudeSide(cabinShape(d, 0.02), cabW - 0.02, lod === "lo" ? 0 : 0.03, segs ? 2 : 0);
   // Dach als dünne Schale über dem Glas
   const roofLen = d.L - d.hood - d.trunk - d.ws - d.rear + 0.1;
-  const roof = new BoxGeometry(cabW + 0.02, 0.06, Math.max(0.4, roofLen));
-  roof.translate(0, d.roofH + 0.005, (L2 - d.hood - d.ws + (-L2 + d.trunk + d.rear)) / 2);
+  let roof;
+  if (lod === "lo") {
+    roof = new BoxGeometry(cabW + 0.02, 0.06, Math.max(0.4, roofLen));
+    roof.translate(0, d.roofH + 0.005, (L2 - d.hood - d.ws + (-L2 + d.trunk + d.rear)) / 2);
+  } else roof = extrudeSide(roofShape(d), cabW + 0.02, 0.03, segs);
   const pillars = [];
   if (lod !== "lo") {
     const front = L2 - d.hood, back = -L2 + d.trunk;
     for (const sx of [-1, 1]) {
       // A-Säule (schräg), B-Säule, C-Säule
-      const a = new BoxGeometry(0.07, Math.hypot(d.ws, d.roofH - d.belt) + 0.04, 0.07);
+      const a = pillar(Math.hypot(d.ws, d.roofH - d.belt) + 0.04, 0.035, 0.045);
       a.rotateX(-Math.atan2(d.ws, d.roofH - d.belt));
       a.translate(sx * (cabW / 2 - 0.01), (d.belt + d.roofH) / 2, front - d.ws / 2);
       const bz = (front - d.ws + back + d.rear) / 2 + 0.05;
-      const bp = new BoxGeometry(0.06, d.roofH - d.belt, 0.1);
+      const bp = pillar(d.roofH - d.belt, 0.03, 0.055);
       bp.translate(sx * (cabW / 2 + 0.005), (d.belt + d.roofH) / 2, bz);
-      const c = new BoxGeometry(0.07, Math.hypot(d.rear, d.roofH - d.belt) + 0.04, d.hatch ? 0.18 : 0.12);
+      const c = pillar(Math.hypot(d.rear, d.roofH - d.belt) + 0.04, 0.035, d.hatch ? 0.09 : 0.06);
       c.rotateX(Math.atan2(d.rear, d.roofH - d.belt));
       c.translate(sx * (cabW / 2 - 0.01), (d.belt + d.roofH) / 2, back + d.rear / 2);
       pillars.push(a, bp, c);

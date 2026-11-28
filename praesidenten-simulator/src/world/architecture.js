@@ -105,14 +105,15 @@ export class WindowBatch {
   }
   build(parent, shadows) {
     const U = ugeo();
-    const G = glass("#2a3a48", { opacity: 0.72, roughness: 0.03, envMapIntensity: 1.6 });
+    // helle, spiegelnde Scheiben (zeigen den Himmel), dahinter dunkler Raum
+    const G = glass("#a3b7c7", { opacity: 0.8, roughness: 0.035, metalness: 0.92, envMapIntensity: 1.5 });
     const mats = {
       frame: surface("#e9e6df", { roughness: 0.5 }),
       mullion: surface("#e9e6df", { roughness: 0.5 }),
       sill: surface("#d7d2c8", { roughness: 0.7 }),
       key: surface("#d9cfbd", { roughness: 0.8 }),
       glass: G,
-      back: surface("#1b2129", { roughness: 0.9 }),
+      back: surface("#262c34", { roughness: 0.9 }),
       lit: new MeshBasicMaterial({ map: roomTexture(), color: new Color(0, 0, 0) }),
       balcony: metal("#3a3f46", { roughness: 0.55, metalness: 0.6 }),
       mullV: metal("#59616b", { roughness: 0.4, metalness: 0.7 }),
@@ -150,6 +151,11 @@ export class WindowBatch {
       o.updateMatrix();
       m.setMatrixAt(i, o.matrix);
     });
+    // Scheiben leicht unterschiedlich getönt (Spiegelung wirkt lebendiger)
+    if (key === "glass") {
+      const c = new Color();
+      list.forEach((it, i) => m.setColorAt(i, c.setRGB(1, 1, 1).multiplyScalar(0.78 + this.R() * 0.3).lerp(new Color(0.8, 0.9, 1), this.R() * 0.25)));
+    }
     m.castShadow = cast;
     m.receiveShadow = receive;
     m.userData.sharedGeo = key !== "lit0" && key !== "lit1" && key !== "lit2" && key !== "lit3";
@@ -159,9 +165,9 @@ export class WindowBatch {
   // nachts beleuchtete Fenster (Bloom auf „Hoch“)
   setNight(lit) {
     if (!this.litMat) return;
-    const k = lit * (this.q.post ? 1.6 : 1.1);
+    // tagsüber schwach sichtbare Räume hinter der Scheibe, nachts hell erleuchtet
+    const k = 0.14 + lit * (this.q.post ? 1.46 : 0.96);
     this.litMat.color.setRGB(k, k, k);
-    for (const key of ["lit0", "lit1", "lit2", "lit3"]) if (this.meshes[key]) this.meshes[key].visible = lit > 0.03;
   }
 }
 

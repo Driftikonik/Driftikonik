@@ -32,7 +32,7 @@ await page.waitForFunction(() => window.__praesimWorld?.time > 0.5, null, { time
 if (await page.locator("#tut-skip").count()) await page.click("#tut-skip", { timeout: 180000 });
 // HUD ausblenden, damit man die Grafik sieht
 await page.addStyleTag({ content: ".hud, .w-panel, .w-tr, .w-joy, .toasts, .hud-dock, .w-help, #admin-fab, .tut, .chapter, [class^='hud'] { display: none !important; }" });
-await page.evaluate((w) => window.__praesimRun((d) => { d.player.money = 500000; d.player.rank = 9; d.nation.praesidentId = "p"; d.player.garage = [{ id: "c1", model: "staat", color: "#07080a", km: 0, value: 0, bought: 1 }]; d.player.carActive = "c1"; d.weather = { type: w, day: d.day, admin: true, until: d.day + 5 }; }, process.env.WEATHER || "klar"));
+await page.evaluate((w) => window.__praesimRun((d) => { d.player.money = 500000; d.player.rank = 9; d.nation.praesidentId = "p"; d.player.garage = [{ id: "c1", model: "staat", color: "#07080a", km: 0, value: 0, bought: 1 }]; d.player.carActive = "c1"; d.weather = { type: w, day: d.day, admin: true, until: d.day + 5 }; }), process.env.WEATHER || "klar");
 await page.waitForSelector("#promo-ok", { timeout: 6000 }).then(() => page.click("#promo-ok")).catch(() => {});
 await page.waitForTimeout(600);
 for (const sel of ["#promo-ok", "#pending-ok", "#alert-ok"]) if (await page.locator(sel).count()) await page.click(sel).catch(() => {});
@@ -46,8 +46,9 @@ const views = [
   { n: "ueberblick", x: 0, z: 10, ry: 0, yaw: Math.PI * 0.75, pitch: 0.75, dist: 20 },
   { n: "see", x: 4, z: 46, ry: 0, yaw: Math.PI + 0.3, pitch: 0.35, dist: 9 },
   { n: "auto", x: -10.5, z: 33.5, ry: 2.6, yaw: 2.6 + Math.PI, pitch: 0.3, dist: 6 },
-  { n: "figur", x: -18, z: 37.5, ry: Math.PI * 0.85, yaw: Math.PI * 0.85, pitch: 0.12, dist: 2.6 },
-  { n: "gesicht", x: -18, z: 37.5, ry: Math.PI, yaw: Math.PI, pitch: 0.05, dist: 2, cam: { pos: [-17.75, 1.72, 36.62], at: [-18, 1.62, 37.5] } },
+  // auf dem Gehweg (nicht auf der Fahrbahn, sonst hält dort der Verkehr)
+  { n: "figur", x: -46, z: 34.6, ry: Math.PI * 0.85, yaw: Math.PI * 0.85, pitch: 0.12, dist: 2.6 },
+  { n: "gesicht", x: -46, z: 34.6, ry: Math.PI, yaw: Math.PI, pitch: 0.05, dist: 2, cam: { pos: [-45.75, 1.72, 33.72], at: [-46, 1.62, 34.6] } },
   { n: "laden", x: 58, z: 0.5, ry: 0, yaw: Math.PI, pitch: 0.2, dist: 10 },
 ];
 const stats = [];

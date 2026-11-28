@@ -8,7 +8,7 @@
 //  Alles instanziert: wenige Zeichenaufrufe für hunderte Objekte.
 //  Spieleentwickler: Niyatim
 // =====================================================================
-import { InstancedMesh, Object3D, Mesh, Group, RepeatWrapping, IcosahedronGeometry, CylinderGeometry, ConeGeometry, LatheGeometry, SphereGeometry, CapsuleGeometry, PlaneGeometry, BoxGeometry, Vector2, Vector3, Euler, Quaternion, Color, Float32BufferAttribute, CanvasTexture, SRGBColorSpace, DoubleSide } from "three";
+import { InstancedMesh, Object3D, Mesh, Group, RepeatWrapping, BufferGeometry, MeshDepthMaterial, RGBADepthPacking, IcosahedronGeometry, CylinderGeometry, ConeGeometry, LatheGeometry, SphereGeometry, CapsuleGeometry, PlaneGeometry, BoxGeometry, Vector2, Vector3, Euler, Quaternion, Color, Float32BufferAttribute, CanvasTexture, SRGBColorSpace, DoubleSide } from "three";
 import { mergeGeometries, mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import { surface } from "./materials.js";
 import { pbrSet } from "./pbr.js";
@@ -30,7 +30,7 @@ function colorize(g, fn) {
 }
 const strip = (g) => {
   const c = g.index ? g : g;
-  for (const k of Object.keys(c.attributes)) if (!["position", "normal", "color"].includes(k)) c.deleteAttribute(k);
+  for (const k of Object.keys(c.attributes)) if (!["position", "normal", "color", "aC"].includes(k)) c.deleteAttribute(k);
   return c.index ? c.toNonIndexed() : c;
 };
 const merge = (list) => mergeGeometries(list.map(strip));
@@ -171,6 +171,34 @@ function needleTexture() {
   NEEDLES.anisotropy = 4;
   return NEEDLES;
 }
+// Ballen-Mittelpunkt je Vertex (für den aufgeblasenen Schatten)
+function centerAttr(g, fn) {
+  const p = g.attributes.position;
+  const a = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) {
+    const c = fn(p.getX(i), p.getY(i), p.getZ(i));
+    a[i * 3] = c[0];
+    a[i * 3 + 1] = c[1];
+    a[i * 3 + 2] = c[2];
+  }
+  g.setAttribute("aC", new Float32BufferAttribute(a, 3));
+  return g;
+}
+// Schatten der Krone: die (kleineren, sichtbaren) Blattballen werden nur im
+// Schatten-Durchgang um ihren Mittelpunkt vergrößert – so entspricht der Schatten
+// der ganzen Krone samt Blattkarten, ohne dass die teuren Karten Schatten werfen
+const DEPTH = {};
+function crownDepth(k) {
+  if (DEPTH[k]) return DEPTH[k];
+  const m = new MeshDepthMaterial({ depthPacking: RGBADepthPacking });
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace("#include <common>", "#include <common>\nattribute vec3 aC;")
+      .replace("#include <begin_vertex>", `#include <begin_vertex>\ntransformed = aC + (transformed - aC) * ${k.toFixed(2)};`);
+  };
+  m.customProgramCacheKey = () => "krone" + k;
+  return (DEPTH[k] = m);
+}
 const keepUV = (g) => {
   for (const k of Object.keys(g.attributes)) if (!["position", "normal", "color", "uv"].includes(k)) g.deleteAttribute(k);
   return g.index ? g.toNonIndexed() : g;
@@ -222,12 +250,14 @@ function treeVariants(lod) {
       const g = lump(rad * (nCards ? 0.7 : 1), det, R, 0.28);
       g.scale(1, 0.82, 1);
       g.translate(Math.cos(a) * rr, y, Math.sin(a) * rr);
+      const cc = [Math.cos(a) * rr, y, Math.sin(a) * rr];
+      centerAttr(g, () => cc);
       const base = new Color(k.leaf[i % k.leaf.length]);
       const inner = nCards ? 0.62 : 1;
       leaves.push(colorize(g, (c, x, yy) => c.copy(base).multiplyScalar((hT(yy) + (R() - 0.5) * 0.08) * inner)));
       if (nCards) cards.push(...leafCards(new Vector3(Math.cos(a) * rr, y, Math.sin(a) * rr), rad, nCards, rad * 1.05, base, R, hT));
     }
-    out.push({ bark: merge(bark), leaves: merge(leaves), cards: cards.length ? mergeGeometries(cards.map(keepUV)) : null });
+    out.push({ bark: merge(bark), leaves: merge(leaves), cards: cards.length ? mergeGeometries(cards.map(keepUV)) : null, grow: nCards ? 1.38 : 1 });
   });
   // Nadelbaum: gezackte Etagen
   {
@@ -247,6 +277,7 @@ function treeVariants(lod) {
       }
       cone.computeVertexNormals();
       cone.translate(0, 1.7 + i * 0.95 + hh / 2, 0);
+      centerAttr(cone, (x, y) => [0, y, 0]);
       leaves.push(colorize(cone, (c, x, y) => c.set("#2d5c38").multiplyScalar((0.75 + ((y - 1.5) / 6) * 0.45 + (R() - 0.5) * 0.06) * (nTw ? 0.6 : 1))));
       // hängende Nadelzweige rund um die Etage
       const Lr = rad / 0.86 * 1.02;
@@ -267,7 +298,7 @@ function treeVariants(lod) {
         cards.push(colorize(tw, (c, x, y) => c.set("#3a6b40").multiplyScalar(tint * (0.8 + ((y - 1.5) / 6) * 0.4))));
       }
     }
-    out.push({ bark: merge(bark), leaves: merge(leaves), cards: cards.length ? mergeGeometries(cards.map(keepUV)) : null, needles: true });
+    out.push({ bark: merge(bark), leaves: merge(leaves), cards: cards.length ? mergeGeometries(cards.map(keepUV)) : null, needles: true, grow: nTw ? 1.18 : 1 });
   }
   TREES[lod] = out;
   return out;
@@ -322,8 +353,10 @@ export function buildForest(group, pts, q) {
         o.updateMatrix();
         m.setMatrixAt(i, o.matrix);
       });
-      m.castShadow = q.shadows;
+      // Karten werfen keine Schatten (teuer); die Ballen übernehmen das, vergrößert
+      m.castShadow = q.shadows && geo !== V[vi].cards;
       m.receiveShadow = q.shadows && mat !== barkMat;
+      if (geo === V[vi].leaves && V[vi].grow > 1) m.customDepthMaterial = crownDepth(V[vi].grow);
       group.add(m);
     }
   });
@@ -366,11 +399,11 @@ export function buildBushField(group, pts, q) {
     o.updateMatrix();
     for (const m of meshes) m.setMatrixAt(i, o.matrix);
   });
-  for (const m of meshes) {
-    m.castShadow = q.shadows;
+  meshes.forEach((m, i) => {
+    m.castShadow = q.shadows && i === meshes.length - 1;
     m.receiveShadow = q.shadows;
     group.add(m);
-  }
+  });
 }
 
 // 3D-Gras: Büschel aus gekreuzten Halm-Karten
@@ -399,7 +432,7 @@ function bladeTexture() {
   return BLADES;
 }
 export function buildGrass(group, q, isFree) {
-  const count = q.name === "hoch" ? 7000 : q.name === "mittel" ? 2600 : 0;
+  const count = q.name === "hoch" ? 5600 : q.name === "mittel" ? 2400 : 0;
   if (!count) return null;
   const R = rng(808);
   const planes = [];
@@ -533,58 +566,73 @@ export function makeDuck(male, q) {
   return m;
 }
 
-// Waldrand am Horizont: zwei Ringbänder mit Baum-Silhouetten (Alpha-Test),
-// das äußere heller und bläulicher (Luftperspektive) – kostet nur 2 Zeichenaufrufe
+// Waldrand am Horizont: zwei Ringbänder, deren Oberkante die Kronen-Silhouette
+// als Geometrie formt (undurchsichtig, kein Alpha-Test – günstig für Handys).
+// Das äußere Band ist heller und bläulicher (Luftperspektive), Nebel tut den Rest.
 function treelineTexture(seed, far) {
   const c = document.createElement("canvas");
-  c.width = 1024;
-  c.height = 256;
+  c.width = 512;
+  c.height = 128;
   const x = c.getContext("2d");
   const R = rng(seed);
-  const W = 1024, H = 256;
   const greens = far ? ["#6f8a72", "#7a947a", "#67836b", "#839c82"] : ["#3f6436", "#4a7040", "#365a30", "#557a46", "#2f5232"];
-  // Unterholz als geschlossene Basis
-  x.fillStyle = greens[0];
-  x.fillRect(0, H * 0.72, W, H * 0.28);
-  const shapes = [];
-  for (let i = 0; i < 120; i++) shapes.push({ px: R() * W, h: H * (0.35 + R() * 0.5), w: 30 + R() * 50, pine: R() < 0.35, col: greens[(R() * greens.length) | 0] });
-  shapes.sort((a, b) => a.h - b.h);
-  for (const sh of shapes)
-    for (const off of [-W, 0, W]) {
-      const cx = sh.px + off, top = H - sh.h;
-      x.fillStyle = sh.col;
-      if (sh.pine) {
-        x.beginPath();
-        x.moveTo(cx, top);
-        x.lineTo(cx - sh.w * 0.45, H * 0.8);
-        x.lineTo(cx + sh.w * 0.45, H * 0.8);
-        x.fill();
-      } else {
-        for (let k = 0; k < 6; k++) {
-          x.beginPath();
-          x.arc(cx + (R() - 0.5) * sh.w * 0.7, top + sh.w * 0.35 + R() * sh.h * 0.35, sh.w * (0.28 + R() * 0.2), 0, Math.PI * 2);
-          x.fill();
-        }
-      }
-      // Lichtkante oben links
-      x.fillStyle = "rgba(255,255,230,0.08)";
+  const g = x.createLinearGradient(0, 0, 0, 128);
+  g.addColorStop(0, greens[3 % greens.length]);
+  g.addColorStop(1, greens[2]);
+  x.fillStyle = g;
+  x.fillRect(0, 0, 512, 128);
+  // Laubballen als Struktur (nahtlos wiederholbar)
+  for (let i = 0; i < 260; i++) {
+    const px = R() * 512, py = R() * 128, r = 6 + R() * 14;
+    x.fillStyle = greens[(R() * greens.length) | 0];
+    x.globalAlpha = 0.55;
+    for (const off of [-512, 0, 512]) {
       x.beginPath();
-      x.arc(cx - sh.w * 0.12, top + sh.w * 0.3, sh.w * 0.22, 0, Math.PI * 2);
+      x.arc(px + off, py, r, 0, Math.PI * 2);
       x.fill();
     }
+    x.globalAlpha = 0.12;
+    x.fillStyle = "#fffbe0";
+    x.beginPath();
+    x.arc(px - r * 0.3, py - r * 0.35, r * 0.45, 0, Math.PI * 2);
+    x.fill();
+  }
+  x.globalAlpha = 1;
   const t = new CanvasTexture(c);
   t.colorSpace = SRGBColorSpace;
   t.wrapS = RepeatWrapping;
   return t;
 }
+function treelineGeometry(r, h, seg, seed) {
+  const R = rng(seed);
+  const ph = [R() * 6, R() * 6, R() * 6, R() * 6];
+  const pos = [], uv = [], idx = [];
+  for (let i = 0; i <= seg; i++) {
+    const a = (i / seg) * Math.PI * 2;
+    // Kronenbuckel verschiedener Größe, vereinzelt spitze Nadelbäume
+    let k = 0.6 + 0.16 * Math.sqrt(Math.abs(Math.sin(a * 37 + ph[0]))) + 0.11 * Math.sqrt(Math.abs(Math.sin(a * 93 + ph[1]))) + 0.08 * Math.sin(a * 5 + ph[2]);
+    const sp = Math.sin(a * 29 + ph[3]);
+    if (sp > 0.9) k += (sp - 0.9) * 2.6;
+    if (i === seg) k = pos[1] / h; // Naht schließen
+    const cx = Math.cos(a) * r, cz = Math.sin(a) * r;
+    pos.push(cx, -0.3, cz, cx, k * h - 0.3, cz);
+    uv.push((i / seg) * 9, 0, (i / seg) * 9, k);
+  }
+  for (let i = 0; i < seg; i++) {
+    const a = i * 2, b = a + 1, c2 = a + 2, d = a + 3;
+    idx.push(a, c2, b, b, c2, d);
+  }
+  const g = new BufferGeometry();
+  g.setAttribute("position", new Float32BufferAttribute(pos, 3));
+  g.setAttribute("uv", new Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
 export function buildTreeline(group, { radius = 112, height = 13 } = {}) {
-  for (const [r, h, far, rep] of [[radius + 9, height * 1.25, true, 7], [radius, height, false, 9]]) {
-    const geo = new CylinderGeometry(r, r, h, 96, 1, true);
-    geo.translate(0, h / 2 - 0.3, 0);
-    const tex = treelineTexture(far ? 31 : 17, far);
-    tex.repeat.set(rep, 1);
-    const m = new Mesh(geo, surface("#ffffff", { map: tex, alphaTest: 0.5, side: DoubleSide, roughness: 0.95 }));
-    m.renderOrder = -1;
+  for (const [r, h, far] of [[radius + 9, height * 1.25, true], [radius, height, false]]) {
+    const geo = treelineGeometry(r, h, 420, far ? 31 : 17);
+    const m = new Mesh(geo, surface("#ffffff", { map: treelineTexture(far ? 31 : 17, far), side: DoubleSide, roughness: 0.95 }));
     group.add(m);
   }
 }

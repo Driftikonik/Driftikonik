@@ -65,7 +65,7 @@ function mat() {
           if (vCloth < -0.5) {
             vec3 hc = vObj - vec3(0.0, 1.70, 0.0);
             float a2 = atan(hc.z, hc.x);
-            diffuseColor.rgb *= 0.84 + 0.16 * sin(a2 * 150.0 + sin(hc.y * 60.0) * 2.5);
+            diffuseColor.rgb *= 0.92 + 0.08 * sin(a2 * 220.0 + sin(hc.y * 60.0) * 2.5) + 0.04 * sin(a2 * 47.0 + hc.y * 25.0);
           }`
         )
         .replace(
@@ -75,7 +75,7 @@ function mat() {
             // Haar: Strähnen laufen vom Scheitel nach unten (Längengrade um die Kopfmitte)
             vec3 hd = vObj - vec3(0.0, 1.70, 0.0);
             float ang = atan(hd.z, hd.x);
-            float st = sin(ang * 150.0 + sin(hd.y * 60.0) * 2.5) * 0.6 + sin(ang * 61.0 - hd.y * 30.0) * 0.4;
+            float st = sin(ang * 220.0 + sin(hd.y * 60.0) * 2.5) * 0.6 + sin(ang * 61.0 - hd.y * 30.0) * 0.4;
             vec3 tang = normalize(vec3(-sin(ang), 0.0, cos(ang)));
             normal = normalize(normal + (viewMatrix * vec4(tang, 0.0)).xyz * st * 0.22);
           } else if (vCloth > 0.01) {

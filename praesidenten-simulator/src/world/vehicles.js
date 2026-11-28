@@ -17,7 +17,7 @@ export function carMats() {
   if (SHARED[t]) return SHARED[t];
   const pbr = t !== "niedrig";
   SHARED[t] = {
-    glass: glass("#1b2630", { opacity: pbr ? 0.5 : 0.75 }),
+    glass: glass("#5f7586", { opacity: pbr ? 0.56 : 0.7, metalness: 0.88 }),
     dark: surface("#17191d", { roughness: 0.82 }),
     metal: metal("#c9ced6", { roughness: 0.28 }),
     head: pbr ? new MeshStandardMaterial({ color: "#fffaf0", emissive: "#fff4d6", emissiveIntensity: 0.4, roughness: 0.08, metalness: 0.2 }) : new MeshBasicMaterial({ color: "#fff4d0" }),

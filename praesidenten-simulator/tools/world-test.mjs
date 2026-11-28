@@ -44,7 +44,7 @@ async function setup(opts, quality = "niedrig") {
   await page.click("#look-style-2");
   await shot(page, "w0-create-" + quality);
   await page.click("#btn-start");
-  await page.waitForSelector("#loading-pct", { timeout: 5000 }).catch(() => errors.push("Ladebildschirm mit Prozentanzeige fehlt"));
+  await page.waitForSelector("#loading-pct", { timeout: 30000 }).catch(() => errors.push("Ladebildschirm mit Prozentanzeige fehlt"));
   await page.waitForSelector("#world3d canvas.world-canvas");
   await page.waitForSelector("#loading", { state: "detached", timeout: 60000 }).catch(() => errors.push("Ladebildschirm verschwindet nicht"));
   return page;
@@ -59,7 +59,10 @@ async function leaveCity(page) {
   return w;
 }
 async function rendered(page, label) {
-  const buf = await page.locator("#world3d canvas.world-canvas").screenshot();
+  // Ausschnitt der Leinwand direkt fotografieren (ohne „Element stabil“-Wartezeit:
+  // der Software-Renderer der Testumgebung braucht auf „Hoch“ Sekunden pro Bild)
+  const box = await page.locator("#world3d canvas.world-canvas").boundingBox();
+  const buf = await page.screenshot({ clip: box, timeout: 60000 });
   const uniq = new Set();
   for (let i = 0; i < buf.length; i += 997) uniq.add(buf[i]);
   if (uniq.size < 20) errors.push(`${label}: Canvas wirkt leer (${uniq.size} Werte)`);
@@ -209,8 +212,7 @@ if (await phone.locator(".sheet-full").count()) {
 }
 await phone.waitForTimeout(300);
 await phone.click("#w-exit");
-await phone.waitForTimeout(700);
-if ((await mode(phone)) !== "city") errors.push("Verlassen führt nicht zurück in die Stadt");
+await phone.waitForFunction(() => document.querySelector("#world3d")?.dataset.mode === "city", null, { timeout: 15000 }).catch(() => errors.push("Verlassen führt nicht zurück in die Stadt"));
 // Zuhause: hineingehen, ins Bett → neuer Tag
 const day0 = (await save(phone)).day;
 await teleport(phone, -18, 35.6, 0);
@@ -277,25 +279,32 @@ await phone.waitForSelector("#promo", { timeout: 5000 }).catch(() => errors.push
 await phone.waitForTimeout(800);
 await shot(phone, "w9-phone-befoerderung");
 await phone.click("#promo-ok");
-await phone.waitForSelector("#chapter-banner", { timeout: 3000 }).catch(() => errors.push("Kapitel-Einblendung fehlt"));
+await phone.waitForSelector("#chapter-banner", { timeout: 15000 }).catch(() => errors.push("Kapitel-Einblendung fehlt"));
 const ch = await phone.textContent("#chapter-banner").catch(() => "");
 if (!ch.includes("Der erste Job")) errors.push("Falsches Kapitel: " + ch.slice(0, 60));
 await phone.close();
 
 // ---- PC ----
-const pc = await setup({ viewport: { width: 1280, height: 800 } }, "hoch");
-await pc.waitForSelector("#tut-skip", { timeout: 8000 }).then(() => pc.click("#tut-skip")).catch(() => errors.push("PC: Tutorial fehlt"));
+// „Mittel“: der Software-Renderer der Testumgebung schafft „Hoch“ bei 1280×800 nur ein
+// Bild alle paar Sekunden (Tastatur-Bewegung wäre nicht messbar). „Hoch“ prüft tools/shots.mjs.
+const pc = await setup({ viewport: { width: 1280, height: 800 } }, "mittel");
+await pc.waitForSelector("#tut-skip", { timeout: 30000 }).then(() => pc.click("#tut-skip")).catch(() => errors.push("PC: Tutorial fehlt"));
 await pc.waitForTimeout(1200);
 await rendered(pc, "PC");
 await shot(pc, "w9-pc");
 await leaveCity(pc);
 const b2 = await pos(pc);
+// Tasten so lange halten, bis 2,5 bzw. 1,5 s Spielzeit vergangen sind (unabhängig von der Bildrate)
+const simWait = async (page, sec) => {
+  const t0 = await page.evaluate(() => window.__praesimWorld.time);
+  await page.waitForFunction((t) => window.__praesimWorld.time > t, t0 + sec, { timeout: 120000 }).catch(() => {});
+};
 await pc.keyboard.down("d");
-await pc.waitForTimeout(2500);
+await simWait(pc, 2.5);
 await pc.keyboard.up("d");
 await pc.keyboard.down("Shift");
 await pc.keyboard.down("s");
-await pc.waitForTimeout(1500);
+await simWait(pc, 1.5);
 await pc.keyboard.up("s");
 await pc.keyboard.up("Shift");
 await pc.waitForTimeout(200);
@@ -336,7 +345,7 @@ await rendered(pc, "Nacht");
 await shot(pc, "w11-pc-nacht");
 // Tastatur: M öffnet das Handy, Esc schließt es, Esc öffnet die Pause
 await pc.keyboard.press("m");
-await pc.waitForSelector("#phone", { timeout: 3000 }).catch(() => errors.push("M öffnet das Handy nicht"));
+await pc.waitForSelector("#phone", { timeout: 15000 }).catch(() => errors.push("M öffnet das Handy nicht"));
 await shot(pc, "w12-pc-handy");
 await pc.keyboard.press("Escape");
 await pc.waitForTimeout(300);

@@ -122,7 +122,7 @@ export class CityWorld {
     this.envGen = this.q.env ? new SkyEnvironment(this.renderer) : null;
     this.envAt = -99;
     this.groundTint = new Color("#6b6250");
-    this.city = new City(this.scene, { quality: this.q, housing: opts.housing || "wg" });
+    this.city = new City(this.scene, { quality: this.q, housing: opts.housing || "wg", showcase: this.showcase });
     this.traffic = new Traffic(this.scene, this.showcase ? this.q.cars + 4 : this.q.cars, this.q.shadows, this.city.parkedCars || []);
 
     this.npcs = new Map();
@@ -1056,17 +1056,28 @@ export class CityWorld {
     n.mesh.rotation.y = Math.atan2(p.x - n.mesh.position.x, p.z - n.mesh.position.z);
     this.player.userData.wave = 1.2;
   }
+  // Alle Shader der Szene parallel kompilieren (KHR_parallel_shader_compile), ohne den
+  // Hauptthread zu blockieren; ohne Erweiterung wird synchron kompiliert
+  precompile() {
+    if (!this.renderer.compileAsync) return Promise.resolve();
+    try {
+      return this.renderer.compileAsync(this.scene, this.camera).catch(() => {});
+    } catch {
+      return Promise.resolve();
+    }
+  }
   // Dynamische Auflösung gegen Ruckeln auf Handys: unter 38 fps schrittweise
-  // weniger Pixel, über 54 fps wieder zurück zur vollen Schärfe
+  // weniger Pixel, über 55 fps wieder zurück zur vollen Schärfe
   adaptResolution(dt) {
     if (this.fixedRes || this.showcase) return;
     this.prTimer = (this.prTimer || 0) + dt;
-    if (this.prTimer < 2) return;
+    if (this.prTimer < 1.2) return;
     this.prTimer = 0;
     const cur = this.renderer.getPixelRatio();
     let pr = cur;
-    if (this.fpsAvg < 38) pr = Math.max(this.prBase * 0.6, cur - 0.15);
-    else if (this.fpsAvg > 54) pr = Math.min(this.prBase, cur + 0.1);
+    // schnell runter (bis 50 %), langsam wieder hoch – kein Pumpen
+    if (this.fpsAvg < 38) pr = Math.max(this.prBase * 0.5, cur - (this.fpsAvg < 24 ? 0.25 : 0.12));
+    else if (this.fpsAvg > 55) pr = Math.min(this.prBase, cur + 0.08);
     if (Math.abs(pr - cur) > 0.001) {
       this.renderer.setPixelRatio(pr);
       this.resize();

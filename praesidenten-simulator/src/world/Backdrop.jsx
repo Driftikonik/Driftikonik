@@ -31,13 +31,17 @@ export function CityBackdrop({ className = "", clock = 17.2 }) {
       }
       if (!reduce) raf = requestAnimationFrame(frame);
     };
-    raf = requestAnimationFrame(frame);
+    let alive = true;
+    Promise.race([w.precompile(), new Promise((r) => setTimeout(r, 5000))]).then(() => {
+      if (alive) raf = requestAnimationFrame(frame);
+    });
     const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => {
       w.resize();
       if (reduce) w.render();
     }) : null;
     ro?.observe(ref.current);
     return () => {
+      alive = false;
       cancelAnimationFrame(raf);
       ro?.disconnect();
       w.dispose();
