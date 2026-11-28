@@ -26,6 +26,8 @@ await page.evaluate((q) => {
 await page.reload();
 await page.click("#btn-new");
 await page.waitForTimeout(300);
+// erwachsene Figur (Standard ist seit 1.5 der Start bei 0 Jahren)
+if (!process.env.BABY) await page.click("#bio-unten");
 await page.click("#btn-start");
 await page.waitForSelector("#loading", { state: "detached", timeout: 90000 });
 await page.waitForFunction(() => window.__praesimWorld?.time > 0.5, null, { timeout: 90000 });
