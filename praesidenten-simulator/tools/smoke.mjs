@@ -215,10 +215,11 @@ await page.press("#n-zufriedenheit-num", "Enter");
 await page.click("#n-zufriedenheit-lock");
 await page.fill("#n-inflation-num", "4,5");
 await page.press("#n-inflation-num", "Enter");
-await page.fill("#q-money-num", "250000");
-await page.press("#q-money-num", "Enter");
 await page.click("#adm-crisis-energie");
 await page.click("#adm-skip-1");
+// Geld erst nach dem übersprungenen Tag setzen (an Zahltagen kommt sonst das Gehalt dazu)
+await page.fill("#q-money-num", "250000");
+await page.press("#q-money-num", "Enter");
 await page.click("#adm-save-now");
 s = await save();
 if (s.nation.zufriedenheit !== 77) errors.push("Fixierte Zufriedenheit nicht 77: " + s.nation.zufriedenheit);

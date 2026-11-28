@@ -10,7 +10,8 @@ import { textTexture, screenTexture, woodFloorTexture, tileFloorTexture, carpetT
 import { makeHumanoid, lookFor } from "./characters.js";
 import { PARTIES, HOUSING } from "../data.js";
 import { WALL_COLORS, RENO_TASKS, missingForMoveIn } from "../renovation.js";
-import { Color } from "three";
+import { Color, CanvasTexture } from "three";
+import { pbrSet, pbrRepeat } from "./pbr.js";
 
 const lam = (c, x = {}) => surface(c, x);
 
@@ -33,12 +34,39 @@ class Room {
     floor.receiveShadow = shadows;
     this.group.add(floor);
     const t = 0.3;
-    const wm = lam(wall);
+    // Wände mit Putzstruktur (Normal-/Rauheitskarte); Niedrig: glatt
+    const plaster = detail ? pbrRepeat(pbrSet("plaster", 256), Math.max(1, w / 3), Math.max(1, h / 3)) : null;
+    const wm = plaster ? lam(wall, { normalMap: plaster.normalMap, roughnessMap: plaster.roughnessMap, roughness: 1 }) : lam(wall);
+    // Umgebung des Schnitts: gedämpfter Boden rundum (kein schwarzes Loch, wenn eine
+    // Wand für die Sicht ausgeblendet ist) und ein Flur vor dem Eingang
+    const around = new Mesh(new PlaneGeometry(w + 24, d + 24), lam("#3b3833"));
+    around.rotation.x = -Math.PI / 2;
+    around.position.y = -0.03;
+    this.group.add(around);
+    const hall = new Mesh(new PlaneGeometry(w + 2 * t, 4), lam("#ffffff", { map: tileFloorTexture([(w + 2 * t) / 2, 2], "#a9a39a", "#9a948b") }));
+    hall.rotation.x = -Math.PI / 2;
+    hall.position.set(0, -0.015, d / 2 + t + 2);
+    hall.receiveShadow = shadows;
+    this.group.add(hall);
+    // Schnittkante: niedriger Wandsockel mit dunkler Oberkante bleibt immer sichtbar
+    const stubMat = lam(new Color(wall).multiplyScalar(0.78).getStyle());
+    const capMat = lam("#2b2926");
     const mk = (ww, dd, x, z, nx, nz) => {
       const m = new Mesh(new BoxGeometry(ww, h, dd), wm.clone());
       m.position.set(x, h / 2, z);
       m.receiveShadow = shadows;
       this.group.add(m);
+      // Südwand (mit Ausgang): Sockel links und rechts der Tür, Türöffnung frei
+      const segs = nz === -1 ? [[x - ww / 2, x - 1.05], [x + 1.05, x + ww / 2]] : [[x - ww / 2, x + ww / 2]];
+      for (const [a, b] of segs) {
+        const sw = nz === -1 ? b - a : ww;
+        const sx = nz === -1 ? (a + b) / 2 : x;
+        const stub = new Mesh(new BoxGeometry(sw, 0.5, dd), stubMat);
+        stub.position.set(sx, 0.25, z);
+        const cap = new Mesh(new BoxGeometry(sw, 0.03, dd), capMat);
+        cap.position.set(sx, 0.515, z);
+        this.group.add(stub, cap);
+      }
       this.walls.push({ mesh: m, x, z, nx, nz });
       this.colliders.push({ minX: x - ww / 2, maxX: x + ww / 2, minZ: z - dd / 2, maxZ: z + dd / 2 });
       // Fußleiste
@@ -47,6 +75,15 @@ class Room {
       this.group.add(b);
       this.walls[this.walls.length - 1].trim = b;
     };
+    // weiche Verschattung am Übergang Boden/Wand (Ambient Occlusion)
+    const ao = new MeshBasicMaterial({ color: "#000000", map: aoTexture(), transparent: true, depthWrite: false, opacity: 0.8 });
+    for (const [len, x, z, ry] of [[w, 0, -d / 2 + 0.45, 0], [w, 0, d / 2 - 0.45, Math.PI], [d, -w / 2 + 0.45, 0, Math.PI / 2], [d, w / 2 - 0.45, 0, -Math.PI / 2]]) {
+      const strip = new Mesh(new PlaneGeometry(len, 0.9), ao);
+      strip.rotation.set(-Math.PI / 2, 0, ry);
+      strip.position.set(x, 0.006, z);
+      strip.renderOrder = 1;
+      this.group.add(strip);
+    }
     mk(w + t * 2, t, 0, -d / 2 - t / 2, 0, 1);
     mk(w + t * 2, t, 0, d / 2 + t / 2, 0, -1);
     mk(t, d, -w / 2 - t / 2, 0, 1, 0);
@@ -575,6 +612,24 @@ function renoHome(r, ctx) {
   r.label = site ? `Baustelle Lindenweg 7 · ${Math.round(done)} %` : "Eigenheim Lindenweg 7";
 }
 
+// Verlauf für die Boden-Verschattung: dunkel an der Wand, nach innen auslaufend
+let AO = null;
+function aoTexture() {
+  if (AO) return AO;
+  const c = document.createElement("canvas");
+  c.width = 4;
+  c.height = 64;
+  const x = c.getContext("2d");
+  const g = x.createLinearGradient(0, 0, 0, 64);
+  // oben (v = 1) liegt an der Wand
+  g.addColorStop(0, "rgba(255,255,255,1)");
+  g.addColorStop(0.4, "rgba(255,255,255,0.25)");
+  g.addColorStop(1, "rgba(255,255,255,0)");
+  x.fillStyle = g;
+  x.fillRect(0, 0, 4, 64);
+  AO = new CanvasTexture(c);
+  return AO;
+}
 export function buildInterior(id, ctx) {
   const shadows = ctx.shadows;
   const hid = ctx.g.player.housing;

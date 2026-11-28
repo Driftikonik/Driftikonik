@@ -582,22 +582,28 @@ function treelineTexture(seed, far) {
   x.fillStyle = g;
   x.fillRect(0, 0, 512, 128);
   // Laubballen als Struktur (nahtlos wiederholbar)
-  for (let i = 0; i < 260; i++) {
-    const px = R() * 512, py = R() * 128, r = 6 + R() * 14;
+  for (let i = 0; i < 900; i++) {
+    const px = R() * 512, py = R() * 128, r = 3 + R() * 7;
     x.fillStyle = greens[(R() * greens.length) | 0];
-    x.globalAlpha = 0.55;
+    x.globalAlpha = 0.4;
     for (const off of [-512, 0, 512]) {
       x.beginPath();
       x.arc(px + off, py, r, 0, Math.PI * 2);
       x.fill();
     }
-    x.globalAlpha = 0.12;
+    x.globalAlpha = 0.045;
     x.fillStyle = "#fffbe0";
     x.beginPath();
     x.arc(px - r * 0.3, py - r * 0.35, r * 0.45, 0, Math.PI * 2);
     x.fill();
   }
+  // unten dunkler (Stämme, Schatten im Unterholz)
   x.globalAlpha = 1;
+  const sh = x.createLinearGradient(0, 128, 0, 60);
+  sh.addColorStop(0, "rgba(10,20,10,0.45)");
+  sh.addColorStop(1, "rgba(10,20,10,0)");
+  x.fillStyle = sh;
+  x.fillRect(0, 60, 512, 68);
   const t = new CanvasTexture(c);
   t.colorSpace = SRGBColorSpace;
   t.wrapS = RepeatWrapping;
@@ -609,10 +615,10 @@ function treelineGeometry(r, h, seg, seed) {
   const pos = [], uv = [], idx = [];
   for (let i = 0; i <= seg; i++) {
     const a = (i / seg) * Math.PI * 2;
-    // Kronenbuckel verschiedener Größe, vereinzelt spitze Nadelbäume
-    let k = 0.6 + 0.16 * Math.sqrt(Math.abs(Math.sin(a * 37 + ph[0]))) + 0.11 * Math.sqrt(Math.abs(Math.sin(a * 93 + ph[1]))) + 0.08 * Math.sin(a * 5 + ph[2]);
-    const sp = Math.sin(a * 29 + ph[3]);
-    if (sp > 0.9) k += (sp - 0.9) * 2.6;
+    // Kronen in Baumgröße (≈5–11 m breit), sanfte Wellen, vereinzelt schmale Nadelbaumspitzen
+    let k = 0.66 + 0.1 * Math.sqrt(Math.abs(Math.sin(a * 70 + ph[0]))) + 0.08 * Math.sqrt(Math.abs(Math.sin(a * 150 + ph[1]))) + 0.06 * Math.sin(a * 9 + ph[2]);
+    const sp = Math.sin(a * 110 + ph[3]);
+    if (sp > 0.95) k += (sp - 0.95) * 4.5;
     if (i === seg) k = pos[1] / h; // Naht schließen
     const cx = Math.cos(a) * r, cz = Math.sin(a) * r;
     pos.push(cx, -0.3, cz, cx, k * h - 0.3, cz);
@@ -630,8 +636,8 @@ function treelineGeometry(r, h, seg, seed) {
   return g;
 }
 export function buildTreeline(group, { radius = 112, height = 13 } = {}) {
-  for (const [r, h, far] of [[radius + 9, height * 1.25, true], [radius, height, false]]) {
-    const geo = treelineGeometry(r, h, 420, far ? 31 : 17);
+  for (const [r, h, far] of [[radius + 9, height * 1.12, true], [radius, height, false]]) {
+    const geo = treelineGeometry(r, h, 1600, far ? 31 : 17);
     const m = new Mesh(geo, surface("#ffffff", { map: treelineTexture(far ? 31 : 17, far), side: DoubleSide, roughness: 0.95 }));
     group.add(m);
   }

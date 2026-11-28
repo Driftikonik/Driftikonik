@@ -52,14 +52,15 @@ const views = [
   { n: "laden", x: 58, z: 0.5, ry: 0, yaw: Math.PI, pitch: 0.2, dist: 10 },
 ];
 const stats = [];
-for (const hour of [13, 21.5]) {
+const HOURS = (process.env.HOURS || "13,21.5").split(",").map(Number);
+for (const hour of HOURS) {
   for (const v of views) {
     if (ONLY.length && !ONLY.includes(v.n)) continue;
     await W("w.setClock(a.h); w.teleport(a.x, a.z, a.ry); w.yaw = a.yaw; w.pitch = a.pitch; w.dist = a.dist; w.camDist = a.dist; w.snapCamera(); w.manualCam = 99; w.debugCam = a.cam || null;", { ...v, h: hour });
     await page.waitForTimeout(1400);
     const s = await W("const i = w.frameInfo || w.renderer.info.render; return { calls: i.calls, tris: i.triangles };");
     stats.push({ view: v.n, hour, ...s });
-    await page.screenshot({ path: path.join(OUT, `${PHONE ? "phone-" : ""}${Q}-${v.n}-${hour < 18 ? "tag" : "nacht"}${process.env.WEATHER ? "-" + process.env.WEATHER : ""}.png`) });
+    await page.screenshot({ path: path.join(OUT, `${PHONE ? "phone-" : ""}${Q}-${v.n}-${process.env.HOURS ? "h" + hour : hour < 18 ? "tag" : "nacht"}${process.env.WEATHER ? "-" + process.env.WEATHER : ""}.png`) });
   }
 }
 console.log(JSON.stringify(stats));
