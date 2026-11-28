@@ -79,6 +79,8 @@ await page.waitForSelector("#btn-new");
 if (!(await page.textContent("body")).includes("Niyatim")) errors.push("Credit fehlt auf Titelbildschirm");
 await shot("01-title");
 await page.click("#btn-new");
+// Erwachsenen-Start „Ganz unten“ (Standard ist seit 1.5 der Start bei 0 Jahren)
+await page.click("#bio-unten");
 await page.fill("#c-vorname", "Alex");
 await page.fill("#c-nachname", "Weber");
 await page.click("#bg-strasse");

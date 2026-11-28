@@ -59,6 +59,20 @@ Der Spielstand wird automatisch im Gerät gespeichert (localStorage).
 | **Pausemenü** | Fortsetzen, Handy, Speichern, Einstellungen, Steuerung, Info & Credits, Admin-Konsole, Hauptmenü. |
 | **Szenen** | Ladebildschirm mit Tipps, Kapitel-Einblendung, Beförderungsszene mit deiner 3D-Figur im neuen Outfit. |
 
+### Neu in Version 1.5 – vom Baby bis 150
+
+- **Charakter-Editor:** Mann oder Frau (3D-Körper, Kleidung, Frisur, Porträt, Stimme), Biografie-Schnellstart oder eigener Text (z. B. „Lea Koch, 29 Jahre alt, war auf der Hochschule, hat Psychologie-Abschluss“) – oder klassisch bei 0 Jahren starten.
+- **Alterung 0–150:** Großer Knopf „+1 Jahr älter werden“ oben in der Mitte – erst, wenn die Pflicht-Missionen des Lebensjahres erledigt sind (Laufen lernen, Kita, Schule, Prüfungen, Führerschein, Beruf, Familie, Rente …).
+- **50 Berufe** mit fünf Stufen (Praktikant/Azubi bis Direktor/Chef), steigendem Gehalt, sichtbaren KI-Kolleg/innen und Chef/in (reden, Freundschaft, Rivalität). Jobbörse am Laptop, im Jobcenter und vor Ort – oder frei: Bürgergeld.
+- **Sprechende Passanten** (Sprachausgabe mit Männer-, Frauen-, Kinder- und Seniorenstimmen): Smalltalk, Flirt, Komplimente, Geschenke, Weg erfragen, Politik. Dates (Café, Restaurant, Park, Kino), Zusammenziehen, Antrag, Hochzeit, Kinder, Erbe oder weiterspielen als eigenes Kind.
+- **Supermarkt & Kiosk** mit Regalen; unter 18 verweigert die Kasse Zigaretten, Alkohol und Rubbellose – laut: „Tut mir leid, das darf ich erst ab 18 Jahren verkaufen!“
+- **Fahrschule 2026** (am Autohaus und im Handy): Klassen AM (15), A1 (16), A (18), B (17), C (21), D (24); je 30 Theoriefragen mit Fehlerpunkten; Fahrstunden mit Ansagen der Fahrlehrerin; 3D-Praxisprüfung mit Roller, Motorrad, PKW, LKW oder Bus (Tempo 50, rote Ampeln, Fußgänger).
+- **Nur Querformat:** Android `sensorLandscape`, iOS/PWA Querformat mit Hinweis zum Drehen; Daumen-Steuerung, Widescreen-HUD (Spielerkarte, Missionen + „+1 Jahr“, Minikarte, Daumen-Knöpfe).
+- **Führung & Bedürfnisse:** Prolog-Kameraflug mit gesprochener Einführung, goldener 3D-Pfeil über der Figur, leuchtende Zielkreise, gesprochene Tipps. Hunger sinkt langsamer; Snack- und Kaffeeautomaten an den Haltestellen, Bäckerei-Stand auf dem Marktplatz, Powernap auf der Bank; Motivationsbonus über 75 %.
+- **Schnellreise:** Bus ab jeder Haltestelle (2,90 €) oder Taxi über die Minikarte; Linienbusse fahren im Verkehr und halten an den Haltestellen.
+- **Neue Handy-Apps:** Kleidung (Outfits an der 3D-Figur), Haustier (Hund folgt dir, Katze wartet zu Hause), Imperium (Unternehmen, Mietimmobilien, Tresor mit Gold und KesselCoin, Offshore, Handwerker-Talentbaum, Luxus-Upgrades), Märkte (Flohmarkt, Pfandhaus, Auktionen und Zwangsversteigerungen), Bote & FM (Kesselbacher Bote, Radio Kesselbach FM mit vorgelesenen Nachrichten), Erfolge (55 Trophäen im 3D-Regal), Action (Fahndungsstufe, Gefängnis und Kaution, KI-Erzrivale, Spielhalle, VIP-Partys, eigene Partei, Geheimdienst, Leibwächter in 3D, Untersuchungsausschuss, Anmelde-Serie).
+- **Selfie-Modus** (Knopf oben rechts), Krankenhaus/Notaufnahme, Wahlkampf-Truck im Autohaus.
+
 ### Neu in Version 1.3
 
 - **Haus renovieren:** Das *Sanierungsobjekt Lindenweg 7* (Wohnen → Kaufen, 29.900 €) ist eine Baustelle. Vier Gewerke – Elektrik, Heizung, Wände, Boden – erledigst du selbst per 10-Sekunden-Minispiel (Material + Energie + Zeit) oder beauftragst teure Handwerker, die nach einigen Tagen fertig sind. Wandfarbe wählen, Möbel kaufen, dann einziehen (Marktwert danach 92.000 €). Außen verschwinden Gerüst, vernagelte Fenster, Container und Bauzaun mit dem Fortschritt; innen wird aus Estrich ein Dielenboden, die Tapete bekommt deine Farbe, die Deckenlampe geht an, der rostige Kessel wird zum neuen Heizkörper.
@@ -390,6 +404,11 @@ Prüfen lässt sich das Skript lokal mit PostgreSQL 16: `tools/sql-test.sh` (Sup
 ```bash
 node tools/sim.mjs 6 300          # 6 Durchläufe × 300 Spieltage mit Zufallsaktionen auf allen Rängen
 node tools/features-test.mjs      # neue Systeme ohne Browser (Renovierung, Autos, Dialoge, Presse, Dynastie, Netzwerk, Admin)
+node tools/life-test.mjs          # Lebenssimulation: Biografie, Alterung, Berufe, Dating, Läden, Fahrschule, Bedürfnisse
+node tools/extras-test.mjs        # Kleidung, Haustiere, Märkte, Imperium, Polizei, Rivale, Medien, Politik, Erfolge
+node tools/fahrschule-ui.mjs      # Browser: Theorieprüfung, Fahrstunde und Praxisprüfung in 3D
+node tools/needs-ui.mjs           # Browser: Prolog, Navigationspfeil, Haltestelle, Bus, Taxi, Bäckerei
+node tools/extras-ui.mjs          # Browser: neue Handy-Apps, Hund und Leibwächter in 3D, Selfie
 npm run build && npm test         # Browser: Rauchtest (Handy), 3D-Test, Funktions-Test (Fahren, Minispiele, Live-Admin)
 tools/sql-test.sh                 # Supabase-SQL gegen lokales PostgreSQL 16
 tools/online-test.sh              # Online mit zwei Browser-Geräten gegen lokalen Supabase-Ersatz (echtes SQL)

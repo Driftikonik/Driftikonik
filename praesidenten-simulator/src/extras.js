@@ -762,6 +762,18 @@ export const ACHIEVEMENTS = [
   A("dynastie", "Dynastie", "Spiele als dein Kind weiter.", 3, (g) => (g.dynasty?.gen || g.dynasty?.generation || 1) > 1),
   A("bus", "Öffi-Fan", "Fahre zehnmal Bus.", 0, (g, p) => (g.player.x?.busTotal || 0) >= 10),
 ];
+// nur lesen: Gibt es neue Erfolge? (ohne den Spielstand zu verändern)
+export function pendingAchievements(g) {
+  const got = g.trophies || {};
+  return ACHIEVEMENTS.some((a) => {
+    if (got[a.id]) return false;
+    try {
+      return !!a.check(g, g.player);
+    } catch {
+      return false;
+    }
+  });
+}
 export function checkAchievements(g) {
   const p = g.player;
   const got = (g.trophies ||= {});
@@ -786,7 +798,17 @@ export function checkAchievements(g) {
 // ---------------------------------------------------------------------
 // Täglicher Takt (aus endDay)
 // ---------------------------------------------------------------------
+function hospitalDaily(g) {
+  const p = g.player;
+  if ((p.health ?? 100) < 8) {
+    p.health = 42;
+    fx(p, { geld: -30, stress: 6, energie: -20 }, null, g);
+    addMail(g, { from: "Klinikum Kesselbach", subject: "Entlassungsbrief", body: "Sie wurden mit Erschöpfung und Kreislaufproblemen eingeliefert und drei Tage stationär behandelt. Zuzahlung: 30 € (10 € pro Tag). Bitte schonen Sie sich." });
+    log(g, "leben", "Zusammenbruch – drei Tage im Klinikum Kesselbach.", "bad");
+  }
+}
 export function extrasDaily(g) {
+  hospitalDaily(g);
   petDaily(g);
   pawnDaily(g);
   marketDaily(g);

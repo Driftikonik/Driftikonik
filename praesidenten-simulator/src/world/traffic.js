@@ -9,7 +9,7 @@ import * as L from "./layout.js";
 import { lightState } from "./layout.js";
 import { rng, glowTexture } from "./textures.js";
 import { carParts } from "./carmodel.js";
-import { carMats } from "./vehicles.js";
+import { carMats, makeBusVehicle } from "./vehicles.js";
 import { paint, materialTier } from "./materials.js";
 
 const COLORS = ["#c0392b", "#2c3e50", "#ecf0f1", "#2980b9", "#16a085", "#f39c12", "#7f8c8d", "#1b1b1b", "#8e44ad", "#d35400"];
@@ -137,6 +137,14 @@ export class Traffic {
       this.sets[st] = set;
     }
     // Scheinwerferkegel auf der Fahrbahn (nur nachts sichtbar)
+    // Linienbusse (gelb) auf der Hauptstraße und der Parkallee, halten an den Haltestellen
+    this.buses = [2, 0].map((li, i) => {
+      const lane = L2[li];
+      const mesh = makeBusVehicle(shadows);
+      scene.add(mesh);
+      return { lane, pos: lane.from + 20 + i * 60, speed: 5, max: 8, bus: true, mesh, wait: 0, lastStop: null };
+    });
+    this.cars.push(...this.buses);
     this.beamMat = new MeshBasicMaterial({ color: "#ffe9b0", map: glowTexture(), transparent: true, opacity: 0, depthWrite: false, blending: AdditiveBlending });
     for (const st of Object.values(this.sets)) if (st.beams) st.beams.material = this.beamMat;
     this.parked = parked;
@@ -157,7 +165,8 @@ export class Traffic {
       for (const o of cars) {
         if (o === car || o.lane !== car.lane) continue;
         const gap = (o.pos - car.pos) * car.lane.dir;
-        if (gap > 0 && gap < 9) target = Math.min(target, (gap - 5) * 1.5);
+        const need = o.bus || car.bus ? 8.5 : 5;
+        if (gap > 0 && gap < need + 4) target = Math.min(target, (gap - need) * 1.5);
       }
       // Fußgänger vor dem Auto
       for (const p of pedestrians) {
@@ -179,6 +188,24 @@ export class Traffic {
         // Ampel: bei Rot oder Gelb vor der Haltelinie stehen bleiben
         if (lightState(car.lane.axis, t) !== "green" && ahead > 4.6) target = Math.min(target, (ahead - 6.4) * 1.6);
       }
+      // Bus: an jeder Haltestelle auf seiner Seite kurz halten
+      if (car.bus) {
+        if (car.wait > 0) {
+          car.wait -= dt;
+          target = 0;
+        } else {
+          for (const st of L.BUS_STOPS) {
+            const along = car.lane.axis === "x" ? (st.x - x) * car.lane.dir : (st.z - z) * car.lane.dir;
+            const across = car.lane.axis === "x" ? Math.abs(st.z - z) : Math.abs(st.x - x);
+            if (across < 4.2 && along > 0 && along < 9 && car.lastStop !== st) target = Math.min(target, Math.max(0, along - 0.5) * 1.2);
+            if (across < 4.2 && Math.abs(along) < 0.8 && car.lastStop !== st) {
+              car.wait = 4;
+              car.lastStop = st;
+              target = 0;
+            }
+          }
+        }
+      }
       target = Math.max(0, target);
       car.speed += (target - car.speed) * Math.min(1, dt * 2.5);
       car.pos += car.speed * dt * car.lane.dir;
@@ -188,8 +215,14 @@ export class Traffic {
     const o = this.o;
     for (const car of cars) {
       const [x, z] = this.xz(car);
+      const ry = car.lane.axis === "x" ? (car.lane.dir > 0 ? Math.PI / 2 : -Math.PI / 2) : car.lane.dir > 0 ? 0 : Math.PI;
+      if (car.bus) {
+        car.mesh.position.set(x, 0.02, z);
+        car.mesh.rotation.y = ry;
+        continue;
+      }
       o.position.set(x, 0.02, z);
-      o.rotation.set(0, car.lane.axis === "x" ? (car.lane.dir > 0 ? Math.PI / 2 : -Math.PI / 2) : car.lane.dir > 0 ? 0 : Math.PI, 0);
+      o.rotation.set(0, ry, 0);
       o.updateMatrix();
       for (const m of car.set.parts) m.setMatrixAt(car.slot, o.matrix);
       car.set.beams?.setMatrixAt(car.slot, o.matrix);
@@ -212,7 +245,7 @@ export class Traffic {
     }
     for (const car of this.cars) {
       const [cx, cz] = this.xz(car);
-      const hl = car.set?.P.len || 2.1, hw = car.set?.P.wid || 0.95;
+      const hl = car.bus ? 5.75 : car.set?.P.len || 2.1, hw = car.bus ? 1.3 : car.set?.P.wid || 0.95;
       const hx = car.lane.axis === "x" ? hl : hw, hz = car.lane.axis === "x" ? hw : hl;
       if (Math.abs(x - cx) < hx + r && Math.abs(z - cz) < hz + r) return true;
     }

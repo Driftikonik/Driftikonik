@@ -219,7 +219,10 @@ let lastStats = 0;
 export function publishStats(p, force = false) {
   if (!isOnline() || (!force && Date.now() - lastStats < 20000)) return Promise.resolve();
   lastStats = Date.now();
-  return sb.from("player_stats").upsert({ user_id: state.userId, name: `${p.vorname} ${p.nachname}`.slice(0, 40), rank: p.rank, money: Math.round(p.money), followers: Math.round(p.followers), updated_at: new Date().toISOString() }).then(() => {}, () => {});
+  const row = { user_id: state.userId, name: `${p.vorname} ${p.nachname}`.slice(0, 40), rank: p.rank, money: Math.round(p.money), followers: Math.round(p.followers), updated_at: new Date().toISOString() };
+  const ext = { ...row, age: Math.max(0, Math.min(150, Math.round(p.alter ?? 30))), job: p.job?.id || null, trophies: Object.keys(p.trophiesRef || {}).length, licenses: Object.keys(p.licenses || {}).join(",") || null, wanted: Math.max(0, Math.min(5, p.wanted || 0)) };
+  // ältere Server ohne die neuen Spalten (vor Version 1.5): Grundzeile senden
+  return sb.from("player_stats").upsert(ext).then((r) => (r?.error ? sb.from("player_stats").upsert(row) : r)).then(() => {}, () => {});
 }
 export function postClip(clip) {
   if (!isOnline()) return;

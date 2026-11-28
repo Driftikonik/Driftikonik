@@ -18,7 +18,7 @@ const BY_ID = {
   task: 2, pr_kaffee: 0.5, akte: 1, sb_beratung: 1.5, sb_ueberstunden: 3, kurs_anmelden: 0.5, kurs_besuchen: 3, jc_termin: 2, jc_vm: 0.5,
   bewerbung: 2, bewerbung_sb: 2, minijob_suchen: 1.5, social_post: 0.3, lotto: 0.2, bill_pay: 0.1, lastschrift: 0.1, aktie_kaufen: 0.1, aktie_verkaufen: 0.1,
   date_app: 0.5, partner_date: 3, partner_zusammen: 1, partner_antrag: 2, familie_besuch: 4, familie_anruf: 0.5, kind_zeit: 2, therapie_suchen: 0.5,
-  wk_tvduell: 3, mdb_rede: 2, pr_staatsbesuch: 8, mi_dienstreise: 8, mi_talkshow: 3, rat_vote: 1, mdb_vote: 0.5,
+  notaufnahme: 3, gassi: 0.75, handwerker_auftrag: 4, vip_party: 4, geheimdienst: 1, ausschuss: 3, wk_tvduell: 3, mdb_rede: 2, pr_staatsbesuch: 8, mi_dienstreise: 8, mi_talkshow: 3, rat_vote: 1, mdb_vote: 0.5,
 };
 const ESSEN = { einkauf: 1, bioeinkauf: 1, kochen: 1, imbiss: 0.5, liefer: 0.3, restaurant: 2, kantine: 0.5, tafel: 1.5, catering: 0.5 };
 const AKT = { joggen: 1, gym: 1.5, kino: 3, kneipe: 3, ehrenamt: 4, meditation: 0.5, freunde: 3, arzt: 2, wochenende: 1, urlaub: 1, therapie: 1.5 };

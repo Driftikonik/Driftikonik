@@ -14,6 +14,41 @@ import { Color, CanvasTexture } from "three";
 import { pbrSet, pbrRepeat } from "./pbr.js";
 import { JOB } from "../jobs.js";
 
+// Katze (bzw. Hund) wartet zu Hause auf dem Teppich
+function makeCat(color = "#8a8580") {
+  const g = new Group();
+  const fur = surface(color, { roughness: 0.9 });
+  const body = new Mesh(new SphereGeometry(0.17, 14, 10), fur);
+  body.scale.set(1, 0.75, 1.55);
+  body.position.y = 0.15;
+  const head = new Mesh(new SphereGeometry(0.11, 12, 10), fur);
+  head.position.set(0, 0.27, 0.25);
+  const ears = [-1, 1].map((sd) => {
+    const e = new Mesh(new CylinderGeometry(0, 0.045, 0.08, 4), fur);
+    e.position.set(sd * 0.06, 0.37, 0.25);
+    return e;
+  });
+  const eyes = [-1, 1].map((sd) => {
+    const e = new Mesh(new SphereGeometry(0.018, 6, 5), new MeshBasicMaterial({ color: "#9bd35a" }));
+    e.position.set(sd * 0.042, 0.29, 0.345);
+    return e;
+  });
+  const tail = new Mesh(new CylinderGeometry(0.022, 0.03, 0.38, 6), fur);
+  tail.position.set(0.1, 0.12, -0.3);
+  tail.rotation.set(1.2, 0, 0.6);
+  g.add(body, head, ...ears, ...eyes, tail);
+  g.traverse((o) => o.isMesh && (o.castShadow = true));
+  return g;
+}
+function petAtHome(r, p, x, z) {
+  if (p.pet?.kind !== "katze") return;
+  const cat = makeCat();
+  cat.position.set(x, 0, z);
+  cat.rotation.y = Math.PI * 0.8;
+  r.group.add(cat);
+  r.point("katze", `${p.pet.name} (Katze)`, "Füttern, kuscheln – im Handy unter „Haustier“", x + 0.6, z - 0.4, [], { nav: { label: "Haustier-App", tab: "haustier" } });
+}
+
 const lam = (c, x = {}) => surface(c, x);
 
 class Room {
@@ -303,6 +338,7 @@ function home(r, ctx) {
   r.point("post", `Briefkasten · ${unread} ungelesen`, "Behördenbriefe, Rechnungen, Bescheide", -1.6, r.d / 2 - 1.1, [], { nav: { label: "Post öffnen", tab: "post" } });
   if (p.partner?.zusammen) r.person({ id: "partner", name: p.partner.name, look: lookFor(p.partner.name), x: 2.2, z: r.d / 2 - 2.4, ry: Math.PI, sit: true, info: "partner" });
   if (p.kinder) r.person({ id: "kind", name: p.bgId === "eltern" ? "Mia" : "Kind", look: lookFor("kind" + p.vorname), x: -0.5, z: 1.2, ry: 0.6, scale: 0.62, info: "kind" });
+  petAtHome(r, p, 0.2, r.d / 2 - 2.2);
   r.label = label;
 }
 
@@ -624,6 +660,7 @@ function renoHome(r, ctx) {
   r.point("post", `Briefkasten · ${unread} ungelesen`, "Behördenbriefe, Rechnungen, Bescheide", -1.6, Dp / 2 - 1.1, [], { nav: { label: "Post öffnen", tab: "post" } });
   if (p.partner?.zusammen) r.person({ id: "partner", name: p.partner.name, look: lookFor(p.partner.name), x: 2.2, z: Dp / 2 - 2.6, ry: Math.PI, sit: has("sofa"), info: "partner" });
   if (p.kinder) r.person({ id: "kind", name: "Kind", look: lookFor("kind" + p.vorname), x: -0.5, z: 1.2, ry: 0.6, scale: 0.62, info: "kind" });
+  petAtHome(r, p, 0.2, Dp / 2 - 2.4);
   r.label = site ? `Baustelle Lindenweg 7 · ${Math.round(done)} %` : "Eigenheim Lindenweg 7";
 }
 

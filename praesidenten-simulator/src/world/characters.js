@@ -293,7 +293,8 @@ export function makeHumanoid({ id, name, look, rank = 0, accent = "#e7c463", tag
   if (L0.style == null && female) L.style = 2;
   if (age >= 55) L.hair = new Color(L.hair).lerp(new Color("#d8d6d0"), Math.min(0.85, (age - 52) / 30)).getStyle();
   const armX = female ? ARM_X * 0.93 : ARM_X;
-  const W = RANK_WEAR[kid ? 0 : Math.max(0, Math.min(9, rank))];
+  // Outfit aus dem Kleiderschrank überschreibt die Rang-Kleidung
+  const W = { ...RANK_WEAR[kid ? 0 : Math.max(0, Math.min(9, rank))], ...(L0.wear || {}) };
   const h = hash(id || name || "x");
   const lod = !detail ? "lo" : materialTier() === "hoch" ? "hi" : "mid";
   const top = W.jacket || L.top;

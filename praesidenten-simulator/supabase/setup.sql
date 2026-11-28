@@ -86,6 +86,18 @@ create table if not exists public.player_stats (
   followers bigint not null default 0,
   updated_at timestamptz not null default now()
 );
+-- Version 1.5: Lebensspanne, Beruf, Erfolge, Führerscheine, Fahndung (Bestenlisten)
+alter table public.player_stats add column if not exists age int not null default 30;
+alter table public.player_stats add column if not exists job text;
+alter table public.player_stats add column if not exists trophies int not null default 0;
+alter table public.player_stats add column if not exists licenses text;
+alter table public.player_stats add column if not exists wanted int not null default 0;
+do $$ begin
+  alter table public.player_stats add constraint player_stats_age_chk check (age between 0 and 150);
+exception when duplicate_object then null; end $$;
+do $$ begin
+  alter table public.player_stats add constraint player_stats_wanted_chk check (wanted between 0 and 5);
+exception when duplicate_object then null; end $$;
 create table if not exists public.suspicions (
   id bigint generated always as identity primary key,
   user_id uuid not null references auth.users (id) on delete cascade,

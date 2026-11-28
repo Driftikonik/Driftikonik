@@ -17,7 +17,7 @@ import { makeHumanoid, animateHumanoid, disposeHumanoid, lookFor } from "./chara
 import { buildInterior, HAS_INTERIOR } from "./interiors.js";
 import { hash, rng } from "./textures.js";
 import { CityFX } from "./fx3d.js";
-import { makeCar, makeBike, flashLights, makeSchoolVehicle } from "./vehicles.js";
+import { makeCar, makeBike, flashLights, makeSchoolVehicle, makeDog } from "./vehicles.js";
 import { CLASSES, ROUTES, instruction } from "../fahrschule.js";
 
 export const QUALITY = {
@@ -964,8 +964,110 @@ export class CityWorld {
     if (this.car) for (const e of this.car.escort) flashLights(e.mesh, this.time, this.light.night);
 
     if (inside) this.updateRoom(dt);
+    this.updateCompanions(dt);
     this.animateWaypoint();
     this.updateCamera(dt);
+  }
+  // ---------------- Begleiter: Hund und Leibwächter folgen der Figur ----------------
+  setCompanions({ pet = null, guards = false } = {}) {
+    if (!this.player || this.showcase) return;
+    const want = pet ? pet.kind : null;
+    if ((this.dog?.kind || null) !== want) {
+      if (this.dog) {
+        this.scene.remove(this.dog.mesh);
+        disposeTree(this.dog.mesh);
+        this.dog = null;
+      }
+      if (want === "hund") {
+        const mesh = makeDog(this.q.shadows);
+        const p = this.player.position;
+        mesh.position.set(p.x - 1, 0, p.z - 1);
+        this.scene.add(mesh);
+        this.dog = { kind: "hund", mesh, phase: 0 };
+      }
+    }
+    if (!!this.guards !== !!guards) {
+      for (const gd of this.guards || []) {
+        this.scene.remove(gd.mesh);
+        disposeHumanoid(gd.mesh);
+      }
+      this.guards = null;
+      if (guards) {
+        this.guards = [-1, 1].map((side, i) => {
+          const mesh = makeHumanoid({ id: "leibwache" + i, look: { ...lookFor("leibwache" + (i + 3)), gender: "m", alter: 36 + i * 5 }, rank: 6, accent: "#79a3f3", shadows: this.q.shadows, detail: this.q.name !== "niedrig" });
+          const p = this.player.position;
+          mesh.position.set(p.x + side * 1.4, 0, p.z - 1.6);
+          this.scene.add(mesh);
+          return { mesh, side, back: 1.7 };
+        });
+      }
+    }
+  }
+  updateCompanions(dt) {
+    const inside = this.mode === "interior";
+    const p = this.player.position, ry = this.player.rotation.y;
+    const s = Math.sin(ry), c = Math.cos(ry);
+    const follow = (mesh, ox, back, speedMax) => {
+      const tx = p.x - s * back + c * ox, tz = p.z - c * back - s * ox;
+      const dx = tx - mesh.position.x, dz = tz - mesh.position.z;
+      const d = Math.hypot(dx, dz);
+      // zu weit weg (Schnellreise, Fahrt): direkt neben die Figur setzen
+      if (d > 18) {
+        mesh.position.set(tx, 0, tz);
+        return 0;
+      }
+      const v = d > 0.35 ? Math.min(speedMax, d * 2.6) : 0;
+      if (v > 0) {
+        mesh.position.x += (dx / d) * v * dt;
+        mesh.position.z += (dz / d) * v * dt;
+        mesh.rotation.y = angleLerp(mesh.rotation.y, Math.atan2(dx, dz), Math.min(1, dt * 8));
+      } else mesh.rotation.y = angleLerp(mesh.rotation.y, ry, Math.min(1, dt * 3));
+      return v;
+    };
+    if (this.dog) {
+      const D = this.dog;
+      D.mesh.visible = !inside && !this.driving && !this.fly;
+      if (D.mesh.visible) {
+        const v = follow(D.mesh, 0.75, 1.1, 7.5);
+        D.phase += dt * (4 + v * 2.2);
+        const sw = v > 0.2 ? Math.sin(D.phase) * 0.55 : 0;
+        const L = D.mesh.userData.legs;
+        L[0].rotation.x = sw;
+        L[1].rotation.x = -sw;
+        L[2].rotation.x = -sw;
+        L[3].rotation.x = sw;
+        D.mesh.userData.tail.rotation.z = Math.sin(this.time * (v > 0.2 ? 8 : 12)) * 0.5;
+        D.mesh.userData.body.position.y = 0.42 + (v > 0.2 ? Math.abs(Math.sin(D.phase)) * 0.03 : 0);
+      }
+    }
+    for (const gd of this.guards || []) {
+      gd.mesh.visible = !inside && !this.driving && !this.fly;
+      if (!gd.mesh.visible) continue;
+      const v = follow(gd.mesh, gd.side * 1.25, gd.back, 7);
+      animateHumanoid(gd.mesh, v > 3.5 ? 2 : v > 0.3 ? 1 : 0, dt);
+    }
+  }
+  // ---------------- Selfie-Modus: Kamera vor dem Gesicht ----------------
+  setSelfie(on) {
+    if (on && (this.mode !== "city" || this.driving || !this.player)) return false;
+    this.selfie = on ? { yaw0: this.yaw } : null;
+    if (!on) this.camSnap = true;
+    return true;
+  }
+  updateSelfie() {
+    const p = this.player.position;
+    const a = this.player.rotation.y + (this.yaw - this.selfie.yaw0) * 0.8;
+    const h = 1.5 * (this.player.scale?.y || 1);
+    this.camera.position.set(p.x + Math.sin(a) * 1.75, h + 0.12, p.z + Math.cos(a) * 1.75);
+    this.camera.lookAt(p.x, h - 0.05, p.z);
+  }
+  snapshot(type = "image/jpeg") {
+    this.render();
+    try {
+      return this.renderer.domElement.toDataURL(type, 0.9);
+    } catch {
+      return null;
+    }
   }
   updateRoom(dt) {
     const p = this.player.position;
@@ -1024,6 +1126,7 @@ export class CityWorld {
   }
   updateCamera(dt) {
     if (this.fly && this.mode === "city") return this.updateFly(dt);
+    if (this.selfie && this.mode === "city") return this.updateSelfie();
     // feste Kamera (nur für Grafik-Prüfungen)
     if (this.debugCam) {
       this.camera.position.set(...this.debugCam.pos);

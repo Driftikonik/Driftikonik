@@ -58,6 +58,11 @@ export function PlayerCard({ g, onOpen, flash }) {
         </span>
         <span className="hud-title" style={{ color: ring }} id="hud-job">
           {jobLabel(p) || ((p.alter ?? 30) < 18 ? stageOf(p.alter).name : R.name)}
+          {(p.wanted || 0) > 0 && (
+            <span className="hud-wanted" id="hud-wanted" title={`Fahndungsstufe ${p.wanted}`}>
+              {"★".repeat(p.wanted)}
+            </span>
+          )}
           {motivated(p) && (
             <span className="motiv-chip" id="hud-motiv" title="Motivation über 75 %: Aktionen kosten 15 % weniger Energie, Schlaf erholt mehr">
               ★ Motiviert

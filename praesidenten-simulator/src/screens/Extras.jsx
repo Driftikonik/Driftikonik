@@ -12,6 +12,7 @@ import { useGame, Card, Icon, Btn, Chip, Bar, Seg, ActionBtn, Spark } from "../u
 import * as X from "../extras.js";
 import { say, stopSpeech } from "../speech.js";
 import { playMusic } from "../sound.js";
+import * as T from "three";
 
 // gemeinsamer Helfer: Funktion auf dem Spielstand ausführen, Ergebnis melden
 function useDo() {
@@ -464,7 +465,7 @@ function TrophyShelf({ got }) {
   const ref = useRef(null);
   useEffect(() => {
     let alive = true, raf = 0, cleanup = () => {};
-    import("three").then((T) => {
+    Promise.resolve().then(() => {
       if (!alive || !ref.current) return;
       const cv = ref.current;
       let renderer;

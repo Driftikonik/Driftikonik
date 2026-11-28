@@ -1133,3 +1133,30 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 @media (max-width: 560px) { .travel-grid { grid-template-columns: 1fr; } }
 .w-prolog { position: absolute; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 40; padding: 9px 16px; border-radius: 999px; background: rgba(12,16,24,0.78); color: #f3e3b0; font-weight: 700; font-size: 13px; border: 1px solid rgba(231,196,99,0.5); }
 .motiv-chip { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; padding: 1px 6px; border-radius: 999px; font-size: 10px; font-weight: 800; background: rgba(231,196,99,0.18); color: #e7c463; }
+
+/* ---------------- Modul 8: Extras ---------------- */
+.x-row { display: flex; align-items: center; gap: 10px; padding: 9px 11px; border-radius: 12px; background: var(--c-s2); border: 1px solid var(--c-line); flex-wrap: wrap; }
+.x-row.on { border-color: color-mix(in srgb, var(--c-acc) 55%, var(--c-line)); }
+.x-row.locked { opacity: 0.6; }
+.x-swatch { width: 28px; height: 28px; border-radius: 8px; flex-shrink: 0; border: 1px solid rgba(255,255,255,0.2); }
+.x-emoji { font-size: 24px; width: 32px; text-align: center; }
+.x-input { height: 36px; padding: 0 11px; border-radius: 10px; background: var(--c-s2); border: 1px solid var(--c-line); color: var(--c-fg); font-size: 14px; width: 100%; }
+.x-bid { width: 96px; flex: 0 0 auto; }
+.x-cup { width: 26px; text-align: center; font-size: 18px; }
+.trophy-3d { width: 100%; height: 210px; display: block; border-radius: 12px; background: radial-gradient(ellipse at 50% 30%, #2c2418, #12151b 70%); }
+.wanted { display: inline-flex; gap: 1px; font-size: 14px; color: rgba(255,255,255,0.22); }
+.wanted .on { color: #ffcf4a; text-shadow: 0 0 6px rgba(255,207,74,0.6); }
+.hud-wanted { margin-left: 6px; font-size: 11px; color: #ffcf4a; letter-spacing: -1px; }
+.bote { background: #f4efe2; color: #1d1a14; border-radius: 14px; padding: 12px 14px; font-family: Georgia, "Times New Roman", serif; }
+.bote-head { border-bottom: 3px double #1d1a14; margin-bottom: 8px; padding-bottom: 6px; text-align: center; }
+.bote-head b { display: block; font-size: 24px; letter-spacing: 0.5px; font-weight: 800; }
+.bote-head span { font-size: 11px; font-family: system-ui, sans-serif; color: #5a5446; }
+.bote article { padding: 6px 0; border-bottom: 1px solid #d8d0bc; }
+.bote article h3 { font-size: 14.5px; font-weight: 700; line-height: 1.25; }
+.bote article.lead h3 { font-size: 18px; }
+.bote article p { font-size: 12.5px; color: #4a4436; }
+.w-selfie-bar { position: absolute; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); display: flex; gap: 10px; z-index: 45; }
+.w-shutter { width: 64px; height: 64px; border-radius: 50%; background: #fff; border: 5px solid rgba(255,255,255,0.45); box-shadow: 0 0 0 3px rgba(0,0,0,0.25); }
+.w-selfie-prev { position: absolute; inset: 0; z-index: 46; display: grid; place-items: center; background: rgba(8,10,14,0.82); }
+.w-selfie-prev img { max-width: min(86vw, 620px); max-height: 66vh; border-radius: 14px; border: 6px solid #fff; transform: rotate(-1.5deg); box-shadow: 0 16px 40px rgba(0,0,0,0.5); }
+.jail-banner { position: absolute; left: 50%; top: calc(120px + env(safe-area-inset-top, 0px)); transform: translateX(-50%); z-index: 20; padding: 6px 14px; border-radius: 999px; background: rgba(120,24,24,0.88); color: #fff; font-weight: 700; font-size: 12.5px; }

@@ -1037,6 +1037,16 @@ def("handwerker_auftrag", { label: "Handwerker-Auftrag annehmen", cat: "leben", 
 def("vip_party", { label: "VIP-Party besuchen", cat: "leben", desc: "Dresscode: Smoking/Abendkleid oder Designer-Outfit.", run: wrapX((g) => vipParty(g)) });
 def("geheimdienst", { label: "Geheimdienst-Briefing", cat: "politik", req: (g, p) => (p.rank >= 7 ? true : "Nur mit Regierungsamt"), run: wrapX((g) => geheimdienst(g)) });
 def("ausschuss", { label: "Vor dem Untersuchungsausschuss aussagen", cat: "politik", req: (g, p) => (p.ausschuss ? true : "Kein Ausschuss"), run: wrapX((g) => ausschussAussagen(g)) });
+// Krankenhaus Kesselbach (Notaufnahme im Ärztehaus): Zuzahlung 10 € pro Tag
+def("notaufnahme", {
+  label: "Krankenhaus: Notaufnahme", cat: "leben", geld: 10, cd: 2,
+  desc: "Untersuchung, Infusion, eine Nacht Beobachtung. Zuzahlung 10 €.",
+  req: (g, p) => (p.health < 60 ? true : "Dir fehlt nichts Ernstes"),
+  run: (g, p, _, out) => {
+    fx(p, { gesundheit: 25, stress: -2, energie: 10 }, out, g);
+    return { msg: "Die Ärztin ist zufrieden: viel trinken, Ruhe gönnen. Es geht bergauf.", tone: "good" };
+  },
+});
 // Pausen unterwegs: Snackautomat, Bäckerei, Powernap auf der Bank
 def("pause", {
   label: (g, p, id) => PAUSE[id]?.name, cat: "leben",

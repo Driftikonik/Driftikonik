@@ -72,7 +72,8 @@ const fresh = () => {
   ok(!C.buyCar(g, "kompakt").error && C.activeCar(g.player)?.model === "kompakt", "Gebrauchtwagen gekauft");
   C.addKm(g, 2.5);
   const m0 = g.player.money;
-  E.endDay(g);
+  // nur die Autokosten (endDay enthält zufällige Ereignisse mit Geldgewinnen)
+  C.carDaily(g);
   ok(g.player.money < m0 && g.player.carKmToday === 0, "Sprit und Steuer abgerechnet");
   E.setRank(g, g.player, 9, { force: true });
   ok(!C.buyCar(g, "staat").error && C.CARS.staat.escort, "Präsidenten-Limousine mit Eskorte übernommen");

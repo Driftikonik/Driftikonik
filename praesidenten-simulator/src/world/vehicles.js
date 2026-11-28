@@ -355,3 +355,64 @@ export function makeSchoolVehicle(model, shadows = true) {
   if (model === "bus") return makeBusVehicle(shadows);
   return makeSchoolCar(shadows);
 }
+
+// ---------------- Hund (folgt der Figur) ----------------
+export function makeDog(shadows = true, color = "#9a6a3c") {
+  const root = new Group();
+  const fur = new MeshStandardMaterial({ color, roughness: 0.85 });
+  const dark = new MeshStandardMaterial({ color: "#3a2a1c", roughness: 0.8 });
+  const body = new Group();
+  body.position.y = 0.42;
+  const torso = new Mesh(new BoxGeometry(0.3, 0.28, 0.66), fur);
+  const chest = new Mesh(new SphereGeometry(0.17, 12, 10), fur);
+  chest.position.set(0, 0.02, 0.27);
+  const head = new Mesh(new BoxGeometry(0.24, 0.22, 0.26), fur);
+  head.position.set(0, 0.2, 0.42);
+  const snout = new Mesh(new BoxGeometry(0.13, 0.1, 0.16), fur);
+  snout.position.set(0, 0.15, 0.6);
+  const nose = new Mesh(new SphereGeometry(0.035, 8, 6), dark);
+  nose.position.set(0, 0.19, 0.68);
+  const ears = [-1, 1].map((sd) => {
+    const e = new Mesh(new BoxGeometry(0.06, 0.13, 0.08), dark);
+    e.position.set(sd * 0.1, 0.33, 0.38);
+    e.rotation.z = sd * 0.25;
+    return e;
+  });
+  const eyes = [-1, 1].map((sd) => {
+    const e = new Mesh(new SphereGeometry(0.022, 6, 5), new MeshStandardMaterial({ color: "#111111", roughness: 0.3 }));
+    e.position.set(sd * 0.065, 0.25, 0.555);
+    return e;
+  });
+  const collar = new Mesh(new BoxGeometry(0.27, 0.05, 0.05), new MeshStandardMaterial({ color: "#c0392b", roughness: 0.5 }));
+  collar.position.set(0, 0.1, 0.36);
+  const tail = new Group();
+  tail.position.set(0, 0.1, -0.33);
+  const tailM = new Mesh(new CylinderGeometry(0.025, 0.04, 0.3, 6), fur);
+  tailM.position.y = 0.12;
+  tailM.rotation.x = -0.5;
+  tail.add(tailM);
+  body.add(torso, chest, head, snout, nose, ...ears, ...eyes, collar, tail);
+  const legs = [
+    [-0.1, 0.24],
+    [0.1, 0.24],
+    [-0.1, -0.24],
+    [0.1, -0.24],
+  ].map(([x, z]) => {
+    const g = new Group();
+    g.position.set(x, 0.36, z);
+    const l = new Mesh(new CylinderGeometry(0.04, 0.035, 0.36, 6), fur);
+    l.position.y = -0.18;
+    g.add(l);
+    root.add(g);
+    return g;
+  });
+  root.add(body);
+  root.userData = { legs, tail, body, len: 0.4, wid: 0.2 };
+  root.traverse((o) => {
+    if (o.isMesh) {
+      o.castShadow = shadows;
+      o.receiveShadow = false;
+    }
+  });
+  return root;
+}

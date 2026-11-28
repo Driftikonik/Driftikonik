@@ -23,6 +23,7 @@ import { activeCar, CARS, addKm } from "../cars.js";
 import { CLASSES as FS_CLASSES } from "../fahrschule.js";
 import { citizenOf } from "../dialogs.js";
 import { TravelMap } from "../game/Travel.jsx";
+import { outfitLook, inJail } from "../extras.js";
 import { say } from "../speech.js";
 import { renoProgress } from "../renovation.js";
 import * as net from "../online/net.js";
@@ -202,7 +203,7 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
   const p = g.player;
   const accent = TIER_COLOR[D.RANKS[p.rank].tier] || TIER_COLOR[0];
   // Aussehen inkl. Geschlecht (Körperbau) und Alter (Größe, Haarfarbe im Alter)
-  const look = { ...(p.look || lookFor(p.vorname + p.nachname)), gender: p.gender || "m", alter: p.alter ?? 30 };
+  const look = outfitLook(p, { ...(p.look || lookFor(p.vorname + p.nachname)), gender: p.gender || "m", alter: p.alter ?? 30 });
 
   const go = (nav) => {
     if (!nav) return;
@@ -383,6 +384,7 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
     world.setRally(rallySpec(gRef.current));
     world.setCar(carSpec(gRef.current.player), gRef.current.world?.car);
     world.setNpcFlags(npcFlags(gRef.current));
+    world.setCompanions({ pet: gRef.current.player.pet, guards: gRef.current.player.bodyguards });
     world.setGhost(ghostRef.current);
     for (const r of net.netState.get().players) world.upsertRemote(r.id, r.name, r.look, r.rank);
     world.city.setPosters(posterList(gRef.current));
@@ -591,6 +593,43 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
   useEffect(() => {
     worldRef.current?.setPlayer({ rank: p.rank, look, accent });
   }, [p.rank, accent, JSON.stringify(look)]);
+  // Hund und Leibwächter in der Stadt
+  useEffect(() => {
+    worldRef.current?.setCompanions({ pet: p.pet, guards: p.bodyguards });
+  }, [p.pet?.kind, !!p.bodyguards]);
+  // Selfie-Modus: Kamera vor das Gesicht, Foto auf Klipp posten oder speichern
+  const [selfie, setSelfie] = useState(false);
+  const [photo, setPhoto] = useState(null);
+  const startSelfie = () => {
+    if (worldRef.current?.setSelfie(true)) {
+      setSelfie(true);
+      sfx?.("tap");
+    } else toast({ msg: "Selfies gehen nur draußen zu Fuß.", tone: "neutral" });
+  };
+  const endSelfie = () => {
+    worldRef.current?.setSelfie(false);
+    setSelfie(false);
+    setPhoto(null);
+  };
+  const shoot = () => {
+    const url = worldRef.current?.snapshot();
+    sfx?.("tap");
+    if (url) setPhoto(url);
+  };
+  const postSelfie = () => {
+    const r = run((d) => {
+      const P = d.player;
+      if (d.today.selfie) return { error: "Heute schon ein Selfie gepostet." };
+      d.today.selfie = true;
+      const gain = Math.round(15 + (P.followers || 0) * 0.01 + (P.beliebtheit || 0) * 1.5 + Math.random() * 40);
+      P.followers = (P.followers || 0) + gain;
+      P.psyche = Math.min(100, (P.psyche || 0) + 2);
+      return { gain };
+    });
+    if (r?.error) toast({ msg: r.error, tone: "neutral" });
+    else if (r) toast({ title: "Auf Klipp gepostet", msg: `+${r.gain} Follower für dein Selfie aus Kesselbach.`, tone: "good" });
+    endSelfie();
+  };
   // Uhrzeit aus dem Spielstand übernehmen (neuer Tag = 7 Uhr, Aktionen kosten Zeit)
   useEffect(() => {
     const w = worldRef.current;
@@ -680,6 +719,33 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
         </div>
       )}
       {travel && <TravelMap mode={travel.mode} from={travel.from} stopName={travel.stop != null ? L.BUS_STOPS[travel.stop]?.name : null} onPick={doTravel} onClose={() => setTravel(null)} onMode={(m) => setTravel((t) => t && { ...t, mode: m })} />}
+      {selfie && !photo && (
+        <div className="w-selfie-bar" id="w-selfie-bar">
+          <button className="w-shutter" onClick={shoot} id="w-shutter" aria-label="Foto aufnehmen" />
+          <Btn small kind="ghost" onClick={endSelfie} id="w-selfie-close">
+            Fertig
+          </Btn>
+        </div>
+      )}
+      {photo && (
+        <div className="w-selfie-prev" id="w-selfie-prev">
+          <div className="grid gap-3 justify-items-center">
+            <img src={photo} alt="Dein Selfie in Kesselbach" />
+            <div className="flex gap-2">
+              <Btn onClick={postSelfie} id="w-selfie-post">
+                Auf Klipp posten
+              </Btn>
+              <a className="btn btn-ghost" href={photo} download="selfie-kesselbach.jpg" id="w-selfie-save">
+                Speichern
+              </a>
+              <Btn kind="ghost" onClick={() => setPhoto(null)}>
+                Nochmal
+              </Btn>
+            </div>
+          </div>
+        </div>
+      )}
+      {inJail(g) && <div className="jail-banner" id="jail-banner">JVA Kesselbach · bis Tag {p.jail.until} · Kaution im Handy unter „Action“</div>}
       {flying && (
         <button className="w-prolog" id="w-prolog" onClick={() => worldRef.current?.skipFlyover()}>
           Willkommen in Kesselbach · Tippen zum Überspringen
@@ -702,6 +768,11 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
         <span className="w-chip w-zone" id="w-zone">
           <Icon name={inside ? "building" : "globe"} size={12} /> {inside ? hud.zone : hud.zone}
         </span>
+        {!inside && !driving && (
+          <button className="w-chip" onClick={startSelfie} id="w-selfie" aria-label="Selfie-Modus">
+            <Icon name="video" size={12} /> Selfie
+          </button>
+        )}
         <div className="w-btns">
           {topButtons}
           {fsOk && (

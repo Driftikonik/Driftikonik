@@ -39,6 +39,7 @@ import { mainMission, dailyGoals, focusObjective, openGoal } from "./missions.js
 import { lifeStatus, ageUp } from "./life.js";
 import { ShopPanel } from "./game/ShopPanel.jsx";
 import * as LY from "./world/layout.js";
+import { loginStreak, checkAchievements, pendingAchievements } from "./extras.js";
 import { FahrschuleModal, TheoryExam, DriveOverlay } from "./screens/Fahrschule.jsx";
 import { finishDrive, INSTRUCTOR, examSheet, CLASSES as FS_CLASSES } from "./fahrschule.js";
 import { BgForm } from "./screens/BgForm.jsx";
@@ -216,6 +217,7 @@ export default function App({ initial }) {
       }
       const r = run((d) => {
         const res = doAction(d, id, arg);
+        if (!res.error) res.trophies = checkAchievements(d);
         // Jede Aktion kostet Zeit; Ausgangspunkt ist die aktuelle Uhrzeit in der Stadt
         if (!res.error) d.clock = round1(Math.max(clockOf(d), worldClock.hours || 0) + actionHours(id, arg));
         if (!res.error && miniScore != null) {
@@ -234,6 +236,7 @@ export default function App({ initial }) {
         playSfx(r.sfx || (r.tone === "bad" ? "fail" : "tap"));
         // Figuren sprechen ihre Antwort laut aus (Stimmlage nach Geschlecht und Alter)
         if (r.say) say(r.say.text, voiceFor(r.say));
+        for (const a of r.trophies || []) setTimeout(() => toast({ title: "🏆 Erfolg freigeschaltet", msg: `${a.name} – ${a.desc}`, tone: "good", ms: 4200 }), 600);
       }
       return r;
     },
@@ -258,7 +261,7 @@ export default function App({ initial }) {
       // online: Cloud-Spielstand (gedrosselt) und Statistik für den Anti-Cheat
       if (net.isOnline()) {
         net.cloudSave(g);
-        net.publishStats(g.player);
+        net.publishStats({ ...g.player, trophiesRef: g.trophies });
       }
     }, 500);
     return () => clearTimeout(t);
@@ -555,6 +558,25 @@ export default function App({ initial }) {
       say(P.hunger < 25 ? "Tipp: Dein Magen knurrt. Ein belegtes Brötchen an der Bäckerei, eine Brezel am Kiosk oder ein Riegel aus dem Automaten an der Haltestelle helfen sofort." : "Tipp: Du bist erschöpft. Ein Kaffee aus dem Automaten oder ein Nickerchen auf einer Bank im Park gibt dir neue Energie.", "sprecher", { queue: true });
     }
   }, [g?.player?.energie, g?.player?.hunger, screen, loading]);
+  // Erfolge: nach jeder Änderung am Spielstand (gebündelt) prüfen und feiern
+  useEffect(() => {
+    if (!g || screen !== "game" || loading) return;
+    const t = setTimeout(() => {
+      if (!gref.current || !pendingAchievements(gref.current)) return;
+      const fresh = run((d) => checkAchievements(d)) || [];
+      fresh.slice(0, 3).forEach((a, i) => setTimeout(() => toast({ title: "🏆 Erfolg freigeschaltet", msg: `${a.name} – ${a.desc}`, tone: "good", ms: 4200 }), i * 900));
+      if (fresh.length) playSfx("levelup");
+    }, 1200);
+    return () => clearTimeout(t);
+  }, [g, screen, loading]);
+  // Anmelde-Serie: einmal pro Kalendertag Bonus
+  const streakDone = useRef(false);
+  useEffect(() => {
+    if (screen !== "game" || loading || !g || streakDone.current) return;
+    streakDone.current = true;
+    const r = run((d) => loginStreak(d));
+    if (r) setTimeout(() => toast({ title: `Anmelde-Serie: ${r.n} Tag${r.n === 1 ? "" : "e"}`, msg: `Willkommen zurück! Bonus: ${r.reward} €.`, tone: "good", ms: 3600 }), 1500);
+  }, [screen, loading, !!g]);
   const prevGoal = useRef(null);
   useEffect(() => {
     if (!mission || screen !== "game") return;

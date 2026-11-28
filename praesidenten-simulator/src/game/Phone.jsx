@@ -16,6 +16,7 @@ import { PostTab } from "../screens/Post.jsx";
 import { KlippApp } from "./KlippApp.jsx";
 import { NetworkApp, GarageApp, FamilyApp } from "./Apps.jsx";
 import { OnlineApp, SupportApp } from "./OnlineApps.jsx";
+import { WardrobeApp, PetApp, EmpireApp, MarketsApp, MediaApp, TrophyApp, ActionApp } from "../screens/Extras.jsx";
 import { CHAPTERS, WORKPLACE } from "../missions.js";
 import { useWorldStatus } from "./status.js";
 import { useSecretTaps, TIER_RING } from "./Hud.jsx";
@@ -45,12 +46,19 @@ function appList(g) {
     { id: "netzwerk", label: "Netzwerk", icon: "share", color: "#c08a3e", tab: "netzwerk", badge: g.pending.filter((x) => x.ev === "netz_gefallen").length },
     { id: "garage", label: "Garage", icon: "car", color: "#5d7f9e", tab: "garage" },
     { id: "fahrschule", label: "Fahrschule", icon: "steer", color: "#e7a33c", tab: "leben", sub: "fahrschule" },
+    { id: "kleidung", label: "Kleidung", icon: "shirt", color: "#c8453a", tab: "kleidung" },
+    { id: "haustier", label: "Haustier", icon: "paw", color: "#b98f6b", tab: "haustier" },
+    { id: "imperium", label: "Imperium", icon: "building", color: "#2f5fa8", tab: "imperium" },
+    { id: "maerkte", label: "Märkte", icon: "gavel", color: "#8a6d3b", tab: "maerkte" },
+    { id: "bote", label: "Bote & FM", icon: "music", color: "#5a6b7f", tab: "bote" },
+    { id: "erfolge", label: "Erfolge", icon: "trophy", color: "#e7c463", tab: "erfolge", badge: 0 },
+    { id: "action", label: "Action", icon: "shield", color: "#d0464a", tab: "action", badge: (p.wanted || 0) + (p.jail ? 1 : 0) },
     { id: "familie", label: "Familie", icon: "crown", color: "#b56fd1", tab: "familie" },
     { id: "online", label: "Online", icon: "wifi", color: "#2fa0c8", tab: "online" },
     { id: "support", label: "Support", icon: "chat", color: "#7a8699", tab: "support" },
   ];
 }
-const TITLES = { leben: "Leben", amt: null, staat: "Staat", welt: "Welt", post: "Post", missionen: "Missionen", klipp: "Klipp", netzwerk: "Netzwerk", garage: "Garage", familie: "Familie & Dynastie", online: "Online-Modus", support: "Support" };
+const TITLES = { kleidung: "Kleiderschrank", haustier: "Haustier", imperium: "Imperium", maerkte: "Flohmarkt · Pfandhaus · Auktionen", bote: "Kesselbacher Bote · Kesselbach FM", erfolge: "Erfolge", action: "Action", leben: "Leben", amt: null, staat: "Staat", welt: "Welt", post: "Post", missionen: "Missionen", klipp: "Klipp", netzwerk: "Netzwerk", garage: "Garage", familie: "Familie & Dynastie", online: "Online-Modus", support: "Support" };
 const DOCK = [
   ["stadt", "Stadt", "globe"],
   ["leben", "Leben", "home"],
@@ -235,6 +243,13 @@ export function Phone({ open, app, onApp, onHome, onClose, mission, dailies, foc
         {app === "familie" && <FamilyApp />}
         {app === "online" && <OnlineApp />}
         {app === "support" && <SupportApp />}
+        {app === "kleidung" && <div className="stack"><WardrobeApp /></div>}
+        {app === "haustier" && <div className="stack"><PetApp /></div>}
+        {app === "imperium" && <div className="stack"><EmpireApp /></div>}
+        {app === "maerkte" && <div className="stack"><MarketsApp /></div>}
+        {app === "bote" && <div className="stack"><MediaApp /></div>}
+        {app === "erfolge" && <div className="stack"><TrophyApp /></div>}
+        {app === "action" && <div className="stack"><ActionApp /></div>}
         {app && (
           <footer className="credits-foot">
             {D.GAME_TITLE} · Spieleentwickler: <b>{D.DEVELOPER}</b> · v{D.VERSION}
