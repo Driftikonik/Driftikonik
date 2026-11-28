@@ -618,7 +618,7 @@ function treelineGeometry(r, h, seg, seed) {
     // Kronen in Baumgröße (≈5–11 m breit), sanfte Wellen, vereinzelt schmale Nadelbaumspitzen
     let k = 0.66 + 0.1 * Math.sqrt(Math.abs(Math.sin(a * 70 + ph[0]))) + 0.08 * Math.sqrt(Math.abs(Math.sin(a * 150 + ph[1]))) + 0.06 * Math.sin(a * 9 + ph[2]);
     const sp = Math.sin(a * 110 + ph[3]);
-    if (sp > 0.95) k += (sp - 0.95) * 4.5;
+    if (sp > 0.94) k += (sp - 0.94) * 3.2;
     if (i === seg) k = pos[1] / h; // Naht schließen
     const cx = Math.cos(a) * r, cz = Math.sin(a) * r;
     pos.push(cx, -0.3, cz, cx, k * h - 0.3, cz);

@@ -19,7 +19,7 @@ import { CityFX } from "./fx3d.js";
 import { makeCar, makeBike, flashLights } from "./vehicles.js";
 
 export const QUALITY = {
-  hoch: { pr: 2, shadows: true, shadowSize: 4096, cars: 14, trees: 160, crowd: 14, aa: true, tex: 512, post: true, env: true },
+  hoch: { pr: 2, shadows: true, shadowSize: 4096, cars: 14, trees: 160, crowd: 14, aa: true, tex: 512, post: true, env: true, ao: true },
   mittel: { pr: 1.5, shadows: true, shadowSize: 2048, cars: 10, trees: 120, crowd: 8, aa: true, tex: 256, env: true },
   niedrig: { pr: 1, shadows: false, shadowSize: 0, cars: 6, trees: 80, crowd: 4, aa: false, tex: 192 },
 };
@@ -170,7 +170,7 @@ export class CityWorld {
     }
     this.camTarget = new Vector3();
     // Post-Processing (Bloom + ACES) nur auf „Hoch“
-    this.post = this.q.post ? new PostFX(this.renderer, this.scene, this.camera, { samples: this.q.aa ? 4 : 0 }) : null;
+    this.post = this.q.post ? new PostFX(this.renderer, this.scene, this.camera, { samples: this.q.aa ? 4 : 0, ao: !!this.q.ao && !this.showcase }) : null;
     this.fpsAvg = 60;
     this.buildWaypoint();
     this.applyLight();
@@ -1082,6 +1082,10 @@ export class CityWorld {
       this.renderer.setPixelRatio(pr);
       this.resize();
     }
+    // reicht selbst die kleinste Auflösung nicht: teure Umgebungsverdeckung abschalten
+    if (pr <= this.prBase * 0.5 + 0.001 && this.fpsAvg < 30) this.slowTicks = (this.slowTicks || 0) + 1;
+    else this.slowTicks = 0;
+    if (this.slowTicks >= 4 && this.post?.ao) this.post.disableAO();
   }
   render() {
     const sc = this.mode === "interior" && this.iscene ? this.iscene : this.scene;

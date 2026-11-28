@@ -11,6 +11,7 @@ import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 
 // Himmel für die Spiegelungen: Verlauf, Sonne, warmer Boden
@@ -69,8 +70,25 @@ export function resetRoomEnvironment() {
 }
 
 // Post-Processing nur auf „Hoch“: Bloom + Filmic-Tonemapping
+// Umgebungsverdeckung (GTAO) in halber Auflösung: Kontaktschatten in Ecken, an
+// Hauswänden, unter Bänken und Autos. Durchsichtiges, Alpha-Laub und unbeleuchtete
+// Effektflächen zählen nicht mit (sonst eckige Flecken um Blattkarten).
+class CityAO extends GTAOPass {
+  setSize(w, h) {
+    super.setSize(Math.max(1, w >> 1), Math.max(1, h >> 1));
+  }
+  overrideVisibility() {
+    const cache = this._visibilityCache;
+    this.scene.traverse((o) => {
+      cache.set(o, o.visible);
+      const m = o.material;
+      if (o.isPoints || o.isLine || o.isSprite || (m && !Array.isArray(m) && (m.transparent || m.alphaTest > 0 || m.isMeshBasicMaterial || m.isShaderMaterial))) o.visible = false;
+    });
+  }
+}
+
 export class PostFX {
-  constructor(renderer, scene, camera, { samples = 4 } = {}) {
+  constructor(renderer, scene, camera, { samples = 4, ao = false } = {}) {
     const size = renderer.getDrawingBufferSize(new Vector2());
     const rt = new WebGLRenderTarget(size.x, size.y, { type: HalfFloatType, samples });
     this.composer = new EffectComposer(renderer, rt);
@@ -78,8 +96,19 @@ export class PostFX {
     this.bloom = new UnrealBloomPass(new Vector2(size.x / 2, size.y / 2), 0.45, 0.55, 0.92);
     this.output = new OutputPass();
     this.composer.addPass(this.renderPass);
+    if (ao) {
+      this.ao = new CityAO(scene, camera, size.x >> 1, size.y >> 1, {}, { radius: 1.6, distanceExponent: 1.0, thickness: 2.0, scale: 1.45, samples: 12, distanceFallOff: 1.0, screenSpaceRadius: false }, { lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 4, samples: 12 });
+      this.ao.blendIntensity = 1.0;
+      this.composer.addPass(this.ao);
+    }
     this.composer.addPass(this.bloom);
     this.composer.addPass(this.output);
+  }
+  disableAO() {
+    if (!this.ao) return;
+    this.composer.removePass(this.ao);
+    this.ao.dispose?.();
+    this.ao = null;
   }
   setSize(w, h, pr) {
     this.composer.setPixelRatio(pr);
@@ -89,6 +118,10 @@ export class PostFX {
   render(scene, camera, night = 0, dt = 0.016) {
     this.renderPass.scene = scene;
     this.renderPass.camera = camera;
+    if (this.ao) {
+      this.ao.scene = scene;
+      this.ao.camera = camera;
+    }
     this.bloom.strength = 0.16 + night * 0.38;
     this.bloom.threshold = 0.92 - night * 0.12;
     this.composer.render(dt);
@@ -97,6 +130,7 @@ export class PostFX {
     this.composer.renderTarget1?.dispose();
     this.composer.renderTarget2?.dispose();
     this.bloom.dispose?.();
+    this.ao?.dispose?.();
     this.output.dispose?.();
   }
 }

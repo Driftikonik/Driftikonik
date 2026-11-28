@@ -7,6 +7,7 @@ import {
   MeshLambertMaterial, MeshBasicMaterial, InstancedMesh, Object3D, Color, DoubleSide, AdditiveBlending,
 } from "three";
 import { surface, metal, paint, glass } from "./materials.js";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import * as L from "./layout.js";
 import { facade, textTexture, posterTexture, rng, hash, glowTexture, beamTexture } from "./textures.js";
 import { makeWaterMaterial, updateWater, makeWaterPBR, updateWaterPBR } from "./water.js";
@@ -691,24 +692,43 @@ export class City {
       pts.push([L.LAKE.x + Math.cos(a) * (L.LAKE.r + 3.2), L.LAKE.z + Math.sin(a) * (L.LAKE.r + 3.2), -a + Math.PI / 2]);
     }
     for (const x of [-7, 7]) pts.push([x, -47, 0]);
-    const seats = new InstancedMesh(new BoxGeometry(1.8, 0.1, 0.5), lam("#8a5a34"), pts.length);
-    const backs = new InstancedMesh(new BoxGeometry(1.8, 0.45, 0.08), lam("#8a5a34"), pts.length);
-    const legs = new InstancedMesh(new BoxGeometry(1.7, 0.45, 0.08), lam("#3a3f47"), pts.length);
+    // Parkbank: Holzlatten (Sitz und geneigte Lehne), gusseiserne Seitenwangen mit Armlehne
+    const part = (w, h, d, x, y, z, rx = 0) => {
+      const g = new BoxGeometry(w, h, d);
+      if (rx) g.rotateX(rx);
+      g.translate(x, y, z);
+      return g.toNonIndexed();
+    };
+    const wood = [];
+    for (let i = 0; i < 4; i++) wood.push(part(1.8, 0.035, 0.1, 0, 0.45, -0.17 + i * 0.115));
+    for (let i = 0; i < 3; i++) wood.push(part(1.8, 0.085, 0.03, 0, 0.6 + i * 0.12, -0.27 - i * 0.025, -0.2));
+    const iron = [];
+    for (const sx of [-0.8, 0.8]) {
+      iron.push(part(0.05, 0.44, 0.05, sx, 0.22, 0.17));
+      iron.push(part(0.05, 0.9, 0.05, sx, 0.45, -0.25, -0.12));
+      iron.push(part(0.05, 0.05, 0.46, sx, 0.42, -0.04));
+      iron.push(part(0.055, 0.04, 0.48, sx, 0.66, -0.02));
+      iron.push(part(0.05, 0.22, 0.05, sx, 0.55, 0.18));
+    }
+    const strip = (g) => {
+      for (const k of Object.keys(g.attributes)) if (!["position", "normal", "uv"].includes(k)) g.deleteAttribute(k);
+      return g;
+    };
+    const woodGeo = mergeGeometries(wood.map(strip));
+    const ironGeo = mergeGeometries(iron.map(strip));
+    const seats = new InstancedMesh(woodGeo, this.pmat("wood", 1, 0.2, { color: "#b07a4c" }), pts.length);
+    const frames = new InstancedMesh(ironGeo, metal("#2b2f35", { roughness: 0.55, metalness: 0.6 }), pts.length);
     const o = new Object3D();
     pts.forEach(([x, z, r], i) => {
       o.rotation.set(0, r, 0);
-      o.position.set(x, 0.48, z);
+      o.position.set(x, 0, z);
       o.updateMatrix();
       seats.setMatrixAt(i, o.matrix);
-      o.position.set(x - Math.sin(r) * 0.22, 0.78, z - Math.cos(r) * 0.22);
-      o.updateMatrix();
-      backs.setMatrixAt(i, o.matrix);
-      o.position.set(x, 0.23, z);
-      o.updateMatrix();
-      legs.setMatrixAt(i, o.matrix);
+      frames.setMatrixAt(i, o.matrix);
     });
-    for (const m of [seats, backs, legs]) {
+    for (const m of [seats, frames]) {
       m.castShadow = this.q.shadows;
+      m.receiveShadow = this.q.shadows;
       this.group.add(m);
     }
   }

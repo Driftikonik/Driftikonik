@@ -40,6 +40,8 @@ await page.addStyleTag({ content: ".chapter-banner, .banner-chapter { display: n
 const W = (src, a) => page.evaluate(([s, a]) => new Function("w", "a", s)(window.__praesimWorld, a), [src, a]);
 // feste Auflösung (Software-Renderer ist langsam, die dynamische Auflösung würde sonst herunterregeln)
 await W("w.fixedRes = true; w.renderer.setPixelRatio(w.prBase); w.resize();");
+// AODEBUG=1: nur den entrauschten AO-Puffer zeigen (zum Einstellen)
+if (process.env.AODEBUG) await W("if (w.post && w.post.ao) w.post.ao.output = 5;");
 const views = [
   { n: "strasse", x: 12, z: -3, ry: 0.55, yaw: Math.PI + 0.55, pitch: 0.22, dist: 9 },
   { n: "rathaus", x: 18, z: -1.5, ry: 0, yaw: Math.PI, pitch: 0.18, dist: 11 },
@@ -57,7 +59,10 @@ for (const hour of HOURS) {
   for (const v of views) {
     if (ONLY.length && !ONLY.includes(v.n)) continue;
     await W("w.setClock(a.h); w.teleport(a.x, a.z, a.ry); w.yaw = a.yaw; w.pitch = a.pitch; w.dist = a.dist; w.camDist = a.dist; w.snapCamera(); w.manualCam = 99; w.debugCam = a.cam || null;", { ...v, h: hour });
-    await page.waitForTimeout(1400);
+    // warten, bis mindestens zwei Bilder mit der neuen Uhrzeit gerendert sind
+    await W("w._shotT = w.time;");
+    await page.waitForFunction(() => window.__praesimWorld.time > window.__praesimWorld._shotT + 0.1, null, { timeout: 120000 }).catch(() => {});
+    await page.waitForTimeout(600);
     const s = await W("const i = w.frameInfo || w.renderer.info.render; return { calls: i.calls, tris: i.triangles };");
     stats.push({ view: v.n, hour, ...s });
     await page.screenshot({ path: path.join(OUT, `${PHONE ? "phone-" : ""}${Q}-${v.n}-${process.env.HOURS ? "h" + hour : hour < 18 ? "tag" : "nacht"}${process.env.WEATHER ? "-" + process.env.WEATHER : ""}.png`) });

@@ -279,9 +279,10 @@ await phone.waitForSelector("#promo", { timeout: 5000 }).catch(() => errors.push
 await phone.waitForTimeout(800);
 await shot(phone, "w9-phone-befoerderung");
 await phone.click("#promo-ok");
-await phone.waitForSelector("#chapter-banner", { timeout: 15000 }).catch(() => errors.push("Kapitel-Einblendung fehlt"));
-const ch = await phone.textContent("#chapter-banner").catch(() => "");
-if (!ch.includes("Der erste Job")) errors.push("Falsches Kapitel: " + ch.slice(0, 60));
+// Text gleich beim Erscheinen prüfen (die Einblendung verschwindet nach ein paar Sekunden wieder)
+const ch = await phone.waitForFunction(() => document.querySelector("#chapter-banner")?.textContent || "", null, { timeout: 15000 }).then((h) => h.jsonValue()).catch(() => null);
+if (ch === null) errors.push("Kapitel-Einblendung fehlt");
+else if (!ch.includes("Der erste Job")) errors.push("Falsches Kapitel: " + ch.slice(0, 60));
 await phone.close();
 
 // ---- PC ----
