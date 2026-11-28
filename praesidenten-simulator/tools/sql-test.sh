@@ -11,6 +11,7 @@ as() { if [ "$(id -u)" = 0 ]; then su postgres -s /bin/bash -c "$*"; else bash -
 as "$BIN/initdb -D $PGDATA -A trust -U postgres >/dev/null"
 as "$BIN/pg_ctl -D $PGDATA -o '-k $WORK -p 55432 -c listen_addresses=' -l $WORK/log.txt start >/dev/null"
 trap 'as "$BIN/pg_ctl -D $PGDATA stop -m fast >/dev/null"; [ "$AUTO" = 1 ] && rm -rf "$WORK"' EXIT
+export PGOPTIONS="-c client_min_messages=warning"
 P="psql -h $WORK -p 55432 -U postgres -v ON_ERROR_STOP=1 -q"
 $P -c "create database t;" 
 $P -d t -f "$ROOT/tools/supabase-stub.sql"

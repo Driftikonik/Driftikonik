@@ -187,7 +187,10 @@ export default function App({ initial }) {
     return res;
   }, []);
   // Nur für automatische Tests (localStorage „praesim-test“): Zugriff auf den Spielzustand
-  if (store.get("praesim-test")) window.__praesimRun = run;
+  if (store.get("praesim-test")) {
+    window.__praesimRun = run;
+    window.__praesimNet = net;
+  }
   const act = useCallback(
     (id, arg, miniScore) => {
       // Nebenjobs: zuerst das 10-Sekunden-Minispiel, dann die eigentliche Aktion mit Bonus
@@ -291,7 +294,8 @@ export default function App({ initial }) {
   useEffect(() => {
     const onAdmin = (e) => {
       run((d) => applyAdminEvent(d, e.detail));
-      if (e.detail.type === "warn") playSfx("alarm");
+      // gekickt oder gebannt: Verbindung trennen (Spielstand bleibt lokal)
+      if (e.detail.type === "kick" || e.detail.type === "ban") net.disconnect();
     };
     const onServer = (e) => {
       const srv = e.detail;

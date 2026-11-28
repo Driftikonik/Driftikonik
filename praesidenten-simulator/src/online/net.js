@@ -93,14 +93,18 @@ export async function connect(p) {
       if (error) throw error;
       user = data.user;
     }
-    const { data: ban } = await withTimeout(sb.from("bans").select("reason, until").eq("user_id", user.id).maybeSingle(), 8000, "Sperrliste");
+    // Der Server muss wirklich antworten (eine gespeicherte Sitzung allein reicht nicht)
+    const srvRes = await withTimeout(sb.from("server_state").select("*").eq("id", 1).maybeSingle(), 8000, "Server");
+    if (srvRes.error) throw new Error(srvRes.error.message || "Server antwortet nicht");
+    const { data: ban, error: banErr } = await withTimeout(sb.from("bans").select("reason, until").eq("user_id", user.id).maybeSingle(), 8000, "Sperrliste");
+    if (banErr) throw new Error(banErr.message);
     if (ban && (!ban.until || new Date(ban.until) > new Date())) {
       set({ mode: "banned", reason: `Gesperrt: ${ban.reason || "Verstoß gegen die Regeln"}`, banned: ban, userId: user.id });
       await disconnect(true);
       return state;
     }
     const { data: adm } = await sb.from("admins").select("user_id").eq("user_id", user.id).maybeSingle();
-    const { data: srv } = await sb.from("server_state").select("*").eq("id", 1).maybeSingle();
+    const srv = srvRes.data;
     set({ userId: user.id, isAdmin: !!adm, server: srv || null });
     subscribeWorld(user.id);
     subscribeDb(user.id);
@@ -212,10 +216,10 @@ export async function cloudLoad() {
   return { ok: !error && !!data, data: data?.data || null, at: data?.updated_at, reason: error?.message || (!data ? "Kein Cloud-Spielstand" : null) };
 }
 let lastStats = 0;
-export function publishStats(p) {
-  if (!isOnline() || Date.now() - lastStats < 20000) return;
+export function publishStats(p, force = false) {
+  if (!isOnline() || (!force && Date.now() - lastStats < 20000)) return Promise.resolve();
   lastStats = Date.now();
-  sb.from("player_stats").upsert({ user_id: state.userId, name: `${p.vorname} ${p.nachname}`.slice(0, 40), rank: p.rank, money: Math.round(p.money), followers: Math.round(p.followers), updated_at: new Date().toISOString() }).then(() => {}, () => {});
+  return sb.from("player_stats").upsert({ user_id: state.userId, name: `${p.vorname} ${p.nachname}`.slice(0, 40), rank: p.rank, money: Math.round(p.money), followers: Math.round(p.followers), updated_at: new Date().toISOString() }).then(() => {}, () => {});
 }
 export function postClip(clip) {
   if (!isOnline()) return;

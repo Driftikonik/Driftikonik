@@ -27,6 +27,7 @@ const must = async (sel, label, timeout = 15000) => page.waitForSelector(sel, { 
 const saved = (cond, label) => page.waitForFunction((c) => new Function("s", "return " + c)(JSON.parse(localStorage.getItem("praesim-save-v3"))), cond, { timeout: 8000 }).then(() => true).catch(() => (errors.push(label), false));
 const tp = (x, z, ry = 0) => W("w.teleport(a[0], a[1], a[2]); w.snapCamera();", [x, z, ry]);
 const closeModal = async () => {
+  if (!(await vis(".modal-back"))) return;
   await page.keyboard.press("Escape");
   await page.waitForTimeout(250);
   if (await vis(".modal-back")) await page.locator('.modal-back button[aria-label="Schließen"]').first().click().catch(() => {});
@@ -114,9 +115,9 @@ await page.waitForFunction(() => document.querySelector("#world3d")?.dataset.mod
 
 step("Gespräch mit einem Mitspieler");
 // einen Mitspieler auf einen freien Gehweg stellen (an Türen hat der Eingang Vorrang)
-const bot = await W("for (const [id, n] of w.npcs) if (!w.hiddenNpc.has(id) && !n.sick) { n.path = []; n.wait = 60; n.mesh.visible = true; n.mesh.position.set(6, 0, 20); return { id, x: 6, z: 20 }; } return null;");
+const bot = await W("for (const [id, n] of w.npcs) if (!w.hiddenNpc.has(id) && !n.sick) { n.path = []; n.wait = 60; n.mesh.visible = true; n.mesh.position.set(5.2, 0, 20); return { id, x: 5.2, z: 20 }; } return null;");
 if (bot) {
-  await tp(bot.x + 1.3, bot.z + 0.3, -Math.PI / 2);
+  await tp(bot.x, bot.z + 1.3, Math.PI);
   await page.waitForTimeout(600);
   if (await vis("#w-talk-bot")) {
     await page.click("#w-talk-bot");
@@ -145,7 +146,10 @@ for (let i = 0; i < 4; i++) {
   await page.waitForTimeout(1300);
 }
 await must("#press-headline", "Schlagzeile");
+const headline = (await page.textContent("#press-headline").catch(() => "")).trim();
 await page.click("#press-done").catch(() => {});
+await page.waitForFunction((h) => (JSON.parse(localStorage.getItem("praesim-save-v3")).news || []).some((n) => n.text === h), headline, { timeout: 8000 }).catch(() => errors.push("Schlagzeile der Pressekonferenz fehlt in den News: " + headline));
+if (!(await save()).today?.presse_konferenz) errors.push("Pressekonferenz nicht gezählt");
 
 step("Wahlkampf auf dem Marktplatz");
 await tp(-58, 56, 0);
@@ -181,6 +185,10 @@ await run("d.player.housing = 'sanierung'; d.player.reno = { strom: 0, heizung: 
 await page.waitForTimeout(700);
 const site = await W("return w.city.homeHousing");
 if (site !== "sanierung") errors.push("Baustelle wird außen nicht gezeigt");
+// Außen messbar: Teile des Hauses, Container-Kollision, Fassadenfarbe
+const ext = () => W("const g = w.city.home.grp; let n = 0; g.traverse(() => n++); return { n, container: w.city.colliders.some((c) => c.id === 'container'), net: g.children.some((c) => c.material && c.material.opacity === 0.28) };");
+const ext0 = await ext();
+if (!ext0.container || !ext0.net) errors.push("Baustelle ohne Container oder Gerüstnetz: " + JSON.stringify(ext0));
 await tp(-18, 35.8, Math.PI);
 await shot("f7-baustelle");
 await must("#w-enter", "Haustür");
@@ -207,9 +215,43 @@ else {
   const label = await W("return w.room.points.find((x) => x.id === 'sicherung').label");
   if (!/63/.test(label)) errors.push("Innenraum zeigt neuen Fortschritt nicht: " + label);
   await shot("f9-innenraum");
+  // Innen messbar: Licht gedimmt solange Elektrik fehlt, Wandfarbe, Dielenboden
+  const in0 = await W("return { dim: w.room.dim ?? 1, wall: '#' + w.room.walls[0].mesh.material.color.getHexString(), meshes: w.room.group.children.length }");
+  if (!(in0.dim < 1)) errors.push("Baustelle innen nicht gedimmt (Elektrik unfertig)");
+  // Handwerker erledigen den Rest (wie nach Ablauf ihrer Frist)
+  await run("Object.assign(d.player.reno, { strom: 100, heizung: 100, waende: 100, boden: 100 }); d.player.money = 50000;");
+  await page.waitForTimeout(900);
+  const in1 = await W("return { dim: w.room.dim ?? 1, wall: '#' + w.room.walls[0].mesh.material.color.getHexString(), hasWood: w.room.group.children.some((m) => m.material && m.material.map && m.geometry.parameters && m.geometry.parameters.width > 5 && m.position.y > 0.005 && m.position.y < 0.02) }");
+  if (in1.dim !== 1) errors.push("Licht nach fertiger Elektrik nicht hell");
+  const near = (a, b) => [1, 3, 5].every((i) => Math.abs(parseInt(a.slice(i, i + 2), 16) - parseInt(b.slice(i, i + 2), 16)) <= 3);
+  if (!near(in1.wall, "#b9c9a8") || near(in0.wall, "#b9c9a8")) errors.push(`Wandfarbe ändert sich nicht zu Salbeigrün (${in0.wall} → ${in1.wall})`);
+  if (!in1.hasWood) errors.push("Dielenboden fehlt nach fertigem Boden");
+  const ext1 = await ext();
+  if (ext1.container || ext1.net || !(ext1.n < ext0.n)) errors.push("Außen verschwindet die Baustelle nicht: " + JSON.stringify(ext1));
+  // Möbel kaufen und einziehen über den Renovierungsplaner
+  const mp = await W("const p = w.room.points.find((x) => x.id === 'moebel'); return p && { x: p.x, z: p.z };");
+  await W("w.player.position.set(a.x, 0, a.z); w.snapCamera();", mp);
+  await must("#w-point-nav", "Möbelkatalog-Knopf");
+  await page.click("#w-point-nav");
+  await must("#reno-buy-bett", "Möbelhaus");
+  for (const k of ["bett", "kueche", "sofa", "tv", "pflanze"]) {
+    await page.click(`#reno-buy-${k}`);
+    await page.waitForTimeout(250);
+  }
+  await page.click("#reno-movein");
+  await saved("s.player.housing === 'eigenheim' && s.player.props.some((x) => x.type === 'eigenheim' && x.value === 92000)", "Einziehen ins Eigenheim fehlgeschlagen");
+  await closeModal();
+  await page.waitForTimeout(900);
+  const in2 = await W("return { label: w.room.label, bett: w.room.points.find((x) => x.id === 'bett')?.label, tasks: w.room.points.some((x) => x.id === 'sicherung') }");
+  if (!/Eigenheim/.test(in2.label) || in2.bett !== "Bett" || in2.tasks) errors.push("Eigenheim innen nicht eingerichtet: " + JSON.stringify(in2));
+  await shot("f9b-eigenheim-innen");
 }
 await page.click("#w-exit");
-await page.waitForTimeout(600);
+await page.waitForTimeout(800);
+if ((await W("return w.city.homeHousing")) !== "eigenheim") errors.push("Außen kein Eigenheim nach dem Einzug");
+await tp(-18, 37.5, Math.PI);
+await page.waitForTimeout(500);
+await shot("f9c-eigenheim-aussen");
 
 step("Nebenjob mit Minispiel (Schicht im Getränkemarkt)");
 await run("d.player.rank = 1; d.nation.praesidentId = 'b0'; d.player.flags.schichten = [0,1,2,3,4,5,6]; d.player.energie = 100; d.clock = 10;");

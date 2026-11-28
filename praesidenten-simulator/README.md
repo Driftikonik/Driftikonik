@@ -381,6 +381,8 @@ Das Skript legt an: Cloud-Spielstände (`saves`), Spielerstatistik mit **Anti-Ch
 
 Prüfen lässt sich das Skript lokal mit PostgreSQL 16: `tools/sql-test.sh` (Supabase-Ersatzschema in `tools/supabase-stub.sql`).
 
+`tools/online-test.sh` startet PostgreSQL mit `supabase/setup.sql`, einen lokalen Supabase-Ersatz (`tools/supabase-mock.mjs`: Auth, REST mit Row Level Security, Realtime mit Presence, Broadcast und `postgres_changes`) und zwei Browser-„Geräte“: Spieler A und Admin B. Geprüft werden Anmeldung, Presence, Live-Positionen, Cloud-Spielstand, Adminrechte per Passwort, rote Warnung mit Alarm auf Gerät A, Zuschauerkamera, Teleport, Eilmeldung, Belohnung, Wetter/Stadtfest, globale Wahl (inkl. Sperre doppelter Stimmen), Support-Chat, Anti-Cheat-Trigger, Klipp-Zensur und Trends, Freeze, Ghost-Modus, Wartung mit Cloud-Sicherung, Kick, Bann und der Offline-Fallback. Der Ersatz dient nur zum Testen; im Betrieb verbindet sich das Spiel mit deinem echten Supabase-Projekt.
+
 ---
 
 ## Tests
@@ -390,4 +392,5 @@ node tools/sim.mjs 6 300          # 6 Durchläufe × 300 Spieltage mit Zufallsak
 node tools/features-test.mjs      # neue Systeme ohne Browser (Renovierung, Autos, Dialoge, Presse, Dynastie, Netzwerk, Admin)
 npm run build && npm test         # Browser: Rauchtest (Handy), 3D-Test, Funktions-Test (Fahren, Minispiele, Live-Admin)
 tools/sql-test.sh                 # Supabase-SQL gegen lokales PostgreSQL 16
+tools/online-test.sh              # Online mit zwei Browser-Geräten gegen lokalen Supabase-Ersatz (echtes SQL)
 ```

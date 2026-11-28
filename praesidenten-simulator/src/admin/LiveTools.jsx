@@ -38,7 +38,7 @@ function useTargets() {
   const n = useNet();
   const S = g.server || {};
   const local = [{ id: "p", name: `${fullName(g.player)} (du)`, rank: g.player.rank, kind: "du" }, ...g.bots.map((b) => ({ id: b.id, name: fullName(b), rank: b.rank, kind: "bot", banned: !!S.banned?.[b.id], frozen: !!S.frozen?.[b.id], kicked: S.kicked?.[b.id] === g.day, warnings: b.warnings || 0 }))];
-  const online = n.players.map((x) => ({ id: x.id, name: x.name, rank: x.rank, kind: "online", x: x.x, z: x.z }));
+  const online = n.players.map((x) => ({ id: x.id, name: x.name, rank: x.rank, kind: "online", x: x.x, z: x.z, frozen: !!S.frozen?.[x.id], kicked: S.kicked?.[x.id] === g.day, banned: !!S.banned?.[x.id], warnings: S.warnCount?.[x.id] || 0 }));
   return [...local, ...online];
 }
 function worldPos(id) {
@@ -60,7 +60,8 @@ export function LiveTools({ open, onClose, ghost, setGhost, onSpectate }) {
   // Ein Admin-Ereignis: lokal anwenden (KI/du) und online an alle/Zielspieler senden
   const send = async (type, payload = {}, tgt = target) => {
     const isRemote = targets.find((t) => t.id === tgt)?.kind === "online";
-    if (!isRemote) run((d) => applyAdminEvent(d, { type, payload, target: tgt, byAdmin: true }));
+    // lokal anwenden bzw. (bei Online-Spielern) den Zustand für die Anzeige merken
+    run((d) => applyAdminEvent(d, { type, payload, target: tgt, byAdmin: true }));
     if (online && (tgt === "all" || isRemote)) {
       const r = await net.adminSend(type, payload, tgt);
       if (!r.ok && r.reason) toast({ msg: `Server: ${r.reason}`, tone: "bad" });
@@ -132,7 +133,7 @@ function NewsTool({ send }) {
         <span className="text-[12px] opacity-75">Eilmeldung an alle Bildschirme</span>
         <textarea id="live-news" className="admin-input" rows={2} maxLength={160} value={text} onChange={(e) => setText(e.target.value)} placeholder="z. B. Regierung tritt geschlossen zurück!" />
       </label>
-      <button className="admin-send" onClick={() => text.trim() && (send("news", { text: text.trim() }, "all"), setText(""))} id="live-news-send">
+      <button className="admin-send" onClick={() => { if (!text.trim()) return; send("news", { text: text.trim() }, "all"); net.adminServer({ news: text.trim(), news_at: new Date().toISOString() }); setText(""); }} id="live-news-send">
         <Icon name="megaphone" /> BREAKING NEWS SENDEN
       </button>
       {S.news && <p className="adm-note">Zuletzt: „{S.news.text}“ ({new Date(S.news.at).toLocaleTimeString("de-DE")})</p>}
@@ -197,7 +198,7 @@ function Radar({ targets, sel, onSel }) {
 }
 
 function PoliceTool({ targets, send, online, onSpectate }) {
-  const { g, toast } = useGame();
+  const { g, toast, run } = useGame();
   const [sel, setSel] = useState(null);
   const [reason, setReason] = useState("Verstoß gegen die Spielregeln");
   const S = g.server || {};
@@ -228,7 +229,7 @@ function PoliceTool({ targets, send, online, onSpectate }) {
               <button className="admin-btn" onClick={() => onSpectate(cur.id, cur.name)} id="live-spectate">
                 <Icon name="eye" size={13} /> Zuschauen
               </button>
-              <button className="admin-btn warn" onClick={() => { send("warn", { reason }, cur.id); if (online && cur.kind === "online") net.adminAddWarning(cur.id, reason); }} id="live-warn">
+              <button className="admin-btn warn" onClick={() => { if (cur.kind === "online") { net.adminAddWarning(cur.id, reason); run((d) => { const S = ensureServer(d); S.warnCount[cur.id] = (S.warnCount[cur.id] || 0) + 1; }); } else send("warn", { reason }, cur.id); }} id="live-warn">
                 <Icon name="alert" size={13} /> Rote Warnung
               </button>
               <button className="admin-btn" onClick={() => send(cur.frozen ? "unfreeze" : "freeze", {}, cur.id)} id="live-freeze">
@@ -237,7 +238,7 @@ function PoliceTool({ targets, send, online, onSpectate }) {
               <button className="admin-btn" onClick={() => send("kick", { reason }, cur.id)} id="live-kick">
                 ⏏ Kick
               </button>
-              <button className="admin-btn warn" onClick={async () => { send("ban", { reason }, cur.id); if (online && cur.kind === "online") await net.adminBan(cur.id, reason, 0); toast({ msg: `${cur.name} gebannt.`, tone: "bad" }); }} id="live-ban">
+              <button className="admin-btn warn" onClick={async () => { if (cur.kind === "online") { await net.adminBan(cur.id, reason, 0); run((d) => (ensureServer(d).banned[cur.id] = reason)); } else send("ban", { reason }, cur.id); toast({ msg: `${cur.name} gebannt.`, tone: "bad" }); }} id="live-ban">
                 ⛔ Bann
               </button>
             </div>
@@ -347,7 +348,7 @@ function AntiCheat({ online }) {
 }
 
 function WeatherTool({ send, online }) {
-  const { g } = useGame();
+  const { g, toast } = useGame();
   const go = (type, payload) => {
     send(type, payload, "all");
     if (online) net.adminServer(type === "weather" ? { weather: payload.type } : { event: payload.type === "aus" ? null : payload.type });
@@ -371,6 +372,18 @@ function WeatherTool({ send, online }) {
         ))}
         <button className="admin-btn" onClick={() => go("event", { type: "aus" })} id="ev-aus">Beenden</button>
       </div>
+      {online && (
+        <>
+          <b className="text-[12px] opacity-75">GLOBALE WAHL (ALLE SPIELER)</b>
+          <div className="adm-btnrow">
+            {[["buergermeister", "Bürgermeisterwahl Kesselbach"], ["praesident", "Präsidentschaftswahl"]].map(([o, t]) => (
+              <button key={o} className="admin-btn" onClick={async () => { const r = await net.adminElection(o, t, 24); toast({ msg: r.ok ? `${t} läuft 24 Stunden.` : `Nicht gestartet: ${r.reason}`, tone: r.ok ? "good" : "bad" }); }} id={`elect-${o}`}>
+                {t} starten
+              </button>
+            ))}
+          </div>
+        </>
+      )}
     </div>
   );
 }

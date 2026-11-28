@@ -145,6 +145,8 @@ const SYNTH = {
 };
 
 export function sfx(name) {
+  // Testprotokoll (nur wenn ein Test es anlegt)
+  if (typeof window !== "undefined" && Array.isArray(window.__praesimSfx)) window.__praesimSfx.push(name);
   if (!settings.sound) return;
   const file = assets.sfx?.[name];
   if (file) {
