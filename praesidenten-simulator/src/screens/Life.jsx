@@ -194,7 +194,8 @@ function Food() {
 }
 
 function Housing() {
-  const { g, info } = useGame();
+  const ctx = useGame();
+  const { g, info } = ctx;
   const p = g.player;
   const H = D.HOUSING[p.housing];
   const rp = rentParts(g, p);
@@ -223,9 +224,17 @@ function Housing() {
           })}
         </div>
       </Card>
+      {(p.housing === "sanierung" || p.housing === "eigenheim") && (
+        <Card title={p.housing === "sanierung" ? "Renovierung Lindenweg 7" : "Eigenheim Lindenweg 7"} icon="home" accent>
+          <p className="text-[13px] text-mute mb-2">{p.housing === "sanierung" ? "Elektrik, Heizung, Wände, Boden und Möbel – selbst machen (Minispiel) oder Handwerker beauftragen." : "Saniert und bewohnt. Möbel kannst du jederzeit ergänzen."}</p>
+          <Btn small onClick={() => ctx.openReno?.()} id="btn-reno">
+            <Icon name="home" size={14} /> Renovierung öffnen
+          </Btn>
+        </Card>
+      )}
       <Card title="Eigentum kaufen" icon="key" sub="Bar (Kaufpreis + 10 % Nebenkosten) oder finanziert (20 % Eigenkapital + Nebenkosten, Schufa ≥ 60, festes Einkommen).">
         <div className="grid gap-3">
-          {["etw", "villa"].map((id) => {
+          {["sanierung", "etw", "villa"].filter((id) => id !== p.housing && !(id === "sanierung" && p.housing === "eigenheim")).map((id) => {
             const X = D.HOUSING[id];
             const f = financing(g, p, X.price, false);
             return (

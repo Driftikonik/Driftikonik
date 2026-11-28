@@ -9,6 +9,7 @@ import * as K from "../social.js";
 import * as L from "../world/layout.js";
 import { worldStatus, worldClock } from "./status.js";
 import { clockOf } from "../time.js";
+import { postClip as netPostClip } from "../online/net.js";
 
 // Drehort: Gebäude in der Nähe der letzten Position in der 3D-Stadt
 function placeOf(g) {
@@ -180,7 +181,11 @@ export function KlippApp() {
               disabled={can !== true}
               onClick={() => {
                 const r = doIt((d) => K.postClip(d, { topic, hook, len, loc, hour, sponsored: !!d.social?.deal, label }), K.LENGTHS[len].hours);
-                if (r && !r.error) setLast(r.clip);
+                if (r && !r.error) {
+                  setLast(r.clip);
+                  // online: Beitrag für Trends und Moderation spiegeln
+                  if (r.clip) netPostClip({ id: r.clip.id, title: `${K.TOPICS[r.clip.topic]?.name || "Clip"} · ${g.social?.handle || ""}`, tags: [K.trends(g).hashtag], views: r.clip.views });
+                }
               }}
             >
               <Icon name="video" /> Clip drehen und posten

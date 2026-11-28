@@ -118,6 +118,30 @@ const SYNTH = {
     for (let i = 0; i < 4; i++) tone(620, i * 0.42, 0.4, "sawtooth", 0.18, 980);
   },
   open: () => tone(520, 0, 0.08, "sine", 0.1, 780),
+  // Menge jubelt: Rauschen (Klatschen) + steigende Rufe
+  cheer: () => {
+    for (let i = 0; i < 10; i++) noise(i * 0.09, 0.08, 0.22, 2200 + (i % 3) * 600);
+    noise(0, 1.2, 0.1, 900);
+    [440, 554, 659].forEach((f, i) => tone(f, 0.1 + i * 0.12, 0.5, "triangle", 0.06, f * 1.3));
+  },
+  // Buhrufe: tiefe, fallende Töne
+  boo: () => {
+    noise(0, 1.1, 0.12, 300);
+    [196, 185, 175].forEach((f, i) => tone(f, i * 0.18, 0.7, "sawtooth", 0.07, f * 0.8));
+  },
+  // Hupe und Motor
+  horn: () => {
+    tone(415, 0, 0.32, "square", 0.08);
+    tone(523, 0, 0.32, "square", 0.06);
+  },
+  engine: () => {
+    tone(70, 0, 0.6, "sawtooth", 0.08, 140);
+    noise(0, 0.5, 0.06, 200);
+  },
+  thunder: () => {
+    noise(0, 1.8, 0.4, 90);
+    noise(0.15, 1.2, 0.25, 160);
+  },
 };
 
 export function sfx(name) {

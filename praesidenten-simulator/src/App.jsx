@@ -11,7 +11,11 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import * as D from "./data.js";
 import { fmtEUR, fmtDay, fmtLong } from "./util.js";
 import { newGame, endDay, skipDays, liveTick, rankTitle, fullName } from "./engine.js";
-import { doAction, actionInfo } from "./actions.js";
+import { doAction, actionInfo, canDo } from "./actions.js";
+import { MINI_ACTIONS, miniBonus } from "./minijobs.js";
+import { MiniGame } from "./game/MiniGames.jsx";
+import { RenoPanel } from "./game/RenoPanel.jsx";
+import { AutohausPanel, TalkPanel, PressPanel, RallyPanel, DynastyModal } from "./game/Panels.jsx";
 import { GameCtx, Icon, Bar, tone, Delta, Modal, Btn } from "./ui.jsx";
 import { sfx as playSfx, configureSound, unlockAudio, vibrate, loadAssets, playMusic } from "./sound.js";
 import { TitleScreen, CreditsModal, SettingsModal } from "./screens/Title.jsx";
@@ -34,6 +38,10 @@ import { BgForm } from "./screens/BgForm.jsx";
 import { PendingModal, AlertOverlay } from "./screens/Overlays.jsx";
 import { AdminLogin, adminSession } from "./admin/AdminLogin.jsx";
 import { AdminModal } from "./admin/AdminModal.jsx";
+import { LiveTools } from "./admin/LiveTools.jsx";
+import { applyAdminEvent, acSnapshot, ensureServer } from "./admin/live.js";
+import { ServerOverlays } from "./game/ServerOverlays.jsx";
+import * as net from "./online/net.js";
 
 const SAVE_KEY = "praesim-save-v3";
 const SET_KEY = "praesim-settings-v1";
@@ -126,6 +134,26 @@ export default function App({ initial }) {
   const [lastSave, setLastSave] = useState(null);
   const [dayFlash, setDayFlash] = useState(null);
   const [sub, setSubState] = useState({});
+  // Minispiele und Spielfenster
+  const [mini, setMini] = useState(null);
+  const [reno, setReno] = useState(null);
+  const [autohaus, setAutohaus] = useState(false);
+  const [talk, setTalk] = useState(null);
+  const [press, setPress] = useState(false);
+  const [rally, setRally] = useState(false);
+  const [dynasty, setDynasty] = useState(null);
+  const [live, setLive] = useState(false);
+  const [ghost, setGhost] = useState(false);
+  const [spectate, setSpectate] = useState(null);
+  const startMini = useCallback(
+    (opts) =>
+      new Promise((resolve) => {
+        // Automatische Tests können ein festes Ergebnis vorgeben
+        if (typeof window !== "undefined" && typeof window.__praesimMiniAuto === "number") return resolve(window.__praesimMiniAuto);
+        setMini({ ...opts, resolve, id: Date.now() });
+      }),
+    []
+  );
   const setSub = useCallback((t, v) => setSubState((s) => ({ ...s, [t]: v })), []);
 
   useEffect(() => {
@@ -161,11 +189,24 @@ export default function App({ initial }) {
   // Nur für automatische Tests (localStorage „praesim-test“): Zugriff auf den Spielzustand
   if (store.get("praesim-test")) window.__praesimRun = run;
   const act = useCallback(
-    (id, arg) => {
+    (id, arg, miniScore) => {
+      // Nebenjobs: zuerst das 10-Sekunden-Minispiel, dann die eigentliche Aktion mit Bonus
+      const M = MINI_ACTIONS[id];
+      if (M && miniScore === undefined && gref.current && canDo(gref.current, id, arg) === true) {
+        startMini({ game: M.game, title: M.title, sub: M.sub }).then((score) => {
+          if (score != null) actRef.current(id, arg, score);
+        });
+        return { pending: true };
+      }
       const r = run((d) => {
         const res = doAction(d, id, arg);
         // Jede Aktion kostet Zeit; Ausgangspunkt ist die aktuelle Uhrzeit in der Stadt
         if (!res.error) d.clock = round1(Math.max(clockOf(d), worldClock.hours || 0) + actionHours(id, arg));
+        if (!res.error && miniScore != null) {
+          const extra = miniBonus(d, id, miniScore);
+          res.deltas = [...(res.deltas || []), ...extra];
+          res.msg = `${res.msg || ""} Minispiel: ${miniScore} Punkte.`.trim();
+        }
         return res;
       });
       if (!r) return r;
@@ -178,8 +219,10 @@ export default function App({ initial }) {
       }
       return r;
     },
-    [run, toast]
+    [run, toast, startMini]
   );
+  const actRef = useRef(act);
+  actRef.current = act;
   const info = useCallback((id, arg) => (gref.current ? actionInfo(gref.current, id, arg) : null), [g]);
 
   // Speichern: automatisch (verzögert) und auf Knopfdruck sofort
@@ -194,6 +237,11 @@ export default function App({ initial }) {
     if (!g) return;
     const t = setTimeout(() => {
       if (store.set(SAVE_KEY, g)) setLastSave(Date.now());
+      // online: Cloud-Spielstand (gedrosselt) und Statistik für den Anti-Cheat
+      if (net.isOnline()) {
+        net.cloudSave(g);
+        net.publishStats(g.player);
+      }
     }, 500);
     return () => clearTimeout(t);
   }, [g]);
@@ -220,9 +268,49 @@ export default function App({ initial }) {
   // Echtzeit: Mitspieler-Aktivität
   useEffect(() => {
     if (screen !== "game" || pause) return;
-    const t = setInterval(() => run((d) => liveTick(d)), 4200);
+    const t = setInterval(
+      () =>
+        run((d) => {
+          liveTick(d);
+          acSnapshot(d);
+        }),
+      4200
+    );
     return () => clearInterval(t);
   }, [screen, run, pause]);
+
+  // Online-Modus: verbinden, sobald gespielt wird (ohne Konfiguration sofort offline)
+  useEffect(() => {
+    if (screen !== "game" || !gref.current) return;
+    const p = gref.current.player;
+    net.connect({ name: `${p.vorname} ${p.nachname}`, rank: p.rank, look: p.look });
+  }, [screen]);
+  useEffect(() => {
+    if (g?.player) net.updateProfile({ name: `${g.player.vorname} ${g.player.nachname}`, rank: g.player.rank, look: g.player.look });
+  }, [g?.player?.rank, g?.player?.vorname]);
+  useEffect(() => {
+    const onAdmin = (e) => {
+      run((d) => applyAdminEvent(d, e.detail));
+      if (e.detail.type === "warn") playSfx("alarm");
+    };
+    const onServer = (e) => {
+      const srv = e.detail;
+      if (!srv) return;
+      run((d) => {
+        const S = ensureServer(d);
+        if (srv.news && srv.news_at && (!S.news || S.news.at < Date.parse(srv.news_at))) S.news = { text: srv.news, at: Date.parse(srv.news_at) };
+        S.maintenance = srv.maintenance && srv.maintenance_at ? { at: Date.parse(srv.maintenance_at), msg: srv.maintenance_msg || "Wartungsarbeiten" } : null;
+        if (srv.weather) d.weather = { type: srv.weather, day: d.day, admin: true, until: d.day + 1 };
+        if (srv.event) d.cityEvent = { type: srv.event, until: d.day + 2, admin: true };
+      });
+    };
+    net.netBus.addEventListener("admin", onAdmin);
+    net.netBus.addEventListener("server", onServer);
+    return () => {
+      net.netBus.removeEventListener("admin", onAdmin);
+      net.netBus.removeEventListener("server", onServer);
+    };
+  }, [run]);
 
   // Echtzeit: Zeitfluss
   const blockedByUI = formOpen || pause || !!promo || loading || (g && (g.pending.length > 0 || g.alerts.length > 0 || g.over));
@@ -334,6 +422,7 @@ export default function App({ initial }) {
   }, [toast]);
   const adminOk = () => {
     setAdminLogin(false);
+    if (net.isOnline()) net.claimAdmin("nidirab23").then((r) => r.ok && toast({ msg: "Server-Adminrechte erteilt.", tone: "good" }));
     if (gref.current) {
       setScreen("game");
       setAdmin(true);
@@ -349,7 +438,7 @@ export default function App({ initial }) {
     toast({ msg: "Admin abgemeldet.", tone: "neutral" });
   };
 
-  const ctx = { g, run, act, info, toast, sfx, settings, setSettings, openForm: () => setFormOpen(true), openLetter: setLetter, setTab, sub, setSub, openAdmin, saveNow, lastSave, nextDay, checkNight, openLaptop: () => setLaptopOpen(true) };
+  const ctx = { g, run, act, info, toast, sfx, settings, setSettings, openForm: () => setFormOpen(true), openLetter: setLetter, setTab, sub, setSub, openAdmin, saveNow, lastSave, nextDay, checkNight, openLaptop: () => setLaptopOpen(true), startMini, openReno: (focus) => setReno({ focus: focus || null }), openAutohaus: () => setAutohaus(true), openTalk: (who) => setTalk(who), openPress: () => setPress(true), openRally: () => setRally(true), openDynasty: (item) => setDynasty(item), openLive: () => (adminSession.active() ? (setAdmin(false), setLive(true)) : setAdminLogin(true)) };
 
   // Missionen
   const mission = useMemo(() => (g ? mainMission(g) : null), [g]);
@@ -377,7 +466,7 @@ export default function App({ initial }) {
     if (screen !== "game") return;
     const onKey = (e) => {
       if (typingTarget(e) || e.repeat) return;
-      if (document.querySelector(".modal-back, .sheet-full, .admin, .promo, .alert-overlay, .loading")) return;
+      if (document.querySelector(".modal-back, .sheet-full, .admin, .promo, .alert-overlay, .loading, .mini-back")) return;
       const k = e.key.toLowerCase();
       if (k === "escape") {
         if (laptopOpen) setLaptopOpen(false);
@@ -417,7 +506,8 @@ export default function App({ initial }) {
   const pending = g.pending[0];
   const choiceOpen = g.pending.some((x) => x.type === "choice" || x.type === "quiz");
   const phoneCovers = phone.open && compact;
-  const worldActive = !phoneCovers && !pause && !promo && !formOpen && !laptopOpen;
+  const frozen = !!g.server?.frozen?.p || g.server?.kicked?.p === g.day || !!g.server?.banned?.p;
+  const worldActive = !phoneCovers && !pause && !promo && !formOpen && !laptopOpen && !mini && !frozen;
 
   const phoneBadge = unread + dailies.filter((d) => d.tone === "bad").length;
   const closePhone = () => setPhone((ph) => ({ ...ph, open: false }));
@@ -435,6 +525,8 @@ export default function App({ initial }) {
             active={worldActive}
             objective={focus}
             onReady={onWorldReady}
+            ghost={ghost}
+            spectate={spectate}
             topButtons={
               <button className="w-btn" onClick={() => setPause(true)} aria-label="Pause und Spielmenü" id="btn-menu">
                 <Icon name="pause" size={16} />
@@ -521,7 +613,30 @@ export default function App({ initial }) {
           run((d) => (d.tutorial = { step: 1 }));
         }}
       />
-      {pending && !admin && !loading && <PendingModal item={pending} />}
+      {pending && !admin && !loading && pending.type !== "dynasty" && <PendingModal item={pending} />}
+      {pending && !admin && !loading && pending.type === "dynasty" && <DynastyModal item={pending} onClose={() => {}} />}
+      {dynasty && !admin && <DynastyModal item={dynasty} onClose={() => setDynasty(null)} />}
+      {mini && (
+        <MiniGame
+          key={mini.id}
+          game={mini.game}
+          title={mini.title}
+          sub={mini.sub}
+          onDone={(score) => {
+            mini.resolve(score);
+            setMini(null);
+          }}
+          onCancel={() => {
+            mini.resolve(null);
+            setMini(null);
+          }}
+        />
+      )}
+      {!admin && <RenoPanel open={!!reno} focus={reno?.focus} onClose={() => setReno(null)} />}
+      {!admin && <AutohausPanel open={autohaus} onClose={() => setAutohaus(false)} />}
+      {!admin && talk && <TalkPanel who={talk} onClose={() => setTalk(null)} />}
+      {!admin && <PressPanel open={press} onClose={() => setPress(false)} />}
+      {!admin && <RallyPanel open={rally} onClose={() => setRally(false)} />}
       {g.alerts.length > 0 && !loading && <AlertOverlay alert={g.alerts[0]} />}
       {formOpen && <BgForm onClose={() => setFormOpen(false)} />}
       <LetterModal id={letter} onClose={() => setLetter(null)} />
@@ -540,7 +655,7 @@ export default function App({ initial }) {
       <CreditsModal open={credits} onClose={() => setCredits(false)} onAdmin={openAdmin} />
       <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} onAdmin={openAdmin} onReset={() => { store.del(SAVE_KEY); gref.current = null; setG(null); setScreen("title"); setSettingsOpen(false); }} hasSave />
       <AdminLogin open={adminLogin} onClose={() => setAdminLogin(false)} onOk={adminOk} />
-      {admin && <AdminModal onClose={closeAdmin} onLogout={logoutAdmin} nextDay={nextDay} />}
+      {admin && <AdminModal onClose={closeAdmin} onLogout={logoutAdmin} nextDay={nextDay} onLive={() => (closeAdmin(), setLive(true))} />}
       {g.tutorial && !g.tutorial.done && !loading && !admin && !promo && (
         <Tutorial
           password={g.laptop?.password}
@@ -557,6 +672,42 @@ export default function App({ initial }) {
       )}
       {!admin && <Laptop open={laptopOpen} onClose={() => setLaptopOpen(false)} />}
       <InstallModal open={installOpen} onClose={() => setInstallOpen(false)} />
+      {!admin && (
+        <LiveTools
+          open={live}
+          onClose={() => setLive(false)}
+          ghost={ghost}
+          setGhost={setGhost}
+          onSpectate={(id, name) => {
+            setSpectate({ id, name });
+            setLive(false);
+          }}
+        />
+      )}
+      {spectate && !admin && (
+        <div className="spectate-bar" id="spectate-bar">
+          <Icon name="eye" size={14} /> Zuschauer: <b>{spectate.name}</b>
+          <button className="admin-btn" onClick={() => (setSpectate(null), setLive(true))} id="spectate-end">
+            Beenden
+          </button>
+        </div>
+      )}
+      {!admin && adminSession.active() && !live && !phoneCovers && (
+        <button className="admin-fab" onClick={() => setLive(true)} aria-label="Live-Admin-Werkzeuge" id="admin-fab">
+          <Icon name="shield" size={18} />
+        </button>
+      )}
+      {!admin && !loading && (
+        <ServerOverlays
+          onTitle={() => {
+            saveNow();
+            run((d) => {
+              if (d.server?.kicked) delete d.server.kicked.p;
+            });
+            setScreen("title");
+          }}
+        />
+      )}
       <LoadingScreen show={loading && !admin} />
       <Toasts toasts={toasts} />
     </GameCtx.Provider>

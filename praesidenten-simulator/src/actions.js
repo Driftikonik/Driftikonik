@@ -3,6 +3,7 @@
 //  Spieleentwickler: Niyatim
 // =====================================================================
 import * as D from "./data.js";
+import { newReno } from "./renovation.js";
 import { rnd, rint, chance, pick, clamp, round2, uid, fmtEUR, fmtDay, fmtDate, weekday, isWeekend, nextWeekday } from "./util.js";
 import {
   fx, log, addMail, addNews, pushPending, person, fullName, plainName, lawActive, crisisActive, diff, dispo, rentParts, reqsMet,
@@ -1087,6 +1088,7 @@ def("wohnung_kaufen", {
       p.flags.kaution = 0;
     }
     moveTo(g, p, a.id);
+    if (H.renovate) p.reno = newReno();
     return { msg: `Notartermin erledigt: ${H.name} gehört dir.${f.loan ? ` Kredit ${fmtEUR(f.loan)}, Rate ${fmtEUR(f.rate)}/Monat.` : ""}`, tone: "good", sfx: "success" };
   },
 });

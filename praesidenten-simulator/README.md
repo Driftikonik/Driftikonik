@@ -19,7 +19,8 @@ Alle Personen, Parteien, Firmen und Orte sind frei erfunden.
 7. [Das Spiel auf ca. 2 GB ausbauen](#das-spiel-auf-ca-2-gb-ausbauen)
 8. [Admin-Konsole](#admin-konsole)
 9. [3D-Stadt und Multiplayer](#3d-stadt-und-multiplayer)
-10. [Tests](#tests)
+10. [Online-Mehrspieler mit Supabase](#online-mehrspieler-mit-supabase)
+11. [Tests](#tests)
 
 ---
 
@@ -57,6 +58,19 @@ Der Spielstand wird automatisch im Gerät gespeichert (localStorage).
 | **Ingame-Handy** | Alle Menüs als Apps: Missionen, Status, Karriere (Jobcenter / Schichtplan / … / Präsidialamt), Bank, Börse, Essen, Wohnen, Beziehung, Freizeit, Unterlagen, Staat, Mitspieler, News, Live, Rangliste, Post. Am Handy Vollbild, am PC als Seitenleiste neben der Stadt. |
 | **Pausemenü** | Fortsetzen, Handy, Speichern, Einstellungen, Steuerung, Info & Credits, Admin-Konsole, Hauptmenü. |
 | **Szenen** | Ladebildschirm mit Tipps, Kapitel-Einblendung, Beförderungsszene mit deiner 3D-Figur im neuen Outfit. |
+
+### Neu in Version 1.3
+
+- **Haus renovieren:** Das *Sanierungsobjekt Lindenweg 7* (Wohnen → Kaufen, 29.900 €) ist eine Baustelle. Vier Gewerke – Elektrik, Heizung, Wände, Boden – erledigst du selbst per 10-Sekunden-Minispiel (Material + Energie + Zeit) oder beauftragst teure Handwerker, die nach einigen Tagen fertig sind. Wandfarbe wählen, Möbel kaufen, dann einziehen (Marktwert danach 92.000 €). Außen verschwinden Gerüst, vernagelte Fenster, Container und Bauzaun mit dem Fortschritt; innen wird aus Estrich ein Dielenboden, die Tapete bekommt deine Farbe, die Deckenlampe geht an, der rostige Kessel wird zum neuen Heizkörper.
+- **Minispiele (je 10 Sekunden):** Kabel verbinden, Rohre verbinden, Wand streichen, Dielen verlegen, Pakete sortieren, Regale einräumen. Nebenjobs (Schicht, Zusatzschicht, Lagerhilfe, Kellnern) starten mit einem Minispiel; gute Ergebnisse bringen Prämie, Erfahrung und eine bessere Beurteilung.
+- **Autos:** Autohaus Kesselbach am Park (Südosten): Gebrauchtwagen, Familien-Kombi, Elektroauto (Klimaprämie), Business-Limousine, SUV, Sportwagen, Dienstwagen (Minister) und die gepanzerte Präsidenten-Limousine mit Eskorte (zwei Polizeimotorräder + Begleitwagen mit Blaulicht, ab Kanzler). Das Auto parkt vor deinem Haus; einsteigen mit E, fahren mit W/A/S/D oder Joystick. Die KI-Autos halten an Ampeln und bremsen vor dir. Steuer, Versicherung, Sprit/Strom und Pannen werden täglich abgerechnet.
+- **Echte Gespräche:** Passanten, Bürger und Abgeordnete ansprechen (E). Dialogbäume mit Antwortmöglichkeiten wirken auf Beziehung, Beliebtheit, Ansehen und Umfragen; Abgeordnete fragen nach Stimmen für laufende Abstimmungen.
+- **Live-Pressekonferenz** (ab Stadtrat, in Redaktion, Rathaus, Bundestag, Präsidialamt): vier Fragen zur aktuellen Lage, je 14 Sekunden Zeit, vier Antwortstile. Am Ende steht die Schlagzeile im Tagesblatt.
+- **Dynastie und Erbe:** Ab 67 Ruhestand, nach Abwahl, Urteil oder Tod übernimmt ein Kind (oder Neffe/Nichte): Haus, Autos, Depot und Geld (nach Erbschaftsteuer mit Freibeträgen), ein Teil von Ansehen, Beliebtheit, Netzwerk und Followern. Stammbaum in der App „Familie“.
+- **Gesetze sichtbar in 3D:** Steuererhöhungen → Demo vor dem Rathaus, Sozialkürzungen → Demo vor dem Jobcenter und Müll auf den Gehwegen, Sicherheitsgesetze → Polizeistreifen und Beamte, Klimaschutz/Tempolimit/Ticket → E-Ladesäulen. Dazu Wetter (Regen, Gewitter mit Blitzen, Schnee, Nebel), Stadtfest mit Buden und Lichterketten, Stromausfall.
+- **Wahlkampf auf dem Marktplatz** (Südwesten): Rednerpult aufbauen, Wahlgeschenke verteilen, Rede aus drei Themen halten. Das 3D-Publikum jubelt, murmelt oder buht – je nach Lage im Land, Parteilinie und Glaubwürdigkeit.
+- **Netzwerk:** Journalisten, Richter und Unternehmer treffen. Aktientipps (Insider-Risiko), offizielle oder verdeckte Parteispenden, Skandale vertuschen – mit Lecks, die später auffliegen können, und Gefallen, die eingefordert werden.
+- **Online-Mehrspieler (Supabase)** mit automatischem Offline-Fallback und **zehn Live-Admin-Werkzeugen** (siehe unten).
 
 ### Neu: Studio-Intro, Laptop-Login und Grafik-Upgrade
 
@@ -335,9 +349,45 @@ npm test                                # zwei Test-Spieler
 
 ---
 
+## Online-Mehrspieler mit Supabase
+
+Ohne Konfiguration läuft das Spiel im **Offline-Modus**: Die zehn Mitspieler sind KI-Bots, alle Admin-Werkzeuge wirken lokal. Sobald ein Supabase-Projekt eingetragen ist, verbindet sich das Spiel automatisch; fällt die Verbindung aus, spielt es offline weiter und versucht es später erneut (Statusanzeige in der App „Online“).
+
+1. Projekt auf [supabase.com](https://supabase.com) anlegen, unter *Authentication → Providers* **Anonymous sign-ins** aktivieren.
+2. [`supabase/setup.sql`](supabase/setup.sql) im SQL-Editor ausführen (mehrfach ausführbar). Das Admin-Passwort steht dort im Abschnitt „ADMIN-PASSWORT“ – vor dem Ausführen ändern.
+3. *Project Settings → API*: **Project URL** (`SUPABASE_URL`) und **anon public key** (`SUPABASE_ANON_KEY`) eintragen – wahlweise
+   - im Spiel: Handy → App **Online**,
+   - in `dist/pwa/config.js` (bzw. `public/config.js` vor dem Build),
+   - oder beim Build: `SUPABASE_URL=… SUPABASE_ANON_KEY=… npm run build`.
+
+   Den geheimen `service_role`-Schlüssel nie ins Spiel eintragen.
+
+Das Skript legt an: Cloud-Spielstände (`saves`), Spielerstatistik mit **Anti-Cheat-Trigger** (`player_stats` → `suspicions` bei Sprüngen > 250.000 € oder > 50.000 Follower in 10 Minuten), **globale Wahlen** (`elections`, `candidates`, `votes`, RPCs `run_for_office`, `cast_vote`, `open_election`, `close_elections`), **Adminrechte** (`admins`, RPC `claim_admin` mit bcrypt-Hash und Brute-Force-Sperre), Admin-Ereignisse (`admin_events`), Server-Zustand (`server_state`: Wartung, Eilmeldung, Wetter, Ereignis), Verwarnungen, Bans, Klipp-Beiträge und Trends, Support-Tickets mit Chat. Alle Tabellen haben Row Level Security; nur Admins dürfen Ereignisse senden, Bans setzen oder den Server-Zustand ändern. Echtzeit-Positionen laufen über Realtime-Channels (Presence + Broadcast), Admin-Ereignisse und Tickets über `postgres_changes`.
+
+**Die zehn Live-Admin-Werkzeuge** (Pause → Admin-Konsole → „Live-Werkzeuge“, oder das grüne Schild-Symbol im Spiel, wenn du als Admin angemeldet bist):
+
+| # | Werkzeug | Offline (KI-Mitspieler) | Online (alle Spieler) |
+| --- | --- | --- | --- |
+| 1 | Ghost-Modus | unsichtbar, durch Wände gehen | keine Position an den Server |
+| 2 | Breaking News | Laufband + News | `server_state.news` + Ereignis an alle |
+| 3 | Admin-Polizei | Live-Radar, Zuschauerkamera, rote Warnung mit Alarm und Zähler, Freeze, Kick, Bann | dasselbe für Online-Spieler (`warnings`, `bans`) |
+| 4 | Belohnungen | Geld, Follower, Baumaterial an einzelne oder alle | Ereignis `reward` |
+| 5 | Teleport | zu jedem Gebäude oder Spieler | Positionen aus den Realtime-Channels |
+| 6 | Anti-Cheat | rote Markierung bei Geld-/Follower-Sprüngen | `suspicions` (Datenbank-Trigger) |
+| 7 | Wetter & Ereignisse | Regen, Gewitter, Schnee, Nebel; Stadtfest, Krise, Demo, Stromausfall | `server_state.weather/event` |
+| 8 | Klipp-Zensur & Trends | Videos löschen, Hashtags/Themen in die Trends | `klipp_posts.deleted`, `trends` |
+| 9 | Support-Chat | Tickets (App „Support“) beantworten | `tickets`, `ticket_messages` live |
+| 10 | Wartungsmodus | Countdown, automatisches Speichern, Sperre | `server_state.maintenance` |
+
+Prüfen lässt sich das Skript lokal mit PostgreSQL 16: `tools/sql-test.sh` (Supabase-Ersatzschema in `tools/supabase-stub.sql`).
+
+---
+
 ## Tests
 
 ```bash
-node tools/sim.mjs 6 300     # 6 Durchläufe × 300 Spieltage mit Zufallsaktionen auf allen Rängen
-npm run build && npm test    # Browser-Rauchtest im Handy-Format (benötigt Playwright/Chromium)
+node tools/sim.mjs 6 300          # 6 Durchläufe × 300 Spieltage mit Zufallsaktionen auf allen Rängen
+node tools/features-test.mjs      # neue Systeme ohne Browser (Renovierung, Autos, Dialoge, Presse, Dynastie, Netzwerk, Admin)
+npm run build && npm test         # Browser: Rauchtest (Handy), 3D-Test, Funktions-Test (Fahren, Minispiele, Live-Admin)
+tools/sql-test.sh                 # Supabase-SQL gegen lokales PostgreSQL 16
 ```

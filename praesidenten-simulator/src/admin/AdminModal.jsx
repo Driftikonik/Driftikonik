@@ -19,6 +19,7 @@ const TABS = [
   ["inspektor", "Spieler-Inspektor", "eye"],
   ["warnung", "Rotes Warnsystem", "alert"],
   ["log", "Protokoll", "file"],
+  ["live", "Live-Werkzeuge (10)", "radar"],
 ];
 
 function useAdminRoot() {
@@ -33,7 +34,7 @@ function useAdminRoot() {
   }, []);
 }
 
-export function AdminModal({ onClose, onLogout, nextDay }) {
+export function AdminModal({ onClose, onLogout, nextDay, onLive }) {
   const host = useAdminRoot();
   const { g, saveNow, lastSave } = useGame();
   const [tab, setTab] = useState("schnell");
@@ -69,6 +70,17 @@ export function AdminModal({ onClose, onLogout, nextDay }) {
         {tab === "inspektor" && <Inspector />}
         {tab === "warnung" && <Warnsystem />}
         {tab === "log" && <AdminLogView />}
+        {tab === "live" && (
+          <div className="admin-detail adm-narrow">
+            <div className="admin-card">
+              <div className="admin-h">LIVE-WERKZEUGE ÜBER DER LAUFENDEN STADT</div>
+              <p className="adm-note">Ghost-Modus · Breaking News · Admin-Polizei (Radar, Zuschauerkamera, rote Warnung, Freeze, Kick, Bann) · Belohnungen · Teleport · Anti-Cheat · Wetter & Ereignisse · Klipp-Zensur & Trends · Support-Chat · Wartungsmodus. Offline wirken sie auf die KI-Mitspieler, online über Supabase auf alle Spieler.</p>
+              <button className="admin-send" onClick={onLive} id="admin-open-live">
+                <Icon name="radar" size={16} /> LIVE-LEISTE ÖFFNEN
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </div>,
     host

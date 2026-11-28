@@ -13,6 +13,8 @@ import { Traffic } from "./traffic.js";
 import { makeHumanoid, animateHumanoid, disposeHumanoid, lookFor } from "./characters.js";
 import { buildInterior, HAS_INTERIOR } from "./interiors.js";
 import { hash, rng } from "./textures.js";
+import { CityFX } from "./fx3d.js";
+import { makeCar, makeBike, flashLights } from "./vehicles.js";
 
 export const QUALITY = {
   hoch: { pr: 2, shadows: true, shadowSize: 2048, cars: 14, trees: 160, crowd: 14, aa: true, tex: 512 },
@@ -50,7 +52,7 @@ const angleLerp = (a, b, t) => {
   if (d < -Math.PI) d += Math.PI * 2;
   return a + d * t;
 };
-const cWarm = new Color("#ffb27a"), cDay = new Color("#fff3dc"), cMoon = new Color("#9fb4ff");
+const cWarm = new Color("#ffb27a"), cDay = new Color("#fff3dc"), cMoon = new Color("#9fb4ff"), cGrey = new Color("#8d949c");
 
 // Rekursiv aufräumen, aber geteilte Figuren-Geometrien nicht anfassen
 function disposeTree(root) {
@@ -112,6 +114,16 @@ export class CityWorld {
 
     this.npcs = new Map();
     this.remotes = new Map();
+    this.fx = this.showcase ? null : new CityFX(this.scene, this.q);
+    if (this.fx) this.fx.onThunder = () => this.onEvent?.("thunder");
+    this.car = null;
+    this.driving = false;
+    this.ghost = false;
+    this.spectating = null;
+    this.hiddenNpc = new Set();
+    this.frozenNpc = new Set();
+    this.manualCam = 0;
+    this.carKm = 0;
     this.crowd = [];
     this.mode = "city";
     this.room = null;
@@ -247,8 +259,13 @@ export class CityWorld {
   stepWalker(n, dt) {
     const m = n.mesh;
     let moving = false;
-    if (n.sick) {
+    if (n.sick || this.hiddenNpc.has(n.id)) {
       m.visible = false;
+      return;
+    }
+    if (this.frozenNpc.has(n.id)) {
+      m.visible = true;
+      animateHumanoid(m, 0, dt);
       return;
     }
     if (n.wait > 0) {
@@ -388,7 +405,7 @@ export class CityWorld {
     return HAS_INTERIOR.has(id);
   }
   enter(id, ctx) {
-    if (!this.player || !HAS_INTERIOR.has(id) || this.mode === "interior") return false;
+    if (!this.player || !HAS_INTERIOR.has(id) || this.mode === "interior" || this.driving) return false;
     const room = buildInterior(id, { ...ctx, shadows: this.q.shadows, detail: this.q.name !== "niedrig" });
     const sc = new Scene();
     sc.background = new Color("#0d1118");
@@ -405,11 +422,14 @@ export class CityWorld {
       key.shadow.normalBias = 0.02;
     }
     sc.add(hemi, key, key.target, room.group);
+    this.iHemi = hemi;
+    this.iKey = key;
     this.cityPose = { x: this.player.position.x, z: this.player.position.z, ry: this.player.rotation.y, yaw: this.yaw };
     this.iscene = sc;
     this.room = room;
     this.roomId = id;
     this.mode = "interior";
+    this.applyRoomLight();
     sc.add(this.player);
     this.iArrow = new Mesh(this.wpArrowGeo, this.wpArrowMat);
     this.iArrow.rotation.x = Math.PI;
@@ -447,10 +467,252 @@ export class CityWorld {
   }
   // Nachts abgedunkelte Räume wirken unnatürlich: drinnen bleibt es hell
 
+  // ---------------- Eigenes Auto ----------------
+  boxHit(mesh, x, z, r) {
+    const ry = mesh.rotation.y, s = Math.sin(ry), c = Math.cos(ry);
+    const dx = x - mesh.position.x, dz = z - mesh.position.z;
+    const along = dx * s + dz * c, across = dx * c - dz * s;
+    const u = mesh.userData;
+    return Math.abs(along) < (u.len || 2) + r && Math.abs(across) < (u.wid || 0.9) + r;
+  }
+  // spec: { id, model, style, color, speed, accel, escort } · pose: { x, z, ry }
+  setCar(spec, pose) {
+    const same = this.car && spec && this.car.spec.id === spec.id && this.car.spec.color === spec.color;
+    if (same) return;
+    if (this.driving) this.exitCar();
+    if (this.car) {
+      for (const v of [this.car, ...this.car.escort]) {
+        this.scene.remove(v.mesh);
+        disposeTree(v.mesh);
+      }
+      this.car = null;
+    }
+    if (!spec || this.showcase) return;
+    const mesh = makeCar({ style: spec.style, color: spec.color, shadows: this.q.shadows, flags: spec.style === "staat" });
+    const P = pose && Number.isFinite(pose.x) ? pose : L.HOME_PARK;
+    const car = { spec, mesh, x: P.x, z: P.z, ry: P.ry || 0, speed: 0, odo: 0, trail: [], escort: [] };
+    if (spec.escort) {
+      car.escort.push({ mesh: makeBike(this.q.shadows), back: 5.4, off: -0.95 }, { mesh: makeBike(this.q.shadows), back: 5.4, off: 0.95 }, { mesh: makeCar({ style: "van", color: "#16181d", shadows: this.q.shadows, blue: true }), back: 11.2, off: 0 });
+    }
+    this.scene.add(mesh, ...car.escort.map((e) => e.mesh));
+    this.car = car;
+    this.resetTrail();
+    this.placeCar();
+  }
+  resetTrail() {
+    const c = this.car;
+    c.trail = [{ x: c.x, z: c.z, ry: c.ry, s: c.odo }];
+  }
+  placeCar() {
+    const c = this.car;
+    c.mesh.position.set(c.x, 0.02, c.z);
+    c.mesh.rotation.y = c.ry;
+    for (const e of c.escort) {
+      const want = c.odo - e.back;
+      const tr = c.trail;
+      let pt = null;
+      for (let i = tr.length - 1; i > 0; i--) {
+        if (tr[i - 1].s <= want) {
+          const a = tr[i - 1], b = tr[i], k = (want - a.s) / Math.max(0.001, b.s - a.s);
+          pt = { x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k, ry: angleLerp(a.ry, b.ry, k) };
+          break;
+        }
+      }
+      if (!pt) {
+        const a = tr[0], back = a.s - want;
+        pt = { x: a.x - Math.sin(a.ry) * back, z: a.z - Math.cos(a.ry) * back, ry: a.ry };
+      }
+      e.mesh.position.set(pt.x + Math.cos(pt.ry) * e.off, 0.02, pt.z - Math.sin(pt.ry) * e.off);
+      e.mesh.rotation.y = pt.ry;
+    }
+  }
+  carNear() {
+    if (!this.car || this.driving || this.mode !== "city") return false;
+    const p = this.player.position;
+    return Math.hypot(p.x - this.car.x, p.z - this.car.z) < 3.4;
+  }
+  enterCar() {
+    if (!this.carNear()) return false;
+    this.driving = true;
+    this.player.visible = false;
+    this.car.speed = 0;
+    this.dist = 10.5;
+    this.pitch = 0.34;
+    this.yaw = this.car.ry + Math.PI;
+    this.onEvent?.("engine");
+    return true;
+  }
+  exitCar() {
+    if (!this.driving) return;
+    const c = this.car;
+    this.driving = false;
+    c.speed = 0;
+    const s = Math.sin(c.ry), co = Math.cos(c.ry);
+    const w = (c.mesh.userData.wid || 0.9) + 0.9;
+    let spot = null;
+    for (const [a, b] of [[0, -w], [0, w], [-(c.mesh.userData.len + 1), 0], [c.mesh.userData.len + 1, 0]]) {
+      const x = c.x + s * a + co * b, z = c.z + co * a - s * b;
+      if (!this.collideCity(x, z, true)) {
+        spot = { x, z };
+        break;
+      }
+    }
+    spot ||= { x: c.x + co * -w, z: c.z - s * -w };
+    this.player.position.set(spot.x, 0, spot.z);
+    this.player.rotation.y = c.ry;
+    this.player.visible = !this.ghostHidden;
+    this.dist = 9;
+    this.pitch = 0.42;
+  }
+  parkHome() {
+    if (!this.car) return;
+    const was = this.driving;
+    Object.assign(this.car, { x: L.HOME_PARK.x, z: L.HOME_PARK.z, ry: L.HOME_PARK.ry, speed: 0 });
+    this.resetTrail();
+    this.placeCar();
+    if (was) this.exitCar();
+  }
+  carPose() {
+    const c = this.car;
+    return c ? { x: Math.round(c.x * 100) / 100, z: Math.round(c.z * 100) / 100, ry: Math.round(c.ry * 100) / 100 } : null;
+  }
+  carBlocked(x, z, ry) {
+    const c = this.car;
+    const s = Math.sin(ry), co = Math.cos(ry);
+    const Ln = c.mesh.userData.len - 0.15, W = c.mesh.userData.wid - 0.1;
+    for (const [a, b] of [[Ln, W], [Ln, -W], [-Ln, W], [-Ln, -W], [Ln, 0], [-Ln, 0], [0, W], [0, -W]]) {
+      const px = x + s * a + co * b, pz = z + co * a - s * b;
+      if (this.collideCity(px, pz, false, true)) return "wall";
+      if (this.traffic.blocks(px, pz, 0.1)) return "wall";
+    }
+    // Fußgänger: anhalten statt überfahren
+    const fx = x + s * (Ln + 0.8), fz = z + co * (Ln + 0.8);
+    const bx = x - s * (Ln + 0.8), bz = z - co * (Ln + 0.8);
+    const hitP = (m) => m.visible && (Math.hypot(m.position.x - fx, m.position.z - fz) < 1.2 || Math.hypot(m.position.x - bx, m.position.z - bz) < 1.2);
+    for (const n of this.npcs.values()) if (hitP(n.mesh)) return "ped";
+    for (const n of this.crowd) if (hitP(n.mesh)) return "ped";
+    return false;
+  }
+  updateCar(dt, input) {
+    const c = this.car;
+    const S = c.spec;
+    const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+    const thr = clamp(input.ky || input.jy || 0, -1, 1);
+    const steer = clamp(input.kx || input.jx || 0, -1, 1);
+    const braking = thr * c.speed < -0.01;
+    if (Math.abs(thr) > 0.05) c.speed += thr * (braking ? S.accel * 2 : S.accel) * dt;
+    else c.speed *= Math.max(0, 1 - dt * 0.8);
+    if (Math.abs(c.speed) < 0.06 && Math.abs(thr) < 0.05) c.speed = 0;
+    c.speed = clamp(c.speed, -5, S.speed);
+    const turn = steer * dt * 1.75 * clamp(c.speed / 5, -1, 1);
+    const nry = c.ry - turn;
+    const nx = c.x + Math.sin(nry) * c.speed * dt, nz = c.z + Math.cos(nry) * c.speed * dt;
+    const hit = c.speed !== 0 ? this.carBlocked(nx, nz, nry) : false;
+    c.lastHit = hit;
+    if (hit === "ped") {
+      // vor Fußgängern sanft anhalten
+      c.speed = 0;
+    } else if (hit) {
+      if (Math.abs(c.speed) > 7) this.onEvent?.("crash");
+      c.speed = -c.speed * 0.2;
+    } else if (c.speed !== 0) {
+      const d = Math.hypot(nx - c.x, nz - c.z);
+      c.x = nx;
+      c.z = nz;
+      c.ry = nry;
+      c.odo += d;
+      this.carKm += d / 1000;
+      const last = c.trail[c.trail.length - 1];
+      if (c.odo - last.s > 0.5) {
+        c.trail.push({ x: c.x, z: c.z, ry: c.ry, s: c.odo });
+        if (c.trail.length > 120) c.trail.shift();
+      }
+    }
+    this.placeCar();
+    this.player.position.set(c.x, 0, c.z);
+    this.player.rotation.y = c.ry;
+    // Kamera hinter dem Auto, solange nicht von Hand gedreht wird
+    if (this.manualCam <= 0) this.yaw = angleLerp(this.yaw, c.ry + Math.PI, Math.min(1, dt * 2.4));
+  }
+  // ---------------- Admin: Ghost, Zuschauen, Teleport, Freeze ----------------
+  setGhost(on) {
+    on = !!on;
+    if (on === this.ghost || !this.player) return;
+    this.ghost = on;
+    this.player.traverse((o) => {
+      if (!o.isMesh && !o.isSprite) return;
+      if (on) {
+        o.userData.ghostOrig = o.material;
+        const m = Array.isArray(o.material) ? o.material.map((x) => x.clone()) : o.material.clone();
+        for (const x of Array.isArray(m) ? m : [m]) {
+          x.transparent = true;
+          x.opacity = 0.32;
+          x.depthWrite = false;
+        }
+        o.material = m;
+      } else if (o.userData.ghostOrig) {
+        for (const x of Array.isArray(o.material) ? o.material : [o.material]) x.dispose();
+        o.material = o.userData.ghostOrig;
+        delete o.userData.ghostOrig;
+      }
+    });
+  }
+  spectate(id) {
+    this.spectating = id || null;
+    this.snapCamera();
+  }
+  spectateMesh() {
+    if (!this.spectating) return null;
+    return this.npcs.get(this.spectating)?.mesh || this.remotes.get(this.spectating)?.mesh || null;
+  }
+  teleport(x, z, ry) {
+    if (this.mode === "interior") this.exit();
+    if (this.driving && this.car) {
+      Object.assign(this.car, { x, z, speed: 0, ry: ry ?? this.car.ry });
+      this.resetTrail();
+      this.placeCar();
+    }
+    let px = x, pz = z;
+    if (!this.ghost && this.collideCity(px, pz)) {
+      outer: for (let r = 1; r < 8; r += 1) for (let a = 0; a < 8; a++) {
+        const tx = x + Math.cos(a) * r, tz = z + Math.sin(a) * r;
+        if (!this.collideCity(tx, tz)) {
+          px = tx;
+          pz = tz;
+          break outer;
+        }
+      }
+    }
+    this.player.position.set(px, 0, pz);
+    if (ry != null) {
+      this.player.rotation.y = ry;
+      this.yaw = ry + Math.PI;
+    }
+    this.snapCamera();
+  }
+  setNpcFlags({ hidden = [], frozen = [] } = {}) {
+    this.hiddenNpc = new Set(hidden);
+    this.frozenNpc = new Set(frozen);
+  }
+  setEffects(e) {
+    this.fx?.setEffects(e);
+    if (this.city.groundMat) this.city.groundMat.color.set(e.weather === "schnee" ? "#eef2f5" : "#ffffff");
+    this.city.blackout = !!e.blackout;
+  }
+  setRally(r) {
+    this.fx?.setRally(r);
+  }
+  rallyReact(kind) {
+    this.fx?.react(kind);
+  }
+
   // ---------------- Kollision ----------------
-  collideCity(x, z, cars = true) {
+  collideCity(x, z, cars = true, ignoreCar = false) {
     if (Math.abs(x) > L.HALF - 1 || Math.abs(z) > L.HALF - 1) return true;
     for (const c of this.city.colliders) if (x > c.minX - R_CHAR && x < c.maxX + R_CHAR && z > c.minZ - R_CHAR && z < c.maxZ + R_CHAR) return true;
+    const st = this.fx?.colliderRally;
+    if (st && this.fx.layers.rally?.children.length && x > st.minX - R_CHAR && x < st.maxX + R_CHAR && z > st.minZ - R_CHAR && z < st.maxZ + R_CHAR) return true;
+    if (!ignoreCar && this.car && !this.driving) for (const v of [this.car, ...(this.car.escort || [])]) if (this.boxHit(v.mesh, x, z, R_CHAR)) return true;
     if (Math.hypot(x - L.LAKE.x, z - L.LAKE.z) < L.LAKE.r + 0.2) return true;
     for (const t of this.city.treePts || []) if (Math.abs(t[0] - x) < 0.8 && Math.abs(t[1] - z) < 0.8 && Math.hypot(t[0] - x, t[1] - z) < 0.35 * t[2] + R_CHAR) return true;
     return cars && this.traffic.blocks(x, z, R_CHAR);
@@ -477,6 +739,8 @@ export class CityWorld {
       return;
     }
     const inside = this.mode === "interior";
+    if (input.yawDelta) this.manualCam = 2;
+    this.manualCam -= dt;
     this.yaw -= input.yawDelta;
     this.pitch = Math.max(inside ? 0.35 : 0.1, Math.min(inside ? 1.3 : 1.2, this.pitch + input.pitchDelta));
     this.dist = Math.max(inside ? 3.5 : 3.5, Math.min(inside ? 11 : 20, this.dist + input.zoomDelta));
@@ -493,12 +757,13 @@ export class CityWorld {
       mz /= len;
     }
     const p = this.player.position;
-    this.moving = len > 0.08;
+    this.moving = !this.driving && len > 0.08;
     this.running = !!(input.run || input.jrun);
-    if (this.moving) {
+    if (this.driving) this.updateCar(dt, input);
+    else if (this.moving) {
       this.player.userData.sit = false;
       const sp = (this.running ? RUN : WALK) * (inside ? 0.7 : 1) * Math.min(1, len) * dt;
-      const hit = inside ? (x, z) => this.collideRoom(x, z) : (() => {
+      const hit = this.ghost && !inside ? () => false : inside ? (x, z) => this.collideRoom(x, z) : (() => {
         const stuck = this.traffic.blocks(p.x, p.z, R_CHAR);
         return (x, z) => this.collideCity(x, z, !stuck);
       })();
@@ -507,18 +772,31 @@ export class CityWorld {
       if (!hit(p.x, nz)) p.z = nz;
       this.player.rotation.y = angleLerp(this.player.rotation.y, Math.atan2(mx, mz), Math.min(1, dt * 12));
     }
-    animateHumanoid(this.player, this.moving ? (this.running ? 2 : 1) : 0, dt);
+    if (!this.driving) animateHumanoid(this.player, this.moving ? (this.running ? 2 : 1) : 0, dt);
+    // Wahlkampf-Bühne ist begehbar (0,7 m hoch)
+    if (!inside && !this.driving) {
+      const st = L.RALLY;
+      const onStage = this.fx?.layers.rally?.children.length && Math.abs(p.x - st.x) < 2.5 && Math.abs(p.z - st.z) < 1.5;
+      p.y = onStage ? 0.7 : 0;
+    } else if (inside) p.y = 0;
 
     // Welt läuft auch weiter, während man drinnen ist
     for (const n of this.npcs.values()) this.stepWalker(n, dt);
     for (const n of this.crowd) this.stepWalker(n, dt);
     this.updateRemotes(dt);
-    const peds = inside ? [] : [p];
+    const peds = inside ? [] : this.driving ? [] : [p];
+    // Die KI-Autos bremsen auch vor dem eigenen Auto (vorne und hinten)
+    if (this.car && !inside) {
+      const c = this.car, s = Math.sin(c.ry), co = Math.cos(c.ry), l = c.mesh.userData.len;
+      peds.push({ x: c.x + s * l, z: c.z + co * l }, { x: c.x, z: c.z }, { x: c.x - s * l, z: c.z - co * l });
+    }
     for (const n of this.npcs.values()) if (n.mesh.visible) peds.push(n.mesh.position);
     for (const n of this.crowd) if (n.mesh.visible) peds.push(n.mesh.position);
     this.light = this.applyLight();
     this.traffic.update(dt, peds, this.light.night, this.time);
     this.city.update(dt, this.time, this.light.night, this.sky);
+    if (this.fx && !inside) this.fx.update(dt, this.time, this.camera, this.light.night);
+    if (this.car) for (const e of this.car.escort) flashLights(e.mesh, this.time, this.light.night);
 
     if (inside) this.updateRoom(dt);
     this.animateWaypoint();
@@ -539,8 +817,9 @@ export class CityWorld {
     this.camSnap = true;
   }
   updateCamera(dt) {
-    const p = this.player.position;
-    const tx = p.x, ty = this.mode === "interior" ? 1.1 : 1.45, tz = p.z;
+    const sm = this.mode === "city" ? this.spectateMesh() : null;
+    const p = sm ? sm.position : this.player.position;
+    const tx = p.x, ty = (this.mode === "interior" ? 1.1 : this.driving ? 1.7 : 1.45) + (sm ? 0 : p.y || 0), tz = p.z;
     const dir = new Vector3(Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), Math.cos(this.yaw) * Math.cos(this.pitch));
     let want = this.dist;
     if (this.mode === "city") {
@@ -605,6 +884,14 @@ export class CityWorld {
     }
     this.sun.target.position.set(cxs, 0, czs);
     this.scene.fog.color.copy(res.fog);
+    if (this.fx) {
+      const m = this.fx.lightMod();
+      this.sun.intensity *= m.sun;
+      this.hemi.intensity = this.hemi.intensity * (0.72 + 0.28 * m.sun) + m.flash * 2.2;
+      this.scene.fog.near = m.fogNear;
+      this.scene.fog.far = m.fogFar;
+      if (m.sun < 1) this.scene.fog.color.lerp(cGrey, (1 - m.sun) * 0.7);
+    }
     return res;
   }
 
@@ -635,6 +922,11 @@ export class CityWorld {
       }
       return { mode: "interior", room: this.roomId, point, npc, guest, near: null, zone: this.room.label || L.byId[this.roomId]?.name || "" };
     }
+    if (this.driving) {
+      const c = this.car;
+      const home = Math.hypot(c.x - L.HOME_PARK.x, c.z - L.HOME_PARK.z) < 16;
+      return { mode: "drive", near: null, npc: null, point: null, guest: null, room: null, car: false, citizen: null, speed: Math.round(Math.abs(c.speed) * 3.6), nearHome: home, zone: L.zoneName(p.x, p.z) };
+    }
     let near = null, nd = 4.5;
     for (const b of L.BUILDINGS) {
       const dp = L.door(b);
@@ -655,7 +947,20 @@ export class CityWorld {
     }
     // Wer direkt auf dem goldenen Eingangsring steht, will hinein – nicht mit Passanten reden
     if (near && nd < 2.2) npc = null;
-    return { mode: "city", near, npc, point: null, guest: null, room: null, zone: L.zoneName(p.x, p.z) };
+    const car = this.carNear();
+    let citizen = null;
+    if (!npc && !(near && nd < 2.2) && !car) {
+      let cd = 2.2;
+      this.crowd.forEach((n, i) => {
+        if (!n.mesh.visible) return;
+        const d = Math.hypot(n.mesh.position.x - p.x, n.mesh.position.z - p.z);
+        if (d < cd) {
+          cd = d;
+          citizen = i;
+        }
+      });
+    }
+    return { mode: "city", near: car ? null : near, npc, point: null, guest: null, room: null, car, citizen, zone: L.zoneName(p.x, p.z) };
   }
   roomPoint(id) {
     return this.room?.points.find((x) => x.id === id) || null;
@@ -678,8 +983,37 @@ export class CityWorld {
     const src = this.mode === "interior" && this.cityPose ? this.cityPose : { x: this.player.position.x, z: this.player.position.z, ry: this.player.rotation.y, yaw: this.yaw };
     return { x: Math.round(src.x * 100) / 100, z: Math.round(src.z * 100) / 100, ry: src.ry, yaw: src.yaw };
   }
-  setHome(housing) {
-    this.city.setHome(housing);
+  setHome(housing, reno) {
+    this.city.setHome(housing, reno);
+  }
+  // Innenraum neu aufbauen (z. B. Renovierungsfortschritt), Figur bleibt stehen
+  refreshRoom(ctx) {
+    if (this.mode !== "interior" || !this.room) return;
+    const pos = { x: this.player.position.x, z: this.player.position.z, ry: this.player.rotation.y };
+    const room = buildInterior(this.roomId, { ...ctx, shadows: this.q.shadows, detail: this.q.name !== "niedrig" });
+    this.iscene.remove(this.room.group);
+    disposeTree(this.room.group);
+    this.iscene.add(room.group);
+    this.room = room;
+    this.applyRoomLight();
+    const x = Math.max(-room.w / 2 + 0.6, Math.min(room.w / 2 - 0.6, pos.x)), z = Math.max(-room.d / 2 + 0.6, Math.min(room.d / 2 - 0.6, pos.z));
+    this.player.position.set(x, 0, z);
+    this.player.rotation.y = pos.ry;
+    this.placeWaypoint();
+  }
+  applyRoomLight() {
+    const dim = this.room?.dim ?? 1;
+    if (this.iHemi) this.iHemi.intensity = 2.3 * dim;
+    if (this.iKey) this.iKey.intensity = 1.35 * dim;
+  }
+  waveCitizen(i) {
+    const n = this.crowd[i];
+    if (!n) return;
+    n.wait = Math.max(n.wait, 6);
+    n.mesh.userData.wave = 1.4;
+    const p = this.player.position;
+    n.mesh.rotation.y = Math.atan2(p.x - n.mesh.position.x, p.z - n.mesh.position.z);
+    this.player.userData.wave = 1.2;
   }
   render() {
     this.renderer.render(this.mode === "interior" && this.iscene ? this.iscene : this.scene, this.camera);
@@ -692,6 +1026,7 @@ export class CityWorld {
   }
   dispose() {
     if (this.room) disposeTree(this.room.group);
+    this.fx?.dispose();
     disposeTree(this.scene);
     this.renderer.dispose();
     this.renderer.forceContextLoss?.();

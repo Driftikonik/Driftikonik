@@ -4,6 +4,11 @@
 // =====================================================================
 import * as D from "./data.js";
 import { socialDay } from "./social.js";
+import { renoDaily } from "./renovation.js";
+import { carDaily } from "./cars.js";
+import { networkDaily, resolveFavor } from "./network.js";
+import { weatherDaily } from "./effects.js";
+import { dynastyDaily } from "./dynasty.js";
 import {
   rnd, rint, chance, pick, clamp, round2, wpick, uid, fmtEUR, fmtNum, fmtDate, fmtDay, dateOf, weekday, isWeekend,
   nextWeekday, lastDayOfMonth, makeIBAN, makeSteuerId, makeAusweisNr, validIBAN, validSteuerId, cleanIBAN, norm, num, MONTHS,
@@ -216,7 +221,7 @@ export function newGame({ vorname, nachname, alter, bgId, diffId, look }) {
     budget: Object.fromEntries(Object.entries(D.BUDGET).map(([k, v]) => [k, v.base])),
     city: { kasse: 6.5, hebesatz: 400, projects: {}, antraege: {} },
     market: { stocks: {} },
-    clock: 7, tutorial: { step: 0 }, laptop: { password: laptopPw, logins: 0, remember: false }, laws: {}, votes: [], crises: [], election: { reg: null, campaign: 0, tv: false, kanzlerKandidat: false },
+    clock: 7, tutorial: { step: 0 }, laptop: { password: laptopPw, logins: 0, remember: false }, weather: { type: "klar", day: 1 }, cityEvent: null, laws: {}, votes: [], crises: [], election: { reg: null, campaign: 0, tv: false, kanzlerKandidat: false },
     pending: [], alerts: [], log: [], mail: [], news: [], hist: [], live: [], bills: [], akten: [], tasks: [], tops: [], adminLog: [],
     today: {}, over: null, terms: 0, victory: false, opts: { autoEat: true }, startedAt: Date.now(),
   };
@@ -280,7 +285,7 @@ export function rentParts(g, p) {
   return { kalt, nk: H.nk, warm: kalt + H.nk, kostgeld: H.kostgeld || 0, hausgeld: 0 };
 }
 export function stromAbschlag(p) {
-  return { einzimmer: 38, zweizimmer: 52, altbau: 74, penthouse: 120, etw: 85, villa: 240 }[p.housing] || 0;
+  return { einzimmer: 38, zweizimmer: 52, altbau: 74, penthouse: 120, etw: 85, villa: 240, sanierung: 45, eigenheim: 68 }[p.housing] || 0;
 }
 export const kindergeld = (g) => (lawActive(g, "kindergrundsicherung") ? 330 : 255);
 export function anrechnung(income) {
@@ -2422,6 +2427,7 @@ export const EVENTS = [
 ];
 
 const CHOICES = {
+  netz_gefallen: (g, p, k, d) => resolveFavor(g, { data: d }, k),
   geldboerse: (g, p, k) => (k === "abgeben" ? (fx(p, { karma: 5, ansehen: 2, geld: 8 }, null, g), "Du gibst die Geldbörse ab. Der Besitzer schickt 8 € Finderlohn.") : (fx(p, { geld: 80, karma: -6 }, null, g), "Du steckst die 80 € ein. Fühlt sich nicht gut an.")),
   phishing: (g, p, k) => {
     if (k === "klick") {
@@ -2730,6 +2736,11 @@ export function endDay(g) {
   cityTick(g);
   marketTick(g);
   socialDay(g);
+  renoDaily(g);
+  carDaily(g);
+  networkDaily(g);
+  weatherDaily(g);
+  dynastyDaily(g);
   for (const b of g.bots) botDay(g, b);
   nationDaily(g);
   if (p.rank === 3) refillAkten(g);

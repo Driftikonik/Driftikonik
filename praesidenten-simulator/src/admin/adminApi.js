@@ -90,6 +90,8 @@ export function adminRank(g, id, rank) {
   const x = person(g, id);
   if (!x) return;
   setRank(g, x, Number(rank), { kesselbach: Number(rank) === 5, force: true });
+  // Eingriffe der Admin-Konsole sind keine Abwahl (kein Generationswechsel-Angebot)
+  if (x.isPlayer) x.flags.lastRank = Number(rank);
   adminLog(g, `${fullName(x)}: Rang → ${D.RANKS[rank].name}`);
 }
 

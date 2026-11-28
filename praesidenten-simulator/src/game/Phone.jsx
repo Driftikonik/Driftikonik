@@ -14,6 +14,8 @@ import { StaatTab } from "../screens/Staat.jsx";
 import { WeltTab } from "../screens/Welt.jsx";
 import { PostTab } from "../screens/Post.jsx";
 import { KlippApp } from "./KlippApp.jsx";
+import { NetworkApp, GarageApp, FamilyApp } from "./Apps.jsx";
+import { OnlineApp, SupportApp } from "./OnlineApps.jsx";
 import { CHAPTERS, WORKPLACE } from "../missions.js";
 import { useWorldStatus } from "./status.js";
 import { useSecretTaps, TIER_RING } from "./Hud.jsx";
@@ -40,9 +42,14 @@ function appList(g) {
     { id: "live", label: "Live", icon: "activity", color: "#56b97a", tab: "welt", sub: "live" },
     { id: "rangliste", label: "Rangliste", icon: "trophy", color: "#e6c14f", tab: "welt", sub: "rangliste" },
     { id: "post", label: "Post", icon: "mail", color: "#79a3f3", tab: "post", badge: g.mail.filter((m) => !m.read).length },
+    { id: "netzwerk", label: "Netzwerk", icon: "share", color: "#c08a3e", tab: "netzwerk", badge: g.pending.filter((x) => x.ev === "netz_gefallen").length },
+    { id: "garage", label: "Garage", icon: "car", color: "#5d7f9e", tab: "garage" },
+    { id: "familie", label: "Familie", icon: "crown", color: "#b56fd1", tab: "familie" },
+    { id: "online", label: "Online", icon: "wifi", color: "#2fa0c8", tab: "online" },
+    { id: "support", label: "Support", icon: "chat", color: "#7a8699", tab: "support" },
   ];
 }
-const TITLES = { leben: "Leben", amt: null, staat: "Staat", welt: "Welt", post: "Post", missionen: "Missionen", klipp: "Klipp" };
+const TITLES = { leben: "Leben", amt: null, staat: "Staat", welt: "Welt", post: "Post", missionen: "Missionen", klipp: "Klipp", netzwerk: "Netzwerk", garage: "Garage", familie: "Familie & Dynastie", online: "Online-Modus", support: "Support" };
 const DOCK = [
   ["stadt", "Stadt", "globe"],
   ["leben", "Leben", "home"],
@@ -222,6 +229,11 @@ export function Phone({ open, app, onApp, onHome, onClose, mission, dailies, foc
         {app === "welt" && <WeltTab />}
         {app === "post" && <PostTab />}
         {app === "klipp" && <KlippApp />}
+        {app === "netzwerk" && <NetworkApp />}
+        {app === "garage" && <GarageApp />}
+        {app === "familie" && <FamilyApp />}
+        {app === "online" && <OnlineApp />}
+        {app === "support" && <SupportApp />}
         {app && (
           <footer className="credits-foot">
             {D.GAME_TITLE} · Spieleentwickler: <b>{D.DEVELOPER}</b> · v{D.VERSION}

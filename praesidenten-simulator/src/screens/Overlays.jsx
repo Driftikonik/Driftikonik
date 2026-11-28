@@ -7,7 +7,8 @@ import { UNLOCKS } from "./Amt.jsx";
 import { Seal } from "./Title.jsx";
 
 export function PendingModal({ item }) {
-  const { g, run, toast, sfx } = useGame();
+  const ctx = useGame();
+  const { g, run, toast, sfx } = ctx;
   const [answers, setAnswers] = useState({});
   useEffect(() => {
     setAnswers({});
@@ -201,9 +202,19 @@ export function PendingModal({ item }) {
     return (
       <Modal open title={item.title || "Spielende"} noClose tone="bad">
         <p className="text-[14.5px] leading-relaxed">{item.text}</p>
-        <p className="text-[12px] text-mute mt-3">Der Spielstand bleibt erhalten. Starte ein neues Leben über das Hauptmenü.</p>
-        <Btn onClick={close} className="w-full mt-4">
-          Verstanden
+        <p className="text-[12px] text-mute mt-3">Die Familie kann weitermachen: Dein Kind (oder Neffe/Nichte) erbt Haus, Vermögen und einen Teil deines Rufs.</p>
+        <Btn
+          onClick={() => {
+            close();
+            ctx.openDynasty?.({ reason: "urteil", title: "Das Erbe der Familie", text: "Deine Karriere ist vorbei – aber der Name lebt weiter. Wer übernimmt?", forced: true });
+          }}
+          className="w-full mt-4"
+          id="gameover-heir"
+        >
+          <Icon name="crown" /> Als Erbe weiterspielen
+        </Btn>
+        <Btn kind="ghost" onClick={close} className="w-full mt-2">
+          Spiel beenden
         </Btn>
       </Modal>
     );

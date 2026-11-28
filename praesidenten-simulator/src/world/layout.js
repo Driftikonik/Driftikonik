@@ -33,6 +33,8 @@ export const BUILDINGS = [
   { id: "bundestag", name: "Bundestag", sign: "BUNDESTAG", x: 0, z: -58, w: 30, d: 18, h: 12, color: "#e6e1d4", roof: "#9b9583", face: 1, desc: "Plenum und Gesetzgebung", actions: [["mdb_rede"], ["mdb_ausschuss"]], nav: { label: "Gesetze", tab: "staat", sub: "gesetze" } },
   { id: "ministerien", name: "Ministerien", sign: "MINISTERIEN", x: -58, z: -58, w: 16, d: 14, h: 14, color: "#a9b3bd", roof: "#55606b", face: 1, desc: "Kabinett und Ressorts", actions: [["mi_kabinett"], ["mi_bewerben"]], nav: { label: "Amtsbereich öffnen", tab: "amt" } },
   { id: "praesidialamt", name: "Präsidialamt", sign: "PRÄSIDIALAMT", x: 58, z: -58, w: 22, d: 14, h: 10, color: "#f3f0e8", roof: "#a39c88", face: 1, desc: "Sitz des Staatsoberhaupts", actions: [["pr_rede"], ["pr_staatsbesuch"]], nav: { label: "Lage der Republik", tab: "staat", sub: "lage" } },
+  { id: "autohaus", name: "Autohaus Kesselbach", sign: "AUTOHAUS", x: 58, z: 57, w: 18, d: 11, h: 6.5, color: "#dfe4ea", roof: "#3c4652", face: -1, desc: "Gebrauchtwagen bis Staatskarosse", actions: [], nav: { label: "Autohaus betreten", autohaus: true } },
+  { id: "marktplatz", name: "Marktplatz Kesselbach", sign: null, x: -58, z: 58, spot: true, desc: "Wahlkampf-Bühne, Stadtfest, Kundgebungen", actions: [], nav: { label: "Wahlkampf-Bühne", rally: true } },
   { id: "park", name: "Bürgerpark am Kesselsee", sign: null, x: 0, z: 47.5, spot: true, desc: "Joggen, Angeln, durchatmen", actions: [["akt", "joggen"], ["hobby", "angeln"], ["hobby", "laufen"]], nav: { label: "Freizeit", tab: "leben", sub: "freizeit" } },
 ];
 export const byId = Object.fromEntries(BUILDINGS.map((b) => [b.id, b]));
@@ -57,7 +59,18 @@ export const HOME_STYLE = {
   penthouse: { h: 26, w: 12, color: "#9fb4c9", roof: "#405569", sign: "PENTHOUSE", facade: "glass" },
   etw: { h: 14, w: 12, color: "#cfd8dc", roof: "#5d6a70", sign: "EIGENTUM", facade: "glass" },
   villa: { h: 6.5, w: 16, color: "#f1ede3", roof: "#6f6a5c", sign: "VILLA", facade: "classic" },
+  sanierung: { h: 7.5, w: 12, color: "#8f877c", roof: "#5b4c42", sign: "LINDENWEG 7", facade: "old" },
+  eigenheim: { h: 7.5, w: 12, color: "#ece2cf", roof: "#8a3f2e", sign: "LINDENWEG 7", facade: "old" },
 };
+// Stellplatz des eigenen Autos neben dem Haus (Front Richtung Straße)
+export const HOME_PARK = { x: -7.6, z: 31.2, ry: 0 };
+// Plätze ohne Bäume und Stadtmöbel
+export const PLAZAS = [
+  { x: -58, z: 59, w: 24, d: 18 },
+  { x: -7.6, z: 27.5, w: 4.4, d: 15 },
+  { x: 58, z: 47.5, w: 20, d: 5 },
+];
+export const RALLY = { x: -58, z: 64.5, crowdZ: 57 };
 
 // Wohin die Mitspieler je nach Rang gehen
 export const BOT_PLACES = {
@@ -74,6 +87,8 @@ export const BOT_PLACES = {
 };
 
 export function zoneName(x, z) {
+  if (z > 44 && x < -44) return "Marktplatz";
+  if (z > 44 && x > 44) return "Autohaus am Park";
   if (z > 44) return "Bürgerpark";
   if (z < -40) return "Regierungsviertel";
   if (z < -4) return "Innenstadt Süd";

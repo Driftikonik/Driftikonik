@@ -24,6 +24,7 @@ async function dismiss(max = 15) {
     if (await vis("#pending-ok")) { await page.click("#pending-ok"); continue; }
     if (await vis("#promo-ok")) { await page.click("#promo-ok"); continue; }
     if (await vis("#tut-skip")) { await page.click("#tut-skip"); continue; }
+    if (await vis("#dynasty-stay")) { await page.click("#dynasty-stay"); continue; }
     if (await vis(".choice")) { await page.locator(".choice").first().click(); continue; }
     if (await vis("fieldset.quiz")) {
       const n = await page.locator("fieldset.quiz").count();
@@ -37,6 +38,8 @@ async function dismiss(max = 15) {
 const save = async () => (await page.waitForTimeout(650), page.evaluate(() => JSON.parse(localStorage.getItem("praesim-save-v3"))));
 // Navigation: Apps im Ingame-Handy (Handy bei Bedarf öffnen), "stadt" schließt das Handy
 async function nav(tab) {
+  // Angebot zum Generationswechsel (nach Amtsverlust) ablehnen und weiterspielen
+  if (await vis("#dynasty-stay")) await page.click("#dynasty-stay");
   if (tab === "stadt") {
     if (await vis("#phone-close")) await page.click("#phone-close");
     return;
@@ -220,7 +223,7 @@ await page.click("#adm-save-now");
 s = await save();
 if (s.nation.zufriedenheit !== 77) errors.push("Fixierte Zufriedenheit nicht 77: " + s.nation.zufriedenheit);
 if (!s.adminLocks || s.adminLocks.zufriedenheit !== 77) errors.push("Fixierung nicht gespeichert");
-if (Math.abs(s.player.money - 250000) > 2000) errors.push("Geld nicht gesetzt: " + s.player.money);
+if (Math.abs(s.player.money - 250000) > 2000) errors.push("Geld nicht gesetzt: " + s.player.money + " · Tag " + s.day + " · " + s.log.slice(0, 8).map((l) => l.text).join(" | "));
 if (!s.crises.some((c) => c.type === "energie")) errors.push("Krise nicht ausgelöst");
 // Rote Warnung an sich selbst
 await page.click("#admin-tab-warnung");

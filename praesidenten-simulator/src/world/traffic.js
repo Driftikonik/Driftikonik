@@ -36,7 +36,7 @@ function extrude(points, width, bevel = 0.06) {
   g.deleteAttribute("uv");
   return g;
 }
-function carGeometries() {
+export function carGeometries() {
   const lower = extrude([[-2.0, 0.3], [-2.04, 0.68], [-1.9, 0.86], [-1.3, 0.92], [1.25, 0.9], [1.9, 0.8], [2.04, 0.6], [2.0, 0.3]], 1.6, 0.09);
   const roof = extrude([[-0.78, 1.33], [0.48, 1.33], [0.5, 1.42], [-0.76, 1.42]], 1.46, 0.05);
   const cabin = extrude([[-1.32, 0.88], [-0.82, 1.38], [0.5, 1.38], [1.2, 0.88]], 1.5, 0.05);

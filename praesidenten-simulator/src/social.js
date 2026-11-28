@@ -70,7 +70,11 @@ export function trends(g) {
   const a = keys[s % keys.length];
   const b = keys[(s * 7 + 3) % keys.length];
   const sound = SOUNDS[g.day % SOUNDS.length];
-  return { topics: a === b ? [a] : [a, b], sound, hashtag: ["#kesselbach", "#ehrlich", "#sparen", "#behördenalltag", "#fyp", "#politik"][g.day % 6] };
+  // Admin-Trendsteuerung: gepushte Hashtags/Themen haben Vorrang
+  const adm = (g.adminTrends || []).filter((t) => (t.until ?? 0) >= g.day);
+  const topics = a === b ? [a] : [a, b];
+  for (const t of adm) if (t.topic && TOPICS[t.topic] && !topics.includes(t.topic)) topics.unshift(t.topic);
+  return { topics, sound, hashtag: adm.find((t) => t.tag)?.tag || ["#kesselbach", "#ehrlich", "#sparen", "#behördenalltag", "#fyp", "#politik"][g.day % 6], pushed: adm.map((t) => t.tag || t.topic) };
 }
 
 export function quality(g) {

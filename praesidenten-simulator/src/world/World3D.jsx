@@ -14,8 +14,14 @@ import { fmtClock } from "./sky.js";
 import { attachControls } from "./controls.js";
 import { lookFor } from "./characters.js";
 import * as L from "./layout.js";
-import { worldStatus, worldClock } from "../game/status.js";
+import { worldStatus, worldClock, worldBus } from "../game/status.js";
 import { isOpen } from "../time.js";
+import { cityEffects, effectsKey } from "../effects.js";
+import { rallyOf } from "../rally.js";
+import { activeCar, CARS, addKm } from "../cars.js";
+import { citizenOf } from "../dialogs.js";
+import { renoProgress } from "../renovation.js";
+import * as net from "../online/net.js";
 
 export const TIER_COLOR = ["#e9a23b", "#3fbcac", "#a3c95c", "#79a3f3", "#e7c463"];
 const RANK_GATE = /^(Ab Rang|Nur als|In deinem Rang|Nur als Stadtoberhaupt)/;
@@ -112,7 +118,25 @@ function posterList(g) {
   return list;
 }
 
-export function World3D({ active = true, objective = null, onReady, topButtons = null }) {
+// Daten für die 3D-Welt aus dem Spielstand
+function carSpec(p) {
+  const c = activeCar(p);
+  if (!c) return null;
+  const C = CARS[c.model];
+  return { id: c.id, model: c.model, style: C.style, color: c.color, speed: C.speed, accel: C.accel, escort: !!C.escort };
+}
+function rallySpec(g) {
+  const r = rallyOf(g);
+  if (!r?.podium) return null;
+  const party = g.player.party ? D.PARTIES[g.player.party] : null;
+  return { podium: true, crowd: Math.min(28, r.crowd), color: party?.color || "#e7c463", slogan: party ? `${party.short}: ${g.player.vorname} ${g.player.nachname}` : `${g.player.vorname} ${g.player.nachname} für Kesselbach` };
+}
+function npcFlags(g) {
+  const S = g.server || {};
+  return { hidden: [...Object.keys(S.banned || {}), ...Object.entries(S.kicked || {}).filter(([, d]) => d === g.day).map(([id]) => id)].filter((id) => id !== "p"), frozen: Object.keys(S.frozen || {}).filter((id) => id !== "p") };
+}
+
+export function World3D({ active = true, objective = null, onReady, topButtons = null, ghost = false, spectate = null }) {
   const ctx = useGame();
   const { g, run, setTab, setSub, openForm, nextDay, info, toast, settings, sfx } = ctx;
   const wrapRef = useRef(null);
@@ -124,7 +148,7 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
   const poseRef = useRef(null);
   const gRef = useRef(g);
   gRef.current = g;
-  const [hud, setHud] = useState({ mode: "city", near: null, npc: null, point: null, guest: null, zone: "", clock: "" });
+  const [hud, setHud] = useState({ mode: "city", near: null, npc: null, point: null, guest: null, car: false, citizen: null, speed: 0, nearHome: false, zone: "", clock: "" });
   const hudRef = useRef(hud);
   hudRef.current = hud;
   const [fs, setFs] = useState(false);
@@ -169,6 +193,15 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
     if (nav.form) return openForm();
     if (nav.sleep) return doSleep();
     if (nav.laptop) return ctx.openLaptop?.();
+    if (nav.autohaus) return ctx.openAutohaus?.();
+    if (nav.press) return ctx.openPress?.();
+    if (nav.reno) return ctx.openReno?.(["strom", "heizung", "waende", "boden"].includes(nav.reno) ? nav.reno : null);
+    if (nav.rally) {
+      // auf die Bühne stellen, Blick zum Publikum
+      const w = worldRef.current;
+      if (w && w.mode === "city" && !w.driving) w.teleport(L.RALLY.x, L.RALLY.z + 0.4, Math.PI);
+      return ctx.openRally?.();
+    }
     if (nav.tab) {
       setTab(nav.tab);
       if (nav.sub) setSub(nav.tab, nav.sub);
@@ -225,9 +258,19 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
     // Kein Betreten „durch“ ein offenes Fenster hindurch (Enter auf einem Dialog-Knopf)
     if (!activeRef.current || document.querySelector(".modal-back, .sheet-full, .admin, .phone-open, .pause, .laptop-back")) return;
     const h = hudRef.current;
+    const w = worldRef.current;
+    if (h.mode === "drive") return w?.exitCar();
     if (h.mode === "city") {
-      if (h.near) enterBuilding(h.near);
+      if (h.car) {
+        if (w?.enterCar()) sfx?.("engine");
+      } else if (h.near) enterBuilding(h.near);
+      else if (h.citizen != null) talkCitizen(h.citizen);
+      else if (h.npc) ctx.openTalk?.({ kind: "bot", id: h.npc });
     } else if (h.point) usePoint(h.point);
+  };
+  const talkCitizen = (i) => {
+    worldRef.current?.waveCitizen(i);
+    ctx.openTalk?.({ kind: "buerger", i });
   };
   const actRef = useRef({});
   actRef.current = { interact };
@@ -271,7 +314,15 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
     };
     cv.addEventListener("webglcontextlost", onLost);
     cv.addEventListener("webglcontextrestored", onRestored);
+    world.onEvent = (e) => ctxRef.current.sfx?.(e === "crash" ? "fail" : e);
     world.syncBots(gRef.current.bots, gRef.current.day);
+    world.setHome(gRef.current.player.housing, gRef.current.player.reno);
+    world.setEffects(cityEffects(gRef.current));
+    world.setRally(rallySpec(gRef.current));
+    world.setCar(carSpec(gRef.current.player), gRef.current.world?.car);
+    world.setNpcFlags(npcFlags(gRef.current));
+    world.setGhost(ghostRef.current);
+    for (const r of net.netState.get().players) world.upsertRemote(r.id, r.name, r.look, r.rank);
     world.city.setPosters(posterList(gRef.current));
     world.setWaypoint(objRef.current);
     let readySent = false;
@@ -301,11 +352,12 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
       }
       world.update(dt, input.state);
       world.render();
+      if (world.mode === "city") net.sendPos(world.player.position.x, world.player.position.z, world.player.rotation.y, world.driving ? "drive" : world.moving ? (world.running ? "run" : "walk") : "idle");
       hudT += dt;
       if (hudT > 0.15) {
         hudT = 0;
         const n = { ...world.nearby(), clock: fmtClock(world.hours) };
-        setHud((prev) => (prev.mode === n.mode && prev.near === n.near && prev.npc === n.npc && prev.point === n.point && prev.guest === n.guest && prev.zone === n.zone && prev.clock === n.clock ? prev : n));
+        setHud((prev) => (prev.mode === n.mode && prev.near === n.near && prev.npc === n.npc && prev.point === n.point && prev.guest === n.guest && prev.zone === n.zone && prev.clock === n.clock && prev.car === n.car && prev.citizen === n.citizen && prev.speed === n.speed && prev.nearHome === n.nearHome ? prev : n));
         worldClock.hours = world.hours;
         worldClock.pos = world.mode === "city" ? { x: world.player.position.x, z: world.player.position.z } : worldClock.pos;
         ctxRef.current.checkNight?.(world.hours);
@@ -331,9 +383,13 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
     const saveT = setInterval(() => {
       const pose = world.pose();
       const h = Math.round(world.hours * 100) / 100;
+      const car = world.carPose();
+      const km = world.carKm;
+      world.carKm = 0;
       run((d) => {
-        d.world = pose;
+        d.world = { ...pose, car };
         d.clock = h;
+        if (km > 0) addKm(d, km);
       });
     }, 15000);
     return () => {
@@ -346,19 +402,23 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
       setGlLost(false);
       document.removeEventListener("fullscreenchange", onFs);
       input.detach();
-      const pose = world.pose();
+      const pose = { ...world.pose(), car: world.carPose() };
+      const km = world.carKm;
       poseRef.current = pose;
       world.dispose();
       worldRef.current = null;
       if (window.__praesimWorld === world) window.__praesimWorld = null;
-      run((d) => (d.world = pose));
+      run((d) => {
+        d.world = pose;
+        if (km > 0) addKm(d, km);
+      });
     };
   }, [quality.name, err, rebuild]);
 
   // Position sichern, sobald die Welt pausiert (Handy, Pause) oder die App in den Hintergrund geht
   useEffect(() => {
     if (active || !worldRef.current) return;
-    const pose = worldRef.current.pose();
+    const pose = { ...worldRef.current.pose(), car: worldRef.current.carPose() };
     const h = Math.round(worldRef.current.hours * 100) / 100;
     run((d) => {
       d.world = pose;
@@ -375,9 +435,63 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
     document.addEventListener("visibilitychange", onHide);
     return () => document.removeEventListener("visibilitychange", onHide);
   }, []);
+  // Haus (mit Renovierungsstand), Innenraum, Auto, Folgen der Politik, Kundgebung
+  const renoKey = p.reno ? [p.reno.strom, p.reno.heizung, p.reno.waende, p.reno.boden, p.reno.farbe, p.reno.moebel.join(",")].join("|") : "";
   useEffect(() => {
-    worldRef.current?.setHome(p.housing);
-  }, [p.housing]);
+    worldRef.current?.setHome(p.housing, p.reno);
+  }, [p.housing, renoKey]);
+  useEffect(() => {
+    const w = worldRef.current;
+    if (w?.mode === "interior" && w.roomId === "home") w.refreshRoom({ g: gRef.current, seats: seats(gRef.current) });
+  }, [renoKey, p.housing]);
+  const effKey = effectsKey(cityEffects(g));
+  useEffect(() => {
+    worldRef.current?.setEffects(JSON.parse(effKey));
+  }, [effKey]);
+  const rallyKey = JSON.stringify(rallySpec(g));
+  useEffect(() => {
+    worldRef.current?.setRally(JSON.parse(rallyKey));
+  }, [rallyKey]);
+  const carKey = JSON.stringify(carSpec(p));
+  useEffect(() => {
+    worldRef.current?.setCar(JSON.parse(carKey), gRef.current.world?.car);
+  }, [carKey]);
+  const flagKey = JSON.stringify(npcFlags(g));
+  useEffect(() => {
+    worldRef.current?.setNpcFlags(JSON.parse(flagKey));
+  }, [flagKey]);
+  const ghostRef = useRef(ghost);
+  ghostRef.current = ghost;
+  useEffect(() => {
+    worldRef.current?.setGhost(ghost);
+  }, [ghost]);
+  useEffect(() => {
+    worldRef.current?.spectate(spectate?.id || null);
+  }, [spectate?.id]);
+  useEffect(() => {
+    const on = (e) => worldRef.current?.rallyReact(e.detail.reaction);
+    worldBus.addEventListener("rally", on);
+    // Online-Mitspieler in der Stadt
+    const onPos = (e) => {
+      const w = worldRef.current;
+      const r = e.detail;
+      if (!w || r.ghost) return;
+      w.upsertRemote(r.id, r.name, r.look, r.rank);
+      w.remoteState(r.id, r.x, r.z, r.ry, r.anim === "run" ? "run" : r.anim === "walk" || r.anim === "drive" ? "walk" : "idle");
+    };
+    net.netBus.addEventListener("pos", onPos);
+    const unsub = net.netState.sub(() => {
+      const w = worldRef.current;
+      if (!w) return;
+      const ids = new Set(net.netState.get().players.filter((x) => !x.ghost).map((x) => x.id));
+      for (const id of [...w.remotes.keys()]) if (!ids.has(id)) w.removeRemote(id);
+    });
+    return () => {
+      worldBus.removeEventListener("rally", on);
+      net.netBus.removeEventListener("pos", onPos);
+      unsub();
+    };
+  }, []);
   useEffect(() => {
     worldRef.current?.setPlayer({ rank: p.rank, look, accent });
   }, [p.rank, accent, JSON.stringify(look)]);
@@ -421,6 +535,9 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
   }, [hud.npc]);
 
   const inside = hud.mode === "interior";
+  const driving = hud.mode === "drive";
+  const myCar = activeCar(p);
+  const citizen = !inside && hud.citizen != null ? citizenOf(g, hud.citizen) : null;
   const B = !inside && hud.near ? L.byId[hud.near] : null;
   const bot = hud.npc ? person(g, hud.npc) : null;
   const pt = inside && hud.point ? worldRef.current?.roomPoint(hud.point) : null;
@@ -517,7 +634,63 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
         </div>
       )}
 
-      {bot ? (
+      {driving ? (
+        <div className="w-panel w-drive" id="w-panel-drive">
+          <div className="w-panel-h">
+            <span className="w-speedo num" id="w-speed">
+              {hud.speed}
+              <small>km/h</small>
+            </span>
+            <div className="min-w-0">
+              <b className="block truncate">{myCar ? CARS[myCar.model].name : "Auto"}</b>
+              <span className="block text-[12px] text-mute truncate">{touch ? "Joystick: hoch = Gas, runter = Bremse/Rückwärts, seitlich = lenken" : "W/S: Gas/Bremse · A/D: lenken"}{myCar && CARS[myCar.model].escort ? " · Eskorte folgt" : ""}</span>
+            </div>
+          </div>
+          <div className="flex gap-1.5 flex-wrap">
+            <Btn small onClick={() => worldRef.current?.exitCar()} id="w-car-exit">
+              Aussteigen {!touch && <span className="w-key">E</span>}
+            </Btn>
+            <Btn small kind="ghost" onClick={() => sfx?.("horn")} id="w-horn">
+              Hupen
+            </Btn>
+            {hud.nearHome && (
+              <Btn small kind="ghost" onClick={() => worldRef.current?.parkHome()} id="w-park-home">
+                Vor dem Haus parken
+              </Btn>
+            )}
+          </div>
+        </div>
+      ) : hud.car && myCar ? (
+        <div className="w-panel" id="w-panel-car">
+          <div className="w-panel-h">
+            <span className="w-panel-ico">
+              <Icon name="car" size={18} />
+            </span>
+            <div className="min-w-0">
+              <b className="block truncate">Dein {CARS[myCar.model].name}</b>
+              <span className="block text-[12px] text-mute truncate">{Math.round(myCar.km * 10)} km gefahren</span>
+            </div>
+          </div>
+          <Btn small onClick={() => worldRef.current?.enterCar() && sfx?.("engine")} id="w-car-enter">
+            <Icon name="car" size={14} /> Einsteigen {!touch && <span className="w-key">E</span>}
+          </Btn>
+        </div>
+      ) : citizen ? (
+        <div className="w-panel" id="w-panel-citizen">
+          <div className="w-panel-h">
+            <span className="w-panel-ico">
+              <Icon name="user" size={18} />
+            </span>
+            <div className="min-w-0">
+              <b className="block truncate">{citizen.name}</b>
+              <span className="block text-[12px] text-mute truncate">{citizen.job} · Passant/in</span>
+            </div>
+          </div>
+          <Btn small onClick={() => talkCitizen(hud.citizen)} id="w-talk-citizen">
+            <Icon name="chat" size={14} /> Ansprechen {!touch && <span className="w-key">E</span>}
+          </Btn>
+        </div>
+      ) : bot ? (
         <div className="w-panel" id="w-panel-npc">
           <div className="w-panel-h">
             <Avatar p={bot} size={36} />
@@ -532,6 +705,9 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
           <p className="text-[12.5px] truncate">
             <span className="live-dot" /> {bot.current}
           </p>
+          <Btn small onClick={() => ctx.openTalk?.({ kind: "bot", id: bot.id })} id="w-talk-bot" className="mt-1.5">
+            <Icon name="chat" size={14} /> Gespräch führen {!touch && <span className="w-key">E</span>}
+          </Btn>
           {open && (
             <div className="grid gap-1.5 mt-2">
               <ActionBtn id="bot_kontakt" arg={bot.id} icon="users" compact />
@@ -657,6 +833,16 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
             {B.nav2 && (
               <Btn small kind="ghost" onClick={() => go(B.nav2)}>
                 {B.nav2.label}
+              </Btn>
+            )}
+            {["presse", "rathaus", "bundestag", "praesidialamt"].includes(B.id) && p.rank >= 4 && (
+              <Btn small kind="ghost" onClick={() => ctx.openPress?.()} id="w-press">
+                <Icon name="mic" size={14} /> Pressekonferenz
+              </Btn>
+            )}
+            {B.id === "home" && p.reno && (
+              <Btn small kind="ghost" onClick={() => ctx.openReno?.()} id="w-reno">
+                <Icon name="hammer" size={14} /> Renovierung {Math.round(renoProgress(p.reno) * 100)} %
               </Btn>
             )}
           </div>

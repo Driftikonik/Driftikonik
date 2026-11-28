@@ -20,7 +20,8 @@ const res = await build({
   target: ["es2020", "safari15", "chrome100"],
   write: false,
   jsx: "automatic",
-  define: { "process.env.NODE_ENV": '"production"' },
+  // Online-Modus: Supabase-Zugang kann zur Build-Zeit gesetzt werden (SUPABASE_URL, SUPABASE_ANON_KEY)
+  define: { "process.env.NODE_ENV": '"production"', __SUPABASE_URL__: JSON.stringify(process.env.SUPABASE_URL || ""), __SUPABASE_ANON_KEY__: JSON.stringify(process.env.SUPABASE_ANON_KEY || "") },
   legalComments: "none",
   logLevel: "warning",
 });
@@ -69,6 +70,7 @@ ${FONTS}
 <body>
 <div id="root"></div>
 <script>window.__PWA__ = !window.Capacitor; window.__VERSION__ = ${JSON.stringify(pkg.version)};</script>
+<script src="config.js"></script>
 <script>${code}</script>
 </body>
 </html>

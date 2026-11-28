@@ -27,3 +27,4 @@ export const worldClock = { hours: 7 };
 export function useWorldStatus() {
   return useSyncExternalStore(worldStatus.sub, worldStatus.get, worldStatus.get);
 }
+export const worldBus = typeof EventTarget !== 'undefined' ? new EventTarget() : { dispatchEvent() {}, addEventListener() {}, removeEventListener() {} };

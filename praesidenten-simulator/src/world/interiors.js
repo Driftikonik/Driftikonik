@@ -8,6 +8,8 @@ import { Group, Mesh, BoxGeometry, CylinderGeometry, SphereGeometry, PlaneGeomet
 import { textTexture, screenTexture, woodFloorTexture, tileFloorTexture, carpetTexture, posterTexture, rng, hash } from "./textures.js";
 import { makeHumanoid, lookFor } from "./characters.js";
 import { PARTIES, HOUSING } from "../data.js";
+import { WALL_COLORS, RENO_TASKS, missingForMoveIn } from "../renovation.js";
+import { Color } from "three";
 
 const lam = (c, extra = {}) => new MeshLambertMaterial({ color: c, ...extra });
 
@@ -473,7 +475,104 @@ const SIZES = {
   jobcenter: [24, 16], rathaus: [20, 16], bundestag: [30, 24], getraenke: [16, 12], markt: [18, 13], vhs: [16, 12],
   sparkasse: [16, 12], kneipe: [13, 11], arzt: [16, 12], partei: [16, 12], presse: [16, 12], ministerien: [16, 12], praesidialamt: [16, 12],
 };
-const HOME_SIZE = { notunterkunft: [10, 8], eltern: [9, 8], wg: [9, 8], einzimmer: [10, 8], zweizimmer: [12, 9], altbau: [14, 11], penthouse: [16, 12], etw: [14, 11], villa: [18, 13] };
+const HOME_SIZE = { sanierung: [11, 9], eigenheim: [11, 9], notunterkunft: [10, 8], eltern: [9, 8], wg: [9, 8], einzimmer: [10, 8], zweizimmer: [12, 9], altbau: [14, 11], penthouse: [16, 12], etw: [14, 11], villa: [18, 13] };
+
+// Sanierungsobjekt / Eigenheim Lindenweg 7: Fortschritt sichtbar im Raum
+function renoHome(r, ctx) {
+  const { g } = ctx;
+  const p = g.player;
+  const R = p.reno;
+  const site = p.housing === "sanierung";
+  const W = r.w, Dp = r.d;
+  const has = (k) => R.moebel.includes(k);
+  const nav = (task, label) => ({ label, reno: task });
+  // Boden: Dielen wachsen von links nach rechts über den Estrich
+  const fb = site ? Math.min(1, (R.boden || 0) / 100) : 1;
+  if (site && fb > 0) {
+    const wood = woodFloorTexture([(W * fb) / 3, Dp / 3], "#b98a5a");
+    r.box(W * fb, 0.02, Dp, "#ffffff", -W / 2 + (W * fb) / 2, 0.011, 0, { cast: false, mat: lam("#ffffff", { map: wood }) });
+  }
+  // Elektrik: lose Kabel und Baustrahler oder fertige Deckenlampe
+  const strom = site ? R.strom || 0 : 100;
+  if (strom < 100) {
+    for (let i = 0; i < 4; i++) r.box(0.03, 0.9 - i * 0.12, 0.03, ["#c0392b", "#2980b9", "#f1c40f", "#7f8c8d"][i], -1 + i * 0.7, r.h - 0.45 - i * 0.06, -0.5 + i * 0.3, { cast: false });
+    r.cyl(0.05, 1.5, "#333333", W / 2 - 1.2, 0.75, Dp / 2 - 1.4);
+    r.box(0.5, 0.35, 0.2, "#e8a33a", W / 2 - 1.2, 1.6, Dp / 2 - 1.4, { mat: lam("#ffd27a", { emissive: "#ffb340", emissiveIntensity: 1.2 }) });
+    r.dim = 0.55 + (strom / 100) * 0.3;
+  } else {
+    r.cyl(0.02, 0.7, "#222222", 0, r.h - 0.35, 0.3);
+    r.box(0.7, 0.25, 0.7, "#f6f1e2", 0, r.h - 0.8, 0.3, { cast: false, mat: lam("#fff6dc", { emissive: "#ffe9b8", emissiveIntensity: 0.9 }) });
+  }
+  // Sicherungskasten
+  r.box(0.7, 0.9, 0.18, strom < 100 ? "#7d8288" : "#e6e8ea", -W / 2 + 0.2, 1.5, 2.6, { rot: Math.PI / 2 });
+  // Heizung: rostiger Kessel / neuer Heizkörper
+  const hz = site ? R.heizung || 0 : 100;
+  r.box(0.8, 1.6, 0.7, hz < 100 ? "#7a4b2e" : "#f2f2ee", W / 2 - 0.55, 0.8, -Dp / 2 + 0.55, { collide: true });
+  r.box(1.6, 0.6, 0.12, hz < 100 ? "#8a6a52" : "#ffffff", 1.5, 0.55, -Dp / 2 + 0.2);
+  // Wände: Farbeimer und Leiter, solange gestrichen wird
+  const wa = site ? R.waende || 0 : 100;
+  if (wa < 100) {
+    r.cyl(0.18, 0.3, "#e7e3da", -2.2, 0.15, -Dp / 2 + 0.6);
+    r.cyl(0.18, 0.3, WALL_COLORS[R.farbe]?.[1] || "#efe3cc", -1.7, 0.15, -Dp / 2 + 0.55);
+    r.box(0.08, 2.4, 0.5, "#b0b4b8", -3.2, 1.2, -Dp / 2 + 0.5);
+    r.box(0.5, 0.08, 0.5, "#b0b4b8", -3.2, 2.1, -Dp / 2 + 0.5);
+  }
+  // Schutt und Kartons, bis alles fertig ist
+  const done = (R.strom + R.heizung + R.waende + R.boden) / 4;
+  if (site && done < 100) {
+    const rr = rng(7 + Math.round(done));
+    const n = Math.round(6 * (1 - done / 100)) + 1;
+    for (let i = 0; i < n; i++) r.box(0.5 + rr() * 0.4, 0.35 + rr() * 0.3, 0.5 + rr() * 0.3, ["#a78a62", "#8c8578", "#b59a72"][i % 3], -W / 2 + 1.5 + rr() * (W - 3), 0.2, -0.5 + rr() * (Dp / 2), { rot: rr() * 3 });
+  }
+  // Möbel
+  if (has("bett")) r.bed(-W / 2 + 1.6, -Dp / 2 + 1.5, 0, "#5c7fb0", 1.6);
+  else r.box(0.8, 0.06, 1.9, "#3f6d5a", -W / 2 + 1.4, 0.03, -Dp / 2 + 1.6, { cast: false });
+  if (has("kueche")) {
+    r.box(2.8, 0.9, 0.65, "#e7e3da", 2.2, 0.45, -Dp / 2 + 0.4, { collide: true });
+    r.box(2.8, 0.04, 0.68, "#3d3d3d", 2.2, 0.92, -Dp / 2 + 0.4, { cast: false });
+    r.box(0.75, 1.9, 0.7, "#dfe5ea", 4.0, 0.95, -Dp / 2 + 1.3, { collide: true });
+  }
+  if (has("sofa")) r.sofa(0.8, Dp / 2 - 2.2, Math.PI, "#7b8f6b");
+  if (has("tv")) {
+    r.box(1.8, 1, 0.08, "#111111", 0.8, 1.3, -0.4, { cast: false });
+    r.box(1.9, 0.5, 0.45, "#5a4634", 0.8, 0.25, -0.4, { collide: true });
+  }
+  if (has("tisch")) {
+    r.box(1.6, 0.06, 0.9, "#8a6a4a", 3.2, 0.75, 1.4);
+    r.chair(3.2, 2.2, Math.PI, "#6b4a30");
+    r.chair(3.2, 0.6, 0, "#6b4a30");
+  }
+  if (has("schreibtisch")) {
+    r.desk(-W / 2 + 1.2, 0.9, Math.PI / 2);
+    r.box(0.5, 0.03, 0.36, "#2b2f36", -W / 2 + 1.2, 0.81, 0.9, { cast: false });
+    r.plane(screenTexture(["Lindenweg 7", "Renovierung"], { size: 36 }), 0.46, 0.28, -W / 2 + 1.07, 0.98, 0.9, Math.PI / 2);
+  } else r.box(0.7, 0.5, 0.5, "#a78a62", -W / 2 + 1.1, 0.25, 0.9);
+  if (has("regal")) r.shelf(-W / 2 + 0.3, 3, 1.6, Math.PI / 2, 3);
+  if (has("teppich")) r.box(3, 0.02, 2, "#ffffff", 0.8, 0.02, Dp / 2 - 3.2, { cast: false, mat: lam("#ffffff", { map: carpetTexture([2, 2], "#6b2f3a") }) });
+  if (has("pflanze")) r.plant(W / 2 - 0.8, Dp / 2 - 1.5);
+  if (has("lampe")) {
+    r.cyl(0.03, 1.6, "#333333", -W / 2 + 0.8, 0.8, Dp / 2 - 1.3);
+    r.box(0.4, 0.3, 0.4, "#fff3d6", -W / 2 + 0.8, 1.7, Dp / 2 - 1.3, { mat: lam("#fff3d6", { emissive: "#ffd98a", emissiveIntensity: 0.9 }) });
+  }
+  // Interaktionspunkte
+  if (site) {
+    const pc = (k) => `${RENO_TASKS[k].name} · ${Math.round(R[k])} %`;
+    r.point("sicherung", pc("strom"), R.strom >= 100 ? "Fertig" : "Kabel verbinden (Minispiel) oder Elektriker rufen", -W / 2 + 1.1, 2.6, [], { nav: nav("strom", "Elektrik erneuern") });
+    r.point("kessel", pc("heizung"), R.heizung >= 100 ? "Fertig" : "Rohre verbinden oder Installateur rufen", W / 2 - 1.5, -Dp / 2 + 1.6, [], { nav: nav("heizung", "Heizung reparieren") });
+    r.point("wand", pc("waende"), R.waende >= 100 ? "Fertig" : "Wand streichen (Minispiel) oder Maler beauftragen", -2.2, -Dp / 2 + 1.6, [], { nav: nav("waende", "Wände streichen") });
+    r.point("boden", pc("boden"), R.boden >= 100 ? "Fertig" : "Dielen verlegen oder Parkettleger rufen", 1.2, 0.8, [], { nav: nav("boden", "Boden verlegen") });
+    const miss = missingForMoveIn(p);
+    r.point("einziehen", miss.length ? `Einziehen · noch ${miss.length} offen` : "Einziehen!", miss.length ? miss.slice(0, 2).join(", ") : "Alles fertig – jetzt offiziell einziehen", -1.4, Dp / 2 - 2.6, [], { nav: { label: "Renovierungsplan", reno: "einziehen" } });
+  }
+  r.point("moebel", "Möbelkatalog", `${R.moebel.length} von 10 Möbeln`, 3.4, Dp / 2 - 1.6, [], { nav: { label: "Möbel kaufen", reno: "moebel" } });
+  r.point("bett", has("bett") ? "Bett" : "Isomatte", "Schlafen beendet den Tag", -W / 2 + 1.6, -Dp / 2 + 3.1, [], { nav: { label: "Schlafen · Tag beenden", sleep: true } });
+  r.point("laptop", "Laptop", "E-Mails, Online-Banking, Jobcenter-Portal, Klipp Studio", -W / 2 + 2.3, 0.9, [A("bewerbung"), A("social_post", "sachlich")], { nav: { label: "Laptop öffnen", laptop: true } });
+  const unread = g.mail.filter((m) => !m.read).length;
+  r.point("post", `Briefkasten · ${unread} ungelesen`, "Behördenbriefe, Rechnungen, Bescheide", -1.6, Dp / 2 - 1.1, [], { nav: { label: "Post öffnen", tab: "post" } });
+  if (p.partner?.zusammen) r.person({ id: "partner", name: p.partner.name, look: lookFor(p.partner.name), x: 2.2, z: Dp / 2 - 2.6, ry: Math.PI, sit: has("sofa"), info: "partner" });
+  if (p.kinder) r.person({ id: "kind", name: "Kind", look: lookFor("kind" + p.vorname), x: -0.5, z: 1.2, ry: 0.6, scale: 0.62, info: "kind" });
+  r.label = site ? `Baustelle Lindenweg 7 · ${Math.round(done)} %` : "Eigenheim Lindenweg 7";
+}
 
 export function buildInterior(id, ctx) {
   const shadows = ctx.shadows;
@@ -489,9 +588,12 @@ export function buildInterior(id, ctx) {
     sparkasse: tileFloorTexture([w / 2, d / 2], "#e9e4de", "#d6d0c8"),
     kneipe: woodFloorTexture([w / 3, d / 3], "#6e4a2c"),
     arzt: tileFloorTexture([w / 2, d / 2], "#eef3f5", "#e1e8eb"),
-    home: hid === "notunterkunft" ? tileFloorTexture([w / 2, d / 2], "#b8b8b0", "#a9a9a0") : woodFloorTexture([w / 3, d / 3], ["penthouse", "villa"].includes(hid) ? "#c9a57a" : "#a77b52"),
+    home: hid === "notunterkunft" ? tileFloorTexture([w / 2, d / 2], "#b8b8b0", "#a9a9a0") : hid === "sanierung" ? tileFloorTexture([w / 1.5, d / 1.5], "#8d8b86", "#83817b") : woodFloorTexture([w / 3, d / 3], hid === "eigenheim" ? "#b98a5a" : ["penthouse", "villa"].includes(hid) ? "#c9a57a" : "#a77b52"),
   };
-  const walls = { bundestag: "#e9e6de", kneipe: "#c9a77c", home: hid === "notunterkunft" ? "#d7d8d2" : "#efe8dc", praesidialamt: "#f2ecdf", rathaus: "#efe6d3" };
+  const reno = ctx.g.player.reno;
+  // Wandfarbe: alte Tapete → gewählte Farbe, je nach Fortschritt beim Streichen
+  const renoWall = reno ? "#" + new Color("#9c9284").lerp(new Color(WALL_COLORS[reno.farbe]?.[1] || "#efe3cc"), hid === "eigenheim" ? 1 : Math.min(1, (reno.waende || 0) / 100)).getHexString() : null;
+  const walls = { bundestag: "#e9e6de", kneipe: "#c9a77c", home: hid === "notunterkunft" ? "#d7d8d2" : renoWall && (hid === "sanierung" || hid === "eigenheim") ? renoWall : "#efe8dc", praesidialamt: "#f2ecdf", rathaus: "#efe6d3" };
   const r = new Room({ detail: ctx.detail !== false, w, d, h: id === "bundestag" ? 5 : 3.6, floorTex: floors[id] || woodFloorTexture([w / 3, d / 3]), wall: walls[id] || "#ebe7de", shadows });
   const helpers = {
     ...ctx,
@@ -499,6 +601,7 @@ export function buildInterior(id, ctx) {
     byRank: (min, max = min) => ctx.g.bots.filter((b) => b.rank >= min && b.rank <= max && b.blockedUntil <= ctx.g.day),
   };
   if (id === "jobcenter") jobcenter(r, helpers);
+  else if (id === "home" && (hid === "sanierung" || hid === "eigenheim") && ctx.g.player.reno) renoHome(r, helpers);
   else if (id === "home") home(r, helpers);
   else if (id === "rathaus") rathaus(r, helpers);
   else if (id === "bundestag") plenum(r, helpers);

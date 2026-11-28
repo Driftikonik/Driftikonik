@@ -5,7 +5,7 @@
 
 export const DEVELOPER = "Niyatim";
 export const GAME_TITLE = "Präsidenten-Simulator";
-export const VERSION = "1.0.0";
+export const VERSION = "1.3.0";
 
 // ---------------------------------------------------------------------
 // Ränge
@@ -141,8 +141,10 @@ export const HOUSING = {
   penthouse: { name: "Penthouse mit Dachterrasse, 140 m²", kalt: 2950, nk: 480, wohnart: "miete", m2: 140, regen: 100, stressDay: -2, schufa: 85, desc: "Blick über den Kesselsee, Concierge, Tiefgarage." },
   etw: { name: "Eigentumswohnung, 95 m²", price: 340000, hausgeld: 320, wohnart: "eigentum", m2: 95, regen: 95, stressDay: -1.5, buy: true, desc: "Neubau, Fußbodenheizung, eigene vier Wände." },
   villa: { name: "Villa am Kesselsee, 260 m²", price: 1650000, hausgeld: 1100, wohnart: "eigentum", m2: 260, regen: 100, stressDay: -3, buy: true, desc: "Bootssteg, Weinkeller, Einliegerwohnung für Personal." },
+  sanierung: { name: "Sanierungsobjekt Lindenweg 7, 88 m²", price: 29900, hausgeld: 60, wohnart: "eigentum", m2: 88, regen: 62, stressDay: 1.5, buy: true, renovate: true, desc: "Bruchbude mit Potenzial: Elektrik, Heizung, Wände und Boden müssen neu. Selbst machen oder Handwerker holen." },
+  eigenheim: { name: "Eigenheim Lindenweg 7 (saniert), 88 m²", price: 92000, hausgeld: 140, wohnart: "eigentum", m2: 88, regen: 97, stressDay: -2, buy: true, noShop: true, desc: "Selbst saniert: neue Elektrik, warme Heizung, frische Wände, Eichendielen." },
 };
-export const RENT_ORDER = ["notunterkunft", "eltern", "wg", "einzimmer", "zweizimmer", "altbau", "penthouse", "etw", "villa"];
+export const RENT_ORDER = ["notunterkunft", "eltern", "wg", "einzimmer", "zweizimmer", "altbau", "penthouse", "sanierung", "etw", "villa"];
 
 export const WOHNART_LABEL = {
   miete: "Mietwohnung (Hauptmieter)",

@@ -15,9 +15,9 @@ const darker = (c, k) => "#" + new Color(c).multiplyScalar(k).getHexString();
 
 export const BUILDING_STYLE = {
   jobcenter: "glass", rathaus: "old", getraenke: "shop", markt: "shop", sparkasse: "glass", vhs: "classic", partei: "classic",
-  kneipe: "old", arzt: "classic", presse: "glass", bundestag: "classic", ministerien: "glass", praesidialamt: "old",
+  kneipe: "old", arzt: "classic", presse: "glass", bundestag: "classic", ministerien: "glass", praesidialamt: "old", autohaus: "glass",
 };
-const PITCHED = new Set(["kneipe", "home:eltern", "home:altbau", "home:villa", "home:zweizimmer"]);
+const PITCHED = new Set(["kneipe", "home:eltern", "home:altbau", "home:villa", "home:zweizimmer", "home:sanierung", "home:eigenheim"]);
 
 export class City {
   constructor(scene, { quality, housing }) {
@@ -59,10 +59,11 @@ export class City {
   buildGround() {
     const size = L.HALF * 2 + 80;
     const g = new Mesh(new PlaneGeometry(size, size), lam("#ffffff", { map: grassTexture([size / 8, size / 8]) }));
+    this.groundMat = g.material;
     g.rotation.x = -Math.PI / 2;
     this.add(g, { receive: true });
     const pav = pavingTexture([6, 6], "#a5a297");
-    for (const [x, z, w, d] of [[0, -44.5, 36, 9], [58, -46, 26, 6], [-58, -46, 20, 6], [18, 5, 20, 2]]) {
+    for (const [x, z, w, d] of [[0, -44.5, 36, 9], [58, -46, 26, 6], [-58, -46, 20, 6], [18, 5, 20, 2], [-58, 59, 24, 18], [-7.6, 27.5, 4.2, 15], [58, 47.5, 20, 5]]) {
       const t = pav.clone();
       t.repeat.set(w / 3, d / 3);
       t.needsUpdate = true;
@@ -290,8 +291,9 @@ export class City {
     grp.add(pole, flag);
     this.flags.push(flag);
   }
-  setHome(housing) {
-    if (housing === this.homeHousing) return;
+  setHome(housing, reno = null) {
+    const rkey = housing === "sanierung" && reno ? [reno.strom, reno.heizung, reno.waende, reno.boden].map((v) => Math.floor((v || 0) / 25)).join("") : "";
+    if (housing === this.homeHousing && rkey === this.homeReno) return;
     const b = L.byId.home;
     if (this.home) {
       this.group.remove(this.home.grp);
@@ -305,15 +307,110 @@ export class City {
           m.dispose();
         }
       });
-      this.colliders = this.colliders.filter((c) => c !== this.home.col);
+      this.colliders = this.colliders.filter((c) => c !== this.home.col && c.id !== "container");
     }
-    const hs = L.HOME_STYLE[housing] || L.HOME_STYLE.wg;
+    let hs = L.HOME_STYLE[housing] || L.HOME_STYLE.wg;
+    // Sanierung: Fassade wird mit dem Fortschritt heller
+    if (housing === "sanierung" && reno) hs = { ...hs, color: "#" + new Color("#857c70").lerp(new Color("#e2d7c2"), Math.min(1, (reno.waende || 0) / 100)).getHexString() };
     this.home = this.buildBuilding(b, { ...hs, key: housing });
     this.homeHousing = housing;
+    this.homeReno = rkey;
     if (housing === "villa") {
       const pool = new Mesh(new BoxGeometry(6, 0.1, 3.2), lam("#5fb3d9", { emissive: "#5fb3d9", emissiveIntensity: 0.15 }));
       pool.position.set(-hs.w / 2 - 4.2, 0.08, 0);
       this.home.grp.add(pool);
+    }
+    if (housing === "sanierung") this.buildSite(this.home.grp, hs, reno || {});
+    if (housing === "eigenheim") this.buildGarden(this.home.grp, hs);
+  }
+  // Baustelle: Gerüst, vernagelte Fenster, Container, Bauzaun – verschwinden mit dem Fortschritt
+  buildSite(grp, hs, r) {
+    const cast = this.q.shadows;
+    const w = hs.w, h = hs.h, d = L.byId.home.d;
+    const f = 1;
+    const pipe = lam("#9aa3ad");
+    const plank = lam("#8b6a43");
+    if ((r.waende || 0) < 100) {
+      // Gerüst vor der Fassade
+      const fz = f * (d / 2 + 1.1);
+      for (let i = 0; i <= 4; i++) {
+        const x = -w / 2 + 0.4 + (i * (w - 0.8)) / 4;
+        const post = new Mesh(new CylinderGeometry(0.06, 0.06, h + 0.6, 6), pipe);
+        post.position.set(x, (h + 0.6) / 2, fz);
+        post.castShadow = cast;
+        grp.add(post);
+      }
+      for (let lv = 1; lv <= 3; lv++) {
+        const y = (lv * h) / 3.3;
+        const deck = new Mesh(new BoxGeometry(w - 0.4, 0.08, 0.9), plank);
+        deck.position.set(0, y, fz - 0.1);
+        deck.castShadow = cast;
+        const rail = new Mesh(new BoxGeometry(w - 0.4, 0.05, 0.05), pipe);
+        rail.position.set(0, y + 0.9, fz + 0.35);
+        grp.add(deck, rail);
+      }
+      const net = new Mesh(new PlaneGeometry(w - 1, h * 0.8), new MeshBasicMaterial({ color: "#3f7d4a", transparent: true, opacity: 0.28, side: DoubleSide, depthWrite: false }));
+      net.position.set(0, h * 0.5, fz + 0.42);
+      grp.add(net);
+    }
+    // Vernagelte Fenster: weniger, je weiter Elektrik und Heizung sind
+    const boards = Math.round(6 * (1 - ((r.strom || 0) + (r.heizung || 0)) / 200));
+    for (let i = 0; i < boards; i++) {
+      const bx = -w / 2 + 2 + (i % 3) * ((w - 4) / 2);
+      const by = 2.4 + Math.floor(i / 3) * 2.6;
+      const bd = new Mesh(new BoxGeometry(1.3, 1.1, 0.06), plank);
+      bd.position.set(bx, by, f * (d / 2 + 0.05));
+      bd.rotation.z = ((i * 37) % 10) / 60 - 0.08;
+      grp.add(bd);
+    }
+    if ((r.boden || 0) < 100) {
+      // Bauschuttcontainer mit Schutt
+      const cont = new Mesh(new BoxGeometry(2.6, 1.2, 1.5), lam("#d3741f"));
+      cont.position.set(w / 2 + 2.2, 0.6, 2.6);
+      cont.castShadow = cast;
+      const rubble = new Mesh(new IcosahedronGeometry(0.9, 0), lam("#8c8578", { flatShading: true }));
+      rubble.scale.set(1.2, 0.5, 0.7);
+      rubble.position.set(w / 2 + 2.2, 1.25, 2.6);
+      grp.add(cont, rubble);
+      this.colliders.push({ id: "container", h: 1.5, minX: L.byId.home.x + w / 2 + 0.8, maxX: L.byId.home.x + w / 2 + 3.6, minZ: L.byId.home.z + 1.7, maxZ: L.byId.home.z + 3.5 });
+    }
+    if (((r.strom || 0) + (r.heizung || 0) + (r.waende || 0) + (r.boden || 0)) / 4 < 100) {
+      // Bauzaun und Schild
+      const fence = lam("#c7ccd1", { transparent: true, opacity: 0.85 });
+      for (const x of [-w / 2 - 0.4, w / 2 + 0.4]) {
+        const fe = new Mesh(new BoxGeometry(0.05, 1.8, 3.2), fence);
+        fe.position.set(x, 0.9, f * (d / 2 + 1.8));
+        grp.add(fe);
+      }
+      const sign = new Mesh(new PlaneGeometry(2.4, 0.9), new MeshBasicMaterial({ map: textTexture("BAUSTELLE · BETRETEN AUF EIGENE GEFAHR", { bg: "#f2c230", fg: "#1a1a1a", size: 30 }), transparent: true }));
+      sign.position.set(-w / 2 - 0.36, 1.2, f * (d / 2 + 1.8));
+      sign.rotation.y = -Math.PI / 2;
+      grp.add(sign);
+    }
+  }
+  // Eigenheim: Gartenzaun, Blumenbeete, Briefkasten
+  buildGarden(grp, hs) {
+    const w = hs.w, d = L.byId.home.d;
+    const white = lam("#f4f1ea");
+    for (let i = 0; i < 9; i++) {
+      const x = -w / 2 + (i * w) / 8;
+      if (Math.abs(x) < 1.4) continue;
+      const post = new Mesh(new BoxGeometry(0.1, 0.8, 0.1), white);
+      post.position.set(x, 0.4, d / 2 + 2.3);
+      grp.add(post);
+    }
+    const rail = new Mesh(new BoxGeometry(w, 0.08, 0.06), white);
+    rail.position.set(0, 0.65, d / 2 + 2.3);
+    grp.add(rail);
+    for (const x of [-w / 2 + 2, w / 2 - 2]) {
+      const bed = new Mesh(new BoxGeometry(2.6, 0.25, 0.9), lam("#5b3f28"));
+      bed.position.set(x, 0.12, d / 2 + 1.6);
+      grp.add(bed);
+      for (let k = 0; k < 5; k++) {
+        const fl = new Mesh(new SphereGeometry(0.16, 8, 6), lam(["#e0685c", "#e6c14f", "#c86fd1", "#ffffff", "#ff9a3c"][k]));
+        fl.position.set(x - 1 + k * 0.5, 0.42, d / 2 + 1.6);
+        grp.add(fl);
+      }
     }
   }
 
@@ -368,7 +465,8 @@ export class City {
       L.ROADS_X.some((r) => Math.abs(x - r.x) < L.ROAD_W / 2 + 3 && z > r.from - 3 && z < r.to + 3) ||
       Math.hypot(x - L.LAKE.x, z - L.LAKE.z) < L.LAKE.r + 3 ||
       (z < -40 && z > -50 && Math.abs(x) < 20) ||
-      (Math.abs(x - L.PARKING.x) < L.PARKING.w / 2 + pad && Math.abs(z - L.PARKING.z) < L.PARKING.d / 2 + pad)
+      (Math.abs(x - L.PARKING.x) < L.PARKING.w / 2 + pad && Math.abs(z - L.PARKING.z) < L.PARKING.d / 2 + pad) ||
+      L.PLAZAS.some((q) => Math.abs(x - q.x) < q.w / 2 + 1 && Math.abs(z - q.z) < q.d / 2 + 1)
     );
   }
   buildTrees() {
@@ -426,7 +524,7 @@ export class City {
     const doorNear = (x, z) => L.BUILDINGS.some((b) => {
       const dp = L.door(b);
       return Math.hypot(dp.x - x, dp.z - z) < 4;
-    });
+    }) || L.PLAZAS.some((q) => Math.abs(x - q.x) < q.w / 2 + 2 && Math.abs(z - q.z) < q.d / 2 + 2);
     const off = L.ROAD_W / 2 + 0.6;
     for (const z of L.ROADS_Z)
       for (let x = -L.HALF + 8; x < L.HALF; x += 16)
@@ -721,11 +819,13 @@ export class City {
     if (this.tlLamps) this.updateLights(t);
     if (this.waterMat) updateWater(this.waterMat, { t, sky, night, ducks: this.ducks });
     if (this.coneMat) {
-      this.cones.visible = night > 0.12;
+      this.cones.visible = night > 0.12 && !this.blackout;
       this.coneMat.opacity = night * 0.06;
     }
-    for (const m of this.nightMats) m.emissiveIntensity = night * (this.q.tex >= 256 ? 1.25 : 1.05);
-    this.lampMat.emissiveIntensity = night * 1.6;
+    // Stromausfall: Fenster und Laternen bleiben dunkel
+    const lit = this.blackout ? 0 : night;
+    for (const m of this.nightMats) m.emissiveIntensity = lit * (this.q.tex >= 256 ? 1.25 : 1.05);
+    this.lampMat.emissiveIntensity = lit * 1.6;
     this.poolMat.opacity = night * 0.32;
     for (const m of this.markers) m.material.opacity = 0.42 + Math.sin(t * 3) * 0.24;
     for (const f of this.flags) {
