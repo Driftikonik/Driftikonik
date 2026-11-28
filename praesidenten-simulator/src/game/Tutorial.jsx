@@ -7,11 +7,22 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Icon, Btn } from "../ui.jsx";
 import { worldClock, worldStatus } from "./status.js";
+import { say, stopSpeech } from "../speech.js";
 
 const isTouch = () => (window.matchMedia && window.matchMedia("(pointer: coarse)").matches) || "ontouchstart" in window;
 
-export function tutorialSteps(touch, password = "Kesselbach2026") {
-  return [
+// Ausführliche Erklär-Schritte (werden vorgelesen)
+const GUIDE = [
+  { id: "needs", target: "#hud-player", title: "Deine Bedürfnisse", text: "Energie sinkt bei jeder Aktion und füllt sich im Schlaf. Die Sättigung sinkt jeden Tag: Iss zu Hause, kauf im Supermarkt ein oder hol dir unterwegs ein Brötchen an der Bäckerei, einen Snack am Kiosk oder aus dem Automaten an der Haltestelle. Ein Nickerchen auf einer Parkbank gibt Energie zurück. Achte auch auf Gesundheit und Stress: Arzt, Sport und Freunde helfen. Bist du über 75 Prozent motiviert, kosten Aktionen weniger Energie." },
+  { id: "age", target: "#btn-age", title: "Älter werden", text: "Jedes Lebensjahr hat Aufgaben, oben in der Mitte siehst du, was noch offen ist: als Kleinkind laufen und sprechen lernen, dann Kita, Schule und Prüfungen, später Führerschein, Beruf und Familie. Sind alle Aufgaben erledigt, tippst du auf „+1 Jahr älter werden“. So lebst du von 0 bis 150 Jahre." },
+  { id: "jobs", title: "Arbeit oder Bürgergeld", text: "Ab 16 findest du in der Jobbörse, am Laptop, im Jobcenter oder direkt an den Gebäuden, 50 Berufe vom Praktikum bis zur Chefin. Arbeite regelmäßig, steig in fünf Stufen auf und verdiene mehr. Oder du beantragst beim Jobcenter Bürgergeld: Formular ausfüllen, Nachweise einreichen, Termine wahrnehmen. Beides ist erlaubt, du entscheidest." },
+  { id: "house", title: "Wohnen und Renovieren", text: "Im Handy unter „Wohnen“ mietest oder kaufst du Wohnungen und Häuser. Das Sanierungsobjekt Lindenweg 7 renovierst du selbst mit kleinen Minispielen: Elektrik, Heizung, Wände und Boden. Oder du beauftragst Handwerker. Mit Handwerker-Talenten wird es günstiger, Luxus wie Sauna oder Pool kommt später dazu." },
+  { id: "president", target: "#hud-quest", title: "Bis ins Präsidialamt", text: "Deine Karriere führt über Minijob, Praktikum und Rathaus in den Stadtrat, zum Bürgermeisteramt, in den Bundestag, ins Kabinett und am Ende zur Wahl als Präsidentin oder Präsident. Halte Reden auf dem Marktplatz, gewinne Wahlen, pflege dein Netzwerk und hüte dich vor Skandalen." },
+  { id: "more", target: ".w-mini-wrap", title: "Noch mehr entdecken", text: "Fahrschule am Autohaus, Supermarkt und Kiosk, Haustiere, Kleidung, Firmen, Tresor, Zeitung und Radio: Alles findest du im Handy. Tippe auf die Minikarte, um mit Bus oder Taxi schnell überall hinzukommen." },
+];
+
+export function tutorialSteps(touch, password = "Kesselbach2026", kid = false) {
+  const all = [
     { id: "welcome", title: "Willkommen in Kesselbach!", text: "Du startest ganz unten: kein Job, kaum Geld, ein Bett in der Notunterkunft. Dein Ziel: dich hocharbeiten – über Minijob, Rathaus und Bundestag bis ins Präsidialamt. Dieses Tutorial zeigt dir in zwei Minuten, wie alles funktioniert." },
     { id: "player", target: "#hud-player", title: "Das bist du", text: "Oben links siehst du Name, Rang und Kontostand. Die fünf Balken: Energie, Sättigung, Gesundheit, Stress und Psyche. Wird ein Balken rot, wird es gefährlich (z. B. Burnout oder Hunger)." },
     touch
@@ -30,17 +41,47 @@ export function tutorialSteps(touch, password = "Kesselbach2026") {
     { id: "time", target: "#w-clock", title: "Die Uhr läuft", text: "Ein Tag beginnt um 7 Uhr. Laufen kostet Zeit, jede Aktion auch (eine Schicht z. B. 6 Stunden). Gebäude haben Öffnungszeiten – das Jobcenter etwa Mo–Fr 7:30–16 Uhr. Nach 23 Uhr solltest du schlafen gehen." },
     { id: "day", target: "#fab-next", title: "Tag beenden", text: "Schlafen im eigenen Bett oder dieser Knopf beendet den Tag. Danach kommen Post, Rechnungen und Ereignisse – und die Mitspieler machen ihre Züge. „7“ spult eine Woche vor." },
     { id: "pause", target: "#btn-menu", title: "Pause", text: "Hier pausierst du das Spiel: speichern, Einstellungen (z. B. Grafikqualität), Steuerung – und dieses Tutorial wiederholen." },
+    ...GUIDE,
     { id: "done", title: "Los geht’s!", text: "Kapitel 1: Ganz unten. Dein erstes Ziel: Bürgergeld beantragen – am Laptop im Jobcenter-Portal oder persönlich: Folge der goldenen Lichtsäule zum Jobcenter, zieh eine Nummer und geh zu Schalter 1. Viel Erfolg!" },
   ];
+  if (!kid) return all;
+  // Start als Kind: ohne Laptop-Passwort und Jobcenter, dafür Kinder-Texte
+  const skip = new Set(["password", "home", "laptop", "desktop", "klipp"]);
+  return all
+    .filter((x) => !skip.has(x.id))
+    .map((x) =>
+      x.id === "welcome"
+        ? { ...x, text: "Du beginnst dein Leben als Baby bei deinen Eltern. Lerne laufen und sprechen, geh in die Kita und zur Schule – und entscheide später selbst, welchen Weg du gehst. Ich erkläre dir jetzt alles Schritt für Schritt." }
+        : x.id === "player"
+          ? { ...x, text: "Oben links siehst du Name, Alter und Kontostand. Die vier Balken zeigen Energie, Sättigung, Gesundheit und Stress. Als Kind sorgen deine Eltern fürs Essen – trotzdem: Wird ein Balken rot, wird es gefährlich." }
+          : x.id === "done"
+            ? { ...x, text: "Deine erste Aufgabe: Laufen lernen. Folge dem goldenen Pfeil in dein Kinderzimmer zum Kletter-Parcours und tippe dort auf „Laufen üben“. Viel Spaß in Kesselbach!" }
+            : x
+    );
 }
+// Vorlesetext eines Schritts
+export const spokenStep = (s) => [s.title, s.text, s.code ? `Das Passwort lautet: ${s.code}.` : "", s.after || ""].filter(Boolean).join(". ").replace(/\.\./g, ".");
 
-export function Tutorial({ step, onStep, onSkip, onDone, password }) {
+export function Tutorial({ step, onStep, onSkip, onDone, password, kid = false }) {
   const touch = useRef(isTouch()).current;
-  const steps = tutorialSteps(touch, password);
+  const steps = tutorialSteps(touch, password, kid);
   const s = steps[step];
   const [rect, setRect] = useState(null);
   const startPos = useRef(null);
   const [vw, setVw] = useState(window.innerWidth);
+  // Während des Prolog-Kameraflugs wartet das Tutorial (sonst reden zwei Stimmen gleichzeitig)
+  const [flying, setFlying] = useState(() => !!document.querySelector("#w-prolog"));
+  useEffect(() => {
+    if (!flying) return;
+    const t = setInterval(() => setFlying(!!document.querySelector("#w-prolog")), 300);
+    return () => clearInterval(t);
+  }, [flying]);
+  // Jeden Schritt ausführlich vorlesen (klare deutsche Sprecherstimme)
+  useEffect(() => {
+    if (!s || flying) return;
+    say(spokenStep(s), "sprecher");
+  }, [step, flying]);
+  useEffect(() => () => stopSpeech(), []);
 
   // Ziel-Element verfolgen und Warte-Bedingungen prüfen
   useEffect(() => {
@@ -74,7 +115,7 @@ export function Tutorial({ step, onStep, onSkip, onDone, password }) {
     };
   }, [step]);
 
-  if (!s) return null;
+  if (!s || flying) return null;
   const last = step === steps.length - 1;
   const centered = (!s.target || !rect) && !s.banner;
   // Sprechblase über oder unter dem markierten Element
@@ -98,8 +139,11 @@ export function Tutorial({ step, onStep, onSkip, onDone, password }) {
             {step + 1}/{steps.length}
           </span>
           <b className="tut-title">{s.title}</b>
+          <button className="tut-x tut-say" onClick={() => say(spokenStep(s), "sprecher")} id="tut-say" aria-label="Noch einmal vorlesen" title="Noch einmal vorlesen">
+            <Icon name="volume" size={14} />
+          </button>
           {!last && (
-            <button className="tut-x" onClick={onSkip} id="tut-skip" aria-label="Tutorial überspringen">
+            <button className="tut-x" onClick={() => (stopSpeech(), onSkip())} id="tut-skip" aria-label="Tutorial überspringen">
               Überspringen
             </button>
           )}

@@ -156,6 +156,17 @@ await tut(() => phone.click("#tut-next"), "Zurück in die Stadt");
 await tut(() => phone.click("#phone-close"), "Uhr");
 await tut(() => phone.click("#tut-next"), "Tag beenden");
 await tut(() => phone.click("#tut-next"), "Pause");
+// ausführliche, vorgelesene Erklär-Schritte
+await tut(() => phone.click("#tut-next"), "Bedürfnisse");
+await tut(() => phone.click("#tut-next"), "Älter werden");
+await tut(() => phone.click("#tut-next"), "Arbeit oder Bürgergeld");
+await tut(() => phone.click("#tut-next"), "Renovieren");
+await tut(() => phone.click("#tut-next"), "Präsidialamt");
+await tut(() => phone.click("#tut-next"), "entdecken");
+{
+  const spoken = await phone.evaluate(() => (window.__praesimSay || []).map((x) => x.text).join(" | "));
+  if (!/Bedürfnisse/.test(spoken) || !/Bürgergeld/.test(spoken)) errors.push("Tutorial wird nicht vorgelesen");
+}
 await tut(() => phone.click("#tut-next"), "Los geht");
 await phone.click("#tut-done");
 await phone.waitForTimeout(400);

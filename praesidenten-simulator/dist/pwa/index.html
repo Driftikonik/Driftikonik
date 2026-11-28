@@ -12046,7 +12046,7 @@ Ihr Jobcenter Kesselbach`
     }
     if (!child) issueBill(g, p, { from: "KesselNet Mobilfunk", title: "Handyrechnung Dezember", amount: 19.99, key: "handy", dueIn: 12 });
     if (child) {
-      g.tutorial = { step: 99, done: true, kid: true };
+      g.tutorial = { step: 0, kid: true };
       addMail(g, { from: "Mama & Papa", subject: "Willkommen auf der Welt!", body: `Liebe/r ${vorname},
 
 wir freuen uns so sehr \xFCber dich. Kesselbach ist eine kleine Stadt mit gro\xDFem Herzen \u2013 wir zeigen dir alles. Oben in der Mitte steht, was du dieses Lebensjahr lernen darfst. Wenn alles erledigt ist, wirst du mit \u201E+1 Jahr\u201C \xE4lter.
@@ -17915,23 +17915,75 @@ ${job.desc}`, options: [{ key: "ja", label: "Date vereinbaren" }, { key: "nein",
     } catch {
     }
   }
-  function say(text, kind = "sprecher", { queue = false, rate = 1 } = {}) {
+  function chunks(text, max = 180) {
+    const parts = String(text).match(/[^.!?…:]+[.!?…:]*\s*/g) || [String(text)];
+    const out = [];
+    let cur = "";
+    for (const p of parts) {
+      if ((cur + p).length > max && cur) {
+        out.push(cur.trim());
+        cur = "";
+      }
+      if (p.length > max) {
+        for (const q of p.split(new RegExp("(?<=,)\\s*"))) {
+          if ((cur + q).length > max && cur) {
+            out.push(cur.trim());
+            cur = "";
+          }
+          cur += q + " ";
+        }
+      } else cur += p;
+    }
+    if (cur.trim()) out.push(cur.trim());
+    const fin = [];
+    for (const c of out) {
+      if (c.length <= max * 1.3) {
+        fin.push(c);
+        continue;
+      }
+      let w = "";
+      for (const word of c.split(" ")) {
+        if ((w + word).length > max && w) {
+          fin.push(w.trim());
+          w = "";
+        }
+        w += word + " ";
+      }
+      if (w.trim()) fin.push(w.trim());
+    }
+    return fin;
+  }
+  var sayId = 0;
+  function say(text, kind = "sprecher", { queue = false, rate = 1, onEnd = null } = {}) {
     const clean = String(text || "").replace(/[„“"»«]/g, "").replace(/\s+/g, " ").trim();
     if (!clean) return;
     logSay(clean, kind);
-    if (!enabled || !synth || typeof SpeechSynthesisUtterance === "undefined") return;
+    if (!enabled || !synth || typeof SpeechSynthesisUtterance === "undefined") {
+      if (onEnd) setTimeout(onEnd, Math.min(9e3, 400 + clean.length * 55));
+      return;
+    }
     try {
       if (!queue) synth.cancel();
       const P2 = PROFILES[kind] || PROFILES.sprecher;
-      const u = new SpeechSynthesisUtterance(clean.slice(0, 400));
-      u.lang = "de-DE";
       const v = pickVoice(P2.fem);
-      if (v) u.voice = v;
-      u.pitch = P2.pitch;
-      u.rate = P2.rate * rate;
-      u.volume = volume;
-      synth.speak(u);
+      const list = chunks(clean);
+      const id = ++sayId;
+      list.forEach((c, i) => {
+        const u = new SpeechSynthesisUtterance(c);
+        u.lang = "de-DE";
+        if (v) u.voice = v;
+        u.pitch = P2.pitch;
+        u.rate = P2.rate * rate;
+        u.volume = volume;
+        if (i === list.length - 1 && onEnd) {
+          u.onend = () => id === sayId && onEnd();
+          u.onerror = () => id === sayId && onEnd();
+        }
+        synth.speak(u);
+      });
+      if (synth.paused) synth.resume();
     } catch {
+      if (onEnd) setTimeout(onEnd, 1500);
     }
   }
   var stopSpeech = () => synth?.cancel();
@@ -18659,18 +18711,30 @@ Bewertung der Pressestelle: ${avg >= 1.3 ? "sehr gut" : avg >= 0.4 ? "gut" : avg
 
   // src/sound.js
   var ctx = null;
+  var master = null;
+  var sfxBus = null;
+  var musicBus = null;
+  var comp = null;
   var settings = { sound: true, volume: 0.6, music: true, haptics: true };
   var assets = { sfx: {}, music: {}, images: {} };
   var musicEl = null;
   var musicTrack = null;
+  var unlocked2 = false;
+  var silentEl = null;
+  var isIOS = () => typeof navigator !== "undefined" && (/iP(hone|ad|od)/.test(navigator.userAgent) || navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   function configureSound(s) {
     settings = { ...settings, ...s };
-    if (musicEl) musicEl.volume = settings.volume * 0.5;
-    if (!settings.music && musicEl) {
-      musicEl.pause();
-    } else if (settings.music && musicEl && musicEl.paused) {
-      musicEl.play().catch(() => {
+    if (musicEl) musicEl.volume = settings.volume * 0.45;
+    if (master) master.gain.value = settings.sound ? 0.9 : 0;
+    if (sfxBus) sfxBus.gain.value = settings.volume;
+    if (musicBus) musicBus.gain.value = settings.music ? settings.volume * 0.42 : 0;
+    if (!settings.music) {
+      musicEl?.pause();
+      stopSynthMusic();
+    } else if (musicTrack) {
+      if (musicEl && musicEl.paused) musicEl.play().catch(() => {
       });
+      else if (!musicEl) startSynthMusic(musicTrack);
     }
   }
   async function loadAssets() {
@@ -18693,110 +18757,234 @@ Bewertung der Pressestelle: ${avg >= 1.3 ? "sehr gut" : avg >= 0.4 ? "gut" : avg
   var hasMusic = () => Object.keys(assets.music || {}).length > 0;
   function ac() {
     if (!ctx) {
-      const C2 = window.AudioContext || window.webkitAudioContext;
+      const C2 = typeof window !== "undefined" && (window.AudioContext || window.webkitAudioContext);
       if (!C2) return null;
       try {
-        ctx = new C2();
+        ctx = new C2({ latencyHint: "interactive" });
       } catch (e) {
-        return null;
+        try {
+          ctx = new C2();
+        } catch {
+          return null;
+        }
       }
+      comp = ctx.createDynamicsCompressor();
+      comp.threshold.value = -16;
+      comp.knee.value = 12;
+      comp.ratio.value = 4;
+      comp.attack.value = 4e-3;
+      comp.release.value = 0.18;
+      master = ctx.createGain();
+      master.gain.value = settings.sound ? 0.9 : 0;
+      sfxBus = ctx.createGain();
+      sfxBus.gain.value = settings.volume;
+      musicBus = ctx.createGain();
+      musicBus.gain.value = settings.music ? settings.volume * 0.42 : 0;
+      sfxBus.connect(master);
+      musicBus.connect(master);
+      master.connect(comp).connect(ctx.destination);
     }
-    if (ctx.state === "suspended") ctx.resume().catch(() => {
+    if (ctx.state === "suspended" || ctx.state === "interrupted") ctx.resume().catch(() => {
     });
     return ctx;
   }
+  var SILENT_WAV = "data:audio/wav;base64,UklGRkQDAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YSADAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==";
   function unlockAudio() {
-    ac();
+    const c = ac();
+    if (!c) return;
+    try {
+      if (navigator.audioSession) navigator.audioSession.type = "playback";
+    } catch {
+    }
+    try {
+      const b = c.createBuffer(1, 1, 22050);
+      const s = c.createBufferSource();
+      s.buffer = b;
+      s.connect(c.destination);
+      s.start(0);
+    } catch {
+    }
+    if (!unlocked2 && isIOS() && !navigator.audioSession) {
+      try {
+        silentEl = new Audio(SILENT_WAV);
+        silentEl.loop = true;
+        silentEl.volume = 0.01;
+        silentEl.setAttribute("playsinline", "");
+        silentEl.play().catch(() => {
+        });
+      } catch {
+      }
+    }
+    unlocked2 = true;
+    if (settings.music && musicTrack && !musicEl && !synthMusic) startSynthMusic(musicTrack);
   }
-  function tone2(freq, start2, dur, type = "sine", vol = 0.25, slideTo = null) {
+  function tone2(freq, start2, dur, type = "sine", vol = 0.25, slideTo = null, { attack = 8e-3, bus = null, detune = 0 } = {}) {
     const c = ac();
     if (!c) return;
     const t0 = c.currentTime + start2;
     const o = c.createOscillator();
     const g = c.createGain();
     o.type = type;
+    o.detune.value = detune;
     o.frequency.setValueAtTime(freq, t0);
     if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t0 + dur);
     g.gain.setValueAtTime(1e-4, t0);
-    g.gain.exponentialRampToValueAtTime(vol * settings.volume, t0 + 0.012);
+    g.gain.exponentialRampToValueAtTime(Math.max(2e-4, vol), t0 + attack);
     g.gain.exponentialRampToValueAtTime(1e-4, t0 + dur);
-    o.connect(g).connect(c.destination);
+    o.connect(g).connect(bus || sfxBus);
     o.start(t0);
-    o.stop(t0 + dur + 0.02);
+    o.stop(t0 + dur + 0.03);
   }
-  function noise(start2, dur, vol = 0.15, freq = 1200) {
+  var noiseBuf = null;
+  function noiseBuffer(c) {
+    if (noiseBuf) return noiseBuf;
+    const len = Math.floor(c.sampleRate * 1.5);
+    noiseBuf = c.createBuffer(1, len, c.sampleRate);
+    const d = noiseBuf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    return noiseBuf;
+  }
+  function noise(start2, dur, vol = 0.15, freq = 1200, { type = "bandpass", q = 1, bus = null, decay = true } = {}) {
     const c = ac();
     if (!c) return;
-    const len = Math.floor(c.sampleRate * dur);
-    const buf = c.createBuffer(1, len, c.sampleRate);
-    const d = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    const t0 = c.currentTime + start2;
     const s = c.createBufferSource();
-    s.buffer = buf;
+    s.buffer = noiseBuffer(c);
     const f = c.createBiquadFilter();
-    f.type = "bandpass";
+    f.type = type;
     f.frequency.value = freq;
+    f.Q.value = q;
     const g = c.createGain();
-    g.gain.value = vol * settings.volume;
-    s.connect(f).connect(g).connect(c.destination);
-    s.start(c.currentTime + start2);
+    g.gain.setValueAtTime(vol, t0);
+    if (decay) g.gain.exponentialRampToValueAtTime(1e-4, t0 + dur);
+    s.connect(f).connect(g).connect(bus || sfxBus);
+    s.start(t0, Math.random() * 0.5, dur + 0.05);
   }
+  var stepFlip = false;
   var SYNTH = {
-    tap: () => tone2(660, 0, 0.05, "triangle", 0.12),
-    success: () => [523, 659, 784].forEach((f, i) => tone2(f, i * 0.07, 0.22, "triangle", 0.2)),
+    // knackiger Button-Klick
+    click: () => {
+      noise(0, 0.025, 0.35, 3800, { q: 2.5 });
+      tone2(1850, 0, 0.035, "square", 0.08);
+    },
+    tap: () => {
+      tone2(740, 0, 0.06, "triangle", 0.3);
+      noise(0, 0.02, 0.2, 4200, { q: 3 });
+    },
+    success: () => [523, 659, 784, 1047].forEach((f, i) => tone2(f, i * 0.07, 0.28, "triangle", 0.32)),
     fail: () => {
-      tone2(330, 0, 0.14, "sawtooth", 0.12);
-      tone2(220, 0.12, 0.22, "sawtooth", 0.12);
+      tone2(330, 0, 0.16, "sawtooth", 0.18);
+      tone2(220, 0.13, 0.28, "sawtooth", 0.18);
     },
+    // Münzen / Geld: helles „Ka-Ching“
     coin: () => {
-      tone2(988, 0, 0.07, "square", 0.1);
-      tone2(1319, 0.07, 0.18, "square", 0.1);
+      tone2(1319, 0, 0.09, "square", 0.16);
+      tone2(1976, 0.07, 0.32, "square", 0.14);
+      tone2(2637, 0.07, 0.25, "sine", 0.1);
+      noise(0.06, 0.18, 0.12, 6e3, { q: 4 });
     },
+    // Kasse beim Gehalt: Klingel + Münzregen
+    cash: () => {
+      tone2(1568, 0, 0.5, "sine", 0.22);
+      tone2(2093, 0, 0.5, "sine", 0.14);
+      for (let i = 0; i < 6; i++) tone2(2400 + Math.random() * 1400, 0.08 + i * 0.05, 0.12, "square", 0.07);
+      noise(0.05, 0.35, 0.1, 5200, { q: 2 });
+    },
+    // Handy-Pling (neue Nachricht, Handy öffnen)
     mail: () => {
-      tone2(880, 0, 0.12, "sine", 0.18);
-      tone2(1175, 0.1, 0.25, "sine", 0.14);
+      tone2(1318, 0, 0.16, "sine", 0.3);
+      tone2(1760, 0.11, 0.32, "sine", 0.26);
+      tone2(2637, 0.11, 0.25, "sine", 0.06);
+    },
+    ping: () => {
+      tone2(1568, 0, 0.12, "sine", 0.24);
+      tone2(2093, 0.08, 0.22, "sine", 0.2);
     },
     day: () => {
-      noise(0, 0.35, 0.08, 600);
-      tone2(392, 0.05, 0.3, "sine", 0.1, 523);
+      noise(0, 0.45, 0.12, 600);
+      tone2(392, 0.05, 0.4, "sine", 0.18, 523);
     },
-    levelup: () => [523, 659, 784, 1047, 1319].forEach((f, i) => tone2(f, i * 0.09, 0.35, "triangle", 0.22)),
+    levelup: () => [523, 659, 784, 1047, 1319].forEach((f, i) => tone2(f, i * 0.09, 0.42, "triangle", 0.3)),
     vote: () => {
-      noise(0, 0.12, 0.25, 180);
-      [392, 494, 587].forEach((f) => tone2(f, 0.12, 0.6, "triangle", 0.12));
+      noise(0, 0.12, 0.35, 180);
+      [392, 494, 587].forEach((f) => tone2(f, 0.12, 0.6, "triangle", 0.18));
     },
     alarm: () => {
-      for (let i = 0; i < 4; i++) tone2(620, i * 0.42, 0.4, "sawtooth", 0.18, 980);
+      for (let i = 0; i < 4; i++) tone2(620, i * 0.42, 0.4, "sawtooth", 0.24, 980);
     },
-    open: () => tone2(520, 0, 0.08, "sine", 0.1, 780),
-    // Menge jubelt: Rauschen (Klatschen) + steigende Rufe
+    open: () => tone2(520, 0, 0.09, "sine", 0.2, 780),
+    door: () => {
+      noise(0, 0.18, 0.3, 380, { q: 1.5 });
+      tone2(140, 0.02, 0.16, "sine", 0.3, 90);
+    },
+    camera: () => {
+      noise(0, 0.05, 0.5, 2500, { q: 1 });
+      noise(0.07, 0.06, 0.4, 1800, { q: 1 });
+    },
+    // Schritt: dumpfer Absatz + kurzes Schaben (abwechselnd links/rechts etwas anders)
+    step: () => {
+      stepFlip = !stepFlip;
+      const p = stepFlip ? 1 : 0.88;
+      noise(0, 0.07, 0.42, 140 * p + Math.random() * 30, { type: "lowpass", q: 0.7 });
+      noise(5e-3, 0.045, 0.1, 2300 * p, { q: 1.2 });
+    },
+    stepWood: () => {
+      stepFlip = !stepFlip;
+      tone2(stepFlip ? 120 : 105, 0, 0.07, "sine", 0.32, 70);
+      noise(0, 0.05, 0.14, 900, { q: 2 });
+    },
     cheer: () => {
-      for (let i = 0; i < 10; i++) noise(i * 0.09, 0.08, 0.22, 2200 + i % 3 * 600);
-      noise(0, 1.2, 0.1, 900);
-      [440, 554, 659].forEach((f, i) => tone2(f, 0.1 + i * 0.12, 0.5, "triangle", 0.06, f * 1.3));
+      for (let i = 0; i < 10; i++) noise(i * 0.09, 0.08, 0.3, 2200 + i % 3 * 600);
+      noise(0, 1.2, 0.14, 900);
+      [440, 554, 659].forEach((f, i) => tone2(f, 0.1 + i * 0.12, 0.5, "triangle", 0.09, f * 1.3));
     },
-    // Buhrufe: tiefe, fallende Töne
     boo: () => {
-      noise(0, 1.1, 0.12, 300);
-      [196, 185, 175].forEach((f, i) => tone2(f, i * 0.18, 0.7, "sawtooth", 0.07, f * 0.8));
+      noise(0, 1.1, 0.16, 300);
+      [196, 185, 175].forEach((f, i) => tone2(f, i * 0.18, 0.7, "sawtooth", 0.1, f * 0.8));
     },
-    // Hupe und Motor
+    // Hupe: zwei Töne, etwas gefiltert (klingt nach Auto, nicht nach Piepser)
     horn: () => {
-      tone2(415, 0, 0.32, "square", 0.08);
-      tone2(523, 0, 0.32, "square", 0.06);
+      const c = ac();
+      if (!c) return;
+      const t0 = c.currentTime;
+      const lp = c.createBiquadFilter();
+      lp.type = "lowpass";
+      lp.frequency.value = 1800;
+      const g = c.createGain();
+      g.gain.setValueAtTime(1e-4, t0);
+      g.gain.exponentialRampToValueAtTime(0.32, t0 + 0.02);
+      g.gain.setValueAtTime(0.32, t0 + 0.42);
+      g.gain.exponentialRampToValueAtTime(1e-4, t0 + 0.5);
+      lp.connect(g).connect(sfxBus);
+      for (const f of [415, 523]) {
+        const o = c.createOscillator();
+        o.type = "square";
+        o.frequency.value = f;
+        o.connect(lp);
+        o.start(t0);
+        o.stop(t0 + 0.52);
+      }
     },
+    // Anlasser + Motor
     engine: () => {
-      tone2(70, 0, 0.6, "sawtooth", 0.08, 140);
-      noise(0, 0.5, 0.06, 200);
+      for (let i = 0; i < 4; i++) noise(i * 0.09, 0.08, 0.3, 220, { type: "lowpass" });
+      tone2(55, 0.3, 0.7, "sawtooth", 0.25, 95);
     },
     thunder: () => {
-      noise(0, 1.8, 0.4, 90);
-      noise(0.15, 1.2, 0.25, 160);
-    }
+      noise(0, 1.8, 0.5, 90, { type: "lowpass" });
+      noise(0.15, 1.2, 0.3, 160, { type: "lowpass" });
+    },
+    promo: () => [392, 523, 659, 784, 1047].forEach((f, i) => tone2(f, i * 0.1, 0.5, "triangle", 0.28)),
+    success2: () => tone2(880, 0, 0.2, "triangle", 0.25, 1320)
   };
+  var lastAt = {};
   function sfx(name) {
     if (typeof window !== "undefined" && Array.isArray(window.__praesimSfx)) window.__praesimSfx.push(name);
     if (!settings.sound) return;
+    const now2 = typeof performance !== "undefined" ? performance.now() : Date.now();
+    const gap = name === "step" || name === "stepWood" ? 120 : name === "click" ? 45 : 30;
+    if (now2 - (lastAt[name] || 0) < gap) return;
+    lastAt[name] = now2;
     const file = assets.sfx?.[name];
     if (file) {
       try {
@@ -18809,6 +18997,166 @@ Bewertung der Pressestelle: ${avg >= 1.3 ? "sehr gut" : avg >= 0.4 ? "gut" : avg
     }
     SYNTH[name]?.();
   }
+  var eng = null;
+  function engineSound(level, kind = "pkw") {
+    if (level < 0 || !settings.sound) {
+      if (eng) {
+        const c2 = ctx;
+        const t2 = c2.currentTime;
+        eng.g.gain.setTargetAtTime(1e-4, t2, 0.12);
+        const e = eng;
+        setTimeout(() => {
+          try {
+            e.o1.stop();
+            e.o2.stop();
+            e.n.stop();
+          } catch {
+          }
+        }, 600);
+        eng = null;
+      }
+      return;
+    }
+    const c = ac();
+    if (!c || c.state !== "running") return;
+    if (!eng) {
+      const o1 = c.createOscillator(), o2 = c.createOscillator();
+      o1.type = "sawtooth";
+      o2.type = "square";
+      const lp = c.createBiquadFilter();
+      lp.type = "lowpass";
+      lp.frequency.value = 380;
+      lp.Q.value = 2;
+      const n = c.createBufferSource();
+      n.buffer = noiseBuffer(c);
+      n.loop = true;
+      const nf = c.createBiquadFilter();
+      nf.type = "lowpass";
+      nf.frequency.value = 260;
+      const ng = c.createGain();
+      ng.gain.value = 0.12;
+      const g = c.createGain();
+      g.gain.value = 1e-4;
+      o1.connect(lp);
+      o2.connect(lp);
+      n.connect(nf).connect(ng).connect(lp);
+      lp.connect(g).connect(sfxBus);
+      o1.start();
+      o2.start();
+      n.start();
+      eng = { o1, o2, n, lp, g, kind };
+    }
+    const t = c.currentTime;
+    const base = kind === "lkw" || kind === "bus" ? 32 : kind === "roller" ? 70 : kind === "motorrad" ? 55 : 42;
+    const f = base * (1 + level * 2.4);
+    eng.o1.frequency.setTargetAtTime(f, t, 0.08);
+    eng.o2.frequency.setTargetAtTime(f * 0.5, t, 0.08);
+    eng.lp.frequency.setTargetAtTime(320 + level * 900, t, 0.1);
+    eng.g.gain.setTargetAtTime(0.1 + level * 0.12, t, 0.1);
+  }
+  var synthMusic = null;
+  var PROG = {
+    menu: [[48, 55, 60, 64, 71], [45, 52, 57, 60, 67], [41, 48, 53, 57, 64], [43, 50, 55, 59, 62]],
+    // Cmaj7 Am7 Fmaj7 G
+    game: [[50, 57, 62, 65, 69], [46, 53, 58, 62, 65], [41, 48, 53, 57, 60], [48, 55, 60, 64, 67]],
+    // Dm Bb F C
+    night: [[45, 52, 57, 60, 64], [41, 48, 53, 57, 60], [43, 50, 55, 59, 62], [40, 47, 52, 55, 59]]
+  };
+  var mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
+  function startSynthMusic(track) {
+    stopSynthMusic();
+    const c = ac();
+    if (!c || !settings.music) return;
+    const prog = PROG[track] || PROG.game;
+    const bpm = track === "menu" ? 76 : 88;
+    const beat = 60 / bpm;
+    let next = c.currentTime + 0.1, step = 0;
+    const lp = c.createBiquadFilter();
+    lp.type = "lowpass";
+    lp.frequency.value = 2400;
+    lp.connect(musicBus);
+    const pad2 = (midi, t, dur) => {
+      for (const d of [-6, 6]) {
+        const o = c.createOscillator();
+        o.type = "triangle";
+        o.frequency.value = mtof(midi);
+        o.detune.value = d;
+        const g = c.createGain();
+        g.gain.setValueAtTime(1e-4, t);
+        g.gain.exponentialRampToValueAtTime(0.045, t + 0.9);
+        g.gain.setValueAtTime(0.045, t + dur - 0.8);
+        g.gain.exponentialRampToValueAtTime(1e-4, t + dur);
+        o.connect(g).connect(lp);
+        o.start(t);
+        o.stop(t + dur + 0.05);
+      }
+    };
+    const pluck = (midi, t, v = 0.07) => {
+      const o = c.createOscillator();
+      o.type = "sine";
+      o.frequency.value = mtof(midi);
+      const g = c.createGain();
+      g.gain.setValueAtTime(1e-4, t);
+      g.gain.exponentialRampToValueAtTime(v, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(1e-4, t + 0.7);
+      o.connect(g).connect(lp);
+      o.start(t);
+      o.stop(t + 0.75);
+    };
+    const kick = (t) => {
+      const o = c.createOscillator();
+      o.type = "sine";
+      o.frequency.setValueAtTime(110, t);
+      o.frequency.exponentialRampToValueAtTime(45, t + 0.18);
+      const g = c.createGain();
+      g.gain.setValueAtTime(0.16, t);
+      g.gain.exponentialRampToValueAtTime(1e-4, t + 0.22);
+      o.connect(g).connect(musicBus);
+      o.start(t);
+      o.stop(t + 0.25);
+    };
+    const hat = (t) => {
+      const s = c.createBufferSource();
+      s.buffer = noiseBuffer(c);
+      const f = c.createBiquadFilter();
+      f.type = "highpass";
+      f.frequency.value = 7e3;
+      const g = c.createGain();
+      g.gain.setValueAtTime(0.03, t);
+      g.gain.exponentialRampToValueAtTime(1e-4, t + 0.05);
+      s.connect(f).connect(g).connect(musicBus);
+      s.start(t, Math.random(), 0.06);
+    };
+    const tick = () => {
+      if (!synthMusic) return;
+      if (typeof document !== "undefined" && document.hidden) return;
+      while (next < c.currentTime + 0.6) {
+        const bar2 = Math.floor(step / 8);
+        const chord = prog[Math.floor(bar2 / 2) % prog.length];
+        const e = step % 8;
+        if (e === 0 && bar2 % 2 === 0) chord.slice(0, 4).forEach((m) => pad2(m, next, beat * 8));
+        const arp = [0, 2, 3, 4, 3, 2, 1, 2];
+        if (track !== "menu" || e % 2 === 0) pluck(chord[arp[e]] + 12, next, e % 4 === 0 ? 0.06 : 0.035);
+        if (track === "game") {
+          if (e === 0 || e === 4) kick(next);
+          if (e % 2 === 1) hat(next);
+        }
+        next += beat / 2;
+        step++;
+      }
+    };
+    synthMusic = { track, timer: setInterval(tick, 150), lp };
+    tick();
+  }
+  function stopSynthMusic() {
+    if (!synthMusic) return;
+    clearInterval(synthMusic.timer);
+    try {
+      synthMusic.lp.disconnect();
+    } catch {
+    }
+    synthMusic = null;
+  }
   function vibrate(pattern) {
     if (!settings.haptics) return;
     try {
@@ -18817,20 +19165,25 @@ Bewertung der Pressestelle: ${avg >= 1.3 ? "sehr gut" : avg >= 0.4 ? "gut" : avg
     }
   }
   function playMusic(track) {
-    if (track === musicTrack && musicEl) return;
+    if (track === musicTrack && (musicEl || synthMusic)) return;
     musicTrack = track;
     const file = assets.music?.[track];
     if (musicEl) {
       musicEl.pause();
       musicEl = null;
     }
-    if (!file) return;
-    musicEl = new Audio("assets/" + file);
-    musicEl.loop = true;
-    musicEl.volume = settings.volume * 0.5;
-    if (settings.music) musicEl.play().catch(() => {
-    });
+    stopSynthMusic();
+    if (file) {
+      musicEl = new Audio("assets/" + file);
+      musicEl.loop = true;
+      musicEl.volume = settings.volume * 0.45;
+      if (settings.music) musicEl.play().catch(() => {
+      });
+      return;
+    }
+    if (settings.music && unlocked2) startSynthMusic(track);
   }
+  var musicState = () => ({ track: musicTrack, synth: !!synthMusic, file: !!musicEl, ctx: ctx?.state || "none", unlocked: unlocked2, engine: !!eng });
 
   // src/platform.js
   var isCoarse = () => typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse)").matches;
@@ -30259,20 +30612,20 @@ Bewertung der Pressestelle: ${avg >= 1.3 ? "sehr gut" : avg >= 0.4 ? "gut" : avg
     ].join("\n");
   }
   function generateVertexExtensions(parameters) {
-    const chunks = [
+    const chunks2 = [
       parameters.extensionClipCullDistance ? "#extension GL_ANGLE_clip_cull_distance : require" : "",
       parameters.extensionMultiDraw ? "#extension GL_ANGLE_multi_draw : require" : ""
     ];
-    return chunks.filter(filterEmptyLine).join("\n");
+    return chunks2.filter(filterEmptyLine).join("\n");
   }
   function generateDefines(defines) {
-    const chunks = [];
+    const chunks2 = [];
     for (const name in defines) {
       const value = defines[name];
       if (value === false) continue;
-      chunks.push("#define " + name + " " + value);
+      chunks2.push("#define " + name + " " + value);
     }
-    return chunks.join("\n");
+    return chunks2.join("\n");
   }
   function fetchAttributeLocations(gl, program) {
     const attributes = {};
@@ -51767,8 +52120,15 @@ transformed = aC + (transformed - aC) * ${k.toFixed(2)};`);
           return (x, z) => this.collideCity(x, z, !stuck);
         })();
         const nx = p.x + mx * sp, nz = p.z + mz * sp;
+        const ox = p.x, oz = p.z;
         if (!hit(nx, p.z)) p.x = nx;
         if (!hit(p.x, nz)) p.z = nz;
+        this.stepDist = (this.stepDist || 0) + Math.hypot(p.x - ox, p.z - oz);
+        const stride = (this.running ? 0.95 : 0.68) * (this.player.scale?.y || 1);
+        if (this.stepDist > stride) {
+          this.stepDist = 0;
+          this.onEvent?.(inside ? "stepWood" : "step");
+        }
         this.player.rotation.y = angleLerp(this.player.rotation.y, Math.atan2(mx, mz), Math.min(1, dt * 12));
       }
       if (!this.driving) animateHumanoid(this.player, this.moving ? this.running ? 2 : 1 : 0, dt);
@@ -58866,6 +59226,8 @@ transformed = aC + (transformed - aC) * ${k.toFixed(2)};`);
         }
         world2.update(dt, input.state);
         world2.render();
+        if (world2.driving && world2.car) engineSound(Math.min(1, Math.abs(world2.car.speed) / Math.max(8, world2.car.spec?.speed || 20)), world2.car.spec?.style === "lkw" || world2.car.spec?.style === "bus" ? "lkw" : world2.car.spec?.style || "pkw");
+        else engineSound(-1);
         if (world2.mode === "city") sendPos(world2.player.position.x, world2.player.position.z, world2.player.rotation.y, world2.driving ? "drive" : world2.moving ? world2.running ? "run" : "walk" : "idle");
         hudT += dt;
         if (hudT > 0.15) {
@@ -58942,6 +59304,7 @@ transformed = aC + (transformed - aC) * ${k.toFixed(2)};`);
         setGlLost(false);
         document.removeEventListener("fullscreenchange", onFs);
         input.detach();
+        engineSound(-1);
         if (world2.lesson) world2.endLesson(false);
         const pose = { ...world2.pose(), car: world2.carPose() };
         const km = world2.carKm;
@@ -64328,8 +64691,16 @@ transformed = aC + (transformed - aC) * ${k.toFixed(2)};`);
   var import_react27 = __toESM(require_react(), 1);
   var import_jsx_runtime25 = __toESM(require_jsx_runtime(), 1);
   var isTouch2 = () => window.matchMedia && window.matchMedia("(pointer: coarse)").matches || "ontouchstart" in window;
-  function tutorialSteps(touch, password = "Kesselbach2026") {
-    return [
+  var GUIDE = [
+    { id: "needs", target: "#hud-player", title: "Deine Bed\xFCrfnisse", text: "Energie sinkt bei jeder Aktion und f\xFCllt sich im Schlaf. Die S\xE4ttigung sinkt jeden Tag: Iss zu Hause, kauf im Supermarkt ein oder hol dir unterwegs ein Br\xF6tchen an der B\xE4ckerei, einen Snack am Kiosk oder aus dem Automaten an der Haltestelle. Ein Nickerchen auf einer Parkbank gibt Energie zur\xFCck. Achte auch auf Gesundheit und Stress: Arzt, Sport und Freunde helfen. Bist du \xFCber 75 Prozent motiviert, kosten Aktionen weniger Energie." },
+    { id: "age", target: "#btn-age", title: "\xC4lter werden", text: "Jedes Lebensjahr hat Aufgaben, oben in der Mitte siehst du, was noch offen ist: als Kleinkind laufen und sprechen lernen, dann Kita, Schule und Pr\xFCfungen, sp\xE4ter F\xFChrerschein, Beruf und Familie. Sind alle Aufgaben erledigt, tippst du auf \u201E+1 Jahr \xE4lter werden\u201C. So lebst du von 0 bis 150 Jahre." },
+    { id: "jobs", title: "Arbeit oder B\xFCrgergeld", text: "Ab 16 findest du in der Jobb\xF6rse, am Laptop, im Jobcenter oder direkt an den Geb\xE4uden, 50 Berufe vom Praktikum bis zur Chefin. Arbeite regelm\xE4\xDFig, steig in f\xFCnf Stufen auf und verdiene mehr. Oder du beantragst beim Jobcenter B\xFCrgergeld: Formular ausf\xFCllen, Nachweise einreichen, Termine wahrnehmen. Beides ist erlaubt, du entscheidest." },
+    { id: "house", title: "Wohnen und Renovieren", text: "Im Handy unter \u201EWohnen\u201C mietest oder kaufst du Wohnungen und H\xE4user. Das Sanierungsobjekt Lindenweg 7 renovierst du selbst mit kleinen Minispielen: Elektrik, Heizung, W\xE4nde und Boden. Oder du beauftragst Handwerker. Mit Handwerker-Talenten wird es g\xFCnstiger, Luxus wie Sauna oder Pool kommt sp\xE4ter dazu." },
+    { id: "president", target: "#hud-quest", title: "Bis ins Pr\xE4sidialamt", text: "Deine Karriere f\xFChrt \xFCber Minijob, Praktikum und Rathaus in den Stadtrat, zum B\xFCrgermeisteramt, in den Bundestag, ins Kabinett und am Ende zur Wahl als Pr\xE4sidentin oder Pr\xE4sident. Halte Reden auf dem Marktplatz, gewinne Wahlen, pflege dein Netzwerk und h\xFCte dich vor Skandalen." },
+    { id: "more", target: ".w-mini-wrap", title: "Noch mehr entdecken", text: "Fahrschule am Autohaus, Supermarkt und Kiosk, Haustiere, Kleidung, Firmen, Tresor, Zeitung und Radio: Alles findest du im Handy. Tippe auf die Minikarte, um mit Bus oder Taxi schnell \xFCberall hinzukommen." }
+  ];
+  function tutorialSteps(touch, password = "Kesselbach2026", kid = false) {
+    const all = [
       { id: "welcome", title: "Willkommen in Kesselbach!", text: "Du startest ganz unten: kein Job, kaum Geld, ein Bett in der Notunterkunft. Dein Ziel: dich hocharbeiten \u2013 \xFCber Minijob, Rathaus und Bundestag bis ins Pr\xE4sidialamt. Dieses Tutorial zeigt dir in zwei Minuten, wie alles funktioniert." },
       { id: "player", target: "#hud-player", title: "Das bist du", text: "Oben links siehst du Name, Rang und Kontostand. Die f\xFCnf Balken: Energie, S\xE4ttigung, Gesundheit, Stress und Psyche. Wird ein Balken rot, wird es gef\xE4hrlich (z. B. Burnout oder Hunger)." },
       touch ? { id: "move", target: "#w-joy", title: "Laufen", text: "Zieh den Joystick, um zu laufen \u2013 weit nach au\xDFen ziehen hei\xDFt rennen. Wische auf dem Bild, um die Kamera zu drehen. Lauf jetzt ein paar Schritte!", wait: "move" } : { id: "move", title: "Laufen", text: "Lauf mit W A S D oder den Pfeiltasten, Shift zum Rennen. Mit gedr\xFCckter Maus drehst du die Kamera, mit dem Mausrad zoomst du. Lauf jetzt ein paar Schritte!", wait: "move" },
@@ -64346,16 +64717,34 @@ transformed = aC + (transformed - aC) * ${k.toFixed(2)};`);
       { id: "time", target: "#w-clock", title: "Die Uhr l\xE4uft", text: "Ein Tag beginnt um 7 Uhr. Laufen kostet Zeit, jede Aktion auch (eine Schicht z. B. 6 Stunden). Geb\xE4ude haben \xD6ffnungszeiten \u2013 das Jobcenter etwa Mo\u2013Fr 7:30\u201316 Uhr. Nach 23 Uhr solltest du schlafen gehen." },
       { id: "day", target: "#fab-next", title: "Tag beenden", text: "Schlafen im eigenen Bett oder dieser Knopf beendet den Tag. Danach kommen Post, Rechnungen und Ereignisse \u2013 und die Mitspieler machen ihre Z\xFCge. \u201E7\u201C spult eine Woche vor." },
       { id: "pause", target: "#btn-menu", title: "Pause", text: "Hier pausierst du das Spiel: speichern, Einstellungen (z. B. Grafikqualit\xE4t), Steuerung \u2013 und dieses Tutorial wiederholen." },
+      ...GUIDE,
       { id: "done", title: "Los geht\u2019s!", text: "Kapitel 1: Ganz unten. Dein erstes Ziel: B\xFCrgergeld beantragen \u2013 am Laptop im Jobcenter-Portal oder pers\xF6nlich: Folge der goldenen Lichts\xE4ule zum Jobcenter, zieh eine Nummer und geh zu Schalter 1. Viel Erfolg!" }
     ];
+    if (!kid) return all;
+    const skip = /* @__PURE__ */ new Set(["password", "home", "laptop", "desktop", "klipp"]);
+    return all.filter((x) => !skip.has(x.id)).map(
+      (x) => x.id === "welcome" ? { ...x, text: "Du beginnst dein Leben als Baby bei deinen Eltern. Lerne laufen und sprechen, geh in die Kita und zur Schule \u2013 und entscheide sp\xE4ter selbst, welchen Weg du gehst. Ich erkl\xE4re dir jetzt alles Schritt f\xFCr Schritt." } : x.id === "player" ? { ...x, text: "Oben links siehst du Name, Alter und Kontostand. Die vier Balken zeigen Energie, S\xE4ttigung, Gesundheit und Stress. Als Kind sorgen deine Eltern f\xFCrs Essen \u2013 trotzdem: Wird ein Balken rot, wird es gef\xE4hrlich." } : x.id === "done" ? { ...x, text: "Deine erste Aufgabe: Laufen lernen. Folge dem goldenen Pfeil in dein Kinderzimmer zum Kletter-Parcours und tippe dort auf \u201ELaufen \xFCben\u201C. Viel Spa\xDF in Kesselbach!" } : x
+    );
   }
-  function Tutorial({ step, onStep, onSkip, onDone, password }) {
+  var spokenStep = (s) => [s.title, s.text, s.code ? `Das Passwort lautet: ${s.code}.` : "", s.after || ""].filter(Boolean).join(". ").replace(/\.\./g, ".");
+  function Tutorial({ step, onStep, onSkip, onDone, password, kid = false }) {
     const touch = (0, import_react27.useRef)(isTouch2()).current;
-    const steps = tutorialSteps(touch, password);
+    const steps = tutorialSteps(touch, password, kid);
     const s = steps[step];
     const [rect, setRect] = (0, import_react27.useState)(null);
     const startPos = (0, import_react27.useRef)(null);
     const [vw, setVw] = (0, import_react27.useState)(window.innerWidth);
+    const [flying, setFlying] = (0, import_react27.useState)(() => !!document.querySelector("#w-prolog"));
+    (0, import_react27.useEffect)(() => {
+      if (!flying) return;
+      const t = setInterval(() => setFlying(!!document.querySelector("#w-prolog")), 300);
+      return () => clearInterval(t);
+    }, [flying]);
+    (0, import_react27.useEffect)(() => {
+      if (!s || flying) return;
+      say(spokenStep(s), "sprecher");
+    }, [step, flying]);
+    (0, import_react27.useEffect)(() => () => stopSpeech(), []);
     (0, import_react27.useEffect)(() => {
       if (!s) return;
       startPos.current = worldClock.pos ? { ...worldClock.pos } : null;
@@ -64386,7 +64775,7 @@ transformed = aC + (transformed - aC) * ${k.toFixed(2)};`);
         clearInterval(t);
       };
     }, [step]);
-    if (!s) return null;
+    if (!s || flying) return null;
     const last = step === steps.length - 1;
     const centered = (!s.target || !rect) && !s.banner;
     let style = {};
@@ -64409,7 +64798,8 @@ transformed = aC + (transformed - aC) * ${k.toFixed(2)};`);
             steps.length
           ] }),
           /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("b", { className: "tut-title", children: s.title }),
-          !last && /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("button", { className: "tut-x", onClick: onSkip, id: "tut-skip", "aria-label": "Tutorial \xFCberspringen", children: "\xDCberspringen" })
+          /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("button", { className: "tut-x tut-say", onClick: () => say(spokenStep(s), "sprecher"), id: "tut-say", "aria-label": "Noch einmal vorlesen", title: "Noch einmal vorlesen", children: /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(Icon, { name: "volume", size: 14 }) }),
+          !last && /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("button", { className: "tut-x", onClick: () => (stopSpeech(), onSkip()), id: "tut-skip", "aria-label": "Tutorial \xFCberspringen", children: "\xDCberspringen" })
         ] }),
         /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("p", { className: "tut-text", children: s.text }),
         s.code && /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("p", { className: "tut-code num", id: "tut-password", children: s.code }),
@@ -64446,7 +64836,7 @@ transformed = aC + (transformed - aC) * ${k.toFixed(2)};`);
     const { g, run, sfx: sfx2, openForm, setSub } = ctx2;
     const ws = useWorldStatus();
     const L = g.laptop || { password: laptopPassword(g), remember: false, logins: 0 };
-    const [unlocked2, setUnlocked] = (0, import_react28.useState)(false);
+    const [unlocked3, setUnlocked] = (0, import_react28.useState)(false);
     const [pw, setPw] = (0, import_react28.useState)("");
     const [show, setShow] = (0, import_react28.useState)(false);
     const [err, setErr] = (0, import_react28.useState)("");
@@ -64497,7 +64887,7 @@ transformed = aC + (transformed - aC) * ${k.toFixed(2)};`);
       setApp(id);
     };
     return /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("div", { className: "laptop-back", id: "laptop", role: "dialog", "aria-label": "Laptop", children: /* @__PURE__ */ (0, import_jsx_runtime26.jsxs)("div", { className: "laptop", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("div", { className: "laptop-screen", children: !unlocked2 ? /* @__PURE__ */ (0, import_jsx_runtime26.jsxs)("form", { className: "lp-lock", onSubmit: login, id: "laptop-lock", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("div", { className: "laptop-screen", children: !unlocked3 ? /* @__PURE__ */ (0, import_jsx_runtime26.jsxs)("form", { className: "lp-lock", onSubmit: login, id: "laptop-lock", children: [
         /* @__PURE__ */ (0, import_jsx_runtime26.jsxs)("div", { className: "lp-lock-clock", children: [
           /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("b", { className: "num", children: ws.clock || "07:00" }),
           /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("span", { children: fmtDay(g.day) })
@@ -64625,7 +65015,7 @@ transformed = aC + (transformed - aC) * ${k.toFixed(2)};`);
   }
   var isNativeApp = () => !!window.Capacitor?.isNativePlatform?.();
   var isStandalone = () => window.matchMedia?.("(display-mode: standalone)").matches || window.navigator.standalone === true;
-  var isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1;
+  var isIOS2 = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1;
   var canPrompt = () => !!deferred;
   function onInstallChange(f) {
     subs2.add(f);
@@ -64647,7 +65037,7 @@ transformed = aC + (transformed - aC) * ${k.toFixed(2)};`);
     const [, force] = (0, import_react29.useState)(0);
     (0, import_react29.useEffect)(() => onInstallChange(() => force((n) => n + 1)), []);
     if (!open) return null;
-    const ios = isIOS();
+    const ios = isIOS2();
     const inFrame = window.top !== window.self;
     return /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Modal, { open, onClose, title: "App installieren", children: /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: "grid gap-3 text-[14px]", children: [
       /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("p", { className: "text-mute", children: [
@@ -67025,6 +67415,7 @@ transformed = aC + (transformed - aC) * ${k.toFixed(2)};`);
       window.__praesimRun = run;
       window.__praesimNet = net_exports;
       window.__praesimExam = (cls) => examSheet(cls).map((q) => q.ok);
+      window.__praesimAudio = musicState;
     }
     const act = (0, import_react40.useCallback)(
       (id, arg, miniScore) => {
@@ -67204,6 +67595,7 @@ transformed = aC + (transformed - aC) * ${k.toFixed(2)};`);
       const after = gref.current;
       sfx("day");
       setDayFlash({ id: Date.now(), dm: after.player.money - money, days: after.day - before.day });
+      if (after.player.money - money > 150) setTimeout(() => sfx("cash"), 900);
     };
     const lateRef = (0, import_react40.useRef)({ day: -1, warned: false, collapsed: -1 });
     const checkNight = (0, import_react40.useCallback)((hours) => {
@@ -67323,7 +67715,7 @@ transformed = aC + (transformed - aC) * ${k.toFixed(2)};`);
     };
     const dailies = (0, import_react40.useMemo)(() => g ? dailyGoals(g) : [], [g]);
     const focusBase = (0, import_react40.useMemo)(() => g ? focusObjective(g, tracked) : null, [g, tracked]);
-    const tutStep = g?.tutorial && !g.tutorial.done ? g.tutorial.step || 0 : -1;
+    const tutStep = g?.tutorial && !g.tutorial.done && !g.tutorial.kid ? g.tutorial.step || 0 : -1;
     const focus = (0, import_react40.useMemo)(() => tutStep >= 5 && tutStep <= 7 ? { id: "tut-laptop", kind: "main", text: "Laptop zu Hause entsperren", target: "home", point: "laptop" } : focusBase, [tutStep, focusBase]);
     const tipRef = (0, import_react40.useRef)({ id: null, t: 0, low: -1 });
     (0, import_react40.useEffect)(() => {
@@ -67391,13 +67783,24 @@ transformed = aC + (transformed - aC) * ${k.toFixed(2)};`);
       return () => window.removeEventListener("keydown", onKey);
     }, [screen2, phone.open, pause, laptopOpen]);
     (0, import_react40.useEffect)(() => {
+      const evs = ["pointerdown", "touchend", "click"];
       const u = () => {
         unlockAudio();
         unlockSpeech();
       };
-      window.addEventListener("pointerdown", u, { once: true });
-      return () => window.removeEventListener("pointerdown", u);
+      for (const e of evs) window.addEventListener(e, u, { passive: true });
+      const click = (e) => e.target?.closest?.("button, .btn, [role='tab'], a.btn") && sfx("click");
+      document.addEventListener("pointerdown", click, { passive: true });
+      return () => {
+        for (const e of evs) window.removeEventListener(e, u);
+        document.removeEventListener("pointerdown", click);
+      };
     }, []);
+    const phoneWasOpen = (0, import_react40.useRef)(false);
+    (0, import_react40.useEffect)(() => {
+      if (phone.open && !phoneWasOpen.current) sfx("ping");
+      phoneWasOpen.current = phone.open;
+    }, [phone.open]);
     const [portrait, setPortrait] = (0, import_react40.useState)(() => isPortraitTouch());
     (0, import_react40.useEffect)(() => {
       const on = () => setPortrait(isPortraitTouch());
@@ -67610,9 +68013,10 @@ transformed = aC + (transformed - aC) * ${k.toFixed(2)};`);
         Tutorial,
         {
           password: g.laptop?.password,
+          kid: !!g.tutorial.kid || (g.player.alter ?? 30) < 16,
           step: g.tutorial.step || 0,
           onStep: (from, delta) => run((d) => {
-            if (d.tutorial && !d.tutorial.done && (d.tutorial.step || 0) === from) d.tutorial = { step: Math.max(0, from + delta) };
+            if (d.tutorial && !d.tutorial.done && (d.tutorial.step || 0) === from) d.tutorial = { ...d.tutorial, step: Math.max(0, from + delta) };
           }),
           onSkip: () => run((d) => d.tutorial = { done: true }),
           onDone: () => run((d) => d.tutorial = { done: true })

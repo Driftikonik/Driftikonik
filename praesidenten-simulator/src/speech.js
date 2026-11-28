@@ -83,25 +83,82 @@ export function unlockSpeech() {
 }
 
 // Text laut vorlesen; queue=false bricht vorherige Sätze ab
-export function say(text, kind = "sprecher", { queue = false, rate = 1 } = {}) {
+// Lange Texte in Sätze teilen (Chrome auf Android bricht lange Äußerungen nach ~15 s ab)
+export function chunks(text, max = 180) {
+  const parts = String(text).match(/[^.!?…:]+[.!?…:]*\s*/g) || [String(text)];
+  const out = [];
+  let cur = "";
+  for (const p of parts) {
+    if ((cur + p).length > max && cur) {
+      out.push(cur.trim());
+      cur = "";
+    }
+    if (p.length > max) {
+      // sehr lange Sätze an Kommas teilen
+      for (const q of p.split(/(?<=,)\s*/)) {
+        if ((cur + q).length > max && cur) {
+          out.push(cur.trim());
+          cur = "";
+        }
+        cur += q + " ";
+      }
+    } else cur += p;
+  }
+  if (cur.trim()) out.push(cur.trim());
+  // notfalls an Wortgrenzen teilen
+  const fin = [];
+  for (const c of out) {
+    if (c.length <= max * 1.3) {
+      fin.push(c);
+      continue;
+    }
+    let w = "";
+    for (const word of c.split(" ")) {
+      if ((w + word).length > max && w) {
+        fin.push(w.trim());
+        w = "";
+      }
+      w += word + " ";
+    }
+    if (w.trim()) fin.push(w.trim());
+  }
+  return fin;
+}
+let sayId = 0;
+// Text laut vorlesen; queue=false bricht vorherige Sätze ab. onEnd: nach dem letzten Satz
+export function say(text, kind = "sprecher", { queue = false, rate = 1, onEnd = null } = {}) {
   const clean = String(text || "").replace(/[„“"»«]/g, "").replace(/\s+/g, " ").trim();
   if (!clean) return;
   logSay(clean, kind);
-  if (!enabled || !synth || typeof SpeechSynthesisUtterance === "undefined") return;
+  if (!enabled || !synth || typeof SpeechSynthesisUtterance === "undefined") {
+    if (onEnd) setTimeout(onEnd, Math.min(9000, 400 + clean.length * 55));
+    return;
+  }
   try {
     if (!queue) synth.cancel();
     const P = PROFILES[kind] || PROFILES.sprecher;
-    const u = new SpeechSynthesisUtterance(clean.slice(0, 400));
-    u.lang = "de-DE";
     const v = pickVoice(P.fem);
-    if (v) u.voice = v;
-    u.pitch = P.pitch;
-    u.rate = P.rate * rate;
-    u.volume = volume;
-    synth.speak(u);
+    const list = chunks(clean);
+    const id = ++sayId;
+    list.forEach((c, i) => {
+      const u = new SpeechSynthesisUtterance(c);
+      u.lang = "de-DE";
+      if (v) u.voice = v;
+      u.pitch = P.pitch;
+      u.rate = P.rate * rate;
+      u.volume = volume;
+      if (i === list.length - 1 && onEnd) {
+        u.onend = () => id === sayId && onEnd();
+        u.onerror = () => id === sayId && onEnd();
+      }
+      synth.speak(u);
+    });
+    // iOS/Chrome: hängt die Sprachausgabe nach einer Pause, hilft ein „resume“
+    if (synth.paused) synth.resume();
   } catch {
-    /* Sprachausgabe nicht verfügbar */
+    if (onEnd) setTimeout(onEnd, 1500);
   }
 }
+export const speaking = () => !!synth?.speaking;
 export const stopSpeech = () => synth?.cancel();
 export const speechAvailable = () => !!synth;

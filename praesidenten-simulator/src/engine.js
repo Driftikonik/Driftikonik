@@ -269,7 +269,8 @@ export function newGame({ vorname, nachname, alter, bgId, diffId, look, gender, 
   }
   if (!child) issueBill(g, p, { from: "KesselNet Mobilfunk", title: "Handyrechnung Dezember", amount: 19.99, key: "handy", dueIn: 12 });
   if (child) {
-    g.tutorial = { step: 99, done: true, kid: true };
+    // Kinder bekommen das gesprochene Kinder-Tutorial (ohne Laptop-Passwort)
+    g.tutorial = { step: 0, kid: true };
     addMail(g, { from: "Mama & Papa", subject: "Willkommen auf der Welt!", body: `Liebe/r ${vorname},\n\nwir freuen uns so sehr über dich. Kesselbach ist eine kleine Stadt mit großem Herzen – wir zeigen dir alles. Oben in der Mitte steht, was du dieses Lebensjahr lernen darfst. Wenn alles erledigt ist, wirst du mit „+1 Jahr“ älter.\n\nIn Liebe\nDeine Eltern` });
   }
   if (bgId === "gruender") issueBill(g, p, { from: "Inkasso Treuhand Nord", title: "Restforderung Büroleasing", amount: 640, key: null, dueIn: 21 });

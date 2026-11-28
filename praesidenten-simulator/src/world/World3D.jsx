@@ -25,6 +25,7 @@ import { citizenOf } from "../dialogs.js";
 import { TravelMap } from "../game/Travel.jsx";
 import { outfitLook, inJail } from "../extras.js";
 import { say } from "../speech.js";
+import { engineSound } from "../sound.js";
 import { renoProgress } from "../renovation.js";
 import * as net from "../online/net.js";
 
@@ -426,6 +427,8 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
       }
       world.update(dt, input.state);
       world.render();
+      if (world.driving && world.car) engineSound(Math.min(1, Math.abs(world.car.speed) / Math.max(8, world.car.spec?.speed || 20)), world.car.spec?.style === "lkw" || world.car.spec?.style === "bus" ? "lkw" : world.car.spec?.style || "pkw");
+      else engineSound(-1);
       if (world.mode === "city") net.sendPos(world.player.position.x, world.player.position.z, world.player.rotation.y, world.driving ? "drive" : world.moving ? (world.running ? "run" : "walk") : "idle");
       hudT += dt;
       if (hudT > 0.15) {
@@ -506,6 +509,7 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
       setGlLost(false);
       document.removeEventListener("fullscreenchange", onFs);
       input.detach();
+      engineSound(-1);
       // laufende Fahrstunde endet mit der Welt (z. B. Grafik-Neuaufbau)
       if (world.lesson) world.endLesson(false);
       const pose = { ...world.pose(), car: world.carPose() };

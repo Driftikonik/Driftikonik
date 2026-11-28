@@ -17,7 +17,7 @@ import { MiniGame } from "./game/MiniGames.jsx";
 import { RenoPanel } from "./game/RenoPanel.jsx";
 import { AutohausPanel, TalkPanel, PressPanel, RallyPanel, DynastyModal } from "./game/Panels.jsx";
 import { GameCtx, Icon, Bar, tone, Delta, Modal, Btn } from "./ui.jsx";
-import { sfx as playSfx, configureSound, unlockAudio, vibrate, loadAssets, playMusic } from "./sound.js";
+import { sfx as playSfx, configureSound, unlockAudio, vibrate, loadAssets, playMusic, musicState } from "./sound.js";
 import { configureSpeech, unlockSpeech, say, voiceFor, stopSpeech } from "./speech.js";
 import { lockLandscape, isPortraitTouch } from "./platform.js";
 import { TitleScreen, CreditsModal, SettingsModal } from "./screens/Title.jsx";
@@ -204,6 +204,7 @@ export default function App({ initial }) {
     window.__praesimRun = run;
     window.__praesimNet = net;
     window.__praesimExam = (cls) => examSheet(cls).map((q) => q.ok);
+    window.__praesimAudio = musicState;
   }
   const act = useCallback(
     (id, arg, miniScore) => {
@@ -406,6 +407,7 @@ export default function App({ initial }) {
     playSfx("day");
     // Kein Einblend-Hinweis mehr: der Tagwechsel wird direkt in der Tagesleiste angezeigt
     setDayFlash({ id: Date.now(), dm: after.player.money - money, days: after.day - before.day });
+    if (after.player.money - money > 150) setTimeout(() => playSfx("cash"), 900);
   };
 
   // Nachts: Warnung ab 23 Uhr, um 1:30 Uhr schläft man erschöpft ein
@@ -535,7 +537,7 @@ export default function App({ initial }) {
   const dailies = useMemo(() => (g ? dailyGoals(g) : []), [g]);
   const focusBase = useMemo(() => (g ? focusObjective(g, tracked) : null), [g, tracked]);
   // Während des Tutorials (Passwort → Zuhause → Laptop) zeigt die Lichtsäule auf den Laptop
-  const tutStep = g?.tutorial && !g.tutorial.done ? g.tutorial.step || 0 : -1;
+  const tutStep = g?.tutorial && !g.tutorial.done && !g.tutorial.kid ? g.tutorial.step || 0 : -1;
   const focus = useMemo(() => (tutStep >= 5 && tutStep <= 7 ? { id: "tut-laptop", kind: "main", text: "Laptop zu Hause entsperren", target: "home", point: "laptop" } : focusBase), [tutStep, focusBase]);
   // Gesprochene Tipps: neues Ziel (mit Wegbeschreibung) und Hinweise bei Erschöpfung/Hunger
   const tipRef = useRef({ id: null, t: 0, low: -1 });
@@ -609,14 +611,28 @@ export default function App({ initial }) {
   }, [screen, phone.open, pause, laptopOpen]);
 
   // Beim allerersten Tippen: Lautsprecher (AudioContext) und Sprachausgabe entsperren
+  // (iOS zählt nur touchend/click als „echte“ Geste, Android schon pointerdown – daher alle drei)
   useEffect(() => {
+    const evs = ["pointerdown", "touchend", "click"];
     const u = () => {
       unlockAudio();
       unlockSpeech();
     };
-    window.addEventListener("pointerdown", u, { once: true });
-    return () => window.removeEventListener("pointerdown", u);
+    for (const e of evs) window.addEventListener(e, u, { passive: true });
+    // knackiger Klick bei jedem Knopf
+    const click = (e) => e.target?.closest?.("button, .btn, [role='tab'], a.btn") && playSfx("click");
+    document.addEventListener("pointerdown", click, { passive: true });
+    return () => {
+      for (const e of evs) window.removeEventListener(e, u);
+      document.removeEventListener("pointerdown", click);
+    };
   }, []);
+  // Handy-Pling beim Öffnen des Handys
+  const phoneWasOpen = useRef(false);
+  useEffect(() => {
+    if (phone.open && !phoneWasOpen.current) playSfx("ping");
+    phoneWasOpen.current = phone.open;
+  }, [phone.open]);
   // Hochkant gehaltenes Handy: Hinweis zum Drehen (das Spiel läuft nur im Querformat)
   const [portrait, setPortrait] = useState(() => isPortraitTouch());
   useEffect(() => {
@@ -823,11 +839,12 @@ export default function App({ initial }) {
       {g.tutorial && !g.tutorial.done && !loading && !admin && !promo && (
         <Tutorial
           password={g.laptop?.password}
+          kid={!!g.tutorial.kid || (g.player.alter ?? 30) < 16}
           step={g.tutorial.step || 0}
           onStep={(from, delta) =>
             run((d) => {
               // nur vom aktuellen Schritt aus weiter (doppeltes Tippen überspringt nichts)
-              if (d.tutorial && !d.tutorial.done && (d.tutorial.step || 0) === from) d.tutorial = { step: Math.max(0, from + delta) };
+              if (d.tutorial && !d.tutorial.done && (d.tutorial.step || 0) === from) d.tutorial = { ...d.tutorial, step: Math.max(0, from + delta) };
             })
           }
           onSkip={() => run((d) => (d.tutorial = { done: true }))}

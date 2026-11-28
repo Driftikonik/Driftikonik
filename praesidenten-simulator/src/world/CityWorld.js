@@ -983,8 +983,15 @@ export class CityWorld {
         return (x, z) => this.collideCity(x, z, !stuck);
       })();
       const nx = p.x + mx * sp, nz = p.z + mz * sp;
+      const ox = p.x, oz = p.z;
       if (!hit(nx, p.z)) p.x = nx;
       if (!hit(p.x, nz)) p.z = nz;
+      this.stepDist = (this.stepDist || 0) + Math.hypot(p.x - ox, p.z - oz);
+      const stride = (this.running ? 0.95 : 0.68) * (this.player.scale?.y || 1);
+      if (this.stepDist > stride) {
+        this.stepDist = 0;
+        this.onEvent?.(inside ? "stepWood" : "step");
+      }
       this.player.rotation.y = angleLerp(this.player.rotation.y, Math.atan2(mx, mz), Math.min(1, dt * 12));
     }
     if (!this.driving) animateHumanoid(this.player, this.moving ? (this.running ? 2 : 1) : 0, dt);
