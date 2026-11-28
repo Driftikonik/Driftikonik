@@ -6,6 +6,7 @@ import { rankTitle, fullName, monthItems, expectedBills, rentParts, wealth, port
 import { canRent, financing, DATES, courseCost } from "../actions.js";
 import { dailyGoals, openGoal } from "../missions.js";
 import { laptopUser, laptopPassword } from "../laptop.js";
+import { JobsPanel, EduPanel } from "./Career.jsx";
 
 // Tagesziele kommen aus dem Missionssystem (mit Ort in der 3D-Stadt)
 export function todos(g, ctx) {
@@ -27,6 +28,8 @@ export function LifeTab() {
         onChange={(v) => setSub("leben", v)}
         items={[
           { id: "uebersicht", label: "Übersicht", icon: "user" },
+          { id: "jobs", label: "Beruf", icon: "briefcase" },
+          { id: "bildung", label: "Bildung", icon: "grad" },
           { id: "essen", label: "Essen", icon: "utensils" },
           { id: "wohnen", label: "Wohnen", icon: "home" },
           { id: "finanzen", label: "Finanzen", icon: "wallet", badge: ob },
@@ -37,6 +40,8 @@ export function LifeTab() {
         ]}
       />
       {s === "uebersicht" && <Overview />}
+      {s === "jobs" && <JobsPanel />}
+      {s === "bildung" && <EduPanel />}
       {s === "essen" && <Food />}
       {s === "wohnen" && <Housing />}
       {s === "finanzen" && <Finance />}

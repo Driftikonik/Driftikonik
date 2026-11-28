@@ -10,13 +10,14 @@ import { fmtEUR, fmtDay } from "../util.js";
 import { Icon, Bar, tone } from "../ui.jsx";
 import { useWorldStatus } from "./status.js";
 import * as L from "../world/layout.js";
+import { jobLabel } from "../jobs.js";
+import { stageOf } from "../life.js";
 
 const VITALS = [
   ["energie", "zap"],
   ["hunger", "utensils"],
   ["health", "heart"],
   ["stress", "activity"],
-  ["psyche", "smile"],
 ];
 const VKEY = { energie: "energie", hunger: "hunger", health: "gesundheit", stress: "stress", psyche: "psyche" };
 export const TIER_RING = ["#e9a23b", "#3fbcac", "#a3c95c", "#79a3f3", "#e7c463"];
@@ -45,14 +46,17 @@ export function PlayerCard({ g, onOpen, flash }) {
     <button className="hud-card hud-player" onClick={onOpen} id="hud-player" aria-label={`${p.vorname} ${p.nachname}, ${R.name}. Status öffnen`}>
       <span className="hud-ava" style={{ "--ring": ring }}>
         <span>{ini}</span>
-        <span className="hud-rank num">{p.rank + 1}</span>
+        {(p.alter ?? 30) >= 18 && <span className="hud-rank num">{p.rank + 1}</span>}
       </span>
       <span className="hud-pinfo">
         <span className="hud-name">
           {p.vorname} {p.nachname}
+          <span className="hud-age num" id="hud-age">
+            {" "}· {p.alter} J.
+          </span>
         </span>
-        <span className="hud-title" style={{ color: ring }}>
-          {R.name}
+        <span className="hud-title" style={{ color: ring }} id="hud-job">
+          {jobLabel(p) || ((p.alter ?? 30) < 18 ? stageOf(p.alter).name : R.name)}
         </span>
         <span className={`hud-money num ${p.money < 0 ? "neg" : ""}`}>
           {fmtEUR(p.money)}
@@ -66,9 +70,10 @@ export function PlayerCard({ g, onOpen, flash }) {
       </span>
       <span className="hud-vitals">
         {VITALS.map(([k, ic]) => (
-          <span key={k} className="hud-vital" title={D.STAT_LABEL[VKEY[k]]}>
+          <span key={k} className="hud-vital" title={D.STAT_LABEL[VKEY[k]]} id={"hud-v-" + k}>
             <Icon name={ic} size={11} />
             <Bar value={p[k]} toneName={tone(VKEY[k], p[k])} h={4} />
+            <span className="hud-pct num">{Math.round(p[k])}%</span>
           </span>
         ))}
       </span>
@@ -86,7 +91,20 @@ function Arrow({ rel }) {
   );
 }
 
-export function QuestTracker({ mission, dailies, focus, tracked, setTracked, onOpenGoal, onMissions }) {
+// Knopf „+1 Jahr älter werden“ (erst aktiv, wenn die Lebensjahr-Missionen erledigt sind)
+export function AgeButton({ life, onAge }) {
+  if (!life) return null;
+  const left = life.steps.filter((s) => !s.done).length;
+  return (
+    <button className={`hud-age-btn ${life.canAge ? "ready" : ""}`} onClick={onAge} id="btn-age" aria-label={life.canAge ? "Ein Jahr älter werden" : `Noch ${left} Lebensjahr-Missionen offen`} data-locked={life.canAge ? undefined : "1"}>
+      <Icon name="cake" size={15} />
+      <span className="hud-age-label">{life.max ? "150 Jahre" : "+1 Jahr älter werden"}</span>
+      {!life.canAge && !life.max && <span className="hud-age-left num">{left} offen</span>}
+    </button>
+  );
+}
+
+export function QuestTracker({ mission, dailies, focus, tracked, setTracked, onOpenGoal, onMissions, lifeSteps = [], lifeTitle = "" }) {
   const ws = useWorldStatus();
   const [open, setOpen] = useState(false);
   const wp = ws.wp;
@@ -107,9 +125,7 @@ export function QuestTracker({ mission, dailies, focus, tracked, setTracked, onO
   return (
     <div className={`hud-card hud-quest ${open ? "open" : ""}`} id="hud-quest">
       <button className="hud-quest-head" onClick={() => setOpen((o) => !o)} aria-expanded={open} id="hud-quest-toggle">
-        <span className="hud-eyebrow">
-          Kapitel {mission.chapter} · {mission.title}
-        </span>
+        <span className="hud-eyebrow">{mission.life ? `Lebensjahr · ${mission.title}` : `Kapitel ${mission.chapter} · ${mission.title}`}</span>
         <span className="hud-prog num">
           {mission.progress}/{mission.total}
         </span>
@@ -135,7 +151,14 @@ export function QuestTracker({ mission, dailies, focus, tracked, setTracked, onO
       </div>
       {open && (
         <div className="hud-quest-list">
-          <div className="hud-list-h">Hauptmission</div>
+          {lifeSteps.length > 0 && <div className="hud-list-h">{lifeTitle}</div>}
+          {lifeSteps.map((s) => (
+            <button key={s.id} className={`hud-step ${s.done ? "done" : ""} ${tracked === key(s, "life") ? "on" : ""}`} onClick={() => !s.done && setTracked(key(s, "life"))} disabled={s.done}>
+              <span className="hud-check">{s.done ? <Icon name="check" size={11} /> : null}</span>
+              <span className="min-w-0 block">{s.text}</span>
+            </button>
+          ))}
+          <div className="hud-list-h">{mission.life ? "Dieses Lebensjahr" : "Hauptmission"}</div>
           {mission.steps.map((s) => (
             <button key={s.id} className={`hud-step ${s.done ? "done" : ""} ${tracked === key(s, "main") || (!tracked && focus?.kind === "main" && focus.id === s.id) ? "on" : ""}`} onClick={() => !s.done && setTracked(key(s, "main"))} disabled={s.done}>
               <span className="hud-check">{s.done ? <Icon name="check" size={11} /> : null}</span>
@@ -183,15 +206,19 @@ export function HudActions({ onPhone, onNext, onSkip, choiceOpen, badge }) {
   );
 }
 
-export function Hud({ g, mission, dailies, focus, tracked, setTracked, onOpenGoal, onMissions, onPhone, onNext, onSkip, choiceOpen, badge, onCredit, flash, onStatus, onSkipBlocked, phoneOpen }) {
+export function Hud({ g, mission, dailies, focus, tracked, setTracked, onOpenGoal, onMissions, onPhone, onNext, onSkip, choiceOpen, badge, onCredit, flash, onStatus, onSkipBlocked, phoneOpen, life = null, onAge }) {
   const tap = useSecretTaps(onCredit);
   const p = g.player;
   const blocked = p.blockedUntil > g.day;
   return (
     <div className="hud" aria-label="Spielanzeige">
+      {/* oben Mitte: Missions-Tracker (+ Lebensjahr-Knopf) */}
+      <div className="hud-tc">
+        <QuestTracker mission={mission} dailies={dailies} focus={focus} tracked={tracked} setTracked={setTracked} onOpenGoal={onOpenGoal} onMissions={onMissions} lifeSteps={mission.life ? [] : life?.steps || []} lifeTitle={life ? `Lebensjahr ${life.alter} · ${life.stage.name}` : ""} />
+        <AgeButton life={life} onAge={onAge} />
+      </div>
       <div className="hud-tl">
         <PlayerCard g={g} onOpen={onStatus} flash={flash} />
-        <QuestTracker mission={mission} dailies={dailies} focus={focus} tracked={tracked} setTracked={setTracked} onOpenGoal={onOpenGoal} onMissions={onMissions} />
         {blocked && (
           <div className="hud-card hud-blocked" id="hud-blocked">
             <Icon name="bed" size={14} />

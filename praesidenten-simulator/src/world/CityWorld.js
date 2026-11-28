@@ -9,6 +9,7 @@ import { Scene, PerspectiveCamera, WebGLRenderer, Color, FogExp2, HemisphereLigh
 import { setMaterialTier } from "./materials.js";
 import { SkyEnvironment, PostFX, roomEnvironment } from "./render.js";
 import * as L from "./layout.js";
+import { genderOf } from "../life.js";
 import { City } from "./city.js";
 import { Sky } from "./sky.js";
 import { Traffic } from "./traffic.js";
@@ -223,7 +224,7 @@ export class CityWorld {
       let n = this.npcs.get(b.id);
       if (n && n.rank !== b.rank) {
         // Beförderung: neue Kleidung
-        const m = makeHumanoid({ id: b.id, name: `${b.vorname} ${b.nachname}`, rank: b.rank, accent: b.color, shadows: this.q.shadows, detail: this.q.name !== "niedrig" });
+        const m = makeHumanoid({ id: b.id, name: `${b.vorname} ${b.nachname}`, look: { ...lookFor(b.id), gender: genderOf(b.vorname), alter: b.alter }, rank: b.rank, accent: b.color, shadows: this.q.shadows, detail: this.q.name !== "niedrig" });
         m.position.copy(n.mesh.position);
         m.rotation.y = n.mesh.rotation.y;
         this.scene.remove(n.mesh);
@@ -234,7 +235,7 @@ export class CityWorld {
         n.path = [];
       }
       if (!n) {
-        const mesh = makeHumanoid({ id: b.id, name: `${b.vorname} ${b.nachname}`, rank: b.rank, accent: b.color, shadows: this.q.shadows, detail: this.q.name !== "niedrig" });
+        const mesh = makeHumanoid({ id: b.id, name: `${b.vorname} ${b.nachname}`, look: { ...lookFor(b.id), gender: genderOf(b.vorname), alter: b.alter }, rank: b.rank, accent: b.color, shadows: this.q.shadows, detail: this.q.name !== "niedrig" });
         const places = L.BOT_PLACES[b.rank] || L.BOT_PLACES[0];
         const start = L.door(L.byId[places[hash(b.id) % places.length]]);
         mesh.position.set(start.x + ((hash(b.id) % 5) - 2), 0, start.z);

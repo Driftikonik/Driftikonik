@@ -12,6 +12,7 @@ import { PARTIES, HOUSING } from "../data.js";
 import { WALL_COLORS, RENO_TASKS, missingForMoveIn } from "../renovation.js";
 import { Color, CanvasTexture } from "three";
 import { pbrSet, pbrRepeat } from "./pbr.js";
+import { JOB } from "../jobs.js";
 
 const lam = (c, x = {}) => surface(c, x);
 
@@ -667,6 +668,16 @@ export function buildInterior(id, ctx) {
   else if (id === "kneipe") bar(r, helpers);
   else if (id === "arzt") clinic(r, helpers);
   else office(r, helpers, id);
+  // Arbeitsplatz: Kollegen und Vorgesetzte stehen im Raum und sind ansprechbar
+  const job = ctx.g.player.job;
+  if (job && JOB[job.id]?.place === id) {
+    job.team.forEach((k, i) => {
+      const side = i % 2 ? 1 : -1;
+      const x = side * (w / 2 - 1.1);
+      const z = -d / 2 + 2.2 + Math.floor(i / 2) * 2.2;
+      r.person({ id: k.id, name: `${k.vorname} ${k.nachname}${k.boss ? " (Chef/in)" : ""}`, look: { ...lookFor(k.id), gender: k.gender, alter: k.alter }, rank: k.boss ? 5 : 2, x, z, ry: side > 0 ? -Math.PI / 2 : Math.PI / 2, info: { colleague: k.id } });
+    });
+  }
   return r;
 }
 

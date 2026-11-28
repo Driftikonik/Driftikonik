@@ -7,6 +7,7 @@
 import * as D from "./data.js";
 import { reqStatus, openBills, crisisDecider, dispo, electionFor, tierForRank, TIER_LABEL } from "./engine.js";
 import { fmtDay, fmtDate, fmtEUR, weekday, isWeekend } from "./util.js";
+import { lifeStatus } from "./life.js";
 
 export const CHAPTERS = [
   { title: "Ganz unten", intro: "Kesselbach, Januar 2027. Kein Job, kaum Geld, ein Bett in der Notunterkunft. Erst einmal musst du über die Runden kommen." },
@@ -28,6 +29,7 @@ const WORK_POINT = { 1: "kasse", 2: "praktikum", 3: "schreibtisch", 4: "rat", 5:
 function reqStep(g, r, rank) {
   const w = { target: WORKPLACE[rank], point: WORK_POINT[rank], tab: "amt" };
   const map = {
+    alter: { text: `Mindestalter ${r.need} Jahre (jetzt ${r.have})`, hint: "Lebensjahr-Missionen erledigen, dann +1 Jahr", tab: null },
     gesundheit: { text: `Gesundheit auf ${r.need} bringen`, hint: "Arzt, Essen, Schlaf, Sport", target: "arzt", point: "anmeldung", tab: "leben", sub: "freizeit" },
     bildung: { text: `Bildung auf ${r.need} steigern`, hint: "Kurse an der Volkshochschule", target: "vhs", point: "kurs", tab: "amt" },
     daysInRank: { text: `${r.need} Tage Erfahrung im Amt (${r.have}/${r.need})`, hint: "Tage vergehen lassen, weiter arbeiten", ...w },
@@ -79,6 +81,11 @@ function finalStep(g, p) {
 export function mainMission(g) {
   const p = g.player;
   const rank = p.rank;
+  // Kindheit und Jugend: die Lebensjahr-Missionen sind die Hauptmission
+  if ((p.alter ?? 30) < 18) {
+    const L = lifeStatus(g);
+    return { chapter: L.alter, title: `${L.stage.name} · ${L.alter} Jahre`, intro: "Erledige die Aufgaben dieses Lebensjahres, dann wirst du ein Jahr älter.", steps: L.steps, current: L.current, progress: L.steps.filter((s) => s.done).length, total: L.steps.length, life: true };
+  }
   const ch = CHAPTERS[rank];
   const steps = [];
   if (rank === 0) {
@@ -135,7 +142,8 @@ export function dailyGoals(g) {
 export function focusObjective(g, trackedId) {
   const m = mainMission(g);
   const d = dailyGoals(g);
-  const all = [...(m.current ? [{ ...m.current, kind: "main" }] : []), ...d.map((x) => ({ ...x, kind: "daily" }))];
+  const life = m.life ? [] : lifeStatus(g).steps.filter((s) => !s.done).map((x) => ({ ...x, kind: "life" }));
+  const all = [...(m.current ? [{ ...m.current, kind: "main" }] : []), ...d.map((x) => ({ ...x, kind: "daily" })), ...life];
   if (trackedId) {
     const t = all.find((x) => x.kind + ":" + x.id === trackedId);
     if (t) return t;

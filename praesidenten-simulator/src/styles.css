@@ -1008,3 +1008,81 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 /* Fahren */
 .w-speedo { display: grid; place-items: center; width: 54px; height: 54px; border-radius: 50%; border: 2px solid var(--c-acc); font-size: 19px; font-weight: 800; line-height: 1; flex-shrink: 0; }
 .w-speedo small { font-size: 9px; font-weight: 600; color: var(--c-mute); }
+
+/* Dreh-Hinweis (Hochkant am Handy) */
+.rotate-hint { position: fixed; inset: 0; z-index: 400; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 32px; text-align: center; background: radial-gradient(70% 50% at 50% 40%, #1a2233, #04060a 80%); color: #f3ead2; }
+.rotate-phone { width: 62px; height: 104px; border: 3px solid #e7c463; border-radius: 12px; position: relative; animation: rotPhone 2.4s ease-in-out infinite; box-shadow: 0 0 24px rgba(231, 196, 99, 0.35); }
+.rotate-phone span { position: absolute; left: 50%; bottom: 6px; width: 14px; height: 3px; margin-left: -7px; border-radius: 2px; background: #e7c463; }
+@keyframes rotPhone { 0%, 25% { transform: rotate(0deg); } 55%, 100% { transform: rotate(-90deg); } }
+.rotate-title { font: 800 22px/1.2 "Barlow Condensed", system-ui, sans-serif; letter-spacing: 0.02em; color: #e7c463; }
+.rotate-text { max-width: 300px; font-size: 14px; line-height: 1.45; opacity: 0.85; }
+
+/* =====================================================================
+   Widescreen-HUD (Querformat): oben links Spielerkarte, oben Mitte Missionen,
+   oben rechts Minikarte + Menü, unten links Joystick, unten rechts Daumen-Knöpfe.
+   Die Interaktionsleiste liegt dazwischen – keine Überlappungen, Notch-sicher.
+   ===================================================================== */
+.hud-tc { position: absolute; top: calc(8px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); width: min(380px, calc(100% - 2 * (var(--hud-side, 300px) + 14px))); display: flex; flex-direction: column; gap: 6px; align-items: stretch; pointer-events: none; z-index: 1; }
+.hud-tc > * { pointer-events: auto; }
+.hud-age { font-weight: 600; opacity: 0.8; font-size: 12.5px; }
+.hud-pct { font-size: 9.5px; font-weight: 750; color: rgba(255, 255, 255, 0.85); min-width: 24px; text-align: right; }
+.hud { --hud-side: 300px; }
+.hud-tl { width: min(300px, calc(100% - 180px)); }
+.hud-vitals { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 10px; }
+.w-thumbs { position: absolute; z-index: 3; right: max(12px, env(safe-area-inset-right, 0px)); bottom: calc(12px + env(safe-area-inset-bottom, 0px)); width: 66px; height: 66px; pointer-events: none; }
+.w-thumb { pointer-events: auto; position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; border-radius: 50%; color: #fff; background: rgba(10, 14, 22, 0.82); border: 1px solid rgba(255, 255, 255, 0.25); box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+.w-thumb span { font-size: 8.5px; font-weight: 800; letter-spacing: 0.02em; line-height: 1; }
+.w-thumb:active { transform: scale(0.94); }
+.w-thumb-act { right: 0; bottom: 0; width: 66px; height: 66px; background: rgba(231, 196, 99, 0.95); color: #1a1406; border: 0; }
+.w-thumb-run { right: 76px; bottom: 4px; width: 54px; height: 54px; }
+.w-thumb-run.on { background: #3fbcac; color: #04130f; border-color: transparent; }
+.w-joy.float { transition: none; opacity: 0.85; }
+.w-joy { transition: transform 0.15s ease-out; }
+
+/* Touch: Handy + Tag beenden + Vorspulen bilden mit Aktion/Sprint einen Daumen-Block */
+@media (pointer: coarse) {
+  .hud-actions { right: max(12px, env(safe-area-inset-right, 0px)); bottom: calc(12px + env(safe-area-inset-bottom, 0px)); width: 186px; height: 140px; display: block; pointer-events: none; }
+  .hud-actions > * { pointer-events: auto; position: absolute; }
+  .hud-actions .hud-phone { right: 6px; bottom: 76px; width: 56px; height: 56px; }
+  .hud-actions .hud-phone .hud-round-label { font-size: 8.5px; }
+  .hud-actions .hud-next { right: 80px; bottom: 68px; width: 52px; height: 52px; }
+  .hud-actions .hud-skip { right: 142px; bottom: 8px; width: 40px; height: 40px; }
+  .world-game.world-touch .w-panel { left: calc(max(10px, env(safe-area-inset-left, 0px)) + 148px); right: calc(max(12px, env(safe-area-inset-right, 0px)) + 196px); bottom: calc(10px + env(safe-area-inset-bottom, 0px)); max-height: calc(100% - 132px - env(safe-area-inset-top, 0px)); }
+  .world-game .w-exit { right: max(12px, env(safe-area-inset-right, 0px)); bottom: calc(160px + env(safe-area-inset-bottom, 0px)); }
+}
+/* Handy quer (niedrige Höhe): kompakte Karte, kleine Minikarte, Knöpfe neben der Karte */
+@media (orientation: landscape) and (max-height: 560px) {
+  .hud { --hud-side: 236px; }
+  .hud-tl { width: 236px; gap: 6px; }
+  .hud-player { padding: 6px 8px; gap: 5px 8px; }
+  .hud-ava { width: 36px; height: 36px; font-size: 14px; }
+  .hud-name { font-size: 13px; }
+  .hud-money { font-size: 13px; }
+  .hud-quest { padding: 6px 9px 7px; }
+  .hud-obj { font-size: 12.5px; margin-top: 3px; }
+  .hud-obj-foot { margin-top: 4px; }
+  .hud-quest-list { max-height: calc(100vh - 150px); }
+  .world-game .w-tr { display: grid; grid-template-columns: auto auto; grid-template-areas: "btns mini" "clock clock"; justify-items: end; align-items: start; gap: 6px; }
+  .world-game .w-mini-wrap { grid-area: mini; }
+  .world-game .w-btns { grid-area: btns; flex-direction: column; gap: 6px; }
+  .world-game #w-clock { grid-area: clock; }
+  .world-game .w-zone { display: none; }
+  .world-game .w-mini { width: 92px; height: 92px; }
+  .world-game .w-btn { width: 36px; height: 36px; border-radius: 11px; }
+  .world-game .w-joy { width: 112px; height: 112px; }
+  .hud-credit { bottom: calc(2px + env(safe-area-inset-bottom, 0px)); font-size: 9px; opacity: 0.8; }
+}
+
+/* +1 Jahr älter werden */
+.hud-age-btn { align-self: center; display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 14px; border-radius: 99px; font-size: 12.5px; font-weight: 800; color: rgba(255, 255, 255, 0.75); background: rgba(10, 14, 22, 0.8); border: 1px solid rgba(255, 255, 255, 0.18); box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+.hud-age-btn.ready { color: #1a1406; background: linear-gradient(180deg, #f4d77e, #e1b54b); border-color: transparent; animation: agePulse 1.8s ease-in-out infinite; }
+.hud-age-left { font-size: 10.5px; padding: 1px 7px; border-radius: 99px; background: rgba(255, 255, 255, 0.12); }
+@keyframes agePulse { 0%, 100% { box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35), 0 0 0 0 rgba(231, 196, 99, 0.6); } 50% { box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35), 0 0 0 8px rgba(231, 196, 99, 0); } }
+@media (orientation: landscape) and (max-height: 560px) { .hud-age-btn { height: 28px; font-size: 11.5px; padding: 0 11px; } }
+
+/* Beruf & Jobbörse */
+.job-row { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 12px; background: var(--c-s2); border: 1px solid var(--c-line); }
+.job-row.locked { opacity: 0.72; }
+.job-row.mine { border-color: color-mix(in srgb, var(--c-acc) 60%, transparent); }
+.job-team-row { padding: 8px 10px; border-radius: 12px; background: var(--c-s2); border: 1px solid var(--c-line); }
+.job-lvl { height: 6px; flex: 1; border-radius: 3px; display: block; }

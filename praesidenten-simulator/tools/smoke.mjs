@@ -11,7 +11,8 @@ const SHOTS = process.env.SHOTS || "";
 const url = "file://" + path.join(root, "dist/pwa/index.html");
 
 const browser = await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
-const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true });
+// Handy im Querformat (das Spiel ist fest auf Querformat ausgelegt)
+const page = await browser.newPage({ viewport: { width: 844, height: 390 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true });
 const errors = [];
 page.setDefaultTimeout(25000);
 page.on("pageerror", (e) => errors.push("pageerror: " + e.message));

@@ -23,6 +23,8 @@ const APPS = [
   { id: "jobs", name: "Jobbörse", icon: "briefcase", color: "#e3913b" },
 ];
 
+import { JobsPanel } from "../screens/Career.jsx";
+
 export function Laptop({ open, onClose }) {
   const ctx = useGame();
   const { g, run, sfx, openForm, setSub } = ctx;
@@ -185,7 +187,8 @@ export function Laptop({ open, onClose }) {
                     )}
                     {app === "jobs" && (
                       <div className="stack">
-                        <Card title="Stellenangebote in Kesselbach" icon="briefcase">
+                        <JobsPanel />
+                        <Card title="Weitere Wege (Rathaus-Laufbahn)" icon="briefcase">
                           <div className="grid gap-1.5">
                             <ActionBtn id="minijob_suchen" icon="right" compact />
                             <ActionBtn id="bewerbung" icon="right" compact />

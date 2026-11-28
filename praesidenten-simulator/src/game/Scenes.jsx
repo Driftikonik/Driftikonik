@@ -108,10 +108,11 @@ export function ChapterBanner({ banner, onDone }) {
     return () => clearTimeout(t);
   }, [banner?.id]);
   if (!banner) return null;
-  const ch = CHAPTERS[banner.rank];
+  // Kindheit: Einblendung zum Lebensjahr statt Politik-Kapitel
+  const ch = banner.life ? { title: banner.title, intro: banner.intro } : CHAPTERS[banner.rank];
   return (
     <div className="chapter" key={banner.id} aria-live="polite" id="chapter-banner">
-      <span className="chapter-num">Kapitel {banner.rank + 1}</span>
+      <span className="chapter-num">{banner.life ? banner.num : `Kapitel ${banner.rank + 1}`}</span>
       <span className="chapter-title">{ch.title}</span>
       <span className="chapter-intro">{ch.intro}</span>
     </div>

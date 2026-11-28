@@ -107,6 +107,22 @@ export const BACKGROUNDS = {
     stats: { money: 280, health: 70, stress: 58, psyche: 55, ansehen: 16, beliebtheit: 26, netzwerk: 14, bildung: 22, schufa: 84, familie: 66 },
     housing: "einzimmer", familienstand: "ledig", quals: [], kinder: 1, vorrat: 5,
   },
+  beruf: {
+    name: "Mitten im Berufsleben",
+    desc: "Abschluss in der Tasche, eigene Wohnung, ein bisschen Erspartes. Jetzt zählt die Karriere.",
+    perk: "Passende Berufe sofort freigeschaltet, solides Startkapital",
+    malus: "Höhere Fixkosten, wenig Freizeit",
+    stats: { money: 3200, health: 72, stress: 48, psyche: 60, ansehen: 22, beliebtheit: 20, netzwerk: 22, bildung: 55, schufa: 90, familie: 58 },
+    housing: "zweizimmer", familienstand: "ledig", quals: [], vorrat: 6,
+  },
+  kind: {
+    name: "Kindheit bei den Eltern",
+    desc: "Kinderzimmer, Pausenbrot und die ganze Welt noch vor dir.",
+    perk: "Gesund, sorglos, Eltern zahlen alles",
+    malus: "Kein eigenes Geld, viele Dinge erst ab 18",
+    stats: { money: 0, health: 88, stress: 12, psyche: 78, ansehen: 0, beliebtheit: 20, netzwerk: 4, bildung: 2, schufa: 100, familie: 85 },
+    housing: "eltern", familienstand: "ledig", quals: [], vorrat: 8,
+  },
   zugezogen: {
     name: "Zugezogen, Abschluss nicht anerkannt",
     desc: "Eingebürgert, Ingenieursdiplom aus dem Ausland. Bis zur Anerkennung zählt es hier nichts.",

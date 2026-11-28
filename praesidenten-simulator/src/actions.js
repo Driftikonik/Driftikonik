@@ -4,6 +4,8 @@
 // =====================================================================
 import * as D from "./data.js";
 import { newReno } from "./renovation.js";
+import { lifeMark, eduN, EDU, FAECHER, isChild } from "./life.js";
+import { JOB, jobReq, newJob, jobTitle, jobBrutto, jobSalary, jobLabel, currentJob, promoStatus, clampRel, LEVEL_PAY } from "./jobs.js";
 import { rnd, rint, chance, pick, clamp, round2, uid, fmtEUR, fmtDay, fmtDate, weekday, isWeekend, nextWeekday } from "./util.js";
 import {
   fx, log, addMail, addNews, pushPending, person, fullName, plainName, lawActive, crisisActive, diff, dispo, rentParts, reqsMet,
@@ -14,6 +16,9 @@ import {
 
 const A = {};
 const def = (id, o) => (A[id] = { id, ...o });
+const ADULT_CATS = new Set(["jobcenter", "politik", "karriere", "finanzen", "geheim", "arbeit", "krise"]);
+// Welche Handlungen zählen für die Lebensjahr-Missionen?
+const LIFE_HOOK = { akt: "akt", partner_date: "beziehung", familie_besuch: "beziehung", familie_anruf: "beziehung", kind_zeit: "beziehung", date_app: "beziehung", schicht: "nebenjob", extraschicht: "nebenjob", jc_termin: "jobcenter", bewerbung: "jobcenter", bewerbung_sb: "jobcenter", minijob_suchen: "jobcenter", bg_nachreichen: "jobcenter" };
 export const ACTIONS = A;
 
 const today = (g, k) => !!g.today[k];
@@ -33,6 +38,11 @@ export function canDo(g, id, arg) {
   if (g.over) return "Das Spiel ist beendet";
   if (!a.free && p.blockedUntil > g.day) return `${p.blockReason} (bis ${fmtDay(p.blockedUntil)})`;
   if (!a.free && g.pending.some((x) => x.type === "choice" || x.type === "quiz")) return "Erst die offene Entscheidung treffen";
+  // Altersgrenzen: eigene Angaben oder Erwachsenen-Bereiche (Ämter, Politik, Finanzen, Arbeit) ab 18
+  const age = p.alter ?? 30;
+  const minAge = a.minAge ?? (ADULT_CATS.has(a.cat) ? 18 : null);
+  if (minAge != null && age < minAge) return `Ab ${minAge} Jahren`;
+  if (a.maxAge != null && age > a.maxAge) return `Nur bis ${a.maxAge} Jahre`;
   if (a.minRank != null && p.rank < a.minRank) return `Ab Rang ${D.RANKS[a.minRank].name}`;
   if (a.maxRank != null && p.rank > a.maxRank) return "In deinem Rang nicht mehr möglich";
   if (a.ranks && !a.ranks.includes(p.rank)) return `Nur als ${a.ranks.map((r) => D.RANKS[r].name).join(" / ")}`;
@@ -67,7 +77,12 @@ export function doAction(g, id, arg) {
   if (a.cd) p.cd[id] = g.day + val(a.cd, g, p, arg);
   const r = a.run(g, p, arg, out) || {};
   if (r.msg && !r.nolog) log(g, r.cat || a.cat || "leben", r.msg, r.tone || "neutral");
-  return { msg: r.msg, tone: r.tone || "neutral", deltas: out.filter(([k, v]) => !D.HIDDEN_KEYS.includes(k) && Math.abs(v) >= 0.05), title: val(a.label, g, p, arg), sfx: r.sfx };
+  if (!r.fail) {
+    if (LIFE_HOOK[id]) lifeMark(g, LIFE_HOOK[id]);
+    if (["arbeit", "karriere", "politik"].includes(a.cat) || id.startsWith("mj_")) lifeMark(g, "arbeiten");
+    if (id.startsWith("mj_")) lifeMark(g, "nebenjob");
+  }
+  return { msg: r.msg, tone: r.tone || "neutral", deltas: out.filter(([k, v]) => !D.HIDDEN_KEYS.includes(k) && Math.abs(v) >= 0.05), title: val(a.label, g, p, arg), sfx: r.sfx, say: r.say };
 }
 
 // ---------------------------------------------------------------------
@@ -1204,6 +1219,7 @@ def("akt", {
     const a = D.ACTIVITIES[id];
     if (!a) return "Unbekannt";
     if (a.needGym && !p.gym) return "Erst Mitglied werden";
+    if (["kneipe", "casino", "party"].includes(id) && (p.alter ?? 30) < 18) return "Ab 18 Jahren";
     if (a.needTherapie && p.therapie?.status !== "aktiv") return p.therapie?.status === "wartet" ? `Therapieplatz ab ${fmtDay(p.therapie.ab)}` : "Erst einen Therapieplatz suchen";
     if (today(g, "akt_" + id)) return "Heute schon gemacht";
     return true;
@@ -1457,5 +1473,324 @@ def("bot_hilfe", {
     b.relation = clamp(b.relation + 20, -100, 100);
     fx(p, { karma: 3, beliebtheit: 1 }, out, g);
     return { msg: `Ihr füllt gemeinsam die fehlenden Felder aus. ${fullName(b)} ist dir sehr dankbar.`, tone: "good" };
+  },
+});
+
+// ---------------------------------------------------------------------
+// Lebensjahre: Kindheit, Schule, Ausbildung, Studium, Alter
+// Jede Handlung zählt für die Pflicht-Missionen des Lebensjahres.
+// ---------------------------------------------------------------------
+const once = (key) => (g) => (today(g, key) ? "Heute schon gemacht" : true);
+const lifeDef = (id, o) =>
+  def(id, {
+    cat: "leben", ...o,
+    req: (g, p, arg) => {
+      const r = once("life_" + id)(g);
+      if (r !== true) return r;
+      return o.req2 ? o.req2(g, p, arg) : true;
+    },
+    run: (g, p, arg, out) => {
+      mark(g, "life_" + id);
+      const r = o.run2(g, p, arg, out) || {};
+      if (!r.fail) lifeMark(g, id);
+      return r;
+    },
+  });
+lifeDef("laufen_lernen", {
+  label: "Laufen üben", maxAge: 2, energie: 8, desc: "Erst krabbeln, dann an der Hand, dann ganz allein ein paar Schritte.",
+  run2: (g, p, _, out) => {
+    fx(p, { health: 2, psyche: 2 }, out, g);
+    const n = (p.life?.done?.laufen_lernen || 0) + 1;
+    return { msg: n >= 2 ? "Geschafft! Die ersten eigenen Schritte – Mama und Papa jubeln." : "Wackelig, aber tapfer: Du ziehst dich am Sofa hoch und machst zwei Schritte.", tone: "good", sfx: "coin" };
+  },
+});
+lifeDef("sprechen_lernen", {
+  label: "Wörter lernen", maxAge: 4, energie: 6, desc: "Mama, Papa, Ball, Hund – jedes neue Wort ist ein kleines Fest.",
+  run2: (g, p, _, out) => {
+    fx(p, { bildung: 2, psyche: 1 }, out, g);
+    return { msg: pick(["„Mama!“ – das erste Wort. Alle sind gerührt.", "„Ball!“ – und gleich noch „Hund!“ hinterher.", "Du sprichst schon kleine Sätze: „Ich auch Eis!“"]), tone: "good" };
+  },
+});
+lifeDef("spielen", {
+  label: "Spielen im Park", maxAge: 11, energie: 10, desc: "Schaukeln, Sandkasten, Fangen spielen mit anderen Kindern.",
+  run2: (g, p, _, out) => {
+    fx(p, { psyche: 4, health: 2, stress: -4, beliebtheit: 1 }, out, g);
+    return { msg: "Du tobst über den Spielplatz am Kesselsee und findest neue Spielkameraden.", tone: "good" };
+  },
+});
+lifeDef("kita_tag", {
+  label: "Kita-Tag", minAge: 2, maxAge: 6, energie: 12, weekday: true, desc: "Basteln, Singen, Morgenkreis in der Kita „Kesselkinder“.",
+  run2: (g, p, _, out) => {
+    fx(p, { bildung: 2, psyche: 2, beliebtheit: 1 }, out, g);
+    return { msg: pick(["In der Kita gebastelt: ein Laternen-Igel für zu Hause.", "Morgenkreis, Lieder, Matschhose – ein voller Kita-Tag.", "Du hast heute mit Emil die größte Sandburg der Kita gebaut."]), tone: "good" };
+  },
+});
+lifeDef("schultag", {
+  label: (g, p) => (p.alter < 10 ? "Grundschule besuchen" : p.alter < 16 ? "Schulunterricht besuchen" : "Oberstufe / Berufsschule"), minAge: 6, maxAge: 20, energie: 15, weekday: true,
+  desc: "Mathe, Deutsch, Sachkunde – Hausaufgaben inklusive.",
+  run2: (g, p, _, out) => {
+    fx(p, { bildung: 2, stress: 2, beliebtheit: 1 }, out, g);
+    return { msg: pick(["Ein Schultag mit Mathe und Sport. In der Pause gab es Streit um den Fußball.", "Deutsch-Diktat überstanden, Bio war spannend.", "Heute Projekttag: Klimaschutz in Kesselbach."]), tone: "neutral" };
+  },
+});
+lifeDef("hausaufgaben", {
+  label: "Hausaufgaben machen", minAge: 6, maxAge: 20, energie: 8, desc: "Am Schreibtisch zu Hause, gern auch mit Laptop.",
+  run2: (g, p, _, out) => {
+    fx(p, { bildung: 2, stress: 1 }, out, g);
+    return { msg: "Hausaufgaben erledigt. Die nächste Klassenarbeit kann kommen.", tone: "good" };
+  },
+});
+lifeDef("klassenarbeit", {
+  label: (g, p) => (p.alter === 9 ? "Abschlussarbeit der Grundschule" : "Klassenarbeit schreiben"), minAge: 6, maxAge: 20, energie: 14, weekday: true,
+  desc: (g, p) => `Erfolgschance ${Math.round(examChance(p) * 100)} % (Bildung und Hausaufgaben helfen)`,
+  run2: (g, p, _, out) => {
+    if (Math.random() > examChance(p)) {
+      fx(p, { stress: 6, psyche: -3 }, out, g);
+      return { msg: "Nicht bestanden – eine Fünf. Mehr lernen und morgen nachschreiben.", tone: "bad", fail: true };
+    }
+    const note = pick(["1", "2", "2", "3", "3"]);
+    fx(p, { bildung: 3, psyche: 3 }, out, g);
+    if (p.alter >= 9 && eduN(p.edu?.level) < 1) p.edu = { ...(p.edu || {}), level: "grundschule" };
+    return { msg: `Bestanden mit Note ${note}!`, tone: "good", sfx: "levelup" };
+  },
+});
+function examChance(p) {
+  const hw = p.life?.done?.hausaufgaben || 0;
+  return clamp(0.45 + (p.bildung || 0) / 160 + hw * 0.08, 0.35, 0.95);
+}
+lifeDef("abschlusspruefung", {
+  label: (g, p) => (p.alter <= 16 ? "Prüfung zur Mittleren Reife" : "Abiturprüfung / Ausbildungsstart"), minAge: 15, maxAge: 25, energie: 20, weekday: true,
+  desc: (g, p) => `Erfolgschance ${Math.round(examChance(p) * 100)} %`,
+  req2: (g, p) => (p.alter <= 16 && eduN(p.edu?.level) >= 3 ? "Mittlere Reife schon bestanden" : eduN(p.edu?.level) >= 4 ? "Abitur oder Ausbildung schon erreicht" : true),
+  run2: (g, p, _, out) => {
+    if (Math.random() > examChance(p)) {
+      fx(p, { stress: 8 }, out, g);
+      return { msg: "Durchgefallen. Nicht aufgeben – nächste Woche gibt es einen Nachtermin.", tone: "bad", fail: true };
+    }
+    p.edu ||= { level: "keine", fach: null };
+    const lvl = p.alter <= 16 ? "realschule" : "abitur";
+    if (eduN(p.edu.level) < eduN(lvl)) p.edu.level = lvl;
+    fx(p, { bildung: 6, psyche: 5, ansehen: 2 }, out, g);
+    return { msg: `Bestanden! Neuer Abschluss: ${EDU[p.edu.level].name}.`, tone: "good", sfx: "levelup" };
+  },
+});
+lifeDef("schuelerpraktikum", {
+  label: "Schülerpraktikum im Rathaus", minAge: 13, maxAge: 17, energie: 16, weekday: true, desc: "Zwei Wochen Verwaltung schnuppern – Kopierer inklusive.",
+  run2: (g, p, _, out) => {
+    fx(p, { bildung: 3, netzwerk: 2, erfahrung: 2 }, out, g);
+    return { msg: "Praktikum im Rathaus: Du durftest sogar bei einer Ratssitzung zuschauen.", tone: "good" };
+  },
+});
+lifeDef("nebenjob", {
+  label: "Schülerjob: Regale einräumen", minAge: 13, maxAge: 17, energie: 18, desc: "Zwei Stunden im Getränkemarkt, 12 € pro Stunde (Jugendarbeitsschutz beachtet).",
+  run2: (g, p, _, out) => {
+    fx(p, { geld: 24, stress: 3, erfahrung: 1 }, out, g);
+    return { msg: "Zwei Stunden Leergut sortiert und Regale eingeräumt: +24 € Taschengeld.", tone: "good", sfx: "coin" };
+  },
+});
+lifeDef("ausbildung_tag", {
+  label: (g, p) => (p.edu?.lernt ? `Ausbildung: ${FAECHER[p.edu.lernt.fach] || "Beruf"} (${p.edu.lernt.tage}/${p.edu.lernt.ziel} Tage)` : "Ausbildung beginnen"), minAge: 16, energie: 18, weekday: true,
+  desc: "Berufsschule und Betrieb. Nach der Ausbildung: Abschluss und passende Berufe.",
+  req2: (g, p) => (p.edu?.lernt && p.edu.lernt.art !== "ausbildung" ? "Du studierst gerade" : eduN(p.edu?.level) >= 5 && !p.edu?.lernt ? "Schon eine abgeschlossene Ausbildung oder höher" : true),
+  run2: (g, p, fach, out) => studyDay(g, p, "ausbildung", fach, out),
+});
+lifeDef("studium_tag", {
+  label: (g, p) => (p.edu?.lernt ? `Studium: ${FAECHER[p.edu.lernt.fach] || "Fach"} (${p.edu.lernt.tage}/${p.edu.lernt.ziel} Tage)` : "Studium beginnen"), minAge: 17, energie: 18, weekday: true,
+  desc: "Vorlesungen, Seminare, Prüfungen. Bachelor → Master → Promotion.",
+  req2: (g, p) => (eduN(p.edu?.level) < 4 ? "Erst das Abitur machen" : p.edu?.lernt && p.edu.lernt.art === "ausbildung" ? "Du machst gerade eine Ausbildung" : eduN(p.edu?.level) >= 8 ? "Höchster Abschluss erreicht" : true),
+  run2: (g, p, fach, out) => studyDay(g, p, "studium", fach, out),
+});
+function studyDay(g, p, art, fach, out) {
+  p.edu ||= { level: "keine", fach: null };
+  if (!p.edu.lernt) {
+    const f = fach && FAECHER[fach] ? fach : p.edu.fach || (art === "ausbildung" ? "verwaltung" : "bwl");
+    const next = art === "ausbildung" ? "ausbildung" : eduN(p.edu.level) < 6 ? "bachelor" : eduN(p.edu.level) < 7 ? "master" : "promotion";
+    p.edu.lernt = { art, fach: f, ziel: { ausbildung: 24, bachelor: 30, master: 20, promotion: 24 }[next], tage: 0, abschluss: next };
+  }
+  const L = p.edu.lernt;
+  L.tage += 1;
+  fx(p, { bildung: 1, stress: 2, erfahrung: 1 }, out, g);
+  if (L.tage >= L.ziel) {
+    p.edu.level = L.abschluss;
+    p.edu.fach = L.fach;
+    p.edu.lernt = null;
+    fx(p, { bildung: 8, ansehen: 4, psyche: 6 }, out, g);
+    return { msg: `Abschluss geschafft: ${EDU[p.edu.level].name} in ${FAECHER[p.edu.fach]}! Passende Berufe sind jetzt freigeschaltet.`, tone: "good", sfx: "levelup" };
+  }
+  return { msg: `${art === "ausbildung" ? "Ausbildungstag" : "Studientag"} ${L.tage}/${L.ziel} in ${FAECHER[L.fach]}.`, tone: "neutral" };
+}
+lifeDef("arztcheck", {
+  label: "Gesundheits-Check beim Hausarzt", energie: 8, desc: "Blutdruck, Blutwerte, ein ehrliches Gespräch. Von der Krankenkasse bezahlt.",
+  run2: (g, p, _, out) => {
+    fx(p, { health: 5, stress: -2 }, out, g);
+    return { msg: p.alter >= 70 ? "Die Ärztin ist zufrieden: „Weiter so – Bewegung und Gesellschaft halten jung.“" : "Check-up ohne Befund. Gut, dass du hingegangen bist.", tone: "good" };
+  },
+});
+lifeDef("rente_beantragen", {
+  label: "Rente beantragen", minAge: 63, energie: 10, desc: "Antrag bei der Rentenversicherung (Bürgeramt im Rathaus).",
+  req2: (g, p) => (p.rente ? "Rente läuft bereits" : true),
+  run2: (g, p, _, out) => {
+    p.rente = Math.round(clamp(900 + (p.erfahrung || 0) * 4 + eduN(p.edu?.level) * 90, 900, 3400));
+    fx(p, { stress: -10, psyche: 5 }, out, g);
+    return { msg: `Rentenbescheid: ${fmtEUR(p.rente)} pro Monat. Zeit für das, was wirklich zählt.`, tone: "good", sfx: "coin" };
+  },
+});
+lifeDef("testament", {
+  label: "Testament beim Notar", minAge: 18, energie: 10, geld: 120, desc: "Nachlass regeln, Erben bestimmen – die Dynastie geht weiter.",
+  run2: (g, p, _, out) => {
+    p.flags.testament = g.day;
+    fx(p, { stress: -4 }, out, g);
+    return { msg: "Testament beim Notar hinterlegt. Dein Erbe ist geregelt.", tone: "good" };
+  },
+});
+lifeDef("memoiren", {
+  label: "Lebenserinnerungen schreiben", minAge: 50, energie: 10, desc: "Ein Kapitel deines Lebens für Kinder und Enkel.",
+  run2: (g, p, _, out) => {
+    fx(p, { psyche: 4, stress: -3 }, out, g);
+    return { msg: "Ein neues Kapitel deiner Memoiren: „Wie alles in Kesselbach begann …“", tone: "good" };
+  },
+});
+
+// ---------------------------------------------------------------------
+// Beruf: bewerben, arbeiten, Beförderung, Gehalt, Kollegen, kündigen
+// (frei wählbar – alternativ Bürgergeld beim Jobcenter beantragen)
+// ---------------------------------------------------------------------
+const jobOf = (p) => currentJob(p);
+def("job_bewerben", {
+  label: (g, p, id) => `Bewerben: ${JOB[id] ? jobTitle(JOB[id], p.gender) : "Beruf"}`, cat: "beruf", energie: 10,
+  desc: (g, p, id) => (JOB[id] ? `Einstieg ${fmtEUR(jobBrutto(JOB[id], 0))}–${fmtEUR(jobBrutto(JOB[id], 4))} brutto · Chance ${Math.round(applyChance(p, JOB[id]) * 100)} %` : ""),
+  req: (g, p, id) => {
+    const j = JOB[id];
+    if (!j) return "Unbekannter Beruf";
+    if (p.job?.id === id) return "Du arbeitest schon in diesem Beruf";
+    if ((p.cd["bew_" + id] || 0) > g.day) return `Neue Bewerbung ab ${fmtDay(p.cd["bew_" + id])}`;
+    return jobReq(j, p);
+  },
+  run: (g, p, id, out) => {
+    const j = JOB[id];
+    if (Math.random() > applyChance(p, j)) {
+      p.cd["bew_" + id] = g.day + 3;
+      fx(p, { stress: 3, psyche: -2 }, out, g);
+      return { msg: `Absage für ${jobTitle(j, p.gender)}: „Leider haben wir uns für eine/n andere/n Bewerber/in entschieden.“ In drei Tagen kannst du es erneut versuchen.`, tone: "bad", fail: true };
+    }
+    const old = jobOf(p);
+    p.job = newJob(j, p, g.day);
+    if (p.bg?.status === "bewilligt") p.bg.needsVM = true;
+    fx(p, { psyche: 6, stress: -3, ansehen: 2 }, out, g);
+    lifeMark(g, "arbeit");
+    const boss = p.job.team[0];
+    return { msg: `Zusage! ${old ? `Du kündigst als ${jobTitle(old, p.gender)} und ` : "Du "}startest als ${jobLabel(p)} (${fmtEUR(jobSalary(p))} brutto). Chef/in: ${boss.vorname} ${boss.nachname}.`, tone: "good", sfx: "levelup" };
+  },
+});
+export function applyChance(p, j) {
+  const fit = j.faecher ? (j.faecher.includes(p.edu?.fach) ? 0.18 : 0) : 0.08;
+  return clamp(0.42 + (p.bildung || 0) / 260 + (p.ansehen || 0) / 400 + fit + (p.quals?.includes("bewerbung") ? 0.1 : 0) - (p.health < 35 ? 0.1 : 0), 0.2, 0.95);
+}
+def("job_arbeiten", {
+  label: (g, p) => (jobOf(p) ? `Arbeiten: ${jobLabel(p)}` : "Arbeiten"), cat: "beruf", energie: 24, weekday: true,
+  desc: (g, p) => (p.job ? `Leistung ${Math.round(p.job.perf)} % · ${p.job.levelDays} Tage auf dieser Stufe` : ""),
+  req: (g, p) => (!jobOf(p) ? "Kein Job" : today(g, "job_arbeiten") ? "Heute schon gearbeitet" : true),
+  run: (g, p, _, out) => {
+    mark(g, "job_arbeiten");
+    const j = jobOf(p);
+    const J = p.job;
+    J.days += 1;
+    J.levelDays += 1;
+    J.monthDays = (J.monthDays || 0) + 1;
+    J.lastWork = g.day;
+    const team = J.team.reduce((a, k) => a + k.rel, 0) / J.team.length;
+    J.perf = clamp(J.perf + rint(2, 6) + (p.stress > 75 ? -3 : 0) + (team > 30 ? 1 : 0), 0, 100);
+    fx(p, { stress: 4, erfahrung: 1, bildung: 0.3 }, out, g);
+    lifeMark(g, "arbeiten");
+    const k = pick(J.team.slice(1));
+    const ps = promoStatus(p);
+    return { msg: `Arbeitstag als ${jobLabel(p)}. ${pick([`${k.vorname} bringt dir einen Kaffee mit.`, `Viel zu tun, aber ${k.vorname} hilft dir.`, `Besprechung mit ${J.team[0].vorname} – du hast einen guten Eindruck gemacht.`, "Ruhiger Tag, du kommst gut voran."])}${ps.ok ? " Du könntest jetzt nach einer Beförderung fragen!" : ""}`, tone: "neutral" };
+  },
+});
+def("job_befoerderung", {
+  label: "Beförderung ansprechen", cat: "beruf", energie: 8,
+  desc: (g, p) => (jobOf(p) ? (promoStatus(p).ok ? `Nächste Stufe: ${jobOf(p).lv[p.job.level + 1]}` : promoStatus(p).why) : ""),
+  req: (g, p) => (!jobOf(p) ? "Kein Job" : promoStatus(p).ok ? true : promoStatus(p).why),
+  run: (g, p, _, out) => {
+    const J = p.job;
+    const boss = J.team[0];
+    if (boss.rel < -20 && chance(0.6)) {
+      J.perf = clamp(J.perf - 6, 0, 100);
+      return { msg: `${boss.vorname} ${boss.nachname} lehnt ab: „Arbeiten Sie erst an Ihrer Einstellung.“ (Verhältnis zur Chefin/zum Chef verbessern!)`, tone: "bad", fail: true };
+    }
+    J.level += 1;
+    J.levelDays = 0;
+    J.perf = clamp(J.perf - 8, 0, 100);
+    fx(p, { ansehen: 4, psyche: 6, stress: 3 }, out, g);
+    return { msg: `Befördert! Du bist jetzt ${jobLabel(p)} – ${fmtEUR(jobSalary(p))} brutto im Monat.`, tone: "good", sfx: "levelup" };
+  },
+});
+def("job_gehalt", {
+  label: "Gehaltserhöhung verhandeln", cat: "beruf", energie: 6, cd: 30,
+  desc: (g, p) => (p.job ? `Bisher +${p.job.raise || 0} % · Chance steigt mit Leistung und gutem Draht zum Chef` : ""),
+  req: (g, p) => (!jobOf(p) ? "Kein Job" : p.job.levelDays < 5 ? "Erst ein paar Tage arbeiten" : true),
+  run: (g, p, _, out) => {
+    const J = p.job;
+    const c = clamp(0.2 + J.perf / 160 + J.team[0].rel / 200, 0.05, 0.85);
+    if (Math.random() > c) {
+      fx(p, { stress: 3 }, out, g);
+      return { msg: `${J.team[0].vorname}: „Dieses Jahr ist leider kein Budget da.“`, tone: "bad", fail: true };
+    }
+    const r = rint(3, 8);
+    J.raise = (J.raise || 0) + r;
+    fx(p, { psyche: 4 }, out, g);
+    return { msg: `Gehaltserhöhung: +${r} %! Neues Gehalt ${fmtEUR(jobSalary(p))} brutto.`, tone: "good", sfx: "coin" };
+  },
+});
+def("job_kuendigen", {
+  label: "Kündigen", cat: "beruf", energie: 0,
+  req: (g, p) => (jobOf(p) ? true : "Kein Job"),
+  run: (g, p, _, out) => {
+    const t = jobLabel(p);
+    p.job = null;
+    fx(p, { stress: -6, psyche: -2 }, out, g);
+    return { msg: `Gekündigt: Du bist nicht mehr ${t}. Neue Stelle suchen oder Bürgergeld beantragen.`, tone: "neutral" };
+  },
+});
+// Kollegen und Vorgesetzte: [kollegeId, art]
+const TALK = {
+  smalltalk: { n: "Smalltalk", rel: [3, 8], e: 3, say: ["Na, wie war dein Wochenende?", "Hast du das Spiel gestern gesehen?", "Puh, Montag. Kaffee?"] },
+  kaffee: { n: "Kaffee ausgeben", rel: [6, 12], e: 2, geld: 3, say: ["Oh, danke! Das hab ich gebraucht.", "Du bist die Beste! Ähm, der Beste.", "Nächstes Mal geht er auf mich."] },
+  lob: { n: "Loben", rel: [4, 10], e: 2, say: ["Danke, das freut mich wirklich.", "Echt? Das hat bisher niemand bemerkt.", "Schön, dass das jemand sieht."] },
+  hilfe: { n: "Bei der Arbeit helfen", rel: [5, 10], e: 8, perf: 2, say: ["Super, mit dir geht's doppelt so schnell.", "Danke, ich schulde dir was!", "Du hast mir den Tag gerettet."] },
+  laestern: { n: "Über andere lästern", rel: [-14, -6], e: 2, perf: -1, say: ["Hm. Das sag ich lieber niemandem weiter …", "So redest du also über Kollegen?", "Na ja, ganz unrecht hast du nicht."] },
+};
+export const TALK_KINDS = TALK;
+def("kollege_reden", {
+  label: (g, p, arg) => {
+    const [kid, art] = arg || [];
+    const k = p.job?.team.find((x) => x.id === kid);
+    return `${TALK[art]?.n || "Reden"}${k ? " mit " + k.vorname : ""}`;
+  },
+  cat: "beruf", energie: (g, p, arg) => TALK[arg?.[1]]?.e || 3, geld: (g, p, arg) => TALK[arg?.[1]]?.geld || 0,
+  req: (g, p, arg) => {
+    const [kid, art] = arg || [];
+    if (!p.job?.team.some((x) => x.id === kid)) return "Kein Kollege";
+    if (!TALK[art]) return "Unbekannt";
+    if (today(g, "talk_" + kid)) return "Heute schon gesprochen";
+    return true;
+  },
+  run: (g, p, arg, out) => {
+    const [kid, art] = arg;
+    mark(g, "talk_" + kid);
+    const k = p.job.team.find((x) => x.id === kid);
+    const T = TALK[art];
+    const d = rint(T.rel[0], T.rel[1]) * (k.mood === "launisch" ? 0.7 : 1);
+    k.rel = clampRel(k.rel + Math.round(d));
+    if (T.perf) p.job.perf = clamp(p.job.perf + T.perf, 0, 100);
+    if (art === "laestern") {
+      // Rivalität: Die Person, über die gelästert wird, erfährt es manchmal
+      const other = pick(p.job.team.filter((x) => x.id !== kid));
+      if (other && chance(0.4)) other.rel = clampRel(other.rel - 12);
+    }
+    fx(p, { stress: art === "laestern" ? 1 : -2, netzwerk: d > 0 ? 0.5 : 0 }, out, g);
+    lifeMark(g, "freunde");
+    const status = k.rel >= 60 ? "Freundschaft" : k.rel <= -40 ? "Rivalität" : k.rel >= 25 ? "gutes Verhältnis" : k.rel <= -10 ? "angespannt" : "neutral";
+    return { msg: `${k.vorname} ${k.nachname}: „${pick(T.say)}“ (${status})`, tone: d >= 0 ? "good" : "bad", say: { text: pick(T.say), gender: k.gender, alter: k.alter } };
   },
 });

@@ -89,7 +89,12 @@ async function dismiss(page) {
 }
 
 // ---- Handy ----
-const phone = await setup({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true }, "mittel");
+// Handy im Querformat; hochkant muss der Dreh-Hinweis erscheinen
+const phone = await setup({ viewport: { width: 844, height: 390 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true }, "mittel");
+await phone.setViewportSize({ width: 390, height: 844 });
+await phone.waitForSelector("#rotate-hint", { timeout: 5000 }).catch(() => errors.push("Hochkant: kein Hinweis zum Drehen"));
+await phone.setViewportSize({ width: 844, height: 390 });
+await phone.waitForSelector("#rotate-hint", { state: "detached", timeout: 5000 }).catch(() => errors.push("Querformat: Dreh-Hinweis bleibt stehen"));
 await phone.waitForSelector("#w-joy");
 // ---- Tutorial komplett durchspielen ----
 await phone.waitForSelector("#tutorial", { timeout: 8000 }).catch(() => errors.push("Tutorial startet nicht"));
@@ -169,12 +174,17 @@ const look = (await save(phone)).player.look;
 if (!look || !look.skin) errors.push("Aussehen aus der Charaktererstellung wurde nicht gespeichert");
 await leaveCity(phone);
 const pos = (page) => page.evaluate(() => ({ x: window.__praesimWorld.player.position.x, z: window.__praesimWorld.player.position.z }));
+// so lange halten, bis die angegebene Spielzeit vergangen ist (unabhängig von der Bildrate)
+const simWait = async (page, sec) => {
+  const t0 = await page.evaluate(() => window.__praesimWorld.time);
+  await page.waitForFunction((t) => window.__praesimWorld.time > t, t0 + sec, { timeout: 120000 }).catch(() => {});
+};
 const before = await pos(phone);
 const jb = await phone.locator("#w-joy").boundingBox();
 await phone.mouse.move(jb.x + jb.width / 2, jb.y + jb.height / 2);
 await phone.mouse.down();
 await phone.mouse.move(jb.x + jb.width / 2 + 40, jb.y + jb.height / 2, { steps: 4 });
-await phone.waitForTimeout(1500);
+await simWait(phone, 1.5);
 await phone.mouse.up();
 await phone.waitForTimeout(300);
 await shot(phone, "w2-phone-walk");
@@ -295,11 +305,6 @@ await rendered(pc, "PC");
 await shot(pc, "w9-pc");
 await leaveCity(pc);
 const b2 = await pos(pc);
-// Tasten so lange halten, bis 2,5 bzw. 1,5 s Spielzeit vergangen sind (unabhängig von der Bildrate)
-const simWait = async (page, sec) => {
-  const t0 = await page.evaluate(() => window.__praesimWorld.time);
-  await page.waitForFunction((t) => window.__praesimWorld.time > t, t0 + sec, { timeout: 120000 }).catch(() => {});
-};
 await pc.keyboard.down("d");
 await simWait(pc, 2.5);
 await pc.keyboard.up("d");

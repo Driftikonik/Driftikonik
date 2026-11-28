@@ -1,13 +1,15 @@
 // Steuerung der 3D-Stadt: Tastatur (PC), virtueller Joystick (Handy), Kamera ziehen, Mausrad zoomen.
+// Handy (Dual-Thumb): linke Bildschirmhälfte = Joystick dort, wo der Daumen aufsetzt;
+// rechte Hälfte = Kamera um die Figur drehen. Sprint-Knopf schaltet Rennen dauerhaft um.
 const MOVE_KEYS = ["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright", "shift"];
 
 export function attachControls({ canvas, joy, knob, onInteract, onToggleFull }) {
-  const state = { kx: 0, ky: 0, jx: 0, jy: 0, run: false, jrun: false, yawDelta: 0, pitchDelta: 0, zoomDelta: 0 };
+  const state = { kx: 0, ky: 0, jx: 0, jy: 0, run: false, jrun: false, sprint: false, yawDelta: 0, pitchDelta: 0, zoomDelta: 0 };
   const keys = new Set();
   const recompute = () => {
     state.kx = (keys.has("d") || keys.has("arrowright") ? 1 : 0) - (keys.has("a") || keys.has("arrowleft") ? 1 : 0);
     state.ky = (keys.has("w") || keys.has("arrowup") ? 1 : 0) - (keys.has("s") || keys.has("arrowdown") ? 1 : 0);
-    state.run = keys.has("shift");
+    state.run = keys.has("shift") || state.sprint;
   };
   const typing = (e) => e.target && e.target.closest && e.target.closest("input, textarea, select, [contenteditable]");
   const onKey = (e) => {
@@ -49,6 +51,28 @@ export function attachControls({ canvas, joy, knob, onInteract, onToggleFull }) 
     state.jx = state.jy = 0;
     state.jrun = false;
     if (knob) knob.style.transform = "translate(0px, 0px)";
+    // schwebender Joystick kehrt an seinen Platz zurück
+    if (joy && floating) {
+      joy.style.transform = "";
+      joy.classList.remove("float");
+      floating = false;
+    }
+  };
+  let floating = false;
+  // Daumen setzt links irgendwo auf: Joystick springt unter den Daumen
+  const floatDown = (e) => {
+    if (!joy || joyId !== null) return false;
+    const base = joy.getBoundingClientRect();
+    const bx = base.left + base.width / 2, by = base.top + base.height / 2;
+    joy.style.transform = `translate(${e.clientX - bx}px, ${e.clientY - by}px)`;
+    joy.classList.add("float");
+    floating = true;
+    joyId = e.pointerId;
+    canvas.setPointerCapture?.(e.pointerId);
+    cx = e.clientX;
+    cy = e.clientY;
+    joyMove(e);
+    return true;
   };
   const joyDown = (e) => {
     if (joyId !== null) return;
@@ -71,6 +95,7 @@ export function attachControls({ canvas, joy, knob, onInteract, onToggleFull }) 
   // Kamera drehen durch Ziehen
   let camId = null, lx = 0, ly = 0;
   const camDown = (e) => {
+    if (e.pointerType === "touch" && joy && e.clientX < window.innerWidth * 0.45 && floatDown(e)) return;
     if (camId !== null) return;
     camId = e.pointerId;
     canvas.setPointerCapture?.(e.pointerId);
@@ -78,6 +103,7 @@ export function attachControls({ canvas, joy, knob, onInteract, onToggleFull }) 
     ly = e.clientY;
   };
   const camMove = (e) => {
+    if (e.pointerId === joyId && floating) return joyMove(e);
     if (e.pointerId !== camId) return;
     state.yawDelta += (e.clientX - lx) * 0.008;
     state.pitchDelta += (e.clientY - ly) * 0.005;
@@ -85,6 +111,7 @@ export function attachControls({ canvas, joy, knob, onInteract, onToggleFull }) 
     ly = e.clientY;
   };
   const camEnd = (e) => {
+    if (e.pointerId === joyId && floating) return joyEnd(e);
     if (e.pointerId === camId) camId = null;
   };
   const onWheel = (e) => {
@@ -99,6 +126,10 @@ export function attachControls({ canvas, joy, knob, onInteract, onToggleFull }) 
 
   return {
     state,
+    setSprint(on) {
+      state.sprint = !!on;
+      recompute();
+    },
     detach() {
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("keyup", onKey);

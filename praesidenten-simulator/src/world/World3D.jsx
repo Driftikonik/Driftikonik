@@ -12,6 +12,7 @@ import { fullName, rankTitle, person, seats } from "../engine.js";
 import { CityWorld, resolveQuality, webglAvailable } from "./CityWorld.js";
 import { fmtClock } from "./sky.js";
 import { attachControls } from "./controls.js";
+import { JOBS } from "../jobs.js";
 import { lookFor } from "./characters.js";
 import * as L from "./layout.js";
 import { worldStatus, worldClock, worldBus } from "../game/status.js";
@@ -24,7 +25,7 @@ import { renoProgress } from "../renovation.js";
 import * as net from "../online/net.js";
 
 export const TIER_COLOR = ["#e9a23b", "#3fbcac", "#a3c95c", "#79a3f3", "#e7c463"];
-const RANK_GATE = /^(Ab Rang|Nur als|In deinem Rang|Nur als Stadtoberhaupt)/;
+const RANK_GATE = /^(Ab Rang|Nur als|In deinem Rang|Nur als Stadtoberhaupt|Ab \d+ Jahren|Nur bis \d+ Jahre)/;
 const TIER_LABEL = { stadtrat: "Stadtrat", buergermeister: "Bürgermeisteramt", bundestag: "Bundestag", praesident: "Präsidentschaft" };
 
 export const isTouch = () => (window.matchMedia && window.matchMedia("(pointer: coarse)").matches) || "ontouchstart" in window;
@@ -154,6 +155,15 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
   const [fs, setFs] = useState(false);
   const fsOk = typeof document !== "undefined" && !!document.fullscreenEnabled;
   const [help, setHelp] = useState(false);
+  // Daumen-Knöpfe (Handy): Sprint-Umschalter, Steuerung für den Knopf
+  const [sprint, setSprint] = useState(false);
+  const sprintRef = useRef(false);
+  const toggleSprint = () => {
+    sprintRef.current = !sprintRef.current;
+    setSprint(sprintRef.current);
+    inputRef.current?.setSprint(sprintRef.current);
+  };
+  const inputRef = useRef(null);
   const activeRef = useRef(active);
   activeRef.current = active;
   const objRef = useRef(objective);
@@ -186,7 +196,8 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
   };
   const p = g.player;
   const accent = TIER_COLOR[D.RANKS[p.rank].tier] || TIER_COLOR[0];
-  const look = p.look || lookFor(p.vorname + p.nachname);
+  // Aussehen inkl. Geschlecht (Körperbau) und Alter (Größe, Haarfarbe im Alter)
+  const look = { ...(p.look || lookFor(p.vorname + p.nachname)), gender: p.gender || "m", alter: p.alter ?? 30 };
 
   const go = (nav) => {
     if (!nav) return;
@@ -254,7 +265,7 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
     if (pt.nav) return go(pt.nav);
     setOpen(true);
   };
-  const interact = () => {
+  const interact = (manual = false) => {
     // Kein Betreten „durch“ ein offenes Fenster hindurch (Enter auf einem Dialog-Knopf)
     if (!activeRef.current || document.querySelector(".modal-back, .sheet-full, .admin, .phone-open, .pause, .laptop-back")) return;
     const h = hudRef.current;
@@ -266,7 +277,9 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
       } else if (h.near) enterBuilding(h.near);
       else if (h.citizen != null) talkCitizen(h.citizen);
       else if (h.npc) ctx.openTalk?.({ kind: "bot", id: h.npc });
+      else if (manual) toast({ msg: "Hier ist nichts zum Benutzen. Geh zu einer Tür, einer Person oder einem Auto.", tone: "neutral", ms: 2600 });
     } else if (h.point) usePoint(h.point);
+    else if (manual && h.mode === "interior") toast({ msg: "Geh zu einem leuchtenden Ring, um etwas zu tun.", tone: "neutral", ms: 2400 });
   };
   const talkCitizen = (i) => {
     worldRef.current?.waveCitizen(i);
@@ -351,6 +364,8 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
       onInteract: () => actRef.current.interact(),
       onToggleFull: toggleFs,
     });
+    inputRef.current = input;
+    input.setSprint(sprintRef.current);
     let raf = 0, last = performance.now(), hudT = 1, miniT = 1, botT = 0;
     const loop = (t) => {
       raf = requestAnimationFrame(loop);
@@ -652,6 +667,19 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
           <div ref={knobRef} className="w-knob" />
         </div>
       )}
+      {/* Daumen-Knöpfe unten rechts (getrennt von Interaktionsleiste und Gebäudemenüs) */}
+      {touch && !driving && (
+        <div className="w-thumbs">
+          <button className="w-thumb w-thumb-act" onClick={() => actRef.current.interact(true)} id="btn-interact" aria-label="Interagieren">
+            <Icon name={hud.car ? "car" : hud.near || hud.point ? "door" : hud.citizen != null || hud.npc ? "chat" : "hand"} size={24} />
+            <span>Aktion</span>
+          </button>
+          <button className={`w-thumb w-thumb-run ${sprint ? "on" : ""}`} onClick={toggleSprint} id="btn-sprint" aria-pressed={sprint} aria-label="Sprinten umschalten">
+            <Icon name="zap" size={19} />
+            <span>Sprint</span>
+          </button>
+        </div>
+      )}
 
       {driving ? (
         <div className="w-panel w-drive" id="w-panel-drive">
@@ -739,14 +767,26 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
         <div className="w-panel" id="w-panel-guest">
           <div className="w-panel-h">
             <span className="w-panel-ico">
-              <Icon name={guest.info === "partner" ? "heart" : "users"} size={18} />
+              <Icon name={guest.info === "partner" ? "heart" : guest.info?.colleague ? "briefcase" : "users"} size={18} />
             </span>
             <div className="min-w-0">
               <b className="block truncate">{guest.info === "kind" ? "Dein Kind" : guest.name}</b>
-              <span className="block text-[12px] text-mute truncate">{guest.info === "partner" ? "Partner/in" : guest.info === "kind" ? "freut sich, dass du da bist" : "Personal"}</span>
+              <span className="block text-[12px] text-mute truncate">{guest.info === "partner" ? "Partner/in" : guest.info === "kind" ? "freut sich, dass du da bist" : guest.info?.colleague ? "Dein Team" : "Personal"}</span>
             </div>
           </div>
-          {guest.info === "partner" ? (
+          {guest.info?.colleague ? (
+            <div className="grid gap-1.5" id="w-colleague">
+              {(() => {
+                const k = p.job?.team.find((x) => x.id === guest.info.colleague);
+                return k ? <p className="w-say">{k.boss ? "Chef/in" : "Kollege/Kollegin"} · {k.mood} · Verhältnis {k.rel > 0 ? "+" : ""}{k.rel}</p> : null;
+              })()}
+              {["smalltalk", "kaffee", "lob", "hilfe", "laestern"].map((art) => (
+                <ActionBtn key={art} id="kollege_reden" arg={[guest.info.colleague, art]} icon={art === "laestern" ? "alert" : "chat"} compact />
+              ))}
+              {p.job?.team[0]?.id === guest.info.colleague && <ActionBtn id="job_befoerderung" icon="trending" compact />}
+              <ActionBtn id="job_arbeiten" icon="briefcase" compact />
+            </div>
+          ) : guest.info === "partner" ? (
             <div className="grid gap-1.5">
               <ActionBtn id="partner_date" icon="heart" compact />
             </div>
@@ -852,6 +892,11 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
             {B.nav2 && (
               <Btn small kind="ghost" onClick={() => go(B.nav2)}>
                 {B.nav2.label}
+              </Btn>
+            )}
+            {(B.id === "jobcenter" || JOBS.some((j) => j.place === B.id && !j.politik)) && (
+              <Btn small kind="ghost" onClick={() => { ctx.setSub("jobsPlace", B.id === "jobcenter" ? "" : B.id); go({ tab: "leben", sub: "jobs" }); }} id="w-jobs">
+                <Icon name="briefcase" size={14} /> {B.id === "jobcenter" ? "Jobbörse" : `Jobs hier (${JOBS.filter((j) => j.place === B.id && !j.politik).length})`}
               </Btn>
             )}
             {["presse", "rathaus", "bundestag", "praesidialamt"].includes(B.id) && p.rank >= 4 && (

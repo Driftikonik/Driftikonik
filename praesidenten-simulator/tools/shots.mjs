@@ -31,7 +31,7 @@ await page.waitForSelector("#loading", { state: "detached", timeout: 90000 });
 await page.waitForFunction(() => window.__praesimWorld?.time > 0.5, null, { timeout: 90000 });
 if (await page.locator("#tut-skip").count()) await page.click("#tut-skip", { timeout: 180000 });
 // HUD ausblenden, damit man die Grafik sieht
-await page.addStyleTag({ content: ".hud, .w-panel, .w-tr, .w-joy, .toasts, .hud-dock, .w-help, #admin-fab, .tut, .chapter, [class^='hud'] { display: none !important; }" });
+if (!process.env.HUD) await page.addStyleTag({ content: ".hud, .w-panel, .w-tr, .w-joy, .w-thumbs, .toasts, .hud-dock, .w-help, #admin-fab, .tut, .chapter, [class^='hud'] { display: none !important; }" });
 await page.evaluate((w) => window.__praesimRun((d) => { d.player.money = 500000; d.player.rank = 9; d.nation.praesidentId = "p"; d.player.garage = [{ id: "c1", model: "staat", color: "#07080a", km: 0, value: 0, bought: 1 }]; d.player.carActive = "c1"; d.weather = { type: w, day: d.day, admin: true, until: d.day + 5 }; }), process.env.WEATHER || "klar");
 await page.waitForSelector("#promo-ok", { timeout: 6000 }).then(() => page.click("#promo-ok")).catch(() => {});
 await page.waitForTimeout(600);

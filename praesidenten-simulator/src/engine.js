@@ -9,6 +9,8 @@ import { carDaily } from "./cars.js";
 import { networkDaily, resolveFavor } from "./network.js";
 import { weatherDaily } from "./effects.js";
 import { dynastyDaily } from "./dynasty.js";
+import { MAX_AGE, genderOf, startEdu, eduN, ensureYear, EDU, FAECHER } from "./life.js";
+import { jobSalary, jobLabel } from "./jobs.js";
 import {
   rnd, rint, chance, pick, clamp, round2, wpick, uid, fmtEUR, fmtNum, fmtDate, fmtDay, dateOf, weekday, isWeekend,
   nextWeekday, lastDayOfMonth, makeIBAN, makeSteuerId, makeAusweisNr, validIBAN, validSteuerId, cleanIBAN, norm, num, MONTHS,
@@ -173,17 +175,23 @@ function initBotBG(g, b, status) {
 // ---------------------------------------------------------------------
 // Neues Spiel
 // ---------------------------------------------------------------------
-export function newGame({ vorname, nachname, alter, bgId, diffId, look }) {
+export function newGame({ vorname, nachname, alter, bgId, diffId, look, gender, edu, fach, bio }) {
+  alter = Math.max(0, Math.min(MAX_AGE, Math.round(alter ?? 29)));
+  const child = alter < 18;
+  if (child) bgId = "kind";
   const B = D.BACKGROUNDS[bgId] || D.BACKGROUNDS.strasse;
   const Df = D.DIFFS[diffId] || D.DIFFS.normal;
   const s = { ...B.stats };
   s.money = Math.round(s.money < 0 ? s.money * (2 - Df.moneyMul) : s.money * Df.moneyMul + Df.moneyAdd);
-  if (alter > 45) {
+  if (child) {
+    s.money = alter >= 6 ? 5 * Math.min(alter, 12) : 0; // Sparschwein / Taschengeld
+    s.bildung = Math.min(40, 2 + alter * 2);
+  } else if (alter > 45) {
     s.health -= Math.round((alter - 45) * 0.5);
     s.ansehen += 4;
     s.netzwerk += 4;
   }
-  if (alter < 23) {
+  if (!child && alter < 23) {
     s.health = Math.min(95, s.health + 5);
     s.ansehen = Math.max(0, s.ansehen - 3);
   }
@@ -191,6 +199,14 @@ export function newGame({ vorname, nachname, alter, bgId, diffId, look }) {
   p.docs = makeDocs(p, alter, B);
   const laptopPw = "Kesselbach" + p.docs.geburtsdatum.slice(-4);
   p.look = look && typeof look === "object" ? { skin: look.skin, hair: look.hair, top: look.top, style: look.style | 0 } : null;
+  // Leben: Geschlecht, Bildung, Führerscheine, Jahres-Missionen
+  p.gender = gender === "w" ? "w" : gender === "m" ? "m" : genderOf(vorname);
+  p.edu = startEdu({ alter, edu, fach });
+  p.bildung = Math.max(p.bildung, [0, 8, 18, 28, 38, 48, 58, 68, 78][eduN(p.edu.level)]);
+  p.licenses = {};
+  if (!child && alter >= 20 && bgId !== "strasse") p.licenses.B = true;
+  p.bio = bio ? String(bio).slice(0, 240) : "";
+  ensureYear(p);
   if (B.anerkennung) p.flags.anerkennung = true;
   p.flags.beurteilung = 50;
   p.flags.akten = { ok: 0, fehl: 0 };
@@ -241,17 +257,21 @@ export function newGame({ vorname, nachname, alter, bgId, diffId, look }) {
     from: "Stadt Kesselbach · Bürgeramt", subject: "Meldebestätigung", az: `MB-${rint(10000, 99999)}`,
     body: `Guten Tag ${vorname} ${nachname},\n\nhiermit bestätigen wir Ihre Anmeldung unter folgender Adresse:\n${p.docs.strasse}, ${D.PLZ} ${D.ORT}.\n\nBitte bewahren Sie diese Bestätigung für Behördengänge auf.\n\nMit freundlichen Grüßen\nIhr Bürgeramt`,
   });
-  addMail(g, {
+  if (!child) addMail(g, {
     from: "Jobcenter Kesselbach", subject: "Hinweis: Leistungen nur auf Antrag", important: true,
     body: `Guten Tag ${vorname} ${nachname},\n\nBürgergeld wird nur auf Antrag gewährt (§ 37 SGB II). Leistungen werden ab dem Monat der Antragstellung erbracht.\n\nBitte reichen Sie den Hauptantrag mit den Anlagen KdU, VM und EK vollständig und unterschrieben ein. Persönliche Abgabe: Montag bis Freitag, Haus A, Erdgeschoss.\n\nBenötigte Nachweise: Personalausweis, Mietvertrag, Nebenkostenabrechnung, Kontoauszüge der letzten drei Monate, ggf. Einkommensnachweise.\n\nIhr Jobcenter Kesselbach`,
   });
   if (D.HOUSING[p.housing].kalt) {
     issueBill(g, p, { from: "Stadtwerke Kesselbach", title: "Stromabschlag Januar", amount: stromAbschlag(p), key: "strom", dueIn: 10 });
   }
-  issueBill(g, p, { from: "KesselNet Mobilfunk", title: "Handyrechnung Dezember", amount: 19.99, key: "handy", dueIn: 12 });
+  if (!child) issueBill(g, p, { from: "KesselNet Mobilfunk", title: "Handyrechnung Dezember", amount: 19.99, key: "handy", dueIn: 12 });
+  if (child) {
+    g.tutorial = { step: 99, done: true, kid: true };
+    addMail(g, { from: "Mama & Papa", subject: "Willkommen auf der Welt!", body: `Liebe/r ${vorname},\n\nwir freuen uns so sehr über dich. Kesselbach ist eine kleine Stadt mit großem Herzen – wir zeigen dir alles. Oben in der Mitte steht, was du dieses Lebensjahr lernen darfst. Wenn alles erledigt ist, wirst du mit „+1 Jahr“ älter.\n\nIn Liebe\nDeine Eltern` });
+  }
   if (bgId === "gruender") issueBill(g, p, { from: "Inkasso Treuhand Nord", title: "Restforderung Büroleasing", amount: 640, key: null, dueIn: 21 });
 
-  log(g, "system", `${vorname} ${nachname} beginnt ein neues Leben in Kesselbach. Schwierigkeit: ${D.DIFFS[g.diff].name}.`, "good");
+  log(g, "system", `${vorname} ${nachname} beginnt ein neues Leben in Kesselbach (${alter} Jahre${p.edu.level !== "keine" ? ", " + EDU[p.edu.level].name : ""}${p.edu.fach ? " " + FAECHER[p.edu.fach] : ""}). Schwierigkeit: ${D.DIFFS[g.diff].name}.`, "good");
   addNews(g, "Präsidentin Demir: „Die Republik steht vor großen Aufgaben.“", "kanalk");
   addNews(g, "Kesselbach: Freibad bleibt auch diesen Sommer geschlossen", "tagesblatt", "bad");
   addNews(g, "Jobcenter meldet Rekord bei Wartezeiten – Personal fehlt", "beobachter", "bad");
@@ -421,13 +441,23 @@ export function monthItems(g, p, final = false) {
     const br = gehaltBrutto(g, p);
     items.push({ label: `Gehalt ${R.name} (netto)`, amount: netto(br, g), hint: `brutto ${fmtEUR(br)}` });
   }
+  // Beruf aus der Jobbörse (Politik-Ämter zahlen über den Rang)
+  if (p.job && p.rank < 4) {
+    const br = jobSalary(p);
+    const ratio = final ? Math.min(1, (p.job.monthDays || 0) / 14) : 1;
+    items.push({ label: `Gehalt ${jobLabel(p)} (netto)`, amount: Math.round(netto(br, g) * ratio), hint: final ? `${p.job.monthDays || 0} Arbeitstage · brutto ${fmtEUR(br)}` : `brutto ${fmtEUR(br)}` });
+  }
+  if (p.rente) items.push({ label: "Altersrente (Rentenversicherung)", amount: p.rente });
+  if ((p.alter ?? 30) < 18 && (p.alter ?? 30) >= 6) items.push({ label: "Taschengeld von den Eltern", amount: 15 + (p.alter - 6) * 4 });
   if (p.flags.nebenjob) items.push({ label: p.flags.nebenjob.name, amount: p.flags.nebenjob.amount, hint: "Nebeneinkunft" });
   if (p.bg.status === "bewilligt") items.push({ label: "Bürgergeld (Jobcenter)", amount: bgCalc(g, p).total, hint: p.bg.sanktion ? `Minderung ${p.bg.sanktion} %` : "Regelbedarf + KdU" });
   if (p.kinder) items.push({ label: "Kindergeld", amount: kindergeld(g) * p.kinder });
   const H = D.HOUSING[p.housing];
   const rp = rentParts(g, p);
   if (H.buy) items.push({ label: "Hausgeld Eigentum", amount: -H.hausgeld });
-  else if (rp.kostgeld) items.push({ label: "Kostgeld an die Eltern", amount: -rp.kostgeld });
+  else if (rp.kostgeld && (p.alter ?? 30) < 18) {
+    /* Kinder zahlen kein Kostgeld */
+  } else if (rp.kostgeld) items.push({ label: "Kostgeld an die Eltern", amount: -rp.kostgeld });
   else if (rp.warm) {
     items.push({ label: `Warmmiete (Dauerauftrag ${p.docs?.vermieter || "Vermieter"})`, amount: -rp.warm });
     if (p.partner?.zusammen) items.push({ label: `Mietanteil von ${p.partner.name}`, amount: Math.round(rp.warm * 0.4) });
@@ -473,6 +503,9 @@ export function reqStatus(g, p, rank) {
   const f = diff(g).req;
   const out = [];
   const add = (key, label, need, have) => out.push({ key, label, need, have, ok: have >= need });
+  // Altersgrenzen: Minijob ab 15, Rathaus-Laufbahn und Politik erst als Volljährige/r
+  const minAge = rank <= 1 ? 15 : 18;
+  if ((p.alter ?? 30) < minAge) add("alter", "Mindestalter", minAge, p.alter ?? 0);
   if (r.gesundheit) add("gesundheit", "Gesundheit", Math.round(r.gesundheit * f), Math.round(p.health));
   if (r.bildung) add("bildung", "Bildung", Math.round(r.bildung * f), Math.round(p.bildung));
   if (r.daysInRank) add("daysInRank", "Tage im aktuellen Rang", r.daysInRank, p.daysInRank);
@@ -1456,6 +1489,7 @@ function monthly(g) {
   }
   if (p.bg.status === "bewilligt") p.bg.received = round2(p.bg.received + bgCalc(g, p).total);
   p.money = round2(p.money + sum);
+  if (p.job) p.job.monthDays = 0;
   const rp = rentParts(g, p);
   if (rp.warm && p.money < -dispo(p)) {
     p.flags.mietRueckstand = (p.flags.mietRueckstand || 0) + 1;
@@ -1576,6 +1610,16 @@ function dailyPlayer(g) {
   const H = D.HOUSING[p.housing];
   const Df = diff(g);
   p.daysInRank++;
+  // Beruf: unentschuldigt gefehlt → Leistung sinkt, bei Dauer-Fehlen Kündigung
+  if (p.job && p.rank < 4 && !isWeekend(g.day) && !g.today.job_arbeiten && p.blockedUntil <= g.day) {
+    p.job.perf = clamp(p.job.perf - 2.5);
+    p.job.missed = (p.job.missed || 0) + 1;
+    if (p.job.missed >= 12 && p.job.perf < 25) {
+      addMail(g, { from: `${p.job.team?.[0]?.vorname || "Die"} ${p.job.team?.[0]?.nachname || "Personalabteilung"}`, subject: "Kündigung des Arbeitsverhältnisses", important: true, body: `Guten Tag ${plainName(p)},\n\nwegen wiederholten unentschuldigten Fehlens kündigen wir das Arbeitsverhältnis fristgerecht.\n\nMit freundlichen Grüßen` });
+      log(g, "leben", "Kündigung: Du hast zu oft bei der Arbeit gefehlt.", "bad");
+      p.job = null;
+    }
+  }
   // Hunger
   if (p.rank >= 8) p.hunger = Math.max(p.hunger - 10, 72);
   else p.hunger = clamp(p.hunger - 38 * Df.hunger);

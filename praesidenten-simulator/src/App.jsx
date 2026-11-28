@@ -10,7 +10,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as D from "./data.js";
 import { fmtEUR, fmtDay, fmtLong } from "./util.js";
-import { newGame, endDay, skipDays, liveTick, rankTitle, fullName } from "./engine.js";
+import { newGame, endDay, skipDays, liveTick, rankTitle, fullName, log } from "./engine.js";
 import { doAction, actionInfo, canDo } from "./actions.js";
 import { MINI_ACTIONS, miniBonus } from "./minijobs.js";
 import { MiniGame } from "./game/MiniGames.jsx";
@@ -18,6 +18,8 @@ import { RenoPanel } from "./game/RenoPanel.jsx";
 import { AutohausPanel, TalkPanel, PressPanel, RallyPanel, DynastyModal } from "./game/Panels.jsx";
 import { GameCtx, Icon, Bar, tone, Delta, Modal, Btn } from "./ui.jsx";
 import { sfx as playSfx, configureSound, unlockAudio, vibrate, loadAssets, playMusic } from "./sound.js";
+import { configureSpeech, unlockSpeech, say, voiceFor } from "./speech.js";
+import { lockLandscape, isPortraitTouch } from "./platform.js";
 import { TitleScreen, CreditsModal, SettingsModal } from "./screens/Title.jsx";
 import { CreateScreen } from "./screens/Create.jsx";
 import { World3D } from "./world/World3D.jsx";
@@ -34,6 +36,7 @@ import { worldStatus, worldClock } from "./game/status.js";
 import { actionHours, clockOf, COLLAPSE, LATE } from "./time.js";
 const round1 = (v) => Math.round(v * 100) / 100;
 import { mainMission, dailyGoals, focusObjective, openGoal } from "./missions.js";
+import { lifeStatus, ageUp } from "./life.js";
 import { BgForm } from "./screens/BgForm.jsx";
 import { PendingModal, AlertOverlay } from "./screens/Overlays.jsx";
 import { AdminLogin, adminSession } from "./admin/AdminLogin.jsx";
@@ -69,7 +72,7 @@ const store = {
     }
   },
 };
-const DEFAULT_SETTINGS = { sound: true, volume: 0.6, music: true, haptics: true, timeflow: 0, bigText: false, quality: "auto", startView: "stadt" };
+const DEFAULT_SETTINGS = { sound: true, speech: true, volume: 0.6, music: true, haptics: true, timeflow: 0, bigText: false, quality: "auto", startView: "stadt" };
 
 function useMedia(q) {
   const get = () => (typeof window !== "undefined" && window.matchMedia ? window.matchMedia(q).matches : false);
@@ -162,6 +165,7 @@ export default function App({ initial }) {
 
   useEffect(() => {
     configureSound(settings);
+    configureSpeech({ speech: settings.speech !== false, volume: settings.volume });
     store.set(SET_KEY, settings);
     document.documentElement.dataset.big = settings.bigText ? "1" : "0";
   }, [settings]);
@@ -219,6 +223,8 @@ export default function App({ initial }) {
       } else {
         toast({ title: r.title, msg: r.msg, tone: r.tone, deltas: r.deltas });
         playSfx(r.sfx || (r.tone === "bad" ? "fail" : "tap"));
+        // Figuren sprechen ihre Antwort laut aus (Stimmlage nach Geschlecht und Alter)
+        if (r.say) say(r.say.text, voiceFor(r.say));
       }
       return r;
     },
@@ -337,13 +343,18 @@ export default function App({ initial }) {
     setTracked(null);
     setPause(false);
     prevRank.current = 0;
-    pendingBanner.current = { rank: 0 };
+    pendingBanner.current = ng.player.alter < 18 ? { life: true, num: ng.player.alter === 0 ? "Willkommen auf der Welt" : `${ng.player.alter} Jahre`, title: ng.player.alter === 0 ? "Ein neues Leben beginnt" : "Kindheit in Kesselbach", intro: "Erledige die Aufgaben dieses Lebensjahres (oben in der Mitte) – dann wirst du mit „+1 Jahr“ älter." } : { rank: 0 };
     enterGame();
     playSfx("levelup");
+    if (ng.player.alter === 0) setTimeout(() => say("Willkommen auf der Welt! Lerne laufen und sprechen – oben in der Mitte stehen deine Aufgaben.", "sprecher"), 1500);
   };
   // Spiel betreten: Ladebildschirm, bis die 3D-Welt das erste Bild gezeichnet hat
   const loadT = useRef({ start: 0, timer: null });
   const enterGame = () => {
+    // Querformat sperren (Web/PWA; nativ übernimmt das Manifest) und Ton freischalten
+    lockLandscape();
+    unlockAudio();
+    unlockSpeech();
     worldStatus.reset();
     setLoading(true);
     loadT.current.start = Date.now();
@@ -442,10 +453,30 @@ export default function App({ initial }) {
     toast({ msg: "Admin abgemeldet.", tone: "neutral" });
   };
 
-  const ctx = { g, run, act, info, toast, sfx, settings, setSettings, openForm: () => setFormOpen(true), openLetter: setLetter, setTab, sub, setSub, openAdmin, saveNow, lastSave, nextDay, checkNight, openLaptop: () => setLaptopOpen(true), startMini, openReno: (focus) => setReno({ focus: focus || null }), openAutohaus: () => setAutohaus(true), openTalk: (who) => setTalk(who), openPress: () => setPress(true), openRally: () => setRally(true), openDynasty: (item) => setDynasty(item), openLive: () => (adminSession.active() ? (setAdmin(false), setLive(true)) : setAdminLogin(true)) };
+  const ctx = { g, run, act, info, toast, sfx, settings, setSettings, openForm: () => ((g?.player.alter ?? 30) < 18 ? toast({ title: "Erst ab 18", msg: "Bürgergeld beantragen kann man erst als Volljährige/r. Bis dahin sorgen deine Eltern für dich.", tone: "neutral" }) : setFormOpen(true)), openLetter: setLetter, setTab, sub, setSub, openAdmin, saveNow, lastSave, nextDay, checkNight, openLaptop: () => setLaptopOpen(true), startMini, openReno: (focus) => setReno({ focus: focus || null }), openAutohaus: () => setAutohaus(true), openTalk: (who) => setTalk(who), openPress: () => setPress(true), openRally: () => setRally(true), openDynasty: (item) => setDynasty(item), openLive: () => (adminSession.active() ? (setAdmin(false), setLive(true)) : setAdminLogin(true)) };
 
   // Missionen
   const mission = useMemo(() => (g ? mainMission(g) : null), [g]);
+  const life = useMemo(() => (g ? lifeStatus(g) : null), [g]);
+  // +1 Jahr älter werden (nur wenn alle Lebensjahr-Missionen erledigt sind)
+  const onAge = () => {
+    const L = gref.current && lifeStatus(gref.current);
+    if (!L) return;
+    if (!L.canAge) {
+      const left = L.steps.filter((x) => !x.done);
+      toast({ title: L.max ? "Höchstes Alter erreicht" : `Noch ${left.length} Aufgabe${left.length === 1 ? "" : "n"} in diesem Lebensjahr`, msg: L.max ? "150 Jahre – ein langes Leben. Die Dynastie kann weitergehen." : left.map((x) => "• " + x.text).join("\n"), tone: "neutral", ms: 4200 });
+      return;
+    }
+    const r = run((d) => {
+      const res = ageUp(d);
+      if (!res.error) log(d, "leben", `Herzlichen Glückwunsch! ${d.player.vorname} ist jetzt ${res.alter} Jahre alt (${res.stage.name}).`, "good");
+      return res;
+    });
+    if (r?.error) return toast({ msg: r.error, tone: "bad" });
+    playSfx("levelup");
+    toast({ title: `${r.alter}. Geburtstag!`, msg: `Neues Lebensjahr: ${r.stage.name}. Neue Aufgaben stehen oben in der Mitte.`, tone: "good", deltas: r.deltas, ms: 4200 });
+    say(`Herzlichen Glückwunsch zum ${r.alter}. Geburtstag!`, "sprecher");
+  };
   const dailies = useMemo(() => (g ? dailyGoals(g) : []), [g]);
   const focusBase = useMemo(() => (g ? focusObjective(g, tracked) : null), [g, tracked]);
   // Während des Tutorials (Passwort → Zuhause → Laptop) zeigt die Lichtsäule auf den Laptop
@@ -482,11 +513,27 @@ export default function App({ initial }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [screen, phone.open, pause, laptopOpen]);
 
+  // Beim allerersten Tippen: Lautsprecher (AudioContext) und Sprachausgabe entsperren
   useEffect(() => {
-    const u = () => unlockAudio();
+    const u = () => {
+      unlockAudio();
+      unlockSpeech();
+    };
     window.addEventListener("pointerdown", u, { once: true });
     return () => window.removeEventListener("pointerdown", u);
   }, []);
+  // Hochkant gehaltenes Handy: Hinweis zum Drehen (das Spiel läuft nur im Querformat)
+  const [portrait, setPortrait] = useState(() => isPortraitTouch());
+  useEffect(() => {
+    const on = () => setPortrait(isPortraitTouch());
+    window.addEventListener("resize", on);
+    window.addEventListener("orientationchange", on);
+    return () => {
+      window.removeEventListener("resize", on);
+      window.removeEventListener("orientationchange", on);
+    };
+  }, []);
+  const rotateHint = portrait ? <RotateHint /> : null;
 
   if (screen === "title" || !g) {
     return (
@@ -502,6 +549,7 @@ export default function App({ initial }) {
         <InstallModal open={installOpen} onClose={() => setInstallOpen(false)} />
         <Toasts toasts={toasts} />
         {intro && <StudioIntro onDone={endIntro} />}
+        {rotateHint}
       </GameCtx.Provider>
     );
   }
@@ -557,6 +605,8 @@ export default function App({ initial }) {
               onStatus={() => openApp({ tab: "leben", sub: "uebersicht" })}
               onSkipBlocked={() => nextDay(p.blockedUntil - g.day)}
               phoneOpen={phone.open}
+              life={life}
+              onAge={onAge}
             />
           )}
           <Phone
@@ -714,7 +764,21 @@ export default function App({ initial }) {
       )}
       <LoadingScreen show={loading && !admin} />
       <Toasts toasts={toasts} />
+      {rotateHint}
     </GameCtx.Provider>
+  );
+}
+
+// Hinweis beim Hochkant-Halten: Kesselbach wird nur im Querformat gespielt
+function RotateHint() {
+  return (
+    <div className="rotate-hint" id="rotate-hint" role="alertdialog" aria-label="Bitte Gerät drehen">
+      <div className="rotate-phone" aria-hidden="true">
+        <span />
+      </div>
+      <div className="rotate-title">Bitte dreh dein Gerät</div>
+      <p className="rotate-text">Kesselbach wird im Querformat gespielt – so passen Stadt, Steuerung und Anzeigen nebeneinander.</p>
+    </div>
   );
 }
 

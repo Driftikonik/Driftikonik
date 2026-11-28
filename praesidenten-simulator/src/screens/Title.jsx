@@ -150,6 +150,7 @@ export function SettingsModal({ open, onClose, onAdmin, onReset, hasSave }) {
           <input id="set-volume" type="range" min="0" max="1" step="0.05" value={settings.volume} onChange={(e) => set("volume", Number(e.target.value))} className="range" />
         </label>
         <Toggle k="music" id="set-music" label="Musik" desc={hasMusic() ? "Eigene Musikdateien gefunden" : "Keine Musikdateien eingebunden (siehe README: assets/manifest.json)"} />
+        <Toggle k="speech" id="set-speech" label="Sprachausgabe" desc="Figuren, Fahrlehrer und Tipps sprechen mit deutscher Stimme" />
         <Toggle k="haptics" id="set-haptics" label="Vibration" desc="Bei Warnungen (nur Android)" />
         <Toggle k="bigText" id="set-big" label="Große Schrift" />
         {g && (

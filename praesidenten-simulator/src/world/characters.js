@@ -14,6 +14,7 @@ import { Group, LOD, Mesh, Bone, Skeleton, SkinnedMesh, BoxGeometry, SphereGeome
 import { surface, materialTier } from "./materials.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { textTexture, hash, blobTexture } from "./textures.js";
+import { bodyScale } from "../life.js";
 
 export const SKINS = ["#f3d4bc", "#e6b996", "#c98f63", "#9a6440", "#6b432a"];
 export const HAIRS = ["#231a14", "#5a3a22", "#a47a46", "#d8c28a", "#7d7d7d", "#8a2f1c"];
@@ -255,6 +256,7 @@ function shapes(lod) {
     medal: new CylinderGeometry(0.038, 0.038, 0.012, 16),
     sash: new CylinderGeometry(0.212, 0.212, 0.075, lo ? R : R + 6, 1, true),
     pin: new SphereGeometry(0.012, 8, 6),
+    bust: new SphereGeometry(0.056, lo ? 8 : R, lo ? 5 : Math.max(6, R >> 1)),
   };
   CACHE[lod] = S;
   return S;
@@ -262,7 +264,11 @@ function shapes(lod) {
 
 export function lookFor(id) {
   const h = hash(id);
-  return { skin: SKINS[h % SKINS.length], hair: HAIRS[(h >>> 3) % HAIRS.length], top: TOPS[(h >>> 6) % TOPS.length], style: (h >>> 9) % 3 };
+  const gender = (h >>> 16) & 1 ? "w" : "m";
+  // Passanten: meist Erwachsene, einige Senioren, ab und zu ein Kind
+  const r = (h >>> 18) % 20;
+  const alter = r === 0 ? 9 + ((h >>> 23) % 6) : r < 4 ? 66 + ((h >>> 23) % 18) : 19 + ((h >>> 23) % 44);
+  return { skin: SKINS[h % SKINS.length], hair: HAIRS[(h >>> 3) % HAIRS.length], top: TOPS[(h >>> 6) % TOPS.length], style: gender === "w" ? 1 + ((h >>> 9) % 2) : (h >>> 9) % 2, gender, alter };
 }
 
 // Kopfform: Kiefer schmaler, Kinn etwas vor, Hinterkopf voller
@@ -278,8 +284,16 @@ function headShape(v) {
 }
 
 export function makeHumanoid({ id, name, look, rank = 0, accent = "#e7c463", tag = "dark", shadows = true, scale = 1, detail = true }) {
-  const L = look || lookFor(id);
-  const W = RANK_WEAR[Math.max(0, Math.min(9, rank))];
+  const L0 = look || lookFor(id);
+  // Geschlecht und Alter: Körperbau, Größe, Frisur, ergrauende Haare
+  const female = L0.gender === "w";
+  const age = L0.alter ?? 30;
+  const kid = age < 14;
+  const L = { ...L0 };
+  if (L0.style == null && female) L.style = 2;
+  if (age >= 55) L.hair = new Color(L.hair).lerp(new Color("#d8d6d0"), Math.min(0.85, (age - 52) / 30)).getStyle();
+  const armX = female ? ARM_X * 0.93 : ARM_X;
+  const W = RANK_WEAR[kid ? 0 : Math.max(0, Math.min(9, rank))];
   const h = hash(id || name || "x");
   const lod = !detail ? "lo" : materialTier() === "hoch" ? "hi" : "mid";
   const top = W.jacket || L.top;
@@ -305,17 +319,19 @@ export function makeHumanoid({ id, name, look, rank = 0, accent = "#e7c463", tag
     add(S.sole, soleC, knee, { pos: [x, 0.012, 0.035] });
   }
   // ---------- Becken, Rumpf, Hals ----------
-  add(S.pelvis, W.bottom, BONE.body, { scale: [1, 1, 0.68], cloth: 0.6, blend: (vx, vy) => [vx < 0 ? BONE.legL : BONE.legR, ramp(HIP_Y - vy, 0, 0.09) * 0.4] });
-  add(W.suit ? S.jacket : S.torso, top, BONE.chest, { scale: [1, 1, 0.64], cloth: 1, blend: (vx, vy) => [BONE.body, ramp(1.1 - vy, 0, 0.12) * 0.7] });
+  add(S.pelvis, W.bottom, BONE.body, { scale: female ? [1.08, 1, 0.7] : [1, 1, 0.68], cloth: 0.6, blend: (vx, vy) => [vx < 0 ? BONE.legL : BONE.legR, ramp(HIP_Y - vy, 0, 0.09) * 0.4] });
+  add(W.suit ? S.jacket : S.torso, top, BONE.chest, { scale: female ? [0.93, 1, 0.66] : [1, 1, 0.64], cloth: 1, blend: (vx, vy) => [BONE.body, ramp(1.1 - vy, 0, 0.12) * 0.7] });
+  // Frauen: Brust unter der Kleidung
+  if (female && age >= 13) for (const sd of [-1, 1]) add(S.bust, top, BONE.chest, { pos: [sd * 0.058, 1.305, 0.094], scale: [1, 0.86, 0.72], cloth: 0.6 });
   add(S.neck, L.skin, BONE.head, { blend: (vx, vy) => [BONE.chest, ramp(1.55 - vy, 0, 0.05)] });
   // Schulterschräge (Trapezmuskel) vom Hals zum Arm – keine Kugelschultern
   for (const side of [-1, 1]) add(S.trap, sleeve, BONE.chest, { pos: [side * 0.125, 1.497, -0.006], rot: [0, 0, side * (Math.PI / 2 - 0.36)], scale: [1, 1, 1.25], cloth: 0.8, blend: () => [side < 0 ? BONE.armL : BONE.armR, 0.25] });
   // Schultern rund (Deltamuskel unter dem Stoff)
-  for (const side of [-1, 1]) add(S.deltoid, sleeve, side < 0 ? BONE.armL : BONE.armR, { pos: [side * (ARM_X - 0.03), SHOULDER_Y - 0.026, 0], scale: [0.92, 0.7, 1.08], cloth: 0.9, blend: () => [BONE.chest, 0.45] });
+  for (const side of [-1, 1]) add(S.deltoid, sleeve, side < 0 ? BONE.armL : BONE.armR, { pos: [side * (armX - 0.03), SHOULDER_Y - 0.026, 0], scale: [0.92, 0.7, 1.08], cloth: 0.9, blend: () => [BONE.chest, 0.45] });
 
   // ---------- Arme mit Händen ----------
   for (const [side, sh, el] of [[-1, BONE.armL, BONE.elbowL], [1, BONE.armR, BONE.elbowR]]) {
-    const x = side * ARM_X;
+    const x = side * armX;
     add(S.upper, sleeve, sh, { pos: [x, SHOULDER_Y - 0.02, 0], cloth: 1, blend: (vx, vy) => [el, ramp(ELBOW_Y + 0.05 - vy, 0, 0.07) * 0.5] });
     add(S.fore, sleeve, el, { pos: [x, ELBOW_Y, 0], cloth: 0.85, blend: (vx, vy) => [sh, ramp(vy - (ELBOW_Y - 0.03), 0, 0.05) * 0.45] });
     // Manschette / Handgelenk
@@ -429,9 +445,9 @@ export function makeHumanoid({ id, name, look, rank = 0, accent = "#e7c463", tag
   const kneeL = mk(legL, 0, KNEE_Y - HIP_Y, 0);
   const legR = mk(body, LEG_X, HIP_Y, 0);
   const kneeR = mk(legR, 0, KNEE_Y - HIP_Y, 0);
-  const armL = mk(chest, -ARM_X, SHOULDER_Y - CHEST_Y, 0);
+  const armL = mk(chest, -armX, SHOULDER_Y - CHEST_Y, 0);
   const elbowL = mk(armL, 0, ELBOW_Y - SHOULDER_Y, 0);
-  const armR = mk(chest, ARM_X, SHOULDER_Y - CHEST_Y, 0);
+  const armR = mk(chest, armX, SHOULDER_Y - CHEST_Y, 0);
   const elbowR = mk(armR, 0, ELBOW_Y - SHOULDER_Y, 0);
   const mesh = new SkinnedMesh(build(lod), mat());
   mesh.add(body);
@@ -478,7 +494,10 @@ export function makeHumanoid({ id, name, look, rank = 0, accent = "#e7c463", tag
     tagSprite.renderOrder = 10;
     root.add(tagSprite);
   }
-  root.scale.setScalar(scale);
+  // Kinder: kleiner, Kopf im Verhältnis größer
+  const bs = bodyScale(age);
+  root.scale.setScalar(scale * bs);
+  if (bs < 1) head.scale.setScalar(1 + (1 - bs) * 0.62);
   root.userData = { body, chest, legL, legR, kneeL, kneeR, armL, armR, elbowL, elbowR, head, torso: mesh, tag: tagSprite, blob, phase: hash(id) % 10, amp: 0, wave: 0, sit: false, t: (hash(id) % 100) / 10, look: 0, own };
   return root;
 }

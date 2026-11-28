@@ -4,6 +4,8 @@ import { pick, fmtEUR } from "../util.js";
 import { Btn, Icon, Field, Meter, Chip } from "../ui.jsx";
 import { SKINS, HAIRS, TOPS } from "../world/characters.js";
 import { AvatarCanvas } from "../world/Backdrop.jsx";
+import { BIOS, EDU, FAECHER, parseBio, eduN, stageOf, randomBioName } from "../life.js";
+import { unlockedJobs, jobTitle } from "../jobs.js";
 
 const STYLES = ["Kurz", "Mittel", "Lang"];
 function Swatches({ id, label, list, value, onChange }) {
@@ -20,17 +22,67 @@ function Swatches({ id, label, list, value, onChange }) {
 }
 
 export function CreateScreen({ onBack, onStart }) {
-  const [vorname, setVorname] = useState(pick(D.FIRST));
+  const [gender, setGender] = useState(() => (Math.random() < 0.5 ? "w" : "m"));
+  const [vorname, setVorname] = useState(() => randomBioName(gender));
   const [nachname, setNachname] = useState(pick(D.LAST));
-  const [alter, setAlter] = useState(29);
-  const [bgId, setBg] = useState("strasse");
+  const [bioId, setBioId] = useState("geburt");
+  const [bioText, setBioText] = useState("");
+  const [alter, setAlter] = useState(0);
+  const [edu, setEdu] = useState("keine");
+  const [fach, setFach] = useState("");
+  const [bgId, setBg] = useState("kind");
   const [diffId, setDiff] = useState("normal");
-  const [look, setLook] = useState(() => ({ skin: pick(SKINS), hair: pick(HAIRS), top: pick(TOPS), style: Math.floor(Math.random() * 3) }));
+  const [look, setLook] = useState(() => ({ skin: pick(SKINS), hair: pick(HAIRS), top: pick(TOPS), style: gender === "w" ? 2 : 0 }));
   const upd = (k) => (v) => setLook((l) => ({ ...l, [k]: v }));
-  const B = D.BACKGROUNDS[bgId];
+  const child = alter < 18;
+  const effBg = child ? "kind" : bgId === "kind" ? "beruf" : bgId;
+  const B = D.BACKGROUNDS[effBg];
   const Df = D.DIFFS[diffId];
-  const money = Math.round(B.stats.money < 0 ? B.stats.money * (2 - Df.moneyMul) : B.stats.money * Df.moneyMul + Df.moneyAdd);
+  const money = child ? (alter >= 6 ? 5 * Math.min(alter, 12) : 0) : Math.round(B.stats.money < 0 ? B.stats.money * (2 - Df.moneyMul) : B.stats.money * Df.moneyMul + Df.moneyAdd);
   const ok = vorname.trim().length >= 2 && nachname.trim().length >= 2;
+  const jobs = unlockedJobs({ alter, edu: { level: edu, fach: fach || null } }).slice(0, 10);
+  const stage = stageOf(alter);
+  // Geschlecht wechseln: Frisur und (wenn noch nicht geändert) Vorname passen sich an
+  const pickGender = (gd) => {
+    setGender(gd);
+    setLook((l) => ({ ...l, style: gd === "w" ? 2 : 0 }));
+    if (bioId === "geburt" || bioId === "custom") setVorname(randomBioName(gd));
+  };
+  // Biografie wählen: Name, Alter, Abschluss, Fach und Herkunft übernehmen
+  const chooseBio = (b) => {
+    setBioId(b.id);
+    if (b.vorname) setVorname(b.vorname);
+    else setVorname(randomBioName(b.gender || gender));
+    if (b.nachname) setNachname(b.nachname);
+    if (b.gender) {
+      setGender(b.gender);
+      setLook((l) => ({ ...l, style: b.gender === "w" ? 2 : 0 }));
+    }
+    setAlter(b.alter);
+    setEdu(b.edu);
+    setFach(b.fach || "");
+    setBg(b.bgId);
+  };
+  // Eigene Biografie: Text auswerten (Name, Alter, Abschluss, Fach, Geschlecht)
+  const applyText = (t) => {
+    setBioText(t);
+    setBioId("custom");
+    const r = parseBio(t);
+    if (r.vorname) setVorname(r.vorname);
+    if (r.nachname) setNachname(r.nachname);
+    if (r.gender) {
+      setGender(r.gender);
+      setLook((l) => ({ ...l, style: r.gender === "w" ? 2 : 0 }));
+    }
+    if (r.alter != null) setAlter(r.alter);
+    if (r.edu) setEdu(r.edu);
+    if (r.fach) setFach(r.fach);
+    const a = r.alter ?? alter;
+    setBg(a < 18 ? "kind" : eduN(r.edu || edu) >= 5 ? "beruf" : "student");
+  };
+  const start = () =>
+    ok &&
+    onStart({ vorname: vorname.trim(), nachname: nachname.trim(), alter, bgId: effBg, diffId, look: { ...look }, gender, edu, fach: fach || null, bio: bioId === "custom" ? bioText : BIOS.find((b) => b.id === bioId)?.text || "" });
   return (
     <div className="create">
       <div className="create-in">
@@ -46,22 +98,72 @@ export function CreateScreen({ onBack, onStart }) {
 
         <section className="card mb-3">
           <h2 className="h3 mb-3 flex items-center gap-2">
-            <Icon name="user" className="text-acc" /> Person
+            <Icon name="user" className="text-acc" /> Wer bist du?
           </h2>
+          <div className="seg mb-3" role="radiogroup" aria-label="Geschlecht">
+            {[["m", "Männlich"], ["w", "Weiblich"]].map(([k, n]) => (
+              <button key={k} type="button" role="radio" aria-checked={gender === k} className={`seg-item ${gender === k ? "on" : ""}`} onClick={() => pickGender(k)} id={`gender-${k}`}>
+                {n}
+              </button>
+            ))}
+          </div>
+          <p className="text-[12px] text-mute mb-3">Passt Körperbau, Kleidung, Frisur, Porträt und die deutsche Vorlesestimme an.</p>
           <div className="grid grid-cols-2 gap-3">
             <Field id="c-vorname" label="Vorname" value={vorname} onChange={setVorname} autoComplete="given-name" />
             <Field id="c-nachname" label="Nachname" value={nachname} onChange={setNachname} autoComplete="family-name" />
           </div>
-          <button className="text-[12.5px] text-acc mt-2 inline-flex items-center gap-1" onClick={() => { setVorname(pick(D.FIRST)); setNachname(pick(D.LAST)); }}>
+          <button className="text-[12.5px] text-acc mt-2 inline-flex items-center gap-1" onClick={() => { setVorname(randomBioName(gender)); setNachname(pick(D.LAST)); }}>
             <Icon name="refresh" size={13} /> Zufälliger Name
           </button>
-          <label className="field mt-3" htmlFor="c-alter">
-            <span className="field-label">
-              Alter: <b className="num text-fg">{alter} Jahre</b>
-            </span>
-            <input id="c-alter" type="range" min="18" max="65" value={alter} onChange={(e) => setAlter(Number(e.target.value))} className="range" />
-            <span className="text-[11.5px] text-mute">{alter < 23 ? "Jung: mehr Gesundheit, weniger Ansehen." : alter > 45 ? "Erfahren: mehr Ansehen und Netzwerk, weniger Gesundheit." : "Ausgewogen."}</span>
-          </label>
+        </section>
+
+        <section className="card mb-3" id="c-bio">
+          <h2 className="h3 mb-1 flex items-center gap-2">
+            <Icon name="book" className="text-acc" /> Wie beginnt dein Leben?
+          </h2>
+          <p className="text-[12.5px] text-mute mb-3">Klassisch bei 0 Jahren starten oder mit einer Biografie direkt im passenden Alter, mit Abschluss und freigeschalteten Berufen.</p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {BIOS.map((b) => (
+              <button key={b.id} className={`pick ${bioId === b.id ? "on" : ""}`} onClick={() => chooseBio(b)} id={`bio-${b.id}`}>
+                <span className="font-semibold text-[14.5px]">{b.name}</span>
+                <span className="text-[12.5px] text-mute leading-snug">{b.text}</span>
+                <span className="flex flex-wrap gap-1 mt-1">
+                  <Chip toneName="mute">{b.alter} Jahre</Chip>
+                  {b.edu !== "keine" && <Chip toneName="good">{EDU[b.edu].name}{b.fach ? " · " + FAECHER[b.fach] : ""}</Chip>}
+                </span>
+              </button>
+            ))}
+            <div className={`pick ${bioId === "custom" ? "on" : ""}`} id="bio-custom">
+              <span className="font-semibold text-[14.5px]">Eigene Biografie</span>
+              <span className="text-[12px] text-mute leading-snug">Beispiel: „Lea Koch, 29 Jahre alt, war auf der Hochschule, hat Psychologie-Abschluss“</span>
+              <textarea id="bio-text" className="input mt-1.5" rows={2} value={bioText} placeholder="Name, Alter, Schule/Ausbildung/Studium …" onChange={(e) => applyText(e.target.value)} />
+            </div>
+          </div>
+          <div className="grid gap-3 mt-3 sm:grid-cols-3">
+            <label className="field" htmlFor="c-alter">
+              <span className="field-label">
+                Alter: <b className="num text-fg">{alter} Jahre</b> · {stage.name}
+              </span>
+              <input id="c-alter" type="range" min="0" max="90" value={alter} onChange={(e) => { setAlter(Number(e.target.value)); if (bioId !== "custom") setBioId("custom"); }} className="range" />
+            </label>
+            <label className="field" htmlFor="c-edu">
+              <span className="field-label">Abschluss</span>
+              <select id="c-edu" className="input" value={edu} onChange={(e) => setEdu(e.target.value)}>
+                {Object.entries(EDU).map(([k, v]) => (
+                  <option key={k} value={k}>{v.name}</option>
+                ))}
+              </select>
+            </label>
+            <label className="field" htmlFor="c-fach">
+              <span className="field-label">Fach / Beruf</span>
+              <select id="c-fach" className="input" value={fach} onChange={(e) => setFach(e.target.value)}>
+                <option value="">— keins —</option>
+                {Object.entries(FAECHER).map(([k, v]) => (
+                  <option key={k} value={k}>{v}</option>
+                ))}
+              </select>
+            </label>
+          </div>
         </section>
 
         <section className="card mb-3" id="c-look">
@@ -69,7 +171,7 @@ export function CreateScreen({ onBack, onStart }) {
             <Icon name="smile" className="text-acc" /> Aussehen
           </h2>
           <div className="look-grid">
-            <AvatarCanvas look={look} name={vorname + nachname} />
+            <AvatarCanvas look={{ ...look, gender, alter: Math.max(alter, 4) }} name={vorname + nachname} />
             <div className="min-w-0">
               <Swatches id="look-skin" label="Hautton" list={SKINS} value={look.skin} onChange={upd("skin")} />
               <Swatches id="look-hair" label="Haarfarbe" list={HAIRS} value={look.hair} onChange={upd("hair")} />
@@ -87,14 +189,14 @@ export function CreateScreen({ onBack, onStart }) {
           <p className="text-[12px] text-mute mt-1">Mit jedem Aufstieg ändert sich deine Kleidung: vom Kapuzenpulli bis zur Präsidentenschärpe.</p>
         </section>
 
-        <section className="card mb-3">
+        {!child && <section className="card mb-3">
           <h2 className="h3 mb-1 flex items-center gap-2">
             <Icon name="home" className="text-acc" /> Herkunft
           </h2>
           <p className="text-[12.5px] text-mute mb-3">Bestimmt Startgeld, Wohnung, Werte und Besonderheiten.</p>
           <div className="grid gap-2 sm:grid-cols-2">
-            {Object.entries(D.BACKGROUNDS).map(([id, b]) => (
-              <button key={id} className={`pick ${bgId === id ? "on" : ""}`} onClick={() => setBg(id)} id={`bg-${id}`}>
+            {Object.entries(D.BACKGROUNDS).filter(([id]) => id !== "kind").map(([id, b]) => (
+              <button key={id} className={`pick ${effBg === id ? "on" : ""}`} onClick={() => setBg(id)} id={`bg-${id}`}>
                 <span className="font-semibold text-[14.5px]">{b.name}</span>
                 <span className="text-[12.5px] text-mute leading-snug">{b.desc}</span>
                 <span className="flex flex-wrap gap-1 mt-1">
@@ -104,7 +206,7 @@ export function CreateScreen({ onBack, onStart }) {
               </button>
             ))}
           </div>
-        </section>
+        </section>}
 
         <section className="card mb-3">
           <h2 className="h3 mb-3 flex items-center gap-2">
@@ -140,13 +242,19 @@ export function CreateScreen({ onBack, onStart }) {
           </div>
           <p className="text-[12.5px] text-mute mt-3">
             Wohnung: <b className="text-fg">{D.HOUSING[B.housing].name}</b>
-            {B.kinder ? " · mit Kind" : ""}
+            {B.kinder && !child ? " · mit Kind" : ""} · Alter <b className="text-fg num">{alter}</b> · <b className="text-fg">{EDU[edu].name}{fach ? " " + FAECHER[fach] : ""}</b>
           </p>
+          <div className="mt-2" id="c-jobs">
+            <span className="field-label block mb-1">{child ? "Berufe später (ab 16/18 Jahren)" : `Sofort freigeschaltete Berufe (${unlockedJobs({ alter, edu: { level: edu, fach: fach || null } }).length})`}</span>
+            <div className="flex flex-wrap gap-1">
+              {child ? <Chip toneName="mute">Erst Kita, Schule und Abschluss</Chip> : jobs.map((j) => <Chip key={j.id} toneName={j.faecher && j.faecher.includes(fach) ? "good" : "mute"}>{jobTitle(j, gender)}</Chip>)}
+            </div>
+          </div>
         </section>
       </div>
       <div className="create-cta">
-        <Btn onClick={() => ok && onStart({ vorname: vorname.trim(), nachname: nachname.trim(), alter, bgId, diffId, look })} disabled={!ok} className="w-full" id="btn-start">
-          <Icon name="play" /> Leben in Kesselbach beginnen
+        <Btn onClick={start} disabled={!ok} className="w-full" id="btn-start">
+          <Icon name="play" /> Leben starten {alter === 0 ? "(Geburt)" : `mit ${alter} Jahren`}
         </Btn>
         <p className="text-center text-[11.5px] text-mute mt-1.5">Spieleentwickler: {D.DEVELOPER}</p>
       </div>
