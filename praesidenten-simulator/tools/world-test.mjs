@@ -40,6 +40,8 @@ async function setup(opts, quality = "niedrig") {
   await shot(page, "w0-title-" + quality);
   await page.click("#btn-new");
   await page.waitForTimeout(500);
+  // Erwachsenen-Start mit Tutorial (Standard ist seit 1.5 der Start bei 0 Jahren)
+  await page.click("#bio-unten");
   await page.click("#look-skin-3");
   await page.click("#look-style-2");
   await shot(page, "w0-create-" + quality);

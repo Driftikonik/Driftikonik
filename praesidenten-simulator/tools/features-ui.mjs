@@ -55,6 +55,8 @@ await page.evaluate(() => {
 await page.reload();
 await page.click("#btn-new");
 await page.waitForTimeout(400);
+// Erwachsenen-Start (Standard ist seit 1.5 der Start bei 0 Jahren)
+await page.click("#bio-unten");
 await page.click("#btn-start");
 await page.waitForSelector("#loading", { state: "detached", timeout: 60000 });
 await page.waitForFunction(() => window.__praesimWorld?.time > 0.4, null, { timeout: 60000 });

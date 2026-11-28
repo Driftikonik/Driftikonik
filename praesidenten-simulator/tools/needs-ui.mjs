@@ -91,7 +91,8 @@ try {
   await must("#w-stop-pause", "Pausen-Liste");
   const e0 = (await save()).player.energie;
   await page.locator("#w-stop-pause button", { hasText: "Kaffee" }).first().click();
-  await page.waitForTimeout(600);
+  // der Spielstand wird verzögert gespeichert: auf die Änderung warten
+  await page.waitForFunction((e) => JSON.parse(localStorage.getItem("praesim-save-v3")).player.energie > e, e0, { timeout: 8000 }).catch(() => {});
   const s1 = await save();
   if (!(s1.player.energie > e0)) errors.push(`Kaffeeautomat bringt keine Energie (${e0} → ${s1.player.energie})`);
   if (!(await vis("#hud-motiv"))) errors.push("Motivations-Anzeige fehlt bei Psyche 82 %");
@@ -126,7 +127,7 @@ try {
   await page.click("#w-enter");
   await page.waitForTimeout(300);
   await page.locator("#w-panel-building button", { hasText: "Brötchen" }).first().click();
-  await page.waitForTimeout(600);
+  await page.waitForFunction((h) => JSON.parse(localStorage.getItem("praesim-save-v3")).player.hunger > h + 10, h0, { timeout: 8000 }).catch(() => {});
   const h1 = (await save()).player.hunger;
   if (!(h1 > h0 + 10)) errors.push(`Brötchen macht nicht satt (${h0} → ${h1})`);
   // Blick auf den Stand für das Foto

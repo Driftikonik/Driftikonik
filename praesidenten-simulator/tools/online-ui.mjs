@@ -30,13 +30,20 @@ async function device(name) {
     sessionStorage.setItem("praesim-intro", "1");
   });
   await page.reload();
-  await page.click("#btn-new");
+  // Titelbild mit 3D-Stadt: im Software-Renderer mit zwei Geräten sehr langsam,
+  // daher den Knopf direkt auslösen (Playwright wartet sonst auf ruhige Frames)
+  await page.waitForSelector("#btn-new", { timeout: 30000 });
+  await page.evaluate(() => document.querySelector("#btn-new").click());
   await page.waitForTimeout(300);
+  await page.click("#bio-unten");
   await page.fill("#c-vorname", name);
   await page.click("#btn-start");
   await page.waitForSelector("#loading", { state: "detached", timeout: 60000 });
   await page.waitForFunction(() => window.__praesimWorld?.time > 0.4, null, { timeout: 60000 });
-  if (await page.locator("#tut-skip").count()) await page.click("#tut-skip");
+  if (await page.locator("#tut-skip").count()) await page.click("#tut-skip", { timeout: 10000 }).catch(async () => {
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `o0-${name}-tut.png`) });
+    errors.push(`${name}: Tutorial lässt sich nicht überspringen`);
+  });
   await page.evaluate(() => (window.__praesimSfx = []));
   return page;
 }
@@ -261,7 +268,7 @@ try {
   const okWorld = await B.evaluate(() => window.__praesimWorld.time > 1 && window.__praesimWorld.npcs.size > 0);
   if (!okWorld) errors.push("Spielwelt läuft offline nicht weiter");
 } catch (e) {
-  errors.push("ABBRUCH: " + e.message.split("\n")[0]);
+  errors.push("ABBRUCH: " + e.message.split("\n").slice(0, 3).join(" / "));
 }
 await browser.close();
 await db.end();
