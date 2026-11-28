@@ -3,7 +3,7 @@
 //  Polizeimotorräder, Begleitfahrzeug mit Blaulicht (Eskorte)
 //  Spieleentwickler: Niyatim
 // =====================================================================
-import { Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, BoxGeometry, CylinderGeometry, SphereGeometry, PlaneGeometry, CapsuleGeometry, TorusGeometry, DoubleSide } from "three";
+import { Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, BoxGeometry, CylinderGeometry, SphereGeometry, PlaneGeometry, CapsuleGeometry, TorusGeometry, DoubleSide, CanvasTexture, SRGBColorSpace } from "three";
 import { surface, metal, paint, glass, materialTier } from "./materials.js";
 import { carParts } from "./carmodel.js";
 import { blobTexture, textTexture } from "./textures.js";
@@ -171,4 +171,187 @@ export function flashLights(obj, t, night) {
     const on = Math.sin(t * 16 + i * Math.PI) > 0;
     l.material.color.setRGB(on ? 0.3 : 0.05, on ? 0.55 : 0.08, on ? 2.2 : 0.25 + night * 0.1);
   });
+}
+
+// ---------------------------------------------------------------------
+// Fahrschul-Fahrzeuge: Roller, Motorrad, PKW (mit Dachschild), LKW, Bus
+// userData.len / wid = halbe Länge / Breite (Kollision)
+// ---------------------------------------------------------------------
+function rider(root, shadows, jacket = "#2d3e5c", helmetC = "#e9eef3") {
+  const torso = new Mesh(new CapsuleGeometry(0.19, 0.42, 4, 12), lam(jacket));
+  torso.position.set(0, 1.25, -0.12);
+  torso.rotation.x = 0.25;
+  torso.castShadow = shadows;
+  const helmet = new Mesh(new SphereGeometry(0.17, 16, 12), paint(helmetC));
+  helmet.position.set(0, 1.68, -0.02);
+  helmet.castShadow = shadows;
+  const visor = new Mesh(new SphereGeometry(0.172, 16, 8, Math.PI * 0.2, Math.PI * 0.6, Math.PI * 0.35, Math.PI * 0.3), glass("#20303c"));
+  visor.position.copy(helmet.position);
+  for (const sx of [-0.12, 0.12]) {
+    const leg = new Mesh(new CapsuleGeometry(0.07, 0.4, 3, 8), lam("#22262e"));
+    leg.position.set(sx, 0.78, 0.05);
+    leg.rotation.x = 1.1;
+    root.add(leg);
+  }
+  root.add(torso, helmet, visor);
+}
+function wheel(r, w, shadows) {
+  const g = new Group();
+  const t = new Mesh(new TorusGeometry(r, w, 8, 20), lam("#1b1d22"));
+  t.rotation.y = Math.PI / 2;
+  t.castShadow = shadows;
+  const hub = new Mesh(new CylinderGeometry(r * 0.45, r * 0.45, w * 1.1, 12), metal("#c9ced6"));
+  hub.rotation.z = Math.PI / 2;
+  g.add(t, hub);
+  return g;
+}
+export function makeScooter(shadows = true, color = "#3fbcac") {
+  const root = new Group();
+  for (const z of [-0.5, 0.55]) {
+    const w = wheel(0.2, 0.06, shadows);
+    w.position.set(0, 0.26, z);
+    root.add(w);
+  }
+  const body = paint(color);
+  const floor = new Mesh(new BoxGeometry(0.34, 0.1, 0.8), body);
+  floor.position.set(0, 0.36, 0);
+  const rear = new Mesh(new CapsuleGeometry(0.2, 0.4, 4, 10), body);
+  rear.rotation.x = Math.PI / 2;
+  rear.scale.set(1, 1, 0.8);
+  rear.position.set(0, 0.6, -0.36);
+  rear.castShadow = shadows;
+  const seat = new Mesh(new BoxGeometry(0.3, 0.08, 0.5), lam("#1b1d22"));
+  seat.position.set(0, 0.8, -0.3);
+  const front = new Mesh(new BoxGeometry(0.36, 0.7, 0.12), body);
+  front.position.set(0, 0.7, 0.42);
+  front.rotation.x = -0.25;
+  front.castShadow = shadows;
+  const bar = new Mesh(new CylinderGeometry(0.02, 0.02, 0.6, 6), metal("#2a2e35"));
+  bar.rotation.z = Math.PI / 2;
+  bar.position.set(0, 1.1, 0.5);
+  const lamp = new Mesh(new SphereGeometry(0.07, 10, 8), new MeshBasicMaterial({ color: "#fff6d8" }));
+  lamp.position.set(0, 0.95, 0.56);
+  root.add(floor, rear, seat, front, bar, lamp);
+  rider(root, shadows, "#3a3f47", "#f2c230");
+  root.userData = { len: 0.85, wid: 0.4, lights: [] };
+  return root;
+}
+export function makeMotorbike(shadows = true, color = "#c0392b") {
+  const root = new Group();
+  for (const z of [-0.68, 0.68]) {
+    const w = wheel(0.3, 0.08, shadows);
+    w.position.set(0, 0.36, z);
+    root.add(w);
+  }
+  const tank = new Mesh(new CapsuleGeometry(0.17, 0.5, 4, 10), paint(color));
+  tank.rotation.x = Math.PI / 2;
+  tank.position.set(0, 0.82, 0.12);
+  tank.castShadow = shadows;
+  const engine = new Mesh(new BoxGeometry(0.32, 0.32, 0.5), metal("#5a6068"));
+  engine.position.set(0, 0.5, 0.05);
+  const seat = new Mesh(new BoxGeometry(0.28, 0.08, 0.55), lam("#141414"));
+  seat.position.set(0, 0.86, -0.36);
+  const fork = new Mesh(new CylinderGeometry(0.03, 0.03, 0.8, 6), metal("#c9ced6"));
+  fork.rotation.x = -0.4;
+  fork.position.set(0, 0.7, 0.6);
+  const bar = new Mesh(new CylinderGeometry(0.02, 0.02, 0.66, 6), metal("#2a2e35"));
+  bar.rotation.z = Math.PI / 2;
+  bar.position.set(0, 1.08, 0.5);
+  const lamp = new Mesh(new SphereGeometry(0.08, 10, 8), new MeshBasicMaterial({ color: "#fff6d8" }));
+  lamp.position.set(0, 0.95, 0.72);
+  root.add(tank, engine, seat, fork, bar, lamp);
+  rider(root, shadows, "#1d1d1f", "#d0d4da");
+  root.userData = { len: 1.05, wid: 0.45, lights: [] };
+  return root;
+}
+export function makeSchoolCar(shadows = true) {
+  const car = makeCar({ style: "kompakt", color: "#f2f2f0", shadows });
+  const d = car.userData;
+  const tex = schoolSign();
+  const sign = new Mesh(new BoxGeometry(0.9, 0.24, 0.18), [lam("#e9a23b"), lam("#e9a23b"), lam("#e9a23b"), lam("#e9a23b"), new MeshBasicMaterial({ map: tex }), new MeshBasicMaterial({ map: tex })]);
+  sign.rotation.y = Math.PI / 2;
+  sign.position.set(0, 1.56, -0.1);
+  car.children[0].add(sign);
+  car.userData = d;
+  return car;
+}
+let SCHOOL_TEX = null;
+function schoolSign() {
+  if (SCHOOL_TEX) return SCHOOL_TEX;
+  const c = document.createElement("canvas");
+  c.width = 256;
+  c.height = 64;
+  const x = c.getContext("2d");
+  x.fillStyle = "#e9a23b";
+  x.fillRect(0, 0, 256, 64);
+  x.fillStyle = "#111";
+  x.font = "800 40px 'Barlow Condensed', Arial, sans-serif";
+  x.textAlign = "center";
+  x.textBaseline = "middle";
+  x.fillText("FAHRSCHULE", 128, 34);
+  SCHOOL_TEX = new CanvasTexture(c);
+  SCHOOL_TEX.colorSpace = SRGBColorSpace;
+  return SCHOOL_TEX;
+}
+export function makeTruck(shadows = true) {
+  const root = new Group();
+  const body = paint("#d8dde3");
+  const cab = new Mesh(new BoxGeometry(2.4, 2.4, 2.0), paint("#e9a23b"));
+  cab.position.set(0, 1.85, 3.4);
+  cab.castShadow = shadows;
+  const wind = new Mesh(new PlaneGeometry(2.1, 1.0), glass("#20303c"));
+  wind.position.set(0, 2.45, 4.41);
+  const box = new Mesh(new BoxGeometry(2.5, 2.8, 6.2), body);
+  box.position.set(0, 2.05, -0.75);
+  box.castShadow = shadows;
+  box.receiveShadow = shadows;
+  const chassis = new Mesh(new BoxGeometry(2.2, 0.35, 9.0), lam("#2a2e35"));
+  chassis.position.set(0, 0.62, 0);
+  root.add(cab, wind, box, chassis);
+  for (const z of [3.2, -1.8, -3.2])
+    for (const sx of [-1, 1]) {
+      const w = wheel(0.48, 0.18, shadows);
+      w.position.set(sx * 1.05, 0.5, z);
+      root.add(w);
+    }
+  for (const sx of [-0.8, 0.8]) {
+    const hl = new Mesh(new BoxGeometry(0.4, 0.18, 0.05), new MeshBasicMaterial({ color: "#fff6d8" }));
+    hl.position.set(sx, 1.0, 4.42);
+    root.add(hl);
+  }
+  const g2 = new Group();
+  g2.add(root);
+  g2.userData = { len: 4.6, wid: 1.3, lights: [] };
+  return g2;
+}
+export function makeBusVehicle(shadows = true) {
+  const root = new Group();
+  const body = new Mesh(new BoxGeometry(2.5, 2.7, 11.5), paint("#f2c230"));
+  body.position.set(0, 1.75, 0);
+  body.castShadow = shadows;
+  body.receiveShadow = shadows;
+  const band = new Mesh(new BoxGeometry(2.52, 1.0, 10.6), glass("#1d2a35", { opacity: 0.85 }));
+  band.position.set(0, 2.35, -0.2);
+  const front = new Mesh(new PlaneGeometry(2.2, 1.4), glass("#1d2a35", { opacity: 0.9 }));
+  front.position.set(0, 2.2, 5.76);
+  const roof = new Mesh(new BoxGeometry(2.3, 0.25, 9.5), lam("#e3e6ea"));
+  roof.position.set(0, 3.2, -0.5);
+  root.add(body, band, front, roof);
+  for (const z of [3.9, -3.6])
+    for (const sx of [-1, 1]) {
+      const w = wheel(0.5, 0.2, shadows);
+      w.position.set(sx * 1.1, 0.52, z);
+      root.add(w);
+    }
+  const g2 = new Group();
+  g2.add(root);
+  g2.userData = { len: 5.75, wid: 1.3, lights: [] };
+  return g2;
+}
+export function makeSchoolVehicle(model, shadows = true) {
+  if (model === "roller") return makeScooter(shadows);
+  if (model === "motorrad") return makeMotorbike(shadows);
+  if (model === "lkw") return makeTruck(shadows);
+  if (model === "bus") return makeBusVehicle(shadows);
+  return makeSchoolCar(shadows);
 }

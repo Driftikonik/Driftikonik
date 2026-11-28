@@ -102,7 +102,10 @@ export function rallyFinish(g) {
   if (!r?.reactions?.length) return { error: "Keine Rede gehalten" };
   const vals = r.reactions.slice(-3);
   const avg = vals.reduce((s, x) => s + x.v, 0) / vals.length;
-  const scale = 0.6 + r.crowd / 25;
+  // Wahlkampf-Truck in der Garage (+35 %) und Tracht auf dem Marktplatz (+15 %)
+  const truck = (p.garage || []).some((c) => c.model === "wahlkampf") ? 1.35 : 1;
+  const tracht = p.outfit === "tracht" ? 1.15 : 1;
+  const scale = (0.6 + r.crowd / 25) * truck * tracht;
   const out = [];
   fx(p, { beliebtheit: avg * 6 * scale, ansehen: avg * 2, energie: -22, stress: avg < 0 ? 6 : 2, followers: Math.max(0, Math.round(r.crowd * 6 * (avg + 0.6))), erfahrung: 0.6 }, out, g);
   if (p.party) g.nation.polls[p.party] = clamp(g.nation.polls[p.party] + avg * 0.35 * scale, 1, 60);

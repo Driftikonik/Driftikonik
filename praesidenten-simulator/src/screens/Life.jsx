@@ -7,6 +7,7 @@ import { canRent, financing, DATES, courseCost } from "../actions.js";
 import { dailyGoals, openGoal } from "../missions.js";
 import { laptopUser, laptopPassword } from "../laptop.js";
 import { JobsPanel, EduPanel } from "./Career.jsx";
+import { FahrschulePanel } from "./Fahrschule.jsx";
 import { DATE_SPOTS, canRomance, relWord } from "../romance.js";
 
 // Tagesziele kommen aus dem Missionssystem (mit Ort in der 3D-Stadt)
@@ -31,6 +32,7 @@ export function LifeTab() {
           { id: "uebersicht", label: "Übersicht", icon: "user" },
           { id: "jobs", label: "Beruf", icon: "briefcase" },
           { id: "bildung", label: "Bildung", icon: "grad" },
+          { id: "fahrschule", label: "Fahrschule", icon: "steer" },
           { id: "essen", label: "Essen", icon: "utensils" },
           { id: "wohnen", label: "Wohnen", icon: "home" },
           { id: "finanzen", label: "Finanzen", icon: "wallet", badge: ob },
@@ -43,6 +45,7 @@ export function LifeTab() {
       {s === "uebersicht" && <Overview />}
       {s === "jobs" && <JobsPanel />}
       {s === "bildung" && <EduPanel />}
+      {s === "fahrschule" && <FahrschulePanel />}
       {s === "essen" && <Food />}
       {s === "wohnen" && <Housing />}
       {s === "finanzen" && <Finance />}

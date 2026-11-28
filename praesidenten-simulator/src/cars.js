@@ -15,10 +15,11 @@ export const CARS = {
   limousine: { name: "Business-Limousine 5", sub: "Neuwagen · Diesel-Hybrid", price: 54000, style: "sedan", speed: 21, accel: 10, perDay: 5.8, fuel: 0.09, minRank: 4, colors: ["#1b1f26", "#4b5361", "#e6e6e6"], desc: "Seriöser Auftritt vor dem Rathaus." },
   suv: { name: "Premium-SUV X7", sub: "Neuwagen · Allrad", price: 86000, style: "suv", speed: 20, accel: 10, perDay: 7.9, fuel: 0.16, minRank: 5, colors: ["#0f1114", "#8a929c", "#7a1f24"], desc: "Groß, schwer, umstritten. Die Klima-Fraktion schaut kritisch." },
   gt: { name: "Sportwagen GT", sub: "Neuwagen · 520 PS", price: 168000, style: "sport", speed: 27, accel: 15, perDay: 12.5, fuel: 0.2, minRank: 6, colors: ["#d63b2f", "#f0c419", "#1d1d1d"], desc: "Schnell. Sehr schnell. Die Presse liebt solche Fotos." },
+  wahlkampf: { name: "Wahlkampf-Truck", sub: "Plakatwände · Lautsprecheranlage · Bühne", price: 38000, style: "van", speed: 16, accel: 6, perDay: 6.5, fuel: 0.15, minRank: 3, campaign: true, colors: ["#e7c463", "#c0392b", "#2f5fa8"], desc: "Fahrende Wahlwerbung: Reden auf dem Marktplatz bringen deutlich mehr Stimmen." },
   dienst: { name: "Dienstwagen (Fahrbereitschaft)", sub: "Leasing durch den Bund · gepanzert B4", price: 0, lease: true, style: "sedan", speed: 21, accel: 10, perDay: 0, fuel: 0, minRank: 7, colors: ["#111317"], desc: "Gestellt vom Ministerium, solange du im Amt bist." },
   staat: { name: "Gepanzerte Präsidenten-Limousine", sub: "Staatskarosse · Panzerung VR10 · mit Eskorte", price: 0, lease: true, style: "staat", speed: 19, accel: 8, perDay: 0, fuel: 0, minRank: 8, escort: true, colors: ["#07080a"], desc: "Zwei Polizeimotorräder und ein Begleitfahrzeug fahren mit. Parkt vor deinem Haus." },
 };
-export const CAR_ORDER = ["kompakt", "kombi", "estadt", "limousine", "suv", "gt", "dienst", "staat"];
+export const CAR_ORDER = ["kompakt", "kombi", "estadt", "limousine", "suv", "gt", "wahlkampf", "dienst", "staat"];
 
 export function garage(p) {
   return p.garage || [];

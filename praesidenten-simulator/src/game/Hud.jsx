@@ -4,6 +4,7 @@
 //  (Handy, Tag beenden, +7), Entwickler-Credit.
 //  Spieleentwickler: Niyatim
 // =====================================================================
+import { motivated } from "../needs.js";
 import React, { useRef, useState } from "react";
 import * as D from "../data.js";
 import { fmtEUR, fmtDay } from "../util.js";
@@ -57,6 +58,11 @@ export function PlayerCard({ g, onOpen, flash }) {
         </span>
         <span className="hud-title" style={{ color: ring }} id="hud-job">
           {jobLabel(p) || ((p.alter ?? 30) < 18 ? stageOf(p.alter).name : R.name)}
+          {motivated(p) && (
+            <span className="motiv-chip" id="hud-motiv" title="Motivation über 75 %: Aktionen kosten 15 % weniger Energie, Schlaf erholt mehr">
+              ★ Motiviert
+            </span>
+          )}
         </span>
         <span className={`hud-money num ${p.money < 0 ? "neg" : ""}`}>
           {fmtEUR(p.money)}

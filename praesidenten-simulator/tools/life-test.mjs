@@ -12,6 +12,9 @@ import * as T from "../src/dialogs.js";
 import * as Y from "../src/dynasty.js";
 import * as SH from "../src/shop.js";
 import * as L from "../src/world/layout.js";
+import * as FS from "../src/fahrschule.js";
+import * as NE from "../src/needs.js";
+import { actionHours } from "../src/time.js";
 
 let fails = 0, n = 0;
 const ok = (cond, msg) => {
@@ -256,6 +259,114 @@ const nextDay = (g) => {
   r = SH.checkout(g, "kiosk", { bier: 1, rubbellos: 3 });
   ok(!r.refused.length && r.sold === 4, "Ab 18: Bier und Rubbellose verkauft");
   ok(SH.checkout(g, "kiosk", { schnaps: 50 }).error, "Nicht genug Geld");
+}
+
+// --- Fahrschule 2026 ---
+{
+  ok(FS.CLASS_IDS.join(",") === "AM,A1,A,B,C,D", "Klassen AM, A1, A, B, C, D");
+  const ages = { AM: 15, A1: 16, A: 18, B: 17, C: 21, D: 24 };
+  ok(FS.CLASS_IDS.every((c) => FS.CLASSES[c].minAge === ages[c]), "Mindestalter AM 15, A1 16, A 18, B 17, C 21, D 24");
+  for (const c of FS.CLASS_IDS) {
+    const sh = FS.examSheet(c);
+    ok(sh.length === 30 && new Set(sh.map((q) => q.q)).size === 30, `Klasse ${c}: Bogen mit 30 verschiedenen Fragen`);
+    ok(sh.every((q) => q.a.length >= 2 && q.ok >= 0 && q.ok < q.a.length && q.pts >= 2 && q.pts <= 5), `Klasse ${c}: Antworten und Fehlerpunkte gültig`);
+  }
+  ok(FS.QUESTION_COUNT >= 80, `Fragenkatalog: ${FS.QUESTION_COUNT} Fragen`);
+  // Bewertung wie in der echten Prüfung
+  const sheet = FS.examSheet("B");
+  const right = sheet.map((q) => q.ok);
+  ok(FS.gradeExam("B", right).passed && FS.gradeExam("B", right).punkte === 0, "Alles richtig: bestanden mit 0 Fehlerpunkten");
+  const five = sheet.map((q, i) => i).filter((i) => sheet[i].pts === 5);
+  const wrongAt = (idx) => right.map((v, i) => (idx.includes(i) ? (v + 1) % sheet[i].a.length : v));
+  ok(five.length >= 2 && !FS.gradeExam("B", wrongAt(five.slice(0, 2))).passed, "Zwei 5-Punkte-Fehler: durchgefallen (trotz nur 10 Punkten)");
+  const small = sheet.map((q, i) => i).filter((i) => sheet[i].pts <= 3);
+  const r1 = FS.gradeExam("B", wrongAt(small.slice(0, 3)));
+  ok(r1.punkte <= 10 && r1.passed, `Drei kleine Fehler (${r1.punkte} Pkt.): bestanden`);
+  const many = FS.gradeExam("B", wrongAt(sheet.map((q, i) => i).slice(0, 6)));
+  ok(many.punkte > 10 && !many.passed, "Über 10 Fehlerpunkte: durchgefallen");
+  // Altersgrenzen und Ablauf
+  const g = E.newGame({ vorname: "Mia", nachname: "Lang", alter: 14, bgId: "kind", diffId: "normal", gender: "w" });
+  const p = g.player;
+  p.money = 20000;
+  ok(FS.register(g, "AM").error, "Mit 14 keine Anmeldung für AM");
+  p.alter = 15;
+  ok(FS.register(g, "B").error && FS.register(g, "A1").error, "Mit 15 kein B und kein A1");
+  ok(FS.register(g, "AM").ok && p.money === 20000 - 600, "Mit 15: Anmeldung AM (600 €)");
+  ok(FS.classStatus(p, "AM").step === "theorie", "Danach: Theorie");
+  ok(FS.practiceTheory(g, "AM").ok && LF.lifeStatus(g).steps.find((x) => x.id === "life-fs_am")?.done, "Theorie üben erfüllt die Mission mit 15");
+  ok(!FS.submitTheory(g, "AM", FS.examSheet("AM").map(() => 99)).passed, "Falsche Antworten: Theorie nicht bestanden");
+  ok(FS.submitTheory(g, "AM", FS.examSheet("AM").map((q) => q.ok)).passed && FS.classStatus(p, "AM").step === "stunde", "Theorie bestanden, jetzt Fahrstunden");
+  for (let k = 0; k < FS.CLASSES.AM.stunden; k++) FS.finishDrive(g, "AM", false, { completed: true, faults: [] });
+  ok(FS.classStatus(p, "AM").step === "pruefung", "Nach den Pflichtstunden: Praxisprüfung");
+  let r = FS.finishDrive(g, "AM", true, { completed: true, faults: [{ text: "Rote Ampel überfahren", serious: true }] });
+  ok(!r.passed && !p.licenses.AM, "Rote Ampel: Praxisprüfung nicht bestanden");
+  r = FS.finishDrive(g, "AM", true, { completed: true, faults: [{ text: "Zu schnell", serious: false }] });
+  ok(r.passed && p.licenses.AM && FS.classStatus(p, "AM").done, "Praxisprüfung bestanden: Führerschein AM");
+  p.alter = 20;
+  ok(FS.register(g, "C").error === "Ab 21 Jahren", "LKW erst ab 21");
+  p.alter = 21;
+  ok(FS.register(g, "C").error === "Erst Klasse B", "LKW erst mit Klasse B");
+  p.licenses.B = true;
+  ok(FS.register(g, "C").ok, "Mit 21 und Klasse B: LKW-Anmeldung");
+  // Fahrstrecke: Anweisungen der Fahrlehrerin
+  ok(FS.ROUTES.lesson.length >= 4 && FS.ROUTES.exam.length >= 6, "Strecken für Fahrstunde und Prüfung");
+  const ins = FS.ROUTES.exam.map((_, i) => FS.instruction(FS.ROUTES.exam, i));
+  ok(ins.some((t) => /rechts abbiegen/.test(t)) && ins.some((t) => /links abbiegen/.test(t)) && ins.some((t) => /Ampel/.test(t)), "Ansagen: rechts, links, Ampel");
+  ok(FS.ROUTES.exam.every(([x, z]) => L.ROADS_Z.includes(z) || L.ROADS_X.some((q) => q.x === x)), "Prüfstrecke liegt auf Straßen");
+  ok(!!L.byId.autohaus.nav2?.fahrschule, "Fahrschule am Autohaus erreichbar");
+}
+
+// --- Faire Bedürfnisse, Pausen, Schnellreise ---
+{
+  const g = E.newGame({ vorname: "Tom", nachname: "Berg", alter: 30, bgId: "buerger", diffId: "normal", gender: "m" });
+  const p = g.player;
+  workday(g);
+  p.money = 100;
+  p.hunger = 80;
+  p.housing = "wg";
+  p.vorrat = 0;
+  g.opts.autoEat = false;
+  const h0 = p.hunger;
+  E.endDay(g);
+  g.pending = [];
+  ok(h0 - p.hunger <= 27 && h0 - p.hunger >= 20, `Hunger sinkt fair (${Math.round(h0 - p.hunger)} pro Tag statt 38)`);
+  const kid = E.newGame({ vorname: "Ida", nachname: "Berg", alter: 8, bgId: "kind", diffId: "normal", gender: "w" });
+  kid.player.hunger = 50;
+  E.endDay(kid);
+  ok(kid.player.hunger >= 70, "Kinder versorgen die Eltern (Sättigung ≥ 70)");
+  // Motivationsbonus
+  p.psyche = 80;
+  p.energie = 100;
+  ok(NE.motivated(p) && NE.energyCost(p, 20) === 17, "Motiviert (>75 %): 15 % weniger Energie");
+  const info = A.actionInfo(g, "akt", "joggen");
+  p.psyche = 50;
+  const info2 = A.actionInfo(g, "akt", "joggen");
+  ok(info.energie < info2.energie, `Aktion kostet motiviert weniger Energie (${info.energie} statt ${info2.energie})`);
+  // Pausen unterwegs
+  for (const k of ["automat_riegel", "automat_kaffee", "nickerchen", "broetchen", "brezel", "cappuccino"]) ok(!!NE.PAUSE[k], "Pause: " + NE.PAUSE[k]?.name);
+  p.energie = 40;
+  p.hunger = 40;
+  p.money = 100;
+  g.today = {};
+  let r = A.doAction(g, "pause", "automat_kaffee");
+  ok(!r.error && p.energie >= 48 && Math.abs(p.money - (100 - 1.8)) < 0.01, "Kaffeeautomat: +Energie für 1,80 €");
+  r = A.doAction(g, "pause", "broetchen");
+  ok(!r.error && p.hunger >= 65, "Brötchen macht satt");
+  p.energie = 30;
+  ok(!A.doAction(g, "pause", "nickerchen").error && !A.doAction(g, "pause", "nickerchen").error, "Zwei Powernaps pro Tag");
+  ok(A.doAction(g, "pause", "nickerchen").error, "Dritter Powernap am selben Tag nicht möglich");
+  ok(actionHours("pause", "nickerchen") === 0.4 && actionHours("pause", "automat_kaffee") <= 0.1, "Pausen kosten kaum Zeit");
+  ok(L.BUS_STOPS.length >= 5 && L.byId.baeckerei?.spot && L.byId.kiosk.actions.some(([a]) => a === "pause") && L.byId.park.actions.some(([a, b]) => a === "pause" && b === "nickerchen"), "Automaten an Haltestellen, Bäckerei-Stand, Kiosk, Parkbank");
+  // Schnellreise
+  const from = { x: -29.6, z: 5.25 };
+  const bus = NE.travelCost("bus", from, "autohaus"), taxi = NE.travelCost("taxi", from, "autohaus");
+  ok(bus.geld === 2.9 && taxi.geld > bus.geld && taxi.hours < bus.hours, `Bus 2,90 €, Taxi ${taxi.geld} € (schneller)`);
+  p.money = 50;
+  r = A.doAction(g, "reisen", { mode: "bus", to: "autohaus", from });
+  ok(!r.error && r.travel === "autohaus" && Math.abs(p.money - 47.1) < 0.01, "Busfahrt bezahlt, Ziel Autohaus");
+  ok(A.doAction(g, "reisen", { mode: "taxi", to: "jobcenter", from: { x: -18, z: 18 } }).error, "Kein Taxi für 20 Meter");
+  ok(actionHours("reisen", { mode: "bus", to: "autohaus", from }) > 0.2, "Busfahrt kostet Spielzeit");
+  ok(E.newGame({ vorname: "A", nachname: "B", alter: 30, bgId: "buerger", diffId: "normal" }).prolog === false, "Neues Spiel startet mit Prolog-Kameraflug");
 }
 
 console.log(`\n${n - fails}/${n} Prüfungen bestanden`);

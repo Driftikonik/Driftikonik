@@ -2,6 +2,8 @@
 //  Präsidenten-Simulator · Simulations-Engine
 //  Spieleentwickler: Niyatim
 // =====================================================================
+import { extrasDaily, extrasMonthly, extraMonthItems } from "./extras.js";
+import { HUNGER_PER_DAY, motivated } from "./needs.js";
 import * as D from "./data.js";
 import { socialDay } from "./social.js";
 import { renoDaily } from "./renovation.js";
@@ -238,7 +240,7 @@ export function newGame({ vorname, nachname, alter, bgId, diffId, look, gender, 
     budget: Object.fromEntries(Object.entries(D.BUDGET).map(([k, v]) => [k, v.base])),
     city: { kasse: 6.5, hebesatz: 400, projects: {}, antraege: {} },
     market: { stocks: {} },
-    clock: 7, tutorial: { step: 0 }, laptop: { password: laptopPw, logins: 0, remember: false }, weather: { type: "klar", day: 1 }, cityEvent: null, laws: {}, votes: [], crises: [], election: { reg: null, campaign: 0, tv: false, kanzlerKandidat: false },
+    clock: 7, prolog: false, tutorial: { step: 0 }, laptop: { password: laptopPw, logins: 0, remember: false }, weather: { type: "klar", day: 1 }, cityEvent: null, laws: {}, votes: [], crises: [], election: { reg: null, campaign: 0, tv: false, kanzlerKandidat: false },
     pending: [], alerts: [], log: [], mail: [], news: [], hist: [], live: [], bills: [], akten: [], tasks: [], tops: [], adminLog: [],
     today: {}, over: null, terms: 0, victory: false, opts: { autoEat: true }, startedAt: Date.now(),
   };
@@ -476,6 +478,7 @@ export function monthItems(g, p, final = false) {
   const w = wealth(g, p);
   if (lawActive(g, "vermoegen") && w > 2e6) items.push({ label: "Vermögensteuer", amount: -Math.round(((w - 2e6) * 0.01) / 12) });
   if (p.therapie?.status === "aktiv") items.push({ label: "Psychotherapie (Krankenkasse)", amount: 0, hint: "übernommen" });
+  items.push(...extraMonthItems(g, p));
   return items;
 }
 export function expectedBills(g, p) {
@@ -1480,6 +1483,7 @@ function cityTick(g) {
 function monthly(g) {
   const p = g.player;
   const m = dateOf(g.day).getMonth();
+  extrasMonthly(g);
   const items = monthItems(g, p, true);
   let sum = 0;
   for (const it of items) sum += it.amount;
@@ -1631,7 +1635,9 @@ function dailyPlayer(g) {
   }
   // Hunger
   if (p.rank >= 8) p.hunger = Math.max(p.hunger - 10, 72);
-  else p.hunger = clamp(p.hunger - 38 * Df.hunger);
+  // Kinder bei den Eltern bekommen Frühstück und Abendbrot
+  else if ((p.alter ?? 30) < 18 && p.housing === "eltern") p.hunger = Math.max(p.hunger - 14, 70);
+  else p.hunger = clamp(p.hunger - HUNGER_PER_DAY * Df.hunger);
   let eaten = 0;
   while (g.opts.autoEat && p.hunger < 55 && p.vorrat > 0 && eaten < 2) {
     p.vorrat--;
@@ -1652,6 +1658,8 @@ function dailyPlayer(g) {
   let reg = H.regen - Math.max(0, p.stress - 60) * 0.5 - (p.health < 35 ? 15 : 0) - (p.kinder ? 8 : 0) - (p.psyche < 25 ? 15 : 0) - hungerPen + (p.gym ? 3 : 0);
   if (lawActive(g, "viertage") && p.rank >= 2 && p.rank <= 5) reg += 6;
   if (p.hidden.sucht > 30) reg -= 10;
+  // Motivationsbonus: wer gut drauf ist, schläft erholsamer
+  if (motivated(p)) reg += 6;
   p.energie = clamp(Math.round(reg));
   // Stress
   let st = D.RANK_STRESS[p.rank] + (H.stressDay || 0) - 2.2;
@@ -2794,6 +2802,7 @@ export function endDay(g) {
   networkDaily(g);
   weatherDaily(g);
   dynastyDaily(g);
+  extrasDaily(g);
   for (const b of g.bots) botDay(g, b);
   nationDaily(g);
   if (p.rank === 3) refillAkten(g);

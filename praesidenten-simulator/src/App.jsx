@@ -38,6 +38,9 @@ const round1 = (v) => Math.round(v * 100) / 100;
 import { mainMission, dailyGoals, focusObjective, openGoal } from "./missions.js";
 import { lifeStatus, ageUp } from "./life.js";
 import { ShopPanel } from "./game/ShopPanel.jsx";
+import * as LY from "./world/layout.js";
+import { FahrschuleModal, TheoryExam, DriveOverlay } from "./screens/Fahrschule.jsx";
+import { finishDrive, INSTRUCTOR, examSheet, CLASSES as FS_CLASSES } from "./fahrschule.js";
 import { BgForm } from "./screens/BgForm.jsx";
 import { PendingModal, AlertOverlay } from "./screens/Overlays.jsx";
 import { AdminLogin, adminSession } from "./admin/AdminLogin.jsx";
@@ -144,6 +147,9 @@ export default function App({ initial }) {
   const [autohaus, setAutohaus] = useState(false);
   const [talk, setTalk] = useState(null);
   const [shop, setShop] = useState(null);
+  const [fahr, setFahr] = useState(false);
+  const [theory, setTheory] = useState(null);
+  const [drive, setDrive] = useState(null);
   const [press, setPress] = useState(false);
   const [rally, setRally] = useState(false);
   const [dynasty, setDynasty] = useState(null);
@@ -196,6 +202,7 @@ export default function App({ initial }) {
   if (store.get("praesim-test")) {
     window.__praesimRun = run;
     window.__praesimNet = net;
+    window.__praesimExam = (cls) => examSheet(cls).map((q) => q.ok);
   }
   const act = useCallback(
     (id, arg, miniScore) => {
@@ -455,7 +462,50 @@ export default function App({ initial }) {
     toast({ msg: "Admin abgemeldet.", tone: "neutral" });
   };
 
-  const ctx = { g, run, act, info, toast, sfx, settings, setSettings, openForm: () => ((g?.player.alter ?? 30) < 18 ? toast({ title: "Erst ab 18", msg: "Bürgergeld beantragen kann man erst als Volljährige/r. Bis dahin sorgen deine Eltern für dich.", tone: "neutral" }) : setFormOpen(true)), openLetter: setLetter, setTab, sub, setSub, openAdmin, saveNow, lastSave, nextDay, checkNight, openLaptop: () => setLaptopOpen(true), startMini, openReno: (focus) => setReno({ focus: focus || null }), openAutohaus: () => setAutohaus(true), openTalk: (who) => setTalk(who), openShop: (kind) => setShop(kind), openPress: () => setPress(true), openRally: () => setRally(true), openDynasty: (item) => setDynasty(item), openLive: () => (adminSession.active() ? (setAdmin(false), setLive(true)) : setAdminLogin(true)) };
+  // ---------------- Fahrschule: Fahrstunde/Prüfung in der 3D-Stadt ----------------
+  const startDrive = (cls, exam) => {
+    setFahr(false);
+    setPhone((ph) => ({ ...ph, open: false }));
+    setTimeout(() => {
+      const W = window.__praesimWorld;
+      if (!W) return toast({ msg: "Die 3D-Stadt lädt noch – gleich noch einmal versuchen.", tone: "bad" });
+      if (W.mode === "interior") W.exit();
+      if (!W.startDrive(cls, exam)) toast({ msg: "Fahrstunde gerade nicht möglich.", tone: "bad" });
+    }, 150);
+  };
+  const onLesson = (e) => {
+    const voice = voiceFor(INSTRUCTOR);
+    if (e.type === "start") {
+      setDrive({ cls: e.cls, exam: e.exam, text: e.text, idx: 0, total: e.total, faults: [], last: null });
+      say((e.exam ? "Willkommen zur praktischen Prüfung. Fahren Sie bitte so, wie Sie es gelernt haben. " : "Hallo, ich bin Petra Schwarz, Ihre Fahrlehrerin. Anschnallen, Spiegel einstellen, und los geht's. ") + e.text, voice);
+    } else if (e.type === "step") {
+      setDrive((d) => d && { ...d, idx: e.idx, text: e.text });
+      say(e.text, voice);
+      playSfx("tap");
+    } else if (e.type === "fault") {
+      const f = { text: e.text, serious: e.serious };
+      setDrive((d) => d && { ...d, faults: [...d.faults, f], last: f });
+      say(e.serious ? `Stopp! ${e.text}. Das ist ein schwerer Fehler.` : `Achtung: ${e.text}.`, voice);
+      playSfx("fail");
+    } else if (e.type === "end") {
+      setDrive(null);
+      const res = e.result;
+      const r = run((d) => finishDrive(d, res.cls, res.exam, res));
+      if (!r || r.error) return r?.error && toast({ msg: r.error, tone: "bad" });
+      const name = FS_CLASSES[res.cls].name;
+      if (r.exam) {
+        const txt = r.passed ? `Herzlichen Glückwunsch, Sie haben bestanden! Hier ist Ihr Führerschein ${name}.` : res.completed ? `Leider nicht bestanden: ${r.serious} schwere und ${r.minor} leichte Fehler.` : "Die Prüfung wurde abgebrochen und gilt als nicht bestanden.";
+        say(txt, voice);
+        toast({ title: r.passed ? `Führerschein ${name}!` : "Prüfung nicht bestanden", msg: txt, tone: r.passed ? "good" : "bad", ms: 5200 });
+        playSfx(r.passed ? "levelup" : "fail");
+      } else {
+        const txt = res.completed ? `Gut gemacht! Fahrstunde ${r.stunden} geschafft${r.serious + r.minor ? `, aber achten Sie auf ${r.serious + r.minor} Fehler` : ""}.` : "Fahrstunde abgebrochen – sie zählt leider nicht.";
+        say(txt, voice);
+        toast({ title: "Fahrstunde beendet", msg: txt, tone: res.completed ? "good" : "neutral", ms: 4200 });
+      }
+    }
+  };
+  const ctx = { g, run, act, openFahrschule: () => setFahr(true), openTheory: (cls) => setTheory(cls), startDrive, onLesson, info, toast, sfx, settings, setSettings, openForm: () => ((g?.player.alter ?? 30) < 18 ? toast({ title: "Erst ab 18", msg: "Bürgergeld beantragen kann man erst als Volljährige/r. Bis dahin sorgen deine Eltern für dich.", tone: "neutral" }) : setFormOpen(true)), openLetter: setLetter, setTab, sub, setSub, openAdmin, saveNow, lastSave, nextDay, checkNight, openLaptop: () => setLaptopOpen(true), startMini, openReno: (focus) => setReno({ focus: focus || null }), openAutohaus: () => setAutohaus(true), openTalk: (who) => setTalk(who), openShop: (kind) => setShop(kind), openPress: () => setPress(true), openRally: () => setRally(true), openDynasty: (item) => setDynasty(item), openLive: () => (adminSession.active() ? (setAdmin(false), setLive(true)) : setAdminLogin(true)) };
 
   // Missionen
   const mission = useMemo(() => (g ? mainMission(g) : null), [g]);
@@ -484,6 +534,27 @@ export default function App({ initial }) {
   // Während des Tutorials (Passwort → Zuhause → Laptop) zeigt die Lichtsäule auf den Laptop
   const tutStep = g?.tutorial && !g.tutorial.done ? g.tutorial.step || 0 : -1;
   const focus = useMemo(() => (tutStep >= 5 && tutStep <= 7 ? { id: "tut-laptop", kind: "main", text: "Laptop zu Hause entsperren", target: "home", point: "laptop" } : focusBase), [tutStep, focusBase]);
+  // Gesprochene Tipps: neues Ziel (mit Wegbeschreibung) und Hinweise bei Erschöpfung/Hunger
+  const tipRef = useRef({ id: null, t: 0, low: -1 });
+  useEffect(() => {
+    if (screen !== "game" || !focus || loading) return;
+    const T = tipRef.current;
+    if (T.id === focus.id) return;
+    const first = T.id == null;
+    T.id = focus.id;
+    if (first || Date.now() - T.t < 15000 || settings.speech === false) return;
+    T.t = Date.now();
+    const where = focus.target && LY.byId[focus.target]?.name;
+    say(`Tipp: ${focus.text}${where ? `. Der goldene Pfeil führt dich zu: ${where}.` : "."}`, "sprecher", { queue: true });
+  }, [focus?.id, screen, loading]);
+  useEffect(() => {
+    if (!g || screen !== "game" || loading || settings.speech === false) return;
+    const P = g.player;
+    if ((P.energie < 22 || P.hunger < 25) && tipRef.current.low !== g.day) {
+      tipRef.current.low = g.day;
+      say(P.hunger < 25 ? "Tipp: Dein Magen knurrt. Ein belegtes Brötchen an der Bäckerei, eine Brezel am Kiosk oder ein Riegel aus dem Automaten an der Haltestelle helfen sofort." : "Tipp: Du bist erschöpft. Ein Kaffee aus dem Automaten oder ein Nickerchen auf einer Bank im Park gibt dir neue Energie.", "sprecher", { queue: true });
+    }
+  }, [g?.player?.energie, g?.player?.hunger, screen, loading]);
   const prevGoal = useRef(null);
   useEffect(() => {
     if (!mission || screen !== "game") return;
@@ -692,6 +763,9 @@ export default function App({ initial }) {
       {!admin && <AutohausPanel open={autohaus} onClose={() => setAutohaus(false)} />}
       {!admin && talk && <TalkPanel who={talk} onClose={() => setTalk(null)} />}
       {!admin && shop && <ShopPanel shop={shop} onClose={() => setShop(null)} />}
+      {!admin && <FahrschuleModal open={fahr} onClose={() => setFahr(false)} />}
+      {!admin && theory && <TheoryExam cls={theory} onClose={() => setTheory(null)} />}
+      {!admin && drive && !phone.open && <DriveOverlay drive={drive} onAbort={() => window.__praesimWorld?.endLesson(false)} />}
       {!admin && <PressPanel open={press} onClose={() => setPress(false)} />}
       {!admin && <RallyPanel open={rally} onClose={() => setRally(false)} />}
       {g.alerts.length > 0 && !loading && <AlertOverlay alert={g.alerts[0]} />}

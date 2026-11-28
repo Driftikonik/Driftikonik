@@ -6,6 +6,7 @@
 // =====================================================================
 import { fx, addMail, log, moveTo } from "./engine.js";
 import { round2 } from "./util.js";
+import { renoDiscount } from "./extras.js";
 
 export const RENO_TASKS = {
   strom: { name: "Elektrik erneuern", icon: "zap", game: "kabel", material: 420, hours: 3, energie: 22, worker: { name: "Elektro Brandt GmbH", cost: 2800, days: 2 }, tip: "Zuerst: Ohne Strom kein Licht und kein Werkzeug." },
@@ -60,8 +61,10 @@ export function renoDIY(g, task, score) {
   const out = [];
   if (!r.material[task]) {
     // Baumaterial-Gutschrift (z. B. Konjunkturpaket der Admins) wird zuerst verbraucht
-    const credit = Math.min(p.flags.baumaterial || 0, T.material);
-    const cost = T.material - credit;
+    // Handwerker-Talente senken die Materialkosten (bis 40 %)
+    const mat = Math.round(T.material * (1 - renoDiscount(p)));
+    const credit = Math.min(p.flags.baumaterial || 0, mat);
+    const cost = mat - credit;
     if (cost > 0 && p.money - cost < -500) return { error: `Material kostet ${cost} € – nicht genug Geld` };
     if (credit) p.flags.baumaterial = round2(p.flags.baumaterial - credit);
     if (cost) fx(p, { geld: -cost }, out, g);

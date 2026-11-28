@@ -5,7 +5,7 @@
 //  Für Multiplayer vorbereitet: upsertRemote / remoteState / removeRemote.
 //  Spieleentwickler: Niyatim
 // =====================================================================
-import { Scene, PerspectiveCamera, WebGLRenderer, Color, FogExp2, HemisphereLight, DirectionalLight, PCFSoftShadowMap, PCFShadowMap, SRGBColorSpace, ACESFilmicToneMapping, Vector3, Group, Mesh, CylinderGeometry, ConeGeometry, MeshBasicMaterial, AdditiveBlending, DoubleSide } from "three";
+import { Scene, PerspectiveCamera, WebGLRenderer, Color, FogExp2, HemisphereLight, DirectionalLight, PCFSoftShadowMap, PCFShadowMap, SRGBColorSpace, ACESFilmicToneMapping, Vector3, Group, Mesh, CylinderGeometry, ConeGeometry, MeshBasicMaterial, AdditiveBlending, DoubleSide, RingGeometry, MeshStandardMaterial } from "three";
 import { setMaterialTier } from "./materials.js";
 import { SkyEnvironment, PostFX, roomEnvironment } from "./render.js";
 import * as L from "./layout.js";
@@ -17,7 +17,8 @@ import { makeHumanoid, animateHumanoid, disposeHumanoid, lookFor } from "./chara
 import { buildInterior, HAS_INTERIOR } from "./interiors.js";
 import { hash, rng } from "./textures.js";
 import { CityFX } from "./fx3d.js";
-import { makeCar, makeBike, flashLights } from "./vehicles.js";
+import { makeCar, makeBike, flashLights, makeSchoolVehicle } from "./vehicles.js";
+import { CLASSES, ROUTES, instruction } from "../fahrschule.js";
 
 export const QUALITY = {
   hoch: { pr: 2, shadows: true, shadowSize: 4096, cars: 14, trees: 160, crowd: 14, aa: true, tex: 512, post: true, env: true, ao: true },
@@ -363,8 +364,28 @@ export class CityWorld {
     beam.renderOrder = 5;
     this.wpArrow = new Mesh(this.wpArrowGeo, this.wpArrowMat);
     this.wpArrow.rotation.x = Math.PI;
+    // leuchtender Zielkreis am Boden
+    this.wpRingMat = new MeshBasicMaterial({ color: "#ffd36b", transparent: true, opacity: 0.55, depthWrite: false, blending: AdditiveBlending, side: DoubleSide, fog: false });
+    this.wpRing = new Mesh(new RingGeometry(1.5, 2.05, 40), this.wpRingMat);
+    this.wpRing.rotation.x = -Math.PI / 2;
+    this.wpRing.position.y = 0.06;
+    this.wpRing.renderOrder = 4;
     this.wpGroup = new Group();
-    this.wpGroup.add(beam, this.wpArrow);
+    this.wpGroup.add(beam, this.wpArrow, this.wpRing);
+    // goldener 3D-Navigationspfeil über der eigenen Figur, zeigt zum Ziel
+    const navMat = new MeshStandardMaterial({ color: "#f4c84a", emissive: "#a8741a", emissiveIntensity: 0.9, metalness: 0.65, roughness: 0.28 });
+    const head = new Mesh(new ConeGeometry(0.34, 0.62, 18), navMat);
+    head.rotation.x = Math.PI / 2;
+    head.position.z = 0.5;
+    const shaft = new Mesh(new CylinderGeometry(0.11, 0.11, 0.62, 12), navMat);
+    shaft.rotation.x = Math.PI / 2;
+    shaft.position.z = -0.08;
+    this.navArrow = new Group();
+    this.navArrow.add(head, shaft);
+    this.navArrow.scale.setScalar(1.3);
+    this.navArrow.visible = false;
+    this.navArrowMat = navMat;
+    this.scene.add(this.navArrow);
     this.wpGroup.visible = false;
     this.scene.add(this.wpGroup);
     this.wp = null;
@@ -410,6 +431,21 @@ export class CityWorld {
       this.wpArrow.position.y = 5.2 + Math.sin(t * 3) * 0.45;
       this.wpArrow.rotation.y = t * 1.6;
       this.wpBeamMat.opacity = 0.16 + Math.sin(t * 2.2) * 0.05;
+      const k = 1 + ((t * 0.8) % 1) * 0.35;
+      this.wpRing.scale.set(k, k, 1);
+      this.wpRingMat.opacity = 0.6 * (1 - ((t * 0.8) % 1) * 0.7);
+    }
+    // Navigationspfeil über dem Kopf (bzw. über dem Auto) in Zielrichtung
+    if (this.navArrow) {
+      const info = this.wp && this.mode === "city" && !this.fly && !this.lesson ? this.waypointInfo() : null;
+      const show = !!info && info.dist > 6;
+      this.navArrow.visible = show;
+      if (show) {
+        const p = this.player.position;
+        const d = L.door(L.byId[this.wp.target]);
+        this.navArrow.position.set(p.x, (this.driving ? 3.1 : 2.45 * (this.player.scale?.y || 1)) + Math.sin(t * 3.2) * 0.08, p.z);
+        this.navArrow.rotation.y = Math.atan2(d.x - p.x, d.z - p.z);
+      }
     }
     if (this.iArrow?.visible) {
       this.iArrow.position.y = 2.3 + Math.sin(t * 3) * 0.2;
@@ -565,6 +601,8 @@ export class CityWorld {
   }
   exitCar() {
     if (!this.driving) return;
+    // Aussteigen während Fahrstunde/Prüfung = Abbruch
+    if (this.lesson) return this.endLesson(false);
     const c = this.car;
     this.driving = false;
     c.speed = 0;
@@ -585,8 +623,109 @@ export class CityWorld {
     this.dist = 9;
     this.pitch = 0.42;
   }
+  // ---------------- Fahrschule: Fahrstunde und Praxisprüfung ----------------
+  startDrive(cls, exam = false) {
+    const C = CLASSES[cls];
+    if (!C || !this.player || this.mode !== "city" || this.showcase || this.lesson) return false;
+    if (this.driving) this.exitCar();
+    this.savedCar = this.car;
+    const mesh = makeSchoolVehicle(C.model, this.q.shadows);
+    const S = ROUTES.start;
+    const car = { spec: { id: "fahrschule", style: C.model, color: "#ffffff", speed: C.speed, accel: C.accel }, mesh, x: S.x, z: S.z, ry: S.ry, speed: 0, odo: 0, trail: [], escort: [] };
+    this.scene.add(mesh);
+    this.car = car;
+    this.resetTrail();
+    this.placeCar();
+    this.driving = true;
+    this.player.visible = false;
+    this.dist = C.model === "bus" || C.model === "lkw" ? 16 : C.model === "pkw" ? 10.5 : 7.5;
+    this.pitch = 0.34;
+    this.yaw = car.ry + Math.PI;
+    const route = exam ? ROUTES.exam : ROUTES.lesson;
+    this.lesson = { cls, exam, route, idx: 0, faults: [], speedT: 0, inCross: null, t0: this.time, hitT: -99, pedT: -99 };
+    // goldener Ring am nächsten Kontrollpunkt
+    const ring = new Mesh(new CylinderGeometry(3.2, 3.2, 3, 32, 1, true), new MeshBasicMaterial({ color: "#e7c463", transparent: true, opacity: 0.35, depthWrite: false, side: DoubleSide, blending: AdditiveBlending }));
+    ring.position.set(route[0][0], 1.5, route[0][1]);
+    this.scene.add(ring);
+    this.lessonMark = ring;
+    this.onLesson?.({ type: "start", cls, exam, total: route.length, text: instruction(route, 0) });
+    return true;
+  }
+  lessonFault(text, serious) {
+    const Ls = this.lesson;
+    Ls.faults.push({ text, serious, t: Math.round(this.time - Ls.t0) });
+    this.onLesson?.({ type: "fault", text, serious, faults: Ls.faults.length });
+  }
+  updateLesson(dt) {
+    const Ls = this.lesson;
+    const c = this.car;
+    if (!Ls || !c) return;
+    const cp = Ls.route[Ls.idx];
+    if (cp && Math.hypot(c.x - cp[0], c.z - cp[1]) < 6.5) {
+      Ls.idx++;
+      if (Ls.idx >= Ls.route.length) return this.endLesson(true);
+      const n = Ls.route[Ls.idx];
+      this.lessonMark.position.set(n[0], 1.5, n[1]);
+      this.onLesson?.({ type: "step", idx: Ls.idx, total: Ls.route.length, text: instruction(Ls.route, Ls.idx) });
+    }
+    // rote Ampel: beim Einfahren in die Kreuzung
+    const k = L.CROSSINGS.find((q) => Math.abs(c.x - q.x) < L.ROAD_W / 2 + 0.5 && Math.abs(c.z - q.z) < L.ROAD_W / 2 + 0.5);
+    if (k && Ls.inCross !== k) {
+      Ls.inCross = k;
+      const axis = Math.abs(Math.sin(c.ry)) > 0.7 ? "x" : "z";
+      if (L.lightState(axis, this.time) === "red" && Math.abs(c.speed) > 2.5) this.lessonFault("Rote Ampel überfahren", true);
+    } else if (!k) Ls.inCross = null;
+    // Tempo 50 innerorts (5 km/h Toleranz)
+    const kmh = Math.abs(c.speed) * 3.6;
+    if (kmh > 55) {
+      Ls.speedT += dt;
+      if (Ls.speedT > 1.5) {
+        this.lessonFault(`Zu schnell: ${Math.round(kmh)} km/h statt 50`, false);
+        Ls.speedT = -5;
+      }
+    } else if (Ls.speedT > 0) Ls.speedT = 0;
+    else Ls.speedT = Math.min(0, Ls.speedT + dt);
+    // Zusammenstöße und gefährdete Fußgänger
+    if (c.lastHit && c.lastHit !== "ped" && this.time - Ls.hitT > 2.5) {
+      Ls.hitT = this.time;
+      this.lessonFault("Zusammenstoß", true);
+    }
+    if (c.lastHit === "ped" && this.time - Ls.pedT > 4) {
+      Ls.pedT = this.time;
+      this.lessonFault("Fußgänger zu spät bemerkt", false);
+    }
+    if (Ls.exam && this.time - Ls.t0 > 300) this.endLesson(false);
+  }
+  endLesson(completed) {
+    const Ls = this.lesson;
+    if (!Ls) return null;
+    this.lesson = null;
+    const c = this.car;
+    if (this.lessonMark) {
+      this.scene.remove(this.lessonMark);
+      this.lessonMark.geometry.dispose();
+      this.lessonMark.material.dispose();
+      this.lessonMark = null;
+    }
+    // Fahrschulfahrzeug weg, eigenes Auto wieder zuweisen, Figur neben das Fahrzeug
+    this.driving = false;
+    const s = Math.sin(c.ry), co = Math.cos(c.ry);
+    const w = (c.mesh.userData.wid || 0.9) + 1;
+    this.player.position.set(c.x - co * w, 0, c.z + s * w);
+    this.player.rotation.y = c.ry;
+    this.player.visible = !this.ghostHidden;
+    this.scene.remove(c.mesh);
+    disposeTree(c.mesh);
+    this.car = this.savedCar || null;
+    this.savedCar = null;
+    this.dist = 9;
+    this.pitch = 0.42;
+    const result = { cls: Ls.cls, exam: Ls.exam, completed, faults: Ls.faults, time: Math.round(this.time - Ls.t0) };
+    this.onLesson?.({ type: "end", result });
+    return result;
+  }
   parkHome() {
-    if (!this.car) return;
+    if (!this.car || this.lesson) return;
     const was = this.driving;
     Object.assign(this.car, { x: L.HOME_PARK.x, z: L.HOME_PARK.z, ry: L.HOME_PARK.ry, speed: 0 });
     this.resetTrail();
@@ -594,7 +733,8 @@ export class CityWorld {
     if (was) this.exitCar();
   }
   carPose() {
-    const c = this.car;
+    // während der Fahrstunde zählt das eigene (geparkte) Auto
+    const c = this.lesson ? this.savedCar : this.car;
     return c ? { x: Math.round(c.x * 100) / 100, z: Math.round(c.z * 100) / 100, ry: Math.round(c.ry * 100) / 100 } : null;
   }
   carBlocked(x, z, ry) {
@@ -642,7 +782,7 @@ export class CityWorld {
       c.z = nz;
       c.ry = nry;
       c.odo += d;
-      this.carKm += d / 1000;
+      if (!this.lesson) this.carKm += d / 1000;
       const last = c.trail[c.trail.length - 1];
       if (c.odo - last.s > 0.5) {
         c.trail.push({ x: c.x, z: c.z, ry: c.ry, s: c.odo });
@@ -784,6 +924,7 @@ export class CityWorld {
     this.moving = !this.driving && len > 0.08;
     this.running = !!(input.run || input.jrun);
     if (this.driving) this.updateCar(dt, input);
+    if (this.lesson) this.updateLesson(dt);
     else if (this.moving) {
       this.player.userData.sit = false;
       const sp = (this.running ? RUN : WALK) * (inside ? 0.7 : 1) * Math.min(1, len) * dt;
@@ -840,7 +981,49 @@ export class CityWorld {
   snapCamera() {
     this.camSnap = true;
   }
+  // Prolog: Kameraflug über Kesselbach, endet hinter der eigenen Figur
+  startFlyover(dur = 11) {
+    if (this.showcase || !this.player) return false;
+    this.fly = { t: 0, dur, a0: Math.atan2(this.player.position.z, this.player.position.x) + 2.2 };
+    return true;
+  }
+  skipFlyover() {
+    if (!this.fly) return;
+    this.fly.t = this.fly.dur;
+  }
+  updateFly(dt) {
+    const F = this.fly;
+    F.t += dt;
+    const u = Math.min(1, F.t / F.dur);
+    const p = this.player.position;
+    const orbit = (v) => {
+      const a = F.a0 + v * 2.6;
+      const r = 92 - v * 34;
+      return new Vector3(Math.cos(a) * r, 54 - v * 22, Math.sin(a) * r);
+    };
+    const cut = 0.7;
+    if (u < cut) {
+      this.camera.position.copy(orbit(u));
+      this.camera.lookAt(p.x * u * 0.6, 3, p.z * u * 0.6);
+    } else {
+      const v = (u - cut) / (1 - cut);
+      const e = v * v * (3 - 2 * v);
+      const a = orbit(cut);
+      const dir = new Vector3(Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), Math.cos(this.yaw) * Math.cos(this.pitch));
+      const b = new Vector3(p.x + dir.x * this.dist, 1.45 + dir.y * this.dist, p.z + dir.z * this.dist);
+      this.camera.position.lerpVectors(a, b, e);
+      const la = new Vector3(p.x * cut * 0.6, 3, p.z * cut * 0.6).lerp(new Vector3(p.x, 1.45, p.z), e);
+      this.camera.lookAt(la);
+    }
+    if (u >= 1) {
+      this.fly = null;
+      this.camSnap = true;
+      this.camDist = this.dist;
+      this.onFlyEnd?.();
+    }
+  }
   updateCamera(dt) {
+    if (this.fly && this.mode === "city") return this.updateFly(dt);
     // feste Kamera (nur für Grafik-Prüfungen)
     if (this.debugCam) {
       this.camera.position.set(...this.debugCam.pos);
@@ -1002,7 +1185,19 @@ export class CityWorld {
         }
       });
     }
-    return { mode: "city", near: car ? null : near, npc, point: null, guest: null, room: null, car, citizen, zone: L.zoneName(p.x, p.z) };
+    // Bushaltestelle (Automat, Bank, Bus) – nur wenn kein Eingang direkt davor liegt
+    let stop = null;
+    if (!(near && nd < 2.2) && !car) {
+      let sd = L.STOP_RADIUS;
+      L.BUS_STOPS.forEach((b, i) => {
+        const d = Math.hypot(b.x - p.x, b.z - p.z);
+        if (d < sd) {
+          sd = d;
+          stop = i;
+        }
+      });
+    }
+    return { mode: "city", near: car ? null : near, npc, point: null, guest: null, room: null, car, citizen, stop, zone: L.zoneName(p.x, p.z) };
   }
   roomPoint(id) {
     return this.room?.points.find((x) => x.id === id) || null;

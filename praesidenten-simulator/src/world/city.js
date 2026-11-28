@@ -864,8 +864,67 @@ export class City {
       const sign = new Mesh(new CircleGeometry(0.32, 24), new MeshBasicMaterial({ map: textTexture("H", { w: 128, h: 128, bg: "#f2c618", fg: "#13873e", size: 96, radius: 64 }), side: DoubleSide }));
       sign.position.set(-2.1, 2.75, -0.2);
       grp.add(roof, back, ad, bench, signPole, sign);
+      // Snack- und Kaffeeautomat neben dem Wartehäuschen (leuchtende Front)
+      const vend = new Group();
+      vend.position.set(2.55, 0, 0.42);
+      const body = new Mesh(new BoxGeometry(0.95, 1.9, 0.72), paint("#b3262a"));
+      body.position.y = 0.95;
+      body.castShadow = this.q.shadows;
+      const front = new Mesh(new PlaneGeometry(0.74, 1.3), new MeshBasicMaterial({ map: textTexture("SNACKS", { w: 128, h: 224, bg: "#1d2633", fg: "#ffe27a", size: 30 }) }));
+      front.position.set(-0.04, 1.12, -0.365);
+      front.rotation.y = Math.PI;
+      const slot = new Mesh(new BoxGeometry(0.5, 0.16, 0.05), lam("#14171c"));
+      slot.position.set(0, 0.3, -0.37);
+      vend.add(body, front, slot);
+      grp.add(vend);
+      const wx = b.x + (f > 0 ? -2.55 : 2.55), wz = b.z + (f > 0 ? -0.42 : 0.42) + 0.12;
+      this.colliders.push({ id: "automat", h: 1.9, minX: wx - 0.5, maxX: wx + 0.5, minZ: wz - 0.4, maxZ: wz + 0.4 });
       this.group.add(grp);
     }
+    this.buildBakery();
+  }
+  // Bäckerei-Stand „Kesselkorn“ auf dem Marktplatz (Theke Richtung Platz)
+  buildBakery() {
+    const B = L.byId.baeckerei;
+    if (!B) return;
+    const grp = new Group();
+    grp.position.set(B.x + 2.8, 0, B.z);
+    grp.rotation.y = -Math.PI / 2; // Front zeigt nach -x
+    const counter = new Mesh(new BoxGeometry(3.4, 1.05, 1.1), surface("#b98a5a", { roughness: 0.7 }));
+    counter.position.set(0, 0.53, 0);
+    counter.castShadow = counter.receiveShadow = this.q.shadows;
+    const top = new Mesh(new BoxGeometry(3.5, 0.06, 1.2), surface("#efe6d6", { roughness: 0.5 }));
+    top.position.set(0, 1.08, 0);
+    const glassBox = new Mesh(new BoxGeometry(2.6, 0.42, 0.7), glass("#cfe6f2", { opacity: 0.35 }));
+    glassBox.position.set(0, 1.32, 0.05);
+    grp.add(counter, top, glassBox);
+    // Brote und Brezeln in der Auslage
+    const bread = lam("#b5763a");
+    for (let i = 0; i < 6; i++) {
+      const loaf = new Mesh(new SphereGeometry(0.13, 10, 8), bread);
+      loaf.scale.set(1.5, 0.75, 1);
+      loaf.position.set(-1.0 + i * 0.4, 1.2, 0.05);
+      grp.add(loaf);
+    }
+    for (const x of [-1.65, 1.65]) {
+      const post = new Mesh(new CylinderGeometry(0.05, 0.05, 2.6, 8), metal("#6d7480"));
+      post.position.set(x, 1.3, 0.55);
+      grp.add(post);
+    }
+    // gestreifte Markise
+    for (let i = 0; i < 8; i++) {
+      const st = new Mesh(new BoxGeometry(0.44, 0.04, 1.6), lam(i % 2 ? "#f3efe6" : "#c0392b"));
+      st.position.set(-1.54 + i * 0.44, 2.62, -0.05);
+      st.rotation.x = 0.18;
+      st.castShadow = this.q.shadows;
+      grp.add(st);
+    }
+    const sign = new Mesh(new PlaneGeometry(2.6, 0.5), new MeshBasicMaterial({ map: textTexture("BÄCKEREI KESSELKORN", { w: 512, h: 96, bg: "#5a3a1e", fg: "#ffe2a8", size: 44 }) }));
+    sign.position.set(0, 2.95, -0.86);
+    sign.rotation.y = Math.PI;
+    grp.add(sign);
+    this.group.add(grp);
+    this.colliders.push({ id: "baeckerei", h: 1.2, minX: B.x + 2.1, maxX: B.x + 3.5, minZ: B.z - 1.8, maxZ: B.z + 1.8 });
   }
   buildBins() {
     const pts = [];

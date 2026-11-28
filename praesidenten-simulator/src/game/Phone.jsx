@@ -44,6 +44,7 @@ function appList(g) {
     { id: "post", label: "Post", icon: "mail", color: "#79a3f3", tab: "post", badge: g.mail.filter((m) => !m.read).length },
     { id: "netzwerk", label: "Netzwerk", icon: "share", color: "#c08a3e", tab: "netzwerk", badge: g.pending.filter((x) => x.ev === "netz_gefallen").length },
     { id: "garage", label: "Garage", icon: "car", color: "#5d7f9e", tab: "garage" },
+    { id: "fahrschule", label: "Fahrschule", icon: "steer", color: "#e7a33c", tab: "leben", sub: "fahrschule" },
     { id: "familie", label: "Familie", icon: "crown", color: "#b56fd1", tab: "familie" },
     { id: "online", label: "Online", icon: "wifi", color: "#2fa0c8", tab: "online" },
     { id: "support", label: "Support", icon: "chat", color: "#7a8699", tab: "support" },

@@ -6,6 +6,9 @@ import * as D from "./data.js";
 import { newReno } from "./renovation.js";
 import { lifeMark, eduN, EDU, FAECHER, isChild } from "./life.js";
 import { DATE_SPOTS as DATE_SPOTS_A, canRomance as canRomanceA } from "./romance.js";
+import { PAUSE, energyCost, travelCost } from "./needs.js";
+import { inJail, wearing, handwerkerAuftrag, vipParty, petCare, ausschussAussagen, geheimdienst } from "./extras.js";
+import * as LY from "./world/layout.js";
 import { JOB, jobReq, newJob, jobTitle, jobBrutto, jobSalary, jobLabel, currentJob, promoStatus, clampRel, LEVEL_PAY } from "./jobs.js";
 import { rnd, rint, chance, pick, clamp, round2, uid, fmtEUR, fmtDay, fmtDate, weekday, isWeekend, nextWeekday } from "./util.js";
 import {
@@ -23,6 +26,7 @@ const LIFE_HOOK = { akt: "akt", partner_date: "beziehung", familie_besuch: "bezi
 export const ACTIONS = A;
 
 const today = (g, k) => !!g.today[k];
+const JAIL_OK = new Set(["essen", "akt", "familie_anruf", "bill_pay", "lastschrift"]);
 const mark = (g, k) => (g.today[k] = true);
 const streik = (g) => (crisisActive(g, "streik") ? 5 : 0) - (lawActive(g, "ticket") ? 3 : 0);
 
@@ -47,8 +51,9 @@ export function canDo(g, id, arg) {
   if (a.minRank != null && p.rank < a.minRank) return `Ab Rang ${D.RANKS[a.minRank].name}`;
   if (a.maxRank != null && p.rank > a.maxRank) return "In deinem Rang nicht mehr möglich";
   if (a.ranks && !a.ranks.includes(p.rank)) return `Nur als ${a.ranks.map((r) => D.RANKS[r].name).join(" / ")}`;
+  if (inJail(g) && !JAIL_OK.has(id)) return "Du sitzt in der JVA Kesselbach (Kaution im Handy unter „Action“)";
   if (val(a.weekday, g, p, arg) && isWeekend(g.day)) return "Nur werktags (Mo–Fr)";
-  const e = val(a.energie, g, p, arg);
+  const e = energyCost(p, val(a.energie, g, p, arg));
   if (e > p.energie) return `Zu wenig Energie (${e} nötig)`;
   const c = val(a.geld, g, p, arg);
   if (c > 0 && p.money - c < -dispo(p)) return `Zu wenig Geld (${fmtEUR(c)} nötig)`;
@@ -63,7 +68,7 @@ export function actionInfo(g, id, arg) {
   const a = A[id];
   const p = g.player;
   if (!a) return null;
-  return { id, label: val(a.label, g, p, arg) || id, desc: val(a.desc, g, p, arg) || "", energie: val(a.energie, g, p, arg), geld: val(a.geld, g, p, arg), ok: canDo(g, id, arg) };
+  return { id, label: val(a.label, g, p, arg) || id, desc: val(a.desc, g, p, arg) || "", energie: energyCost(p, val(a.energie, g, p, arg)), geld: val(a.geld, g, p, arg), ok: canDo(g, id, arg) };
 }
 export function doAction(g, id, arg) {
   const ok = canDo(g, id, arg);
@@ -71,7 +76,7 @@ export function doAction(g, id, arg) {
   const a = A[id];
   const p = g.player;
   const out = [];
-  const e = val(a.energie, g, p, arg);
+  const e = energyCost(p, val(a.energie, g, p, arg));
   const c = val(a.geld, g, p, arg);
   if (e) fx(p, { energie: -e }, out, g);
   if (c) fx(p, { geld: -c }, out, g);
@@ -83,7 +88,7 @@ export function doAction(g, id, arg) {
     if (["arbeit", "karriere", "politik"].includes(a.cat) || id.startsWith("mj_")) lifeMark(g, "arbeiten");
     if (id.startsWith("mj_")) lifeMark(g, "nebenjob");
   }
-  return { msg: r.msg, tone: r.tone || "neutral", deltas: out.filter(([k, v]) => !D.HIDDEN_KEYS.includes(k) && Math.abs(v) >= 0.05), title: val(a.label, g, p, arg), sfx: r.sfx, say: r.say };
+  return { msg: r.msg, tone: r.tone || "neutral", deltas: out.filter(([k, v]) => !D.HIDDEN_KEYS.includes(k) && Math.abs(v) >= 0.05), title: val(a.label, g, p, arg), sfx: r.sfx, say: r.say, travel: r.travel };
 }
 
 // ---------------------------------------------------------------------
@@ -1020,6 +1025,61 @@ def("pr_haushalt", {
 // Leben
 // ---------------------------------------------------------------------
 const foodPrice = (g, f) => round2(f.geld * (crisisActive(g, "duerre") && f.vorrat ? 1.3 : 1));
+// Modul 8: Aktionen an Orten in der Stadt
+const wrapX = (fn) => (g, p, arg, out) => {
+  const r = fn(g, arg);
+  if (r.error) return { msg: r.error, tone: "bad", fail: true };
+  if (r.deltas) out.push(...r.deltas);
+  return { msg: r.msg || "Erledigt.", tone: r.cleared === false || r.win === false ? "bad" : "good" };
+};
+def("gassi", { label: (g, p) => (p.pet?.kind === "hund" ? `Gassi gehen mit ${p.pet.name}` : "Gassi gehen"), cat: "leben", req: (g, p) => (p.pet?.kind === "hund" ? true : "Kein Hund"), run: wrapX((g) => petCare(g, "gassi")) });
+def("handwerker_auftrag", { label: "Handwerker-Auftrag annehmen", cat: "leben", desc: "Mit deinen Talenten (Handwerk) Geld verdienen.", req: (g, p) => (Object.values(p.skills || {}).reduce((s, v) => s + v, 0) >= 2 ? true : "Erst zwei Handwerk-Talentstufen lernen"), run: wrapX((g) => handwerkerAuftrag(g)) });
+def("vip_party", { label: "VIP-Party besuchen", cat: "leben", desc: "Dresscode: Smoking/Abendkleid oder Designer-Outfit.", run: wrapX((g) => vipParty(g)) });
+def("geheimdienst", { label: "Geheimdienst-Briefing", cat: "politik", req: (g, p) => (p.rank >= 7 ? true : "Nur mit Regierungsamt"), run: wrapX((g) => geheimdienst(g)) });
+def("ausschuss", { label: "Vor dem Untersuchungsausschuss aussagen", cat: "politik", req: (g, p) => (p.ausschuss ? true : "Kein Ausschuss"), run: wrapX((g) => ausschussAussagen(g)) });
+// Pausen unterwegs: Snackautomat, Bäckerei, Powernap auf der Bank
+def("pause", {
+  label: (g, p, id) => PAUSE[id]?.name, cat: "leben",
+  geld: (g, p, id) => PAUSE[id]?.geld || 0,
+  desc: (g, p, id) => {
+    const P = PAUSE[id];
+    if (!P) return "";
+    return Object.entries(P.eff).map(([k, v]) => `${v > 0 ? "+" : ""}${v} ${D.STAT_LABEL?.[k] || k}`).join(" · ");
+  },
+  req: (g, p, id) => {
+    const P = PAUSE[id];
+    if (!P) return "Unbekannt";
+    if (P.perDay && (g.today.naps || 0) >= P.perDay) return "Heute schon genug Nickerchen";
+    if (id === "nickerchen" && p.energie >= 92) return "Du bist hellwach";
+    if (P.eff.hunger && !P.eff.energie && p.hunger >= 96) return "Du bist satt";
+    return true;
+  },
+  run: (g, p, id, out) => {
+    const P = PAUSE[id];
+    if (P.perDay) g.today.naps = (g.today.naps || 0) + 1;
+    fx(p, P.eff, out, g);
+    return { msg: id === "nickerchen" ? "Augen zu, zwanzig Minuten durchatmen. Frisch geht es weiter." : `${P.name}. Das tut gut!`, tone: "good" };
+  },
+});
+// Schnellreise: Bus ab der Haltestelle oder Taxi; arg = { mode, to, from }
+def("reisen", {
+  label: (g, p, a) => (a?.mode === "bus" ? "Bus fahren" : "Taxi rufen") + (LY.byId[a?.to] ? ` · ${LY.byId[a.to].name}` : ""), cat: "leben",
+  geld: (g, p, a) => travelCost(a?.mode, a?.from, a?.to)?.geld || 0,
+  req: (g, p, a) => {
+    if (!a || !LY.byId[a.to]) return "Ziel unbekannt";
+    if (a.mode === "taxi" && (p.alter ?? 30) < 12) return "Allein Taxi fahren ab 12 Jahren";
+    if (a.from && Math.hypot(LY.byId[a.to].x - a.from.x, LY.byId[a.to].z - a.from.z) < 12) return "Das Ziel ist gleich um die Ecke";
+    return true;
+  },
+  run: (g, p, a) => {
+    if (a.mode === "bus") {
+      lifeMark(g, "bus");
+      p.x ||= {};
+      p.x.busTotal = (p.x.busTotal || 0) + 1;
+    }
+    return { msg: `${a.mode === "bus" ? "Mit dem Bus" : "Mit dem Taxi"} zu: ${LY.byId[a.to].name}.`, tone: "good", travel: a.to, nolog: true };
+  },
+});
 def("essen", {
   label: (g, p, id) => D.FOOD[id]?.name, cat: "leben",
   energie: (g, p, id) => D.FOOD[id]?.energie || 0,
@@ -1697,7 +1757,7 @@ def("job_bewerben", {
 });
 export function applyChance(p, j) {
   const fit = j.faecher ? (j.faecher.includes(p.edu?.fach) ? 0.18 : 0) : 0.08;
-  return clamp(0.42 + (p.bildung || 0) / 260 + (p.ansehen || 0) / 400 + fit + (p.quals?.includes("bewerbung") ? 0.1 : 0) - (p.health < 35 ? 0.1 : 0), 0.2, 0.95);
+  return clamp(0.42 + (p.bildung || 0) / 260 + (p.ansehen || 0) / 400 + fit + (p.quals?.includes("bewerbung") ? 0.1 : 0) + (wearing(p, "business") || wearing(p, "luxus") ? 0.08 : 0) - (p.health < 35 ? 0.1 : 0), 0.2, 0.95);
 }
 def("job_arbeiten", {
   label: (g, p) => (jobOf(p) ? `Arbeiten: ${jobLabel(p)}` : "Arbeiten"), cat: "beruf", energie: 24, weekday: true,

@@ -6,6 +6,7 @@
 // =====================================================================
 import { ACTIONS } from "./actions.js";
 import { weekday } from "./util.js";
+import { PAUSE, travelCost } from "./needs.js";
 
 export const DAY_START = 7;
 export const LATE = 23; // Warnung
@@ -24,6 +25,8 @@ const AKT = { joggen: 1, gym: 1.5, kino: 3, kneipe: 3, ehrenamt: 4, meditation: 
 
 export function actionHours(id, arg) {
   if (id === "essen") return ESSEN[arg] ?? 1;
+  if (id === "pause") return PAUSE[arg]?.hours ?? 0.1;
+  if (id === "reisen") return travelCost(arg?.mode, arg?.from, arg?.to)?.hours ?? 0.3;
   if (id === "akt") return AKT[arg] ?? 1.5;
   if (id === "hobby") return 1.5;
   if (BY_ID[id] != null) return BY_ID[id];

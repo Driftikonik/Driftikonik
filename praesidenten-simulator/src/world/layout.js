@@ -33,10 +33,11 @@ export const BUILDINGS = [
   { id: "bundestag", name: "Bundestag", sign: "BUNDESTAG", x: 0, z: -58, w: 30, d: 18, h: 12, color: "#e6e1d4", roof: "#9b9583", face: 1, desc: "Plenum und Gesetzgebung", actions: [["mdb_rede"], ["mdb_ausschuss"]], nav: { label: "Gesetze", tab: "staat", sub: "gesetze" } },
   { id: "ministerien", name: "Ministerien", sign: "MINISTERIEN", x: -58, z: -58, w: 16, d: 14, h: 14, color: "#a9b3bd", roof: "#55606b", face: 1, desc: "Kabinett und Ressorts", actions: [["mi_kabinett"], ["mi_bewerben"]], nav: { label: "Amtsbereich öffnen", tab: "amt" } },
   { id: "praesidialamt", name: "Präsidialamt", sign: "PRÄSIDIALAMT", x: 58, z: -58, w: 22, d: 14, h: 10, color: "#f3f0e8", roof: "#a39c88", face: 1, desc: "Sitz des Staatsoberhaupts", actions: [["pr_rede"], ["pr_staatsbesuch"]], nav: { label: "Lage der Republik", tab: "staat", sub: "lage" } },
-  { id: "autohaus", name: "Autohaus Kesselbach", sign: "AUTOHAUS", x: 58, z: 57, w: 18, d: 11, h: 6.5, color: "#dfe4ea", roof: "#3c4652", face: -1, desc: "Gebrauchtwagen bis Staatskarosse", actions: [], nav: { label: "Autohaus betreten", autohaus: true } },
-  { id: "kiosk", name: "Kiosk am Park", sign: "KIOSK", x: 22, z: 51, w: 6, d: 5, h: 3.6, color: "#d9b36a", roof: "#7a4b2a", face: -1, desc: "Zeitschriften, Snacks, Getränke, Rubbellose, Tabak", actions: [], nav: { label: "Einkaufen", shop: "kiosk" } },
+  { id: "autohaus", name: "Autohaus Kesselbach", sign: "AUTOHAUS", x: 58, z: 57, w: 18, d: 11, h: 6.5, color: "#dfe4ea", roof: "#3c4652", face: -1, desc: "Gebrauchtwagen bis Staatskarosse · Fahrschule Kesselbach", actions: [], nav: { label: "Autohaus betreten", autohaus: true }, nav2: { label: "Fahrschule", fahrschule: true } },
+  { id: "kiosk", name: "Kiosk am Park", sign: "KIOSK", x: 22, z: 51, w: 6, d: 5, h: 3.6, color: "#d9b36a", roof: "#7a4b2a", face: -1, desc: "Zeitschriften, Snacks, Getränke, Rubbellose, Tabak", actions: [["pause", "brezel"], ["pause", "cappuccino"]], nav: { label: "Einkaufen", shop: "kiosk" } },
   { id: "marktplatz", name: "Marktplatz Kesselbach", sign: null, x: -58, z: 58, spot: true, desc: "Wahlkampf-Bühne, Stadtfest, Kundgebungen", actions: [], nav: { label: "Wahlkampf-Bühne", rally: true } },
-  { id: "park", name: "Bürgerpark am Kesselsee", sign: null, x: 0, z: 47.5, spot: true, desc: "Joggen, Angeln, durchatmen", actions: [["spielen"], ["akt", "joggen"], ["hobby", "angeln"], ["hobby", "laufen"]], nav: { label: "Freizeit", tab: "leben", sub: "freizeit" } },
+  { id: "baeckerei", name: "Bäckerei-Stand Kesselkorn", sign: null, x: -51.4, z: 52.5, spot: true, desc: "Brötchen, Brezeln, Kaffee – schnelle Pause auf dem Marktplatz", actions: [["pause", "broetchen"], ["pause", "brezel"], ["pause", "cappuccino"]], nav: { label: "Pause machen", more: true } },
+  { id: "park", name: "Bürgerpark am Kesselsee", sign: null, x: 0, z: 47.5, spot: true, desc: "Joggen, Angeln, durchatmen", actions: [["spielen"], ["pause", "nickerchen"], ["akt", "joggen"], ["hobby", "angeln"], ["hobby", "laufen"]], nav: { label: "Freizeit", tab: "leben", sub: "freizeit" } },
 ];
 export const byId = Object.fromEntries(BUILDINGS.map((b) => [b.id, b]));
 
@@ -70,6 +71,9 @@ export const PLAZAS = [
   { x: -58, z: 59, w: 24, d: 18 },
   { x: -7.6, z: 27.5, w: 4.4, d: 15 },
   { x: 58, z: 47.5, w: 20, d: 5 },
+  { x: -48.6, z: 52.5, w: 7, d: 6 },
+  { x: -8.5, z: 45.6, w: 6, d: 3.4 },
+  { x: 44.5, z: 45.6, w: 6, d: 3.4 },
 ];
 export const RALLY = { x: -58, z: 64.5, crowdZ: 57 };
 
@@ -112,4 +116,8 @@ export const BUS_STOPS = [
   { x: -29.6, z: 5.25, name: "Jobcenter" },
   { x: 29.8, z: 5.25, name: "Rathaus" },
   { x: 8, z: -41.6, name: "Bundestag", face: 1 },
+  { x: -8.5, z: 45.3, name: "Bürgerpark" },
+  { x: 44.5, z: 45.3, name: "Autohaus / Kiosk" },
 ];
+// Snack- und Kaffeeautomat neben jeder Haltestelle (lokale x-Verschiebung)
+export const STOP_RADIUS = 3.2;

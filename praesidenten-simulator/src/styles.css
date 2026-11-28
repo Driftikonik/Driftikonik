@@ -1095,3 +1095,41 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 @media (orientation: landscape) and (max-height: 560px) {
   .world-game.world-touch .w-help { top: calc(132px + env(safe-area-inset-top, 0px)); left: 50%; right: auto; transform: translateX(-50%); width: min(460px, calc(100% - 520px)); min-width: 260px; font-size: 11.5px; }
 }
+
+/* ---------------- Fahrschule ---------------- */
+.theory-a { text-align: left; padding: 11px 13px; border-radius: 12px; background: var(--c-s2); border: 1px solid var(--c-line); color: var(--c-fg); font-size: 13.5px; line-height: 1.35; }
+.theory-a.on { border-color: var(--c-acc); background: color-mix(in srgb, var(--c-acc) 16%, var(--c-s2)); color: var(--c-acc); font-weight: 650; }
+.theory-wrong { padding: 7px 10px; border-radius: 10px; background: var(--c-s2); border: 1px solid var(--c-line); }
+.drive-ov { position: fixed; left: 50%; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); width: min(430px, calc(100% - 430px)); min-width: 250px; z-index: 35; padding: 9px 12px 10px; border-radius: 16px; background: rgba(12, 16, 24, 0.86); border: 1px solid rgba(231, 196, 99, 0.45); color: #f3f1ea; backdrop-filter: blur(6px); box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35); pointer-events: auto; }
+.drive-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12px; color: #e7c463; font-weight: 700; }
+.drive-who { display: flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.drive-speed { font-size: 15px; color: #fff; }
+.drive-speed.bad { color: #ff8a7a; }
+.drive-say { margin: 5px 0 6px; font-size: 14px; line-height: 1.3; font-weight: 600; }
+.drive-foot { display: flex; align-items: center; gap: 12px; font-size: 12px; color: #c9cfda; }
+.drive-foot .text-bad { color: #ff8a7a; }
+.drive-foot .text-warn { color: #ffcf6b; }
+.drive-abort { margin-left: auto; padding: 4px 10px; border-radius: 9px; border: 1px solid rgba(255, 255, 255, 0.25); color: #fff; font-weight: 650; }
+.drive-fault { margin-top: 6px; font-size: 12px; color: #ffcf6b; animation: fade 0.25s ease; }
+.drive-fault.bad { color: #ff8a7a; }
+@media (max-width: 700px) { .drive-ov { width: calc(100% - 24px); bottom: auto; top: calc(120px + env(safe-area-inset-top, 0px)); } }
+
+/* ---------------- Schnellreise, Haltestelle, Prolog ---------------- */
+.w-mini { cursor: pointer; }
+.w-stop-ico { background: #f2c618 !important; color: #13873e !important; font-weight: 900; font-size: 16px; display: grid; place-items: center; }
+.travel-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+.travel-map { position: relative; aspect-ratio: 1; border-radius: 14px; background: #3d5a36; overflow: hidden; border: 1px solid var(--c-line); }
+.tm-road { position: absolute; background: #4b5058; }
+.tm-lake { position: absolute; border-radius: 50%; background: #3f80b0; }
+.tm-stop { position: absolute; transform: translate(-50%, -50%); width: 14px; height: 14px; border-radius: 50%; background: #f2c618; color: #13873e; font-size: 9px; font-weight: 900; display: grid; place-items: center; }
+.tm-pin { position: absolute; transform: translate(-50%, -50%); width: 24px; height: 24px; border-radius: 8px; display: grid; place-items: center; background: #f3f1ea; color: #1b2230; border: 2px solid #1b2230; box-shadow: 0 2px 6px rgba(0,0,0,0.3); }
+.tm-pin.home { background: #e7c463; }
+.tm-pin:hover, .tm-pin:focus-visible { background: var(--c-acc); }
+.tm-me { position: absolute; transform: translate(-50%, -50%); width: 12px; height: 12px; border-radius: 50%; background: #ff5a4f; box-shadow: 0 0 0 3px rgba(255,90,79,0.35); }
+.travel-list { display: grid; gap: 6px; align-content: start; max-height: min(56vh, 420px); overflow: auto; }
+.travel-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 11px; background: var(--c-s2); border: 1px solid var(--c-line); color: var(--c-fg); }
+.travel-row:hover { border-color: var(--c-acc); }
+@media (max-height: 520px) { .travel-map { max-height: 62vh; } }
+@media (max-width: 560px) { .travel-grid { grid-template-columns: 1fr; } }
+.w-prolog { position: absolute; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 40; padding: 9px 16px; border-radius: 999px; background: rgba(12,16,24,0.78); color: #f3e3b0; font-weight: 700; font-size: 13px; border: 1px solid rgba(231,196,99,0.5); }
+.motiv-chip { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; padding: 1px 6px; border-radius: 999px; font-size: 10px; font-weight: 800; background: rgba(231,196,99,0.18); color: #e7c463; }

@@ -20,7 +20,10 @@ import { isOpen } from "../time.js";
 import { cityEffects, effectsKey } from "../effects.js";
 import { rallyOf } from "../rally.js";
 import { activeCar, CARS, addKm } from "../cars.js";
+import { CLASSES as FS_CLASSES } from "../fahrschule.js";
 import { citizenOf } from "../dialogs.js";
+import { TravelMap } from "../game/Travel.jsx";
+import { say } from "../speech.js";
 import { renoProgress } from "../renovation.js";
 import * as net from "../online/net.js";
 
@@ -179,6 +182,8 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
   const lossesRef = useRef([]);
   const noteRef = useRef(null);
   const [open, setOpen] = useState(false);
+  const [travel, setTravel] = useState(null);
+  const [flying, setFlying] = useState(false);
   const [fade, setFade] = useState(false);
   const [sleep, setSleep] = useState(false);
   const touch = useMemo(isTouch, []);
@@ -205,6 +210,8 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
     if (nav.sleep) return doSleep();
     if (nav.laptop) return ctx.openLaptop?.();
     if (nav.autohaus) return ctx.openAutohaus?.();
+    if (nav.fahrschule) return ctx.openFahrschule?.();
+    if (nav.more) return setOpen(true);
     if (nav.press) return ctx.openPress?.();
     if (nav.shop) return ctx.openShop?.(nav.shop);
     if (nav.reno) return ctx.openReno?.(["strom", "heizung", "waende", "boden"].includes(nav.reno) ? nav.reno : null);
@@ -278,9 +285,36 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
       } else if (h.near) enterBuilding(h.near);
       else if (h.citizen != null) talkCitizen(h.citizen);
       else if (h.npc) ctx.openTalk?.({ kind: "bot", id: h.npc });
+      else if (h.stop != null) openTravel("bus");
       else if (manual) toast({ msg: "Hier ist nichts zum Benutzen. Geh zu einer Tür, einer Person oder einem Auto.", tone: "neutral", ms: 2600 });
     } else if (h.point) usePoint(h.point);
     else if (manual && h.mode === "interior") toast({ msg: "Geh zu einem leuchtenden Ring, um etwas zu tun.", tone: "neutral", ms: 2400 });
+  };
+  // Schnellreise: Bus (an der Haltestelle) oder Taxi (über die Minikarte)
+  const openTravel = (mode) => {
+    const w = worldRef.current;
+    if (!w || w.mode !== "city" || w.driving || w.lesson) return;
+    const h = hudRef.current;
+    setTravel({ mode: mode || (h.stop != null ? "bus" : "taxi"), stop: h.stop, from: { x: w.player.position.x, z: w.player.position.z } });
+  };
+  const doTravel = (to) => {
+    const w = worldRef.current;
+    const T = travel;
+    if (!w || !T) return;
+    const r = ctx.act("reisen", { mode: T.mode, to, from: T.from });
+    if (!r || r.error) return;
+    setTravel(null);
+    const b = L.byId[to];
+    const d = L.door(b);
+    const f = b.spot ? 1 : b.face || 1;
+    setFade(true);
+    setTimeout(() => {
+      // Ankunft vor dem Eingang, Blick zum Gebäude
+      w.teleport(d.x, d.z + f * 2.6, f > 0 ? Math.PI : 0);
+      w.snapCamera();
+      setFade(false);
+      sfx?.("success");
+    }, 380);
   };
   const talkCitizen = (i) => {
     worldRef.current?.waveCitizen(i);
@@ -342,6 +376,7 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
     cv.addEventListener("webglcontextlost", onLost);
     cv.addEventListener("webglcontextrestored", onRestored);
     world.onEvent = (e) => ctxRef.current.sfx?.(e === "crash" ? "fail" : e);
+    world.onLesson = (e) => ctxRef.current.onLesson?.(e);
     world.syncBots(gRef.current.bots, gRef.current.day);
     world.setHome(gRef.current.player.housing, gRef.current.player.reno);
     world.setEffects(cityEffects(gRef.current));
@@ -386,7 +421,7 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
       if (hudT > 0.15) {
         hudT = 0;
         const n = { ...world.nearby(), clock: fmtClock(world.hours) };
-        setHud((prev) => (prev.mode === n.mode && prev.near === n.near && prev.npc === n.npc && prev.point === n.point && prev.guest === n.guest && prev.zone === n.zone && prev.clock === n.clock && prev.car === n.car && prev.citizen === n.citizen && prev.speed === n.speed && prev.nearHome === n.nearHome ? prev : n));
+        setHud((prev) => (prev.mode === n.mode && prev.near === n.near && prev.npc === n.npc && prev.point === n.point && prev.guest === n.guest && prev.zone === n.zone && prev.clock === n.clock && prev.car === n.car && prev.citizen === n.citizen && prev.speed === n.speed && prev.nearHome === n.nearHome && prev.stop === n.stop ? prev : n));
         worldClock.hours = world.hours;
         worldClock.pos = world.mode === "city" ? { x: world.player.position.x, z: world.player.position.z } : worldClock.pos;
         ctxRef.current.checkNight?.(world.hours);
@@ -396,6 +431,30 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
           readySent = true;
           worldStatus.set({ ready: true });
           readyRef.current?.();
+          // Prolog bei einem neuen Spiel: Kameraflug über Kesselbach mit gesprochener Einführung
+          let testMode = false;
+          try {
+            testMode = !!localStorage.getItem("praesim-test") && !localStorage.getItem("praesim-prolog");
+          } catch {
+            /* egal */
+          }
+          if (gRef.current.prolog === false && !testMode && world.startFlyover(11)) {
+            setFlying(true);
+            const P = gRef.current.player;
+            const kid = (P.alter ?? 30) < 14;
+            say(kid ? `Willkommen in Kesselbach, ${P.vorname}! Hier wächst du auf: Kita, Schule, der Bürgerpark am See und ganz viele neue Freunde. Der goldene Pfeil über deinem Kopf zeigt dir immer, wohin es als Nächstes geht.` : `Willkommen in Kesselbach, ${P.vorname}! Jobcenter, Rathaus, Schule, Kiosk, Autohaus und der Bürgerpark am See: Hier beginnt dein Leben. Der goldene Pfeil über deinem Kopf zeigt dir immer dein nächstes Ziel, und mit dem Bus kommst du schnell überall hin.`, "sprecher");
+            const skip = () => world.skipFlyover();
+            window.addEventListener("pointerdown", skip, { once: true });
+            window.addEventListener("keydown", skip, { once: true });
+            world.onFlyEnd = () => {
+              window.removeEventListener("pointerdown", skip);
+              window.removeEventListener("keydown", skip);
+              setFlying(false);
+              run((d) => {
+                d.prolog = true;
+              });
+            };
+          }
         }
       }
       miniT += dt;
@@ -437,6 +496,8 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
       setGlLost(false);
       document.removeEventListener("fullscreenchange", onFs);
       input.detach();
+      // laufende Fahrstunde endet mit der Welt (z. B. Grafik-Neuaufbau)
+      if (world.lesson) world.endLesson(false);
       const pose = { ...world.pose(), car: world.carPose() };
       const km = world.carKm;
       poseRef.current = pose;
@@ -571,8 +632,10 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
 
   const inside = hud.mode === "interior";
   const driving = hud.mode === "drive";
+  const lessonCls = driving ? worldRef.current?.lesson?.cls || null : null;
   const myCar = activeCar(p);
   const citizen = !inside && hud.citizen != null ? citizenOf(g, hud.citizen) : null;
+  const stop = !inside && !driving && hud.stop != null ? L.BUS_STOPS[hud.stop] : null;
   const B = !inside && hud.near ? L.byId[hud.near] : null;
   const bot = hud.npc ? person(g, hud.npc) : null;
   const pt = inside && hud.point ? worldRef.current?.roomPoint(hud.point) : null;
@@ -616,6 +679,12 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
           3D-Grafik wird neu geladen …
         </div>
       )}
+      {travel && <TravelMap mode={travel.mode} from={travel.from} stopName={travel.stop != null ? L.BUS_STOPS[travel.stop]?.name : null} onPick={doTravel} onClose={() => setTravel(null)} onMode={(m) => setTravel((t) => t && { ...t, mode: m })} />}
+      {flying && (
+        <button className="w-prolog" id="w-prolog" onClick={() => worldRef.current?.skipFlyover()}>
+          Willkommen in Kesselbach · Tippen zum Überspringen
+        </button>
+      )}
       <div className={`w-fade ${fade || sleep ? "on" : ""}`} aria-hidden="true">
         {sleep && (
           <span className="w-sleep">
@@ -625,7 +694,7 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
       </div>
       <div className="w-tr">
         <div className="w-mini-wrap">
-          {!inside ? <canvas ref={miniRef} className="w-mini" aria-label="Minikarte" /> : <div className="w-mini w-mini-room"><Icon name="building" size={22} /><span>{hud.zone}</span></div>}
+          {!inside ? <canvas ref={miniRef} className="w-mini" aria-label="Minikarte · antippen für Schnellreise" role="button" tabIndex={0} id="w-mini" onClick={() => openTravel()} /> : <div className="w-mini w-mini-room"><Icon name="building" size={22} /><span>{hud.zone}</span></div>}
         </div>
         <span className={`w-chip num ${hud.clock && Number(hud.clock.slice(0, 2)) >= 22 || Number(hud.clock?.slice(0, 2)) < 5 ? "w-chip-late" : ""}`} id="w-clock">
           <Icon name="clock" size={13} /> {hud.clock} · {fmtDay(g.day).replace(/\d{4}$/, "")}
@@ -682,7 +751,7 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
         </div>
       )}
 
-      {driving ? (
+      {driving && lessonCls ? null : driving ? (
         <div className="w-panel w-drive" id="w-panel-drive">
           <div className="w-panel-h">
             <span className="w-speedo num" id="w-speed">
@@ -690,18 +759,18 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
               <small>km/h</small>
             </span>
             <div className="min-w-0">
-              <b className="block truncate">{myCar ? CARS[myCar.model].name : "Auto"}</b>
+              <b className="block truncate">{lessonCls ? `Fahrschule · ${FS_CLASSES[lessonCls].fahrzeug}` : myCar ? CARS[myCar.model].name : "Auto"}</b>
               <span className="block text-[12px] text-mute truncate">{touch ? "Joystick: hoch = Gas, runter = Bremse/Rückwärts, seitlich = lenken" : "W/S: Gas/Bremse · A/D: lenken"}{myCar && CARS[myCar.model].escort ? " · Eskorte folgt" : ""}</span>
             </div>
           </div>
           <div className="flex gap-1.5 flex-wrap">
             <Btn small onClick={() => worldRef.current?.exitCar()} id="w-car-exit">
-              Aussteigen {!touch && <span className="w-key">E</span>}
+              {lessonCls ? "Fahrt abbrechen" : "Aussteigen"} {!touch && <span className="w-key">E</span>}
             </Btn>
             <Btn small kind="ghost" onClick={() => sfx?.("horn")} id="w-horn">
               Hupen
             </Btn>
-            {hud.nearHome && (
+            {hud.nearHome && !lessonCls && (
               <Btn small kind="ghost" onClick={() => worldRef.current?.parkHome()} id="w-park-home">
                 Vor dem Haus parken
               </Btn>
@@ -722,6 +791,31 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
           <Btn small onClick={() => worldRef.current?.enterCar() && sfx?.("engine")} id="w-car-enter">
             <Icon name="car" size={14} /> Einsteigen {!touch && <span className="w-key">E</span>}
           </Btn>
+        </div>
+      ) : stop && !B ? (
+        <div className="w-panel" id="w-panel-stop">
+          <div className="w-panel-h">
+            <span className="w-panel-ico w-stop-ico">H</span>
+            <div className="min-w-0">
+              <b className="block truncate">Haltestelle {stop.name}</b>
+              <span className="block text-[12px] text-mute truncate">Bus alle 10 Minuten · Snack- und Kaffeeautomat · Bank</span>
+            </div>
+            <button className="w-more" onClick={() => setOpen((o) => !o)} aria-expanded={open} id="w-more">
+              {open ? "Weniger" : "Pause (4)"}
+            </button>
+          </div>
+          {open && (
+            <div className="grid gap-1.5 mb-2" id="w-stop-pause">
+              {["automat_riegel", "automat_kaffee", "automat_wasser", "nickerchen"].map((k) => (
+                <ActionBtn key={k} id="pause" arg={k} compact icon={k === "nickerchen" ? "moon" : k === "automat_kaffee" ? "zap" : "utensils"} />
+              ))}
+            </div>
+          )}
+          <div className="flex gap-1.5 flex-wrap">
+            <Btn small onClick={() => openTravel("bus")} id="w-bus">
+              <Icon name="forward" size={14} /> Bus fahren {!touch && <span className="w-key">E</span>}
+            </Btn>
+          </div>
         </div>
       ) : citizen ? (
         <div className="w-panel" id="w-panel-citizen">

@@ -143,11 +143,11 @@ export function ageMissions(p) {
     L.push(M("pruefung", "Prüfung bestehen", { act: "klassenarbeit", target: "vhs" }));
     if (a >= 14) L.push(M("praktikum", "Schülerpraktikum machen", { act: "schuelerpraktikum", target: "rathaus" }));
     else L.push(M("sport", "Sport treiben (Joggen im Park)", { act: "akt", target: "park" }));
-    if (a === 15) L.push(M("fs_am", "Führerschein Klasse AM (Roller) machen", { check: (g, p) => !!p.licenses?.AM, target: "vhs", tab: "leben", sub: "fahrschule" }));
+    if (a === 15) L.push(M("fs_am", "Fahrschule: Theorie für den Roller-Führerschein (AM) üben", { act: "fahrschule", check: (g, p) => !!p.licenses?.AM, target: "autohaus", tab: "leben", sub: "fahrschule" }));
   } else if (a < 18) {
     L.push(M("schule", a === 16 ? "Mittlere Reife: Abschlussprüfung bestehen" : "Schule oder Ausbildung besuchen", { act: a === 16 ? "abschlusspruefung" : "schultag", need: a === 16 ? 1 : 3, target: "vhs" }));
     L.push(M("nebenjob", "Nebenjob: eine Schicht arbeiten", { act: "nebenjob", target: "getraenke" }));
-    if (a === 17) L.push(M("fuehrerschein", "Führerschein machen (Klasse B, begleitetes Fahren ab 17)", { check: (g, p) => !!(p.licenses?.B || p.licenses?.A1), tab: "leben", sub: "fahrschule" }));
+    if (a === 17) L.push(M("fuehrerschein", "Fahrschule: für den Führerschein (B17 oder A1) lernen oder ihn machen", { need: 2, act: "fahrschule", check: (g, p) => !!(p.licenses?.B || p.licenses?.A1), target: "autohaus", tab: "leben", sub: "fahrschule" }));
   } else if (a < 26) {
     if (eduN(p.edu?.level) < 4 && a < 20) L.push(M("abi", "Abitur oder Berufsausbildung beginnen", { act: "abschlusspruefung", target: "vhs" }));
     L.push(M("arbeit", "Arbeiten oder Bürgergeld beantragen (frei wählbar)", { check: (g, p) => !!p.job || p.rank >= 1 || p.bg?.status !== "none" || (p.life?.done?.ausbildung_tag || 0) + (p.life?.done?.studium_tag || 0) >= 3, tab: "leben", sub: "jobs" }));
