@@ -83,7 +83,9 @@ export class CityWorld {
     setMaterialTier(this.q.name);
     const dpr = window.devicePixelRatio || 1;
     this.renderer = new WebGLRenderer({ canvas, antialias: this.q.aa, powerPreference: "high-performance", alpha: false });
-    this.renderer.setPixelRatio(Math.min(dpr, this.q.pr));
+    // Grundauflösung; sinkt die Bildrate, regelt die dynamische Auflösung nach (bis 60 %)
+    this.prBase = Math.min(dpr, this.q.pr);
+    this.renderer.setPixelRatio(this.prBase);
     this.renderer.outputColorSpace = SRGBColorSpace;
     // Filmisches Tonemapping (ACES) für satte, kinoreife Farben
     this.renderer.toneMapping = ACESFilmicToneMapping;
@@ -716,6 +718,7 @@ export class CityWorld {
     this.fx?.setEffects(e);
     if (this.city.groundMat) this.city.groundMat.color.set(e.weather === "schnee" ? "#eef2f5" : "#ffffff");
     this.city.blackout = !!e.blackout;
+    this.city.wetTarget = e.weather === "regen" || e.weather === "gewitter" ? 1 : 0;
   }
   setRally(r) {
     this.fx?.setRally(r);
@@ -751,6 +754,7 @@ export class CityWorld {
   update(dt, input) {
     this.time += dt;
     if (dt > 0) this.fpsAvg += (Math.min(120, 1 / dt) - this.fpsAvg) * 0.03;
+    this.adaptResolution(dt);
     // in der Stadt läuft die Uhr bis in die Nacht weiter (kein Sprung auf 0 Uhr), im Titelbild endlos
     this.hours = this.showcase ? (this.hours + dt * this.clockRate) % 24 : Math.min(30, this.hours + dt * this.clockRate);
     if (this.showcase) {
@@ -900,7 +904,7 @@ export class CityWorld {
     const cxs = Math.round(center.x / step) * step, czs = Math.round(center.z / step) * step;
     if (moon) {
       this.sun.position.set(cxs - 60, 110, czs + 40);
-      this.sun.intensity = Math.max(res.sun, res.night * 0.5);
+      this.sun.intensity = Math.max(res.sun, res.night * 0.78);
       this.sun.color.copy(cMoon);
     } else {
       this.sun.position.set(cxs + sd.x * 140, sd.y * 140, czs + sd.z * 140);
@@ -926,6 +930,9 @@ export class CityWorld {
     this.scene.environmentIntensity = 0.18 + Math.min(1, res.sun / 2.2) * 0.42;
     // Die Umgebungs-Map liefert schon indirektes Licht: Halbkugellicht etwas zurücknehmen
     if (this.envGen) this.hemi.intensity *= 0.62;
+    // Nachts: etwas Mond-Aufhellung und Augen-Anpassung (Belichtung), damit Figuren lesbar bleiben
+    this.hemi.intensity += res.night * 0.16;
+    this.cityExposure = 1.08 + res.night * 0.28;
     return res;
   }
 
@@ -1049,9 +1056,26 @@ export class CityWorld {
     n.mesh.rotation.y = Math.atan2(p.x - n.mesh.position.x, p.z - n.mesh.position.z);
     this.player.userData.wave = 1.2;
   }
+  // Dynamische Auflösung gegen Ruckeln auf Handys: unter 38 fps schrittweise
+  // weniger Pixel, über 54 fps wieder zurück zur vollen Schärfe
+  adaptResolution(dt) {
+    if (this.fixedRes || this.showcase) return;
+    this.prTimer = (this.prTimer || 0) + dt;
+    if (this.prTimer < 2) return;
+    this.prTimer = 0;
+    const cur = this.renderer.getPixelRatio();
+    let pr = cur;
+    if (this.fpsAvg < 38) pr = Math.max(this.prBase * 0.6, cur - 0.15);
+    else if (this.fpsAvg > 54) pr = Math.min(this.prBase, cur + 0.1);
+    if (Math.abs(pr - cur) > 0.001) {
+      this.renderer.setPixelRatio(pr);
+      this.resize();
+    }
+  }
   render() {
     const sc = this.mode === "interior" && this.iscene ? this.iscene : this.scene;
     // Statistik über alle Durchgänge eines Bildes (Schatten, Szene, Post)
+    this.renderer.toneMappingExposure = this.mode === "interior" ? 1.08 : this.cityExposure || 1.08;
     const info = this.renderer.info;
     info.autoReset = false;
     info.reset();

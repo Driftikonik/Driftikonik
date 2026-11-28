@@ -10,7 +10,7 @@
 //  11 Knochen). Auf „Niedrig“ gröbere Geometrie ohne Finger und Lider.
 //  Die Animation (gehen, rennen, sitzen, winken, atmen) bewegt die Knochen.
 // =====================================================================
-import { Group, Mesh, Bone, Skeleton, SkinnedMesh, BoxGeometry, SphereGeometry, CylinderGeometry, CapsuleGeometry, PlaneGeometry, TorusGeometry, LatheGeometry, MeshBasicMaterial, Sprite, SpriteMaterial, Matrix4, Euler, Quaternion, Vector3, Vector2, Color, Float32BufferAttribute, Uint16BufferAttribute } from "three";
+import { Group, LOD, Mesh, Bone, Skeleton, SkinnedMesh, BoxGeometry, SphereGeometry, CylinderGeometry, CapsuleGeometry, PlaneGeometry, TorusGeometry, LatheGeometry, MeshBasicMaterial, Sprite, SpriteMaterial, Matrix4, Euler, Quaternion, Vector3, Vector2, Color, Float32BufferAttribute, Uint16BufferAttribute } from "three";
 import { surface, materialTier } from "./materials.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { textTexture, hash, blobTexture } from "./textures.js";
@@ -54,9 +54,31 @@ function mat() {
       sh.fragmentShader = sh.fragmentShader
         .replace("#include <common>", "#include <common>\nvarying float vCloth;\nvarying vec3 vObj;")
         .replace(
+          "#include <roughnessmap_fragment>",
+          `#include <roughnessmap_fragment>
+          // Haut leicht glänzend, Stoff matt, Haar seidig
+          roughnessFactor = vCloth < -0.5 ? 0.42 : vCloth > 0.01 ? 0.86 : 0.58;`
+        )
+        .replace(
+          "#include <color_fragment>",
+          `#include <color_fragment>
+          if (vCloth < -0.5) {
+            vec3 hc = vObj - vec3(0.0, 1.70, 0.0);
+            float a2 = atan(hc.z, hc.x);
+            diffuseColor.rgb *= 0.84 + 0.16 * sin(a2 * 150.0 + sin(hc.y * 60.0) * 2.5);
+          }`
+        )
+        .replace(
           "#include <normal_fragment_maps>",
           `#include <normal_fragment_maps>
-          if (vCloth > 0.01) {
+          if (vCloth < -0.5) {
+            // Haar: Strähnen laufen vom Scheitel nach unten (Längengrade um die Kopfmitte)
+            vec3 hd = vObj - vec3(0.0, 1.70, 0.0);
+            float ang = atan(hd.z, hd.x);
+            float st = sin(ang * 150.0 + sin(hd.y * 60.0) * 2.5) * 0.6 + sin(ang * 61.0 - hd.y * 30.0) * 0.4;
+            vec3 tang = normalize(vec3(-sin(ang), 0.0, cos(ang)));
+            normal = normalize(normal + (viewMatrix * vec4(tang, 0.0)).xyz * st * 0.22);
+          } else if (vCloth > 0.01) {
             float f1 = sin(vObj.y * 58.0 + sin(vObj.x * 23.0 + vObj.z * 17.0) * 2.2);
             float f2 = sin(vObj.y * 21.0 - vObj.x * 9.0 + vObj.z * 31.0);
             vec3 pert = vec3(f1 * 0.6 + f2 * 0.4, (f2 - f1) * 0.25, f2 * 0.5 - f1 * 0.3);
@@ -122,7 +144,7 @@ const ramp = (v, a, b) => Math.max(0, Math.min(1, (v - a) / (b - a)));
 // Drehkörper aus Radien (oben → unten), mit runden Enden
 function limb(rTop, rMid, rBot, len, radial, rings = 8) {
   const pts = [];
-  const capT = Math.max(3, rings >> 2), capB = capT;
+  const capT = Math.max(rings <= 4 ? 2 : 3, rings >> 2), capB = capT;
   // unteres Ende (Halbkugel)
   for (let i = 0; i <= capB; i++) {
     const a = -Math.PI / 2 + (i / capB) * (Math.PI / 2);
@@ -148,6 +170,7 @@ function shapes(lod) {
   if (CACHE[lod]) return CACHE[lod];
   const R = lod === "hi" ? 18 : lod === "mid" ? 14 : 8; // Segmente rundherum
   const ring = lod === "lo" ? 4 : 8;
+  const lo = lod === "lo";
   const S = {
     thigh: limb(0.082, 0.086, 0.06, 0.43, R, ring),
     shin: limb(0.062, 0.066, 0.042, 0.42, R, ring),
@@ -159,43 +182,43 @@ function shapes(lod) {
     jacket: lathe([[0, 0.9], [0.17, 0.905], [0.168, 0.98], [0.164, 1.07], [0.17, 1.15], [0.188, 1.24], [0.205, 1.33], [0.21, 1.4], [0.2, 1.46], [0.16, 1.51], [0.09, 1.545], [0, 1.555]], R),
     vest: lathe([[0, 1.0], [0.168, 1.005], [0.165, 1.12], [0.19, 1.25], [0.208, 1.35], [0.21, 1.42], [0, 1.43]], R),
     neck: lathe([[0, 1.5], [0.05, 1.5], [0.046, 1.56], [0.047, 1.62], [0, 1.63]], Math.max(8, R - 4)),
-    deltoid: new SphereGeometry(0.054, R, Math.max(6, R >> 1)),
-    head: new SphereGeometry(0.112, lod === "hi" ? 32 : lod === "mid" ? 22 : 12, lod === "hi" ? 24 : lod === "mid" ? 16 : 9),
-    ear: new SphereGeometry(0.028, 8, 6),
+    deltoid: new SphereGeometry(0.054, R, lo ? 4 : Math.max(6, R >> 1)),
+    head: new SphereGeometry(0.112, lod === "hi" ? 32 : lod === "mid" ? 22 : 11, lod === "hi" ? 24 : lod === "mid" ? 16 : 8),
+    ear: new SphereGeometry(0.028, lo ? 5 : 8, lo ? 4 : 6),
     eye: new SphereGeometry(0.0158, 14, 10),
     iris: new SphereGeometry(0.0085, 12, 9),
-    pupil: new SphereGeometry(0.0042, 8, 6),
+    pupil: new SphereGeometry(0.0042, lo ? 5 : 8, lo ? 4 : 6),
     lid: new SphereGeometry(0.0172, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.3),
     brow: new CapsuleGeometry(0.0042, 0.026, 2, 6),
     noseBridge: new CapsuleGeometry(0.0085, 0.028, 3, 8),
-    noseTip: new SphereGeometry(0.0125, 10, 8),
+    noseTip: new SphereGeometry(0.0125, lo ? 6 : 10, lo ? 4 : 8),
     lip: new CapsuleGeometry(0.0055, 0.026, 3, 8),
-    hairShort: new SphereGeometry(0.119, R + 6, 10, 0, Math.PI * 2, 0, Math.PI * 0.42),
-    hairMid: new SphereGeometry(0.121, R + 6, 12, 0, Math.PI * 2, 0, Math.PI * 0.56),
-    hairBack: new SphereGeometry(0.124, R + 6, 12, Math.PI * 0.62, Math.PI * 1.76, Math.PI * 0.2, Math.PI * 0.62),
+    hairShort: new SphereGeometry(0.119, lo ? 11 : R + 6, lo ? 5 : 10, 0, Math.PI * 2, 0, Math.PI * 0.42),
+    hairMid: new SphereGeometry(0.121, lo ? 11 : R + 6, lo ? 6 : 12, 0, Math.PI * 2, 0, Math.PI * 0.56),
+    hairBack: new SphereGeometry(0.124, lo ? 10 : R + 6, lo ? 6 : 12, Math.PI * 0.62, Math.PI * 1.76, Math.PI * 0.2, Math.PI * 0.62),
     hairLong: lathe([[0.0, -0.16], [0.075, -0.155], [0.105, -0.1], [0.118, -0.02], [0.12, 0.04], [0.0, 0.05]], R),
-    bun: new SphereGeometry(0.048, 12, 9),
-    beard: new SphereGeometry(0.117, R, 10, Math.PI * 0.05, Math.PI * 0.9, Math.PI * 0.55, Math.PI * 0.32),
+    bun: new SphereGeometry(0.048, lo ? 7 : 12, lo ? 5 : 9),
+    beard: new SphereGeometry(0.117, R, lo ? 4 : 10, Math.PI * 0.05, Math.PI * 0.9, Math.PI * 0.55, Math.PI * 0.32),
     palm: new CapsuleGeometry(0.028, 0.04, 3, 8),
     finger: new CapsuleGeometry(0.0078, 0.048, 2, 6),
     thumb: new CapsuleGeometry(0.0092, 0.036, 2, 6),
-    mitten: new CapsuleGeometry(0.032, 0.07, 3, 8),
-    shoe: new CapsuleGeometry(0.048, 0.17, 4, R),
+    mitten: new CapsuleGeometry(0.032, 0.07, lo ? 2 : 3, lo ? 6 : 8),
+    shoe: new CapsuleGeometry(0.048, 0.17, lo ? 2 : 4, R),
     sole: new BoxGeometry(0.098, 0.022, 0.27),
-    collar: new TorusGeometry(0.062, 0.014, 6, R + 4, Math.PI * 1.5),
+    collar: new TorusGeometry(0.062, 0.014, lo ? 4 : 6, lo ? 8 : R + 4, Math.PI * 1.5),
     lapel: new BoxGeometry(0.06, 0.2, 0.012),
     shirtV: lathe([[0, -0.11], [0.034, 0.08], [0.034, 0.09], [0, 0.091]], 3),
     tie: lathe([[0, -0.2], [0.022, -0.175], [0.018, -0.02], [0.011, 0.0], [0, 0.012]], 4),
     belt: new TorusGeometry(0.164, 0.012, 5, R + 6),
     buckle: new BoxGeometry(0.036, 0.026, 0.01),
     button: new CylinderGeometry(0.007, 0.007, 0.006, 8),
-    hood: new TorusGeometry(0.075, 0.032, 8, 14, Math.PI * 1.2),
+    hood: new TorusGeometry(0.075, 0.032, lo ? 5 : 8, lo ? 8 : 14, Math.PI * 1.2),
     stripe: new CylinderGeometry(0.212, 0.21, 0.03, R, 1, true),
     lany: new BoxGeometry(0.014, 0.26, 0.006),
     card: new BoxGeometry(0.07, 0.095, 0.008),
-    chain: new TorusGeometry(0.12, 0.012, 6, 20, Math.PI),
+    chain: new TorusGeometry(0.12, 0.012, lo ? 4 : 6, lo ? 10 : 20, Math.PI),
     medal: new CylinderGeometry(0.038, 0.038, 0.012, 16),
-    sash: new CylinderGeometry(0.212, 0.212, 0.075, R + 6, 1, true),
+    sash: new CylinderGeometry(0.212, 0.212, 0.075, lo ? R : R + 6, 1, true),
     pin: new SphereGeometry(0.012, 8, 6),
   };
   CACHE[lod] = S;
@@ -224,7 +247,6 @@ export function makeHumanoid({ id, name, look, rank = 0, accent = "#e7c463", tag
   const W = RANK_WEAR[Math.max(0, Math.min(9, rank))];
   const h = hash(id || name || "x");
   const lod = !detail ? "lo" : materialTier() === "hoch" ? "hi" : "mid";
-  const S = shapes(lod);
   const top = W.jacket || L.top;
   const sleeve = W.vest ? L.top : top;
   const shoeC = rank >= 4 ? "#121212" : ["#3a2c22", "#2b2f36", "#5a4634", "#1c1c1c"][h % 4];
@@ -233,6 +255,9 @@ export function makeHumanoid({ id, name, look, rank = 0, accent = "#e7c463", tag
   const eyeC = EYES[(h >>> 4) % EYES.length];
   const beard = rank !== 9 && ((h >>> 12) & 7) === 0;
   const style = L.style === 2 && ((h >>> 14) & 1) ? 3 : L.style; // 3 = Dutt
+  // Teile je Detailstufe; fern stehende Figuren nutzen die einfache Stufe
+  const build = (lod) => {
+  const S = shapes(lod);
   const P = [];
   const add = (g, color, bone, o) => P.push(piece(g, color, bone, o));
 
@@ -287,18 +312,21 @@ export function makeHumanoid({ id, name, look, rank = 0, accent = "#e7c463", tag
       add(S.pupil, "#141010", hb, { pos: [sd * 0.035, HC[1] + 0.013, HC[2] + 0.094], scale: [2.2, 2.4, 1] });
     }
   }
-  add(S.noseBridge, L.skin, hb, { pos: [0, HC[1] - 0.006, HC[2] + 0.094], rot: [-0.32, 0, 0] });
+  // Nase und Lippen (aus der Ferne nur die Nasenspitze)
+  if (lod !== "lo") {
+    add(S.noseBridge, L.skin, hb, { pos: [0, HC[1] - 0.006, HC[2] + 0.094], rot: [-0.32, 0, 0] });
+    add(S.lip, lipC, hb, { pos: [0, HC[1] - 0.053, HC[2] + 0.092], rot: [0, 0, Math.PI / 2], scale: [1, 1, 0.8] });
+    add(S.lip, new Color(lipC).multiplyScalar(0.9).getStyle(), hb, { pos: [0, HC[1] - 0.063, HC[2] + 0.09], rot: [0, 0, Math.PI / 2], scale: [1.1, 0.9, 0.85] });
+  }
   add(S.noseTip, L.skin, hb, { pos: [0, HC[1] - 0.026, HC[2] + 0.101], scale: [1.15, 0.9, 1] });
-  add(S.lip, lipC, hb, { pos: [0, HC[1] - 0.053, HC[2] + 0.092], rot: [0, 0, Math.PI / 2], scale: [1, 1, 0.8] });
-  add(S.lip, new Color(lipC).multiplyScalar(0.9).getStyle(), hb, { pos: [0, HC[1] - 0.063, HC[2] + 0.09], rot: [0, 0, Math.PI / 2], scale: [1.1, 0.9, 0.85] });
   // Frisuren: 0 kurz, 1 mittel, 2 lang, 3 Dutt
   const hp = [HC[0], HC[1] + 0.006, HC[2] - 0.006];
   // Oberkopf mit Haaransatz über der Stirn (Gesicht bleibt frei)
-  add(S.hairShort, L.hair, hb, { pos: hp, scale: [0.9, 1.08, 1.0], rot: [-0.34, 0, 0] });
-  if (style === 1) add(S.hairBack, L.hair, hb, { pos: [hp[0], hp[1] - 0.01, hp[2] - 0.004], scale: [0.92, 1.05, 1.0] });
-  if (style === 2) add(S.hairLong, L.hair, hb, { pos: [hp[0], hp[1] - 0.02, hp[2] - 0.035], scale: [0.95, 1.05, 0.75], blend: (vx, vy) => [BONE.chest, ramp(NECK_Y - vy, 0, 0.08) * 0.6] });
-  if (style === 3) add(S.bun, L.hair, hb, { pos: [hp[0], hp[1] + 0.06, hp[2] - 0.1] });
-  if (beard) add(S.beard, L.hair, hb, { pos: [HC[0], HC[1] + 0.002, HC[2] + 0.006], scale: [0.84, 1.08, 0.99] });
+  add(S.hairShort, L.hair, hb, { pos: hp, scale: [0.9, 1.08, 1.0], rot: [-0.34, 0, 0], cloth: -1 });
+  if (style === 1) add(S.hairBack, L.hair, hb, { pos: [hp[0], hp[1] - 0.01, hp[2] - 0.004], scale: [0.92, 1.05, 1.0], cloth: -1 });
+  if (style === 2) add(S.hairLong, L.hair, hb, { pos: [hp[0], hp[1] - 0.02, hp[2] - 0.035], scale: [0.95, 1.05, 0.75], cloth: -1, blend: (vx, vy) => [BONE.chest, ramp(NECK_Y - vy, 0, 0.08) * 0.6] });
+  if (style === 3) add(S.bun, L.hair, hb, { pos: [hp[0], hp[1] + 0.06, hp[2] - 0.1], cloth: -1 });
+  if (beard) add(S.beard, L.hair, hb, { pos: [HC[0], HC[1] + 0.002, HC[2] + 0.006], scale: [0.84, 1.08, 0.99], cloth: -1 });
 
   // ---------- Kleidung je Rang ----------
   const chestZ = 0.128;
@@ -333,6 +361,11 @@ export function makeHumanoid({ id, name, look, rank = 0, accent = "#e7c463", tag
   if (W.sash) add(S.sash, "#c9a23a", BONE.chest, { pos: [0, 1.27, 0.004], rot: [0, 0, -0.72], scale: [1.02, 1, 0.7], cloth: 0.5 });
   if (W.pin) add(S.pin, "#e2b33c", BONE.chest, { pos: [-0.1, 1.41, chestZ + 0.01] });
 
+  const g = mergeGeometries(P, false);
+  for (const p of P) p.dispose();
+  return g;
+  };
+
   // ---------- Skelett ----------
   const bones = [];
   const mk = (parent, x, y, z) => {
@@ -353,22 +386,34 @@ export function makeHumanoid({ id, name, look, rank = 0, accent = "#e7c463", tag
   const elbowL = mk(armL, 0, ELBOW_Y - SHOULDER_Y, 0);
   const armR = mk(chest, ARM_X, SHOULDER_Y - CHEST_Y, 0);
   const elbowR = mk(armR, 0, ELBOW_Y - SHOULDER_Y, 0);
-  const geom = mergeGeometries(P, false);
-  for (const p of P) p.dispose();
-  const mesh = new SkinnedMesh(geom, mat());
+  const mesh = new SkinnedMesh(build(lod), mat());
   mesh.add(body);
   mesh.updateMatrixWorld(true);
-  mesh.bind(new Skeleton(bones));
+  const skeleton = new Skeleton(bones);
+  mesh.bind(skeleton);
   mesh.castShadow = shadows;
   mesh.receiveShadow = shadows && lod === "hi";
   mesh.computeBoundingSphere();
   if (mesh.boundingSphere) mesh.boundingSphere.radius *= 1.35;
+  const own = [mesh];
+  // Entfernungsstufen: nah volle Details (Finger, Gesicht), fern einfache Form (gleiches Skelett)
+  let shape = mesh;
+  if (lod !== "lo") {
+    const far = new SkinnedMesh(build("lo"), mesh.material);
+    far.bind(skeleton, mesh.bindMatrix);
+    far.castShadow = shadows;
+    far.boundingSphere = mesh.boundingSphere.clone();
+    shape = new LOD();
+    shape.addLevel(mesh, 0);
+    shape.addLevel(far, lod === "hi" ? 17 : 12, 0.1);
+    own.push(far);
+  }
   // Ruhehaltung: Arme leicht vom Körper, Ellbogen locker
   armL.rotation.z = -0.07;
   armR.rotation.z = 0.07;
   elbowL.rotation.x = elbowR.rotation.x = -0.12;
   const root = new Group();
-  root.add(mesh);
+  root.add(shape);
   // Kontaktschatten unter den Füßen (nichts schwebt, auch ohne Schattenkarte)
   const blob = new Mesh(blobGeo, blobMat());
   blob.position.y = 0.018;
@@ -387,7 +432,7 @@ export function makeHumanoid({ id, name, look, rank = 0, accent = "#e7c463", tag
     root.add(tagSprite);
   }
   root.scale.setScalar(scale);
-  root.userData = { body, chest, legL, legR, kneeL, kneeR, armL, armR, elbowL, elbowR, head, torso: mesh, tag: tagSprite, blob, phase: hash(id) % 10, amp: 0, wave: 0, sit: false, t: (hash(id) % 100) / 10, look: 0, own: [mesh] };
+  root.userData = { body, chest, legL, legR, kneeL, kneeR, armL, armR, elbowL, elbowR, head, torso: mesh, tag: tagSprite, blob, phase: hash(id) % 10, amp: 0, wave: 0, sit: false, t: (hash(id) % 100) / 10, look: 0, own };
   return root;
 }
 

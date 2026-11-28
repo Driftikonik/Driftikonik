@@ -4,7 +4,7 @@
 //  Sonnenglitzern, Lichtreflexe der Laternen bei Nacht, Ringe um die Enten.
 //  quality 1 = mehr Wellen (Grafikstufe „Hoch“), 0 = sparsam
 // =====================================================================
-import { ShaderMaterial, Color, Vector3, Vector2 } from "three";
+import { ShaderMaterial, Color, Vector3, Vector2, MeshPhysicalMaterial } from "three";
 
 export function makeWaterMaterial(quality = 0) {
   return new ShaderMaterial({
@@ -84,5 +84,40 @@ export function updateWater(mat, { t, sky, night, ducks }) {
     u.sunStrength.value = sky.mat?.uniforms?.sunStrength?.value ?? 1;
   }
   u.night.value = night;
+  if (ducks) ducks.forEach((d, i) => i < 4 && u.ducks.value[i].set(d.g.position.x, d.g.position.z));
+}
+
+// PBR-Wasser (Hoch/Mittel): echte Umgebungs-Spiegelung, Sonnenreflex und Schatten,
+// Wellen-Normalen im Shader, flaches Ufer heller, Ringe um die Enten
+export function makeWaterPBR(quality = 1) {
+  const u = { time: { value: 0 }, center: { value: new Vector2(0, 63) }, radius: { value: 13 }, ducks: { value: [new Vector2(), new Vector2(), new Vector2(), new Vector2()] } };
+  const m = new MeshPhysicalMaterial({ color: "#1d4a5e", roughness: 0.04, metalness: 0, ior: 1.33, reflectivity: 0.6, envMapIntensity: 1.3 });
+  m.userData.u = u;
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, u);
+    sh.vertexShader = sh.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vWPos;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;");
+    sh.fragmentShader = sh.fragmentShader
+      .replace("#include <common>", `#include <common>
+        varying vec3 vWPos; uniform float time; uniform vec2 center; uniform float radius; uniform vec2 ducks[4];
+        vec2 wave(vec2 p, vec2 d, float f, float sp, float a) { float ph = dot(p, d) * f + time * sp; return d * cos(ph) * a * f; }`)
+      .replace("#include <color_fragment>", `#include <color_fragment>
+        float dEdge = length(vWPos.xz - center) / radius;
+        diffuseColor.rgb = mix(vec3(0.05, 0.16, 0.22), vec3(0.2, 0.42, 0.44), smoothstep(0.6, 1.0, dEdge));`)
+      .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
+        vec2 p = vWPos.xz;
+        vec2 g = wave(p, normalize(vec2(1.0, 0.3)), 0.9, 1.6, 0.03) + wave(p, normalize(vec2(-0.4, 1.0)), 1.7, 2.3, 0.018);
+        ${quality ? "g += wave(p, normalize(vec2(0.7, -0.8)), 3.1, 3.1, 0.009) + wave(p, normalize(vec2(-1.0, -0.2)), 5.3, 4.2, 0.005) + wave(p, normalize(vec2(0.2, 1.0)), 8.7, 5.5, 0.0025);" : ""}
+        for (int i = 0; i < 4; i++) { vec2 dd = p - ducks[i]; float r = length(dd); float ring = sin(r * 9.0 - time * 5.0) * exp(-r * 1.6) * 0.06; g += (r > 0.001 ? dd / r : vec2(0.0)) * ring; }
+        vec3 wn = normalize(vec3(-g.x, 1.0, -g.y));
+        normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz);`);
+  };
+  m.customProgramCacheKey = () => "wasser" + quality;
+  return m;
+}
+export function updateWaterPBR(mat, { t, ducks }) {
+  const u = mat.userData.u;
+  u.time.value = t;
   if (ducks) ducks.forEach((d, i) => i < 4 && u.ducks.value[i].set(d.g.position.x, d.g.position.z));
 }

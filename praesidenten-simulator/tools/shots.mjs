@@ -29,15 +29,17 @@ await page.waitForTimeout(300);
 await page.click("#btn-start");
 await page.waitForSelector("#loading", { state: "detached", timeout: 90000 });
 await page.waitForFunction(() => window.__praesimWorld?.time > 0.5, null, { timeout: 90000 });
-if (await page.locator("#tut-skip").count()) await page.click("#tut-skip");
+if (await page.locator("#tut-skip").count()) await page.click("#tut-skip", { timeout: 180000 });
 // HUD ausblenden, damit man die Grafik sieht
 await page.addStyleTag({ content: ".hud, .w-panel, .w-tr, .w-joy, .toasts, .hud-dock, .w-help, #admin-fab, .tut, .chapter, [class^='hud'] { display: none !important; }" });
-await page.evaluate(() => window.__praesimRun((d) => { d.player.money = 500000; d.player.rank = 9; d.nation.praesidentId = "p"; d.player.garage = [{ id: "c1", model: "staat", color: "#07080a", km: 0, value: 0, bought: 1 }]; d.player.carActive = "c1"; d.weather = { type: "klar", day: d.day, admin: true, until: d.day + 5 }; }));
+await page.evaluate((w) => window.__praesimRun((d) => { d.player.money = 500000; d.player.rank = 9; d.nation.praesidentId = "p"; d.player.garage = [{ id: "c1", model: "staat", color: "#07080a", km: 0, value: 0, bought: 1 }]; d.player.carActive = "c1"; d.weather = { type: w, day: d.day, admin: true, until: d.day + 5 }; }, process.env.WEATHER || "klar"));
 await page.waitForSelector("#promo-ok", { timeout: 6000 }).then(() => page.click("#promo-ok")).catch(() => {});
 await page.waitForTimeout(600);
 for (const sel of ["#promo-ok", "#pending-ok", "#alert-ok"]) if (await page.locator(sel).count()) await page.click(sel).catch(() => {});
 await page.addStyleTag({ content: ".chapter-banner, .banner-chapter { display: none !important; }" });
 const W = (src, a) => page.evaluate(([s, a]) => new Function("w", "a", s)(window.__praesimWorld, a), [src, a]);
+// feste Auflösung (Software-Renderer ist langsam, die dynamische Auflösung würde sonst herunterregeln)
+await W("w.fixedRes = true; w.renderer.setPixelRatio(w.prBase); w.resize();");
 const views = [
   { n: "strasse", x: 12, z: -3, ry: 0.55, yaw: Math.PI + 0.55, pitch: 0.22, dist: 9 },
   { n: "rathaus", x: 18, z: -1.5, ry: 0, yaw: Math.PI, pitch: 0.18, dist: 11 },
@@ -56,7 +58,7 @@ for (const hour of [13, 21.5]) {
     await page.waitForTimeout(1400);
     const s = await W("const i = w.frameInfo || w.renderer.info.render; return { calls: i.calls, tris: i.triangles };");
     stats.push({ view: v.n, hour, ...s });
-    await page.screenshot({ path: path.join(OUT, `${PHONE ? "phone-" : ""}${Q}-${v.n}-${hour < 18 ? "tag" : "nacht"}.png`) });
+    await page.screenshot({ path: path.join(OUT, `${PHONE ? "phone-" : ""}${Q}-${v.n}-${hour < 18 ? "tag" : "nacht"}${process.env.WEATHER ? "-" + process.env.WEATHER : ""}.png`) });
   }
 }
 console.log(JSON.stringify(stats));

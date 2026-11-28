@@ -8,9 +8,12 @@ import {
 } from "three";
 import { surface, metal, paint, glass } from "./materials.js";
 import * as L from "./layout.js";
-import { facade, textTexture, posterTexture, grassTexture, asphaltTexture, pavingTexture, asphaltBump, pavingBump, rng, hash, glowTexture, beamTexture } from "./textures.js";
-import { makeWaterMaterial, updateWater } from "./water.js";
-import { WindowBatch, wallMaterial, placeWindows, gableRoof, gutters, parapet, shopWindow } from "./architecture.js";
+import { facade, textTexture, posterTexture, rng, hash, glowTexture, beamTexture } from "./textures.js";
+import { makeWaterMaterial, updateWater, makeWaterPBR, updateWaterPBR } from "./water.js";
+import { pbrSet, pbrRepeat } from "./pbr.js";
+import { wind, buildForest, buildBushField, buildGrass, buildShore, makeDuck, buildTreeline } from "./nature.js";
+import { buildStreetDetails, buildNeon } from "./details.js";
+import { WindowBatch, wallMaterial, placeWindows, gableRoof, gutters, parapet, shopWindow, shopGlow } from "./architecture.js";
 
 const lam = (c, x = {}) => surface(c, x);
 const darker = (c, k) => "#" + new Color(c).multiplyScalar(k).getHexString();
@@ -54,6 +57,55 @@ export class City {
     this.buildBins();
     this.buildParking();
     this.buildBushes();
+    this.buildJetty();
+    // Waldrand am Horizont statt harter Bodenkante
+    buildTreeline(this.group, { radius: L.HALF + 32 });
+    // Straßendetails dürfen auf Gehwege, aber nicht in Häuser, Kreuzungen oder Laternen
+    buildStreetDetails(this.group, this.q, { isFree: (x, z, pad) => this.propFree(x, z, pad) });
+    this.neonMats = buildNeon(this.group, this.neonList());
+    // 3D-Gras zuletzt, wenn alle Hindernisse bekannt sind
+    this.grass = buildGrass(this.group, this.q, (x, z) => this.grassFree(x, z));
+  }
+  // PBR-Material aus prozeduralen Karten (Niedrig: nur Farbkarte, Lambert)
+  pmat(kind, rx, ry, extra = {}) {
+    const size = this.q.tex >= 512 ? 512 : this.q.tex >= 256 ? 256 : 128;
+    const set = pbrRepeat(pbrSet(kind, size), rx, ry);
+    const { color = "#ffffff", ...rest } = extra;
+    const m = this.q.name === "niedrig" ? surface(color, { map: set.map }) : surface(color, { map: set.map, normalMap: set.normalMap, roughnessMap: set.roughnessMap, roughness: 1, ...rest });
+    // Straßenbeläge werden bei Regen nass: dunkler und spiegelnd
+    if (["asphalt", "paving", "concrete"].includes(kind)) (this.wetMats ||= []).push({ m, base: m.color.clone() });
+    return m;
+  }
+  propFree(x, z, pad = 0.4) {
+    if (this.colliders.some((c) => x > c.minX - pad && x < c.maxX + pad && z > c.minZ - pad && z < c.maxZ + pad)) return false;
+    if (L.CROSSINGS.some((k) => Math.abs(k.x - x) < 7 && Math.abs(k.z - z) < 7)) return false;
+    if (L.BUILDINGS.some((b) => { const d = L.door(b); return Math.hypot(d.x - x, d.z - z) < 2.4; })) return false;
+    if ((this.lampPts || []).some(([lx, lz]) => Math.hypot(lx - x, lz - z) < 1.2)) return false;
+    if ((this.binPts || []).some(([bx, bz]) => Math.hypot(bx - x, bz - z) < 1.2)) return false;
+    return !L.BUS_STOPS.some((b) => Math.hypot(b.x - x, b.z - z) < 4);
+  }
+  grassFree(x, z) {
+    if (this.blocked(x, z, 0.7)) return false;
+    // Grundstück des Zuhauses (Garten, Pool, Baustelle wechseln je Wohnung)
+    if (Math.abs(x + 18) < 16 && Math.abs(z - 29) < 8.5) return false;
+    if (Math.abs(x - L.HOME_PARK.x) < 3 && Math.abs(z - L.HOME_PARK.z) < 4) return false;
+    return !this.pavedRects.some(([px, pz, w, d]) => Math.abs(x - px) < w / 2 + 0.4 && Math.abs(z - pz) < d / 2 + 0.4);
+  }
+  // Leuchtreklame als Ausleger-Schilder an den Ladenecken
+  neonList() {
+    const blade = (id, text, color, side = 1) => {
+      const b = L.byId[id];
+      return { text, color, x: b.x + side * (b.w / 2 - 0.25), y: Math.min(b.h - 1.2, 3.9), z: b.z + b.face * (b.d / 2 + 1.45), ry: b.face * (Math.PI / 2), w: 2.0 };
+    };
+    return [
+      blade("kneipe", "BIER", "#ff6a2a", -1),
+      blade("getraenke", "GETRÄNKE", "#38b6ff", 1),
+      blade("markt", "OFFEN", "#3dff86", -1),
+      blade("arzt", "+ APOTHEKE", "#2cff6a", 1),
+      blade("presse", "NEWS", "#ff3d5e", -1),
+      blade("autohaus", "ANGEBOTE", "#36e6ff", 1),
+      blade("sparkasse", "24h GELD", "#ff4040", 1),
+    ];
   }
   add(o, { cast = false, receive = false } = {}) {
     o.castShadow = cast && this.q.shadows;
@@ -65,16 +117,28 @@ export class City {
   // ---------------- Boden & Straßen ----------------
   buildGround() {
     const size = L.HALF * 2 + 80;
-    const g = new Mesh(new PlaneGeometry(size, size), lam("#ffffff", { map: grassTexture([size / 8, size / 8]) }));
+    // Rasen: PBR-Karte, zweite verdrehte Abtastung gegen Kachelmuster, großflächige Farbflecken
+    const gm = this.pmat("grass", size / 4.5, size / 4.5);
+    gm.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vGW;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvGW = (modelMatrix * vec4(transformed, 1.0)).xz;");
+      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec2 vGW;").replace(
+        "#include <map_fragment>",
+        `#include <map_fragment>
+        vec3 g2 = texture2D(map, vGW * vec2(0.083, 0.071) + vec2(0.37, 0.11)).rgb;
+        diffuseColor.rgb = mix(diffuseColor.rgb, g2, 0.45);
+        float mn = sin(vGW.x * 0.071) * sin(vGW.y * 0.093 + 1.3) + 0.5 * sin(vGW.x * 0.23 + vGW.y * 0.17);
+        diffuseColor.rgb *= 0.9 + 0.1 * mn;
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.14, 1.06, 0.78), smoothstep(0.5, 1.3, mn) * 0.55);`
+      );
+    };
+    gm.customProgramCacheKey = () => "rasen";
+    const g = new Mesh(new PlaneGeometry(size, size), gm);
     this.groundMat = g.material;
     g.rotation.x = -Math.PI / 2;
     this.add(g, { receive: true });
-    const pav = pavingTexture([6, 6], "#a5a297");
-    for (const [x, z, w, d] of [[0, -44.5, 36, 9], [58, -46, 26, 6], [-58, -46, 20, 6], [18, 5, 20, 2], [-58, 59, 24, 18], [-7.6, 27.5, 4.2, 15], [58, 47.5, 20, 5]]) {
-      const t = pav.clone();
-      t.repeat.set(w / 3, d / 3);
-      t.needsUpdate = true;
-      const p = new Mesh(new PlaneGeometry(w, d), lam("#ffffff", { map: t }));
+    this.pavedRects = [[0, -44.5, 36, 9], [58, -46, 26, 6], [-58, -46, 20, 6], [18, 5, 20, 2], [-58, 59, 24, 18], [-7.6, 27.5, 4.2, 15], [58, 47.5, 20, 5]];
+    for (const [x, z, w, d] of this.pavedRects) {
+      const p = new Mesh(new PlaneGeometry(w, d), this.pmat("paving", w / 2.4, d / 2.4, { color: "#e8e2d6" }));
       p.rotation.x = -Math.PI / 2;
       p.position.set(x, 0.06, z);
       this.add(p, { receive: true });
@@ -82,12 +146,11 @@ export class City {
   }
   buildRoads() {
     // Relief (Bump-Maps) nur bei mittlerer und hoher Grafikstufe
-    const B = this.q.tex >= 256;
-    const asph = (len) => lam("#ffffff", { map: asphaltTexture([len / 8, 1]), ...(B ? { bumpMap: asphaltBump([len / 8, 1]), bumpScale: 1.6 } : {}) });
-    const walkMat = lam("#ffffff", { map: pavingTexture([40, 1.4]), ...(B ? { bumpMap: pavingBump([40, 1.4]), bumpScale: 2.4 } : {}) });
-    const curbMat = lam("#b9b8b2");
     const W = L.ROAD_W;
     const half = L.HALF;
+    const asph = (len) => this.pmat("asphalt", len / 6, W / 6, { color: "#b9b9b9" });
+    const walkMat = this.pmat("paving", (half * 2) / 2.4, 1);
+    const curbMat = this.pmat("concrete", (half * 2) / 3, 1, { color: "#c9c7c0" });
     // waagerechte Straßen
     for (const z of L.ROADS_Z) {
       const m = new Mesh(new PlaneGeometry(half * 2, W), asph(half * 2));
@@ -106,12 +169,12 @@ export class City {
     // senkrechte Straßen
     for (const r of L.ROADS_X) {
       const len = r.to - r.from, cz = (r.from + r.to) / 2;
-      const m = new Mesh(new PlaneGeometry(W, len), lam("#ffffff", { map: asphaltTexture([1, len / 8]), ...(B ? { bumpMap: asphaltBump([1, len / 8]), bumpScale: 1.6 } : {}) }));
+      const m = new Mesh(new PlaneGeometry(W, len), this.pmat("asphalt", W / 6, len / 6, { color: "#b9b9b9" }));
       m.rotation.x = -Math.PI / 2;
       m.position.set(r.x, 0.035, cz);
       this.add(m, { receive: true });
       for (const s of [-1, 1]) {
-        const sw = new Mesh(new BoxGeometry(2.4, 0.12, len), lam("#ffffff", { map: pavingTexture([1.4, len / 2]), ...(B ? { bumpMap: pavingBump([1.4, len / 2]), bumpScale: 2.4 } : {}) }));
+        const sw = new Mesh(new BoxGeometry(2.4, 0.12, len), this.pmat("paving", 1, len / 2.4));
         sw.position.set(r.x + s * (W / 2 + 1.2), 0.061, cz);
         this.add(sw, { receive: true });
       }
@@ -230,17 +293,28 @@ export class City {
         this.colliders.push({ id: b.id + "-schaufenster", h: 3.4, minX: cx - half, maxX: cx + half, minZ: f > 0 ? b.z + d / 2 : b.z - d / 2 - sw.depth - 0.1, maxZ: f > 0 ? b.z + d / 2 + sw.depth + 0.1 : b.z - d / 2 });
       }
       grp.traverse((o) => o.userData.shopLight && this.shopLights.push(o));
+      // Lichtschein der Schaufenster auf dem Gehweg (nachts)
+      if (!this.shopPoolMat) this.shopPoolMat = new MeshBasicMaterial({ color: "#ffdcaa", map: glowTexture(), transparent: true, opacity: 0, depthWrite: false, blending: AdditiveBlending });
+      for (const side of [-1, 1]) {
+        const pool = new Mesh(new PlaneGeometry(sw.sw / 2 + 1.6, 3.0), this.shopPoolMat);
+        pool.rotation.x = -Math.PI / 2;
+        pool.position.set(side * (sw.sw / 4 + 1.15), 0.14, f * (d / 2 + sw.depth + 1.2));
+        pool.renderOrder = 2;
+        grp.add(pool);
+      }
     }
     // Leuchtschild als 3D-Kasten (nachts beleuchtet)
     const signText = homeStyle?.sign ?? b.sign;
     if (signText) {
       const sw = Math.min(w - 1.2, 9);
-      const tex = textTexture(signText);
+      // Läden (niedrige Häuser): schmaleres Schild über Schaufenstern und Vordach
+      const sh = shop ? 1.0 : 1.4;
+      const tex = textTexture(signText, { w: 1024, h: Math.max(96, Math.round((1024 * sh) / sw)), size: Math.round(Math.max(96, (1024 * sh) / sw) * 0.52), radius: 10 });
       const face = lam("#ffffff", { map: tex, emissive: "#ffffff", emissiveMap: tex, emissiveIntensity: 0.15, roughness: 0.35 });
       this.nightMats.push(face);
       const edge = metal("#20242a", { roughness: 0.4 });
-      const sign = new Mesh(new BoxGeometry(sw, 1.4, 0.16), [edge, edge, edge, edge, f > 0 ? face : edge, f > 0 ? edge : face]);
-      sign.position.set(0, Math.min(h - 1.4, 5.3), f * (d / 2 + 0.24));
+      const sign = new Mesh(new BoxGeometry(sw, sh, 0.16), [edge, edge, edge, edge, f > 0 ? face : edge, f > 0 ? edge : face]);
+      sign.position.set(0, shop ? h - 0.82 : Math.min(h - 1.4, 5.3), f * (d / 2 + 0.24));
       grp.add(sign);
     }
     // Stufen vor Regierungsgebäuden
@@ -455,26 +529,22 @@ export class City {
 
   // ---------------- Natur & Stadtmöbel ----------------
   buildLake() {
-    const shore = new Mesh(new CircleGeometry(L.LAKE.r + 1.6, 56), lam("#cdb98f"));
+    const shore = new Mesh(new CircleGeometry(L.LAKE.r + 1.6, 56), this.pmat("concrete", 6, 6, { color: "#d9c79c" }));
     shore.rotation.x = -Math.PI / 2;
     shore.position.set(L.LAKE.x, 0.04, L.LAKE.z);
     this.add(shore, { receive: true });
     // Wasser mit Wellen, Himmelsspiegelung, Sonnenglitzern und Ringen um die Enten
-    this.waterMat = makeWaterMaterial(this.q.name === "hoch" ? 1 : 0);
+    // Hoch/Mittel: PBR-Wasser mit echter Umgebungsspiegelung, Niedrig: einfacher Shader
+    this.waterPBR = this.q.name !== "niedrig";
+    this.waterMat = this.waterPBR ? makeWaterPBR(this.q.name === "hoch" ? 1 : 0) : makeWaterMaterial(0);
     this.water = new Mesh(new CircleGeometry(L.LAKE.r, 64), this.waterMat);
     this.water.rotation.x = -Math.PI / 2;
     this.water.position.set(L.LAKE.x, 0.07, L.LAKE.z);
     this.add(this.water, { receive: true });
+    buildShore(this.group, this.q, L.LAKE);
     for (let i = 0; i < 4; i++) {
-      const duck = new Group();
-      const bd = new Mesh(new SphereGeometry(0.28, 10, 8), lam(i % 2 ? "#f2f2f0" : "#7a5a3a"));
-      bd.scale.set(1, 0.7, 1.4);
-      const hd = new Mesh(new SphereGeometry(0.14, 10, 8), lam(i % 2 ? "#f2f2f0" : "#2f6b3a"));
-      hd.position.set(0, 0.22, 0.3);
-      const bk = new Mesh(new BoxGeometry(0.08, 0.05, 0.14), lam("#e0902f"));
-      bk.position.set(0, 0.2, 0.46);
-      duck.add(bd, hd, bk);
-      duck.position.y = 0.12;
+      const duck = makeDuck(i % 2 === 0, this.q);
+      duck.position.y = 0.11;
       this.group.add(duck);
       this.ducks.push({ g: duck, r: 4 + i * 2.2, a: i * 1.7, s: 0.12 + i * 0.03 });
     }
@@ -517,45 +587,8 @@ export class City {
       const z = park ? 46 + R() * 32 : (R() * 2 - 1) * (L.HALF - 3);
       if (!this.blocked(x, z) && !pts.some((p) => Math.hypot(p[0] - x, p[1] - z) < 4)) pts.push([x, z, 0.8 + R() * 0.6, R()]);
     }
-    // Laubbäume und Nadelbäume (etwa jeder vierte)
-    const leaf = pts.filter((p) => p[3] >= 0.25), pine = pts.filter((p) => p[3] < 0.25);
-    const trunks = new InstancedMesh(new CylinderGeometry(0.16, 0.26, 2, 7), lam("#6b4a2e"), pts.length);
-    const crownA = new InstancedMesh(new IcosahedronGeometry(1.6, 1), lam("#3f7a3a", { flatShading: true }), leaf.length);
-    const crownB = new InstancedMesh(new IcosahedronGeometry(1.1, 1), lam("#4d8c43", { flatShading: true }), leaf.length);
-    const pineA = new InstancedMesh(new ConeGeometry(1.45, 3.2, 8), lam("#2e5d3a", { flatShading: true }), pine.length);
-    const pineB = new InstancedMesh(new ConeGeometry(1.0, 2.4, 8), lam("#356b42", { flatShading: true }), pine.length);
-    const o = new Object3D();
-    pts.forEach(([x, z, s, r], i) => {
-      o.rotation.set(0, r * 6, 0);
-      o.scale.set(s, s, s);
-      o.position.set(x, 1 * s, z);
-      o.updateMatrix();
-      trunks.setMatrixAt(i, o.matrix);
-    });
-    leaf.forEach(([x, z, s, r], i) => {
-      o.rotation.set(0, r * 6, 0);
-      o.scale.set(s, s, s);
-      o.position.set(x, 2.8 * s, z);
-      o.updateMatrix();
-      crownA.setMatrixAt(i, o.matrix);
-      o.position.set(x + 0.3 * s, 3.9 * s, z - 0.2 * s);
-      o.updateMatrix();
-      crownB.setMatrixAt(i, o.matrix);
-    });
-    pine.forEach(([x, z, s, r], i) => {
-      o.rotation.set(0, r * 6, 0);
-      o.scale.set(s, s * 1.15, s);
-      o.position.set(x, 3.2 * s, z);
-      o.updateMatrix();
-      pineA.setMatrixAt(i, o.matrix);
-      o.position.set(x, 4.8 * s, z);
-      o.updateMatrix();
-      pineB.setMatrixAt(i, o.matrix);
-    });
-    for (const m of [trunks, crownA, crownB, pineA, pineB]) {
-      m.castShadow = this.q.shadows;
-      this.group.add(m);
-    }
+    // mehrteilige Laub- und Nadelbäume (Stamm, Äste, Blattballen), instanziert
+    buildForest(this.group, pts, this.q);
     this.treePts = pts;
   }
   buildLamps() {
@@ -673,13 +706,20 @@ export class City {
     // Plakate an jeder dritten Laterne
     this.posters = [];
     const pts = (this.lampPts || []).filter((_, i) => i % 3 === 1).slice(0, 18);
+    // beleuchtetes Material (nachts nur im Laternenschein sichtbar) mit Rahmen und Rückwand
+    const frameMat = metal("#2a2e35", { roughness: 0.5 });
+    const frameGeo = new BoxGeometry(0.93, 1.28, 0.04);
     pts.forEach(([x, z, rot, axis], i) => {
-      const m = new Mesh(new PlaneGeometry(0.85, 1.2), new MeshBasicMaterial({ color: "#ffffff" }));
+      const m = new Mesh(new PlaneGeometry(0.85, 1.2), surface("#ffffff", { roughness: 0.55 }));
       const nx = axis === "x" ? (rot < 0 ? 1 : -1) : 0;
       const nz = axis === "z" ? (rot === 0 ? -1 : 1) : 0;
-      m.position.set(x + nx * 0.12, 2.4, z + nz * 0.12);
+      m.position.set(x + nx * 0.145, 2.4, z + nz * 0.145);
       m.rotation.y = Math.atan2(nx, nz);
-      this.group.add(m);
+      const fr = new Mesh(frameGeo, frameMat);
+      fr.position.set(x + nx * 0.12, 2.4, z + nz * 0.12);
+      fr.rotation.y = m.rotation.y;
+      fr.castShadow = this.q.shadows;
+      this.group.add(fr, m);
       this.posters.push(m);
     });
   }
@@ -790,6 +830,7 @@ export class City {
       return Math.hypot(d.x - x, d.z - z) < 3.5;
     }) && !L.BUS_STOPS.some((b) => Math.hypot(b.x - x, b.z - z) < 4);
     for (const z of L.ROADS_Z) for (let x = -L.HALF + 12; x < L.HALF; x += 22) for (const s of [-1, 1]) if (free(x, z + s * off)) pts.push([x, z + s * off]);
+    this.binPts = pts;
     const bins = new InstancedMesh(new CylinderGeometry(0.22, 0.19, 0.8, 10), lam("#3d6b4a"), pts.length);
     const lids = new InstancedMesh(new CylinderGeometry(0.24, 0.24, 0.06, 10), lam("#2c2f33"), pts.length);
     const o = new Object3D();
@@ -806,7 +847,7 @@ export class City {
   }
   buildParking() {
     const P = L.PARKING;
-    const lot = new Mesh(new PlaneGeometry(P.w, P.d), lam("#ffffff", { map: asphaltTexture([P.w / 8, P.d / 8]) }));
+    const lot = new Mesh(new PlaneGeometry(P.w, P.d), this.pmat("asphalt", P.w / 6, P.d / 6));
     lot.rotation.x = -Math.PI / 2;
     lot.position.set(P.x, 0.05, P.z);
     this.add(lot, { receive: true });
@@ -836,28 +877,71 @@ export class City {
     const pts = [];
     for (let i = 0; i < 26; i++) {
       const a = (i / 26) * Math.PI * 2 + R() * 0.1;
-      pts.push([L.LAKE.x + Math.cos(a) * (L.LAKE.r + 5.6), L.LAKE.z + Math.sin(a) * (L.LAKE.r + 5.6), 0.7 + R() * 0.5]);
+      const x = L.LAKE.x + Math.cos(a) * (L.LAKE.r + 5.6), z = L.LAKE.z + Math.sin(a) * (L.LAKE.r + 5.6);
+      // nicht auf Gehweg oder Fahrbahn der Parkallee
+      if (L.ROADS_Z.some((rz) => Math.abs(z - rz) < L.ROAD_W / 2 + 3.2)) continue;
+      pts.push([x, z, 0.7 + R() * 0.5]);
     }
     for (const b of ["bundestag", "praesidialamt", "ministerien", "rathaus"]) {
       const B = L.byId[b];
       for (const s of [-1, 1]) pts.push([B.x + s * (B.w / 2 - 1), B.z + B.face * (B.d / 2 + 0.9), 0.75]);
     }
-    const m = new InstancedMesh(new IcosahedronGeometry(0.9, 1), lam("#3c6e36", { flatShading: true }), pts.length);
-    const o = new Object3D();
-    pts.forEach(([x, z, s], i) => {
-      o.position.set(x, 0.45 * s, z);
-      o.scale.set(1.4 * s, 0.75 * s, 1.4 * s);
-      o.rotation.set(0, i, 0);
-      o.updateMatrix();
-      m.setMatrixAt(i, o.matrix);
-    });
-    m.castShadow = this.q.shadows;
-    this.group.add(m);
+    buildBushField(this.group, pts, this.q);
+  }
+  // Holzsteg am Nordostufer (Angeln)
+  buildJetty() {
+    const a = -Math.PI / 6;
+    const g = new Group();
+    const wood = this.pmat("wood", 1, 3, { color: "#9b7a55" });
+    const deck = new Mesh(new BoxGeometry(1.6, 0.1, 4.6), wood);
+    deck.position.set(0, 0.32, 0);
+    deck.castShadow = deck.receiveShadow = this.q.shadows;
+    g.add(deck);
+    const postGeo = new CylinderGeometry(0.07, 0.08, 0.9, 8);
+    const postMat = surface("#5e4630", { roughness: 0.95 });
+    for (const sx of [-0.72, 0.72]) for (const sz of [-2.1, -0.7, 0.7, 2.1]) {
+      const p = new Mesh(postGeo, postMat);
+      p.position.set(sx, 0.05, sz);
+      p.castShadow = this.q.shadows;
+      g.add(p);
+    }
+    for (const sx of [-0.74, 0.74]) {
+      const rail = new Mesh(new BoxGeometry(0.06, 0.06, 4.4), postMat);
+      rail.position.set(sx, 0.95, -0.1);
+      g.add(rail);
+      for (const sz of [-2.1, 0, 2.0]) {
+        const p = new Mesh(new BoxGeometry(0.06, 0.62, 0.06), postMat);
+        p.position.set(sx, 0.66, sz);
+        g.add(p);
+      }
+    }
+    const r = L.LAKE.r - 1.1;
+    g.position.set(L.LAKE.x + Math.cos(a) * r, 0, L.LAKE.z + Math.sin(a) * r);
+    g.rotation.y = Math.PI / 2 - a;
+    this.group.add(g);
   }
 
+  // Nässe 0–1 (Regen): Beläge dunkler, glatter und mit mehr Spiegelung
+  applyWet(dt) {
+    const target = this.wetTarget || 0;
+    const w0 = this.wet || 0;
+    const w = w0 + (target - w0) * Math.min(1, dt * 0.25);
+    this.wet = Math.abs(target - w) < 0.002 ? target : w;
+    if (Math.abs(this.wet - (this.wetApplied ?? -1)) < 0.01) return;
+    this.wetApplied = this.wet;
+    for (const { m, base } of this.wetMats || []) {
+      m.color.copy(base).multiplyScalar(1 - this.wet * 0.38);
+      if ("roughness" in m) {
+        m.roughness = 1 - this.wet * 0.62;
+        m.envMapIntensity = 1 + this.wet * 1.4;
+      }
+    }
+  }
   update(dt, t, night, sky) {
+    this.applyWet(dt);
     if (this.tlLamps) this.updateLights(t);
-    if (this.waterMat) updateWater(this.waterMat, { t, sky, night, ducks: this.ducks });
+    wind.value = t;
+    if (this.waterMat) this.waterPBR ? updateWaterPBR(this.waterMat, { t, ducks: this.ducks }) : updateWater(this.waterMat, { t, sky, night, ducks: this.ducks });
     if (this.coneMat) {
       this.cones.visible = night > 0.12 && !this.blackout;
       // auf „Hoch“ übernimmt der Bloom den Lichtschein, die Kegel bleiben aus
@@ -871,7 +955,13 @@ export class City {
     this.lampMat.emissiveIntensity = lit * (this.q.post ? 2.4 : 1.6);
     this.windows.setNight(lit);
     this.home?.grp.userData.batch?.setNight(lit);
-    for (const m of this.shopLights) m.material.color.setScalar(0.85 + lit * (this.q.post ? 0.9 : 0.4));
+    for (const m of this.shopLights) m.material.color.setScalar(0.82 + lit * (this.q.post ? 0.32 : 0.3));
+    if (this.shopPoolMat) this.shopPoolMat.opacity = lit * 0.42;
+    shopGlow.value = lit * 0.75;
+    for (const m of this.neonMats) {
+      m.color.setScalar(0.55 + lit * (this.q.post ? 1.9 : 0.6));
+      m.opacity = 0.5 + lit * 0.5;
+    }
     this.poolMat.opacity = (this.blackout ? 0 : night) * 0.36;
     for (const m of this.markers) m.material.opacity = 0.42 + Math.sin(t * 3) * 0.24;
     for (const f of this.flags) {
@@ -885,8 +975,10 @@ export class City {
     }
     for (const d of this.ducks) {
       d.a += dt * d.s;
-      d.g.position.set(L.LAKE.x + Math.cos(d.a) * d.r, 0.12 + Math.sin(t * 2 + d.r) * 0.02, L.LAKE.z + Math.sin(d.a) * d.r);
+      d.g.position.set(L.LAKE.x + Math.cos(d.a) * d.r, 0.11 + Math.sin(t * 2 + d.r) * 0.012, L.LAKE.z + Math.sin(d.a) * d.r);
+      // Blick in Schwimmrichtung (Tangente der Kreisbahn)
       d.g.rotation.y = -d.a;
+      d.g.rotation.z = Math.sin(t * 2.3 + d.r) * 0.04;
     }
     for (const j of this.jets || []) j.scale.y = 1 + Math.sin(t * 6) * 0.06;
     if (this.clockHand) this.clockHand.rotation.z = -t * 0.05;

@@ -6,7 +6,7 @@
 import { Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, BoxGeometry, CylinderGeometry, SphereGeometry, PlaneGeometry, CapsuleGeometry, TorusGeometry, DoubleSide } from "three";
 import { surface, metal, paint, glass, materialTier } from "./materials.js";
 import { carParts } from "./carmodel.js";
-import { blobTexture } from "./textures.js";
+import { blobTexture, textTexture } from "./textures.js";
 
 const lam = (c, x = {}) => surface(c, x);
 const lodOf = () => (materialTier() === "hoch" ? "hi" : materialTier() === "mittel" ? "mid" : "lo");
@@ -30,6 +30,7 @@ export function carMats() {
   return SHARED[t];
 }
 
+let POLICE = null;
 export function makeCar({ style = "kompakt", color = "#b8462e", shadows = true, blue = false, flags = false }) {
   const P = carParts(style, lodOf());
   const M = carMats();
@@ -61,6 +62,24 @@ export function makeCar({ style = "kompakt", color = "#b8462e", shadows = true, 
   body.add(sh);
   const lights = [];
   const d = P.dims;
+  // Polizei: blaues Seitenband und Schriftzug auf beiden Flanken (flache Karosserieseiten)
+  if (style === "police") {
+    if (!POLICE) {
+      POLICE = {
+        band: surface("#1f4fa8", { roughness: 0.35, metalness: 0.2, polygonOffset: true, polygonOffsetFactor: -2 }),
+        text: surface("#ffffff", { map: textTexture("POLIZEI", { w: 256, h: 64, size: 46, bg: null, fg: "#1f4fa8" }), transparent: true, roughness: 0.4, polygonOffset: true, polygonOffsetFactor: -2 }),
+      };
+    }
+    for (const sd of [-1, 1]) {
+      const band = new Mesh(new PlaneGeometry(d.L * 0.6, 0.15), POLICE.band);
+      band.position.set(sd * (d.W / 2 + 0.006), d.belt - 0.17, 0);
+      band.rotation.y = sd * (Math.PI / 2);
+      const txt = new Mesh(new PlaneGeometry(0.95, 0.24), POLICE.text);
+      txt.position.set(sd * (d.W / 2 + 0.007), d.belt - 0.38, 0.2);
+      txt.rotation.y = sd * (Math.PI / 2);
+      body.add(band, txt);
+    }
+  }
   if (blue) {
     const bar = new Mesh(new BoxGeometry(1.1, 0.1, 0.28), lam("#22252b"));
     bar.position.set(0, d.roofH + 0.08, -0.1);

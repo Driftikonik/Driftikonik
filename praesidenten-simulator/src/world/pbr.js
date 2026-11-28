@@ -188,17 +188,18 @@ const DRAW = {
   },
   // Asphalt: Körnung, Flicken, feine Risse
   asphalt(c, h, r, n, R) {
-    c.fillStyle = "#4a4d52";
+    c.fillStyle = "#3f4247";
     c.fillRect(0, 0, n, n);
     blotches(c, n, R, 16, 0.18);
     blotches(c, n, R, 8, 0.05, false);
-    speckle(c, n, R, n * 60, ["#3c3f44", "#585b60", "#62656a", "#44474c", "#6e7176"], n / 300);
+    speckle(c, n, R, n * 60, ["#3a3d42", "#4c4f54", "#55585d", "#43464b", "#5e6166"], n / 300);
     h.fillStyle = "#808080";
     h.fillRect(0, 0, n, n);
     speckle(h, n, R, n * 90, ["#6a6a6a", "#9a9a9a", "#747474", "#8c8c8c", "#a8a8a8"], n / 260);
-    for (let i = 0; i < 5; i++) {
-      crack(c, n, R, n / 300, "rgba(20,20,22,0.7)");
-      crack(h, n, R, n / 220, "#303030");
+    // wenige, feine Risse (in der Farbe dezent, im Relief sichtbar)
+    for (let i = 0; i < 3; i++) {
+      crack(c, n, R, n / 420, "rgba(28,28,30,0.32)");
+      crack(h, n, R, n / 300, "#404040");
     }
     r.fillStyle = "#d8d8d8";
     r.fillRect(0, 0, n, n);

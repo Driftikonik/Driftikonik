@@ -182,9 +182,6 @@ export class CityFX {
     this.patrols = [];
     for (let i = 0; i < Math.min(n, 3); i++) {
       const car = makeCar({ style: "police", color: "#f1f3f5", shadows: this.q.shadows, blue: true });
-      const stripe = new Mesh(new BoxGeometry(1.66, 0.14, 4.1), lam("#2b55a8"));
-      stripe.position.y = 0.62;
-      car.children[0].add(stripe);
       g.add(car);
       this.patrols.push({ car, s: i * 70, speed: 7.5 });
     }

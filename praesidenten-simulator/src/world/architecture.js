@@ -293,6 +293,19 @@ export function parapet(grp, { w, h, d, color }, shadows) {
   grp.add(mesh);
 }
 
+// Ladenbeleuchtung nachts: Waren und Regale leuchten in ihrer eigenen Farbe
+// (wie von den Deckenstrahlern angestrahlt), ohne teure Punktlichter
+export const shopGlow = { value: 0 };
+function shopLit(mat) {
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uShopGlow = shopGlow;
+    sh.fragmentShader = sh.fragmentShader
+      .replace("#include <common>", "#include <common>\nuniform float uShopGlow;")
+      .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * uShopGlow;");
+  };
+  mat.customProgramCacheKey = () => "ladenlicht";
+  return mat;
+}
 // Vorgebautes Schaufenster mit Regalen und Waren (lokal, Front bei z = +d/2 · f)
 const PRODUCT = ["#e0685c", "#e6c14f", "#56b97a", "#6f95e8", "#f2f2f0", "#a97ee0", "#e3913b", "#3fbcac"];
 export function shopWindow(grp, { w, d, f }, kind, shadows) {
@@ -320,7 +333,7 @@ export function shopWindow(grp, { w, d, f }, kind, shadows) {
       const sy = y0 + 0.25 + s * 0.62;
       items.push(box(ww - 0.1, 0.04, depth * 0.7, cx, sy, z0 + f * depth * 0.4));
     }
-    const shelf = new Mesh(merge(items), surface("#c9b28c", { roughness: 0.7 }));
+    const shelf = new Mesh(merge(items), shopLit(surface("#c9b28c", { roughness: 0.7 })));
     grp.add(shelf);
     const prods = [];
     const cols = [];
@@ -345,7 +358,7 @@ export function shopWindow(grp, { w, d, f }, kind, shadows) {
       c.deleteAttribute("uv");
       return c;
     });
-    const pm = new Mesh(mergeGeometries(geos), surface("#ffffff", { vertexColors: true, roughness: 0.5 }));
+    const pm = new Mesh(mergeGeometries(geos), shopLit(surface("#ffffff", { vertexColors: true, roughness: 0.5 })));
     grp.add(pm);
     // Glasfront und Lichtleiste
     const gl = new Mesh(new PlaneGeometry(ww, sh), glass("#cfe2ec", { opacity: 0.28, roughness: 0.02 }));

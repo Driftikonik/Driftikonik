@@ -1,0 +1,590 @@
+// =====================================================================
+//  3D-Stadt · Natur: Bäume, Büsche, Gras, See-Ufer, Enten
+//  • Laubbäume (Eiche, Linde, Birke) mit Stamm, Wurzelansatz, Ästen und
+//    vielen unregelmäßigen Blattballen; Nadelbäume mit gezackten Etagen
+//  • Wind: Kronen und Grashalme wiegen sich (Vertex-Shader)
+//  • 3D-Gras: instanzierte Grasbüschel mit Halm-Textur
+//  • See: Schilf mit Kolben, Ufersteine, Stockenten mit Ring und Spiegel
+//  Alles instanziert: wenige Zeichenaufrufe für hunderte Objekte.
+//  Spieleentwickler: Niyatim
+// =====================================================================
+import { InstancedMesh, Object3D, Mesh, Group, RepeatWrapping, IcosahedronGeometry, CylinderGeometry, ConeGeometry, LatheGeometry, SphereGeometry, CapsuleGeometry, PlaneGeometry, BoxGeometry, Vector2, Vector3, Euler, Quaternion, Color, Float32BufferAttribute, CanvasTexture, SRGBColorSpace, DoubleSide } from "three";
+import { mergeGeometries, mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
+import { surface } from "./materials.js";
+import { pbrSet } from "./pbr.js";
+import { rng } from "./textures.js";
+
+export const wind = { value: 0 };
+const _c = new Color();
+function colorize(g, fn) {
+  const p = g.attributes.position;
+  const arr = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) {
+    fn(_c, p.getX(i), p.getY(i), p.getZ(i), i);
+    arr[i * 3] = _c.r;
+    arr[i * 3 + 1] = _c.g;
+    arr[i * 3 + 2] = _c.b;
+  }
+  g.setAttribute("color", new Float32BufferAttribute(arr, 3));
+  return g;
+}
+const strip = (g) => {
+  const c = g.index ? g : g;
+  for (const k of Object.keys(c.attributes)) if (!["position", "normal", "color"].includes(k)) c.deleteAttribute(k);
+  return c.index ? c.toNonIndexed() : c;
+};
+const merge = (list) => mergeGeometries(list.map(strip));
+// weiche, unregelmäßige Kugel (Blattballen, Stein, Busch)
+function lump(r, detail, R, amount = 0.22) {
+  let g = new IcosahedronGeometry(r, detail);
+  g.deleteAttribute("uv");
+  g.deleteAttribute("normal");
+  g = mergeVertices(g);
+  const p = g.attributes.position;
+  const a = R() * 10, b = R() * 10;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const n = 1 + amount * (Math.sin(x * 3.1 / r + a) * Math.sin(y * 2.7 / r + b) * 0.6 + Math.sin(z * 4.3 / r + a + b) * 0.4 + (R() - 0.5) * 0.35);
+    p.setXYZ(i, x * n, y * n, z * n);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+function trunkGeo(h, r0, r1, seg, flare = 1.5) {
+  const pts = [];
+  for (let i = 0; i <= 8; i++) {
+    const t = i / 8;
+    const r = r0 + (r1 - r0) * t + (t < 0.12 ? (0.12 - t) * r0 * flare * 4 : 0);
+    pts.push(new Vector2(r, t * h));
+  }
+  pts.push(new Vector2(0.001, h));
+  return new LatheGeometry(pts, seg);
+}
+function branch(len, r, x, y, z, rx, rz, seg) {
+  const g = new CylinderGeometry(r * 0.55, r, len, seg);
+  g.translate(0, len / 2, 0);
+  g.rotateX(rx);
+  g.rotateZ(rz);
+  g.translate(x, y, z);
+  return g;
+}
+
+// Laubtextur: viele einzelne Blätter mit Mittelrippe auf transparentem Grund,
+// hell gezeichnet – der Farbton kommt aus den Vertex-Farben der Baumart
+let LEAVES = null;
+function leafTexture() {
+  if (LEAVES) return LEAVES;
+  const n = 256;
+  const c = document.createElement("canvas");
+  c.width = c.height = n;
+  const x = c.getContext("2d");
+  const R = rng(4242);
+  const tones = ["#f4f8ea", "#e4edd2", "#d3e0bd", "#c3d3ab", "#eef3dc", "#b5c79c"];
+  for (let i = 0; i < 90; i++) {
+    // Blätter häufen sich zur Mitte, Ecken bleiben frei (keine eckigen Karten)
+    const a = R() * Math.PI * 2, rr = Math.sqrt(R()) * n * 0.42;
+    const px = n / 2 + Math.cos(a) * rr, py = n / 2 + Math.sin(a) * rr;
+    const len = 22 + R() * 20, wid = len * (0.36 + R() * 0.14);
+    x.save();
+    x.translate(px, py);
+    x.rotate(R() * Math.PI * 2);
+    x.fillStyle = tones[(R() * tones.length) | 0];
+    x.beginPath();
+    x.moveTo(-len / 2, 0);
+    x.quadraticCurveTo(0, -wid, len / 2, 0);
+    x.quadraticCurveTo(0, wid, -len / 2, 0);
+    x.fill();
+    x.strokeStyle = "rgba(90,110,60,0.55)";
+    x.lineWidth = 1.2;
+    x.beginPath();
+    x.moveTo(-len / 2 - 3, 0);
+    x.lineTo(len / 2 - 2, 0);
+    x.stroke();
+    x.restore();
+  }
+  LEAVES = new CanvasTexture(c);
+  LEAVES.colorSpace = SRGBColorSpace;
+  LEAVES.anisotropy = 4;
+  return LEAVES;
+}
+// Blattkarten um einen Blattballen: zufällig gedreht, Normalen zeigen kugelförmig
+// nach außen (wirkt wie ein voluminöses Blätterdach statt flacher Karten)
+const _v = new Vector3(), _q = new Quaternion(), _e = new Euler();
+function leafCards(center, rad, count, size, base, R, heightTint) {
+  const parts = [];
+  for (let i = 0; i < count; i++) {
+    const g = new PlaneGeometry(size * (0.8 + R() * 0.4), size * (0.8 + R() * 0.4));
+    g.applyQuaternion(_q.setFromEuler(_e.set(R() * Math.PI, R() * Math.PI * 2, R() * Math.PI)));
+    // auf der Oberfläche des Ballens (oben häufiger)
+    _v.set(R() * 2 - 1, R() * 1.6 - 0.5, R() * 2 - 1).normalize().multiplyScalar(rad * (0.78 + R() * 0.36));
+    g.translate(center.x + _v.x, center.y + _v.y * 0.85, center.z + _v.z);
+    const p = g.attributes.position, nrm = g.attributes.normal;
+    const tint = 0.9 + (R() - 0.5) * 0.18;
+    for (let j = 0; j < p.count; j++) {
+      _v.set(p.getX(j) - center.x, p.getY(j) - center.y + rad * 0.3, p.getZ(j) - center.z).normalize();
+      nrm.setXYZ(j, _v.x, _v.y, _v.z);
+    }
+    parts.push(colorize(g, (col, x, y) => col.copy(base).multiplyScalar(tint * heightTint(y))));
+  }
+  return parts;
+}
+// Nadelzweig-Textur: Mittelzweig, beidseitig dichte Nadeln, zur Spitze schmaler
+let NEEDLES = null;
+function needleTexture() {
+  if (NEEDLES) return NEEDLES;
+  const c = document.createElement("canvas");
+  c.width = 128;
+  c.height = 256;
+  const x = c.getContext("2d");
+  const R = rng(777);
+  const tones = ["#e9f1de", "#d6e4c6", "#c4d6b2", "#f2f6ea"];
+  const twig = (x0, y0, x1, y1, w) => {
+    const len = Math.hypot(x1 - x0, y1 - y0), ux = (x1 - x0) / len, uy = (y1 - y0) / len;
+    for (let t = 0; t < len; t += 2.2) {
+      const k = 1 - t / len;
+      const px = x0 + ux * t, py = y0 + uy * t;
+      for (const sd of [-1, 1]) {
+        const nl = (6 + R() * 6) * (0.45 + k * 0.7) * w;
+        const ang = Math.atan2(uy, ux) + sd * (0.75 + R() * 0.3);
+        x.strokeStyle = tones[(R() * tones.length) | 0];
+        x.lineWidth = 1.3;
+        x.beginPath();
+        x.moveTo(px, py);
+        x.lineTo(px + Math.cos(ang) * nl, py + Math.sin(ang) * nl);
+        x.stroke();
+      }
+    }
+    x.strokeStyle = "#8a7a5a";
+    x.lineWidth = 2 * w;
+    x.beginPath();
+    x.moveTo(x0, y0);
+    x.lineTo(x1, y1);
+    x.stroke();
+  };
+  twig(64, 254, 64, 8, 1.2);
+  for (let i = 0; i < 6; i++) {
+    const y0 = 220 - i * 34, sd = i % 2 ? 1 : -1;
+    twig(64, y0, 64 + sd * (34 - i * 3), y0 - 40, 0.8);
+  }
+  NEEDLES = new CanvasTexture(c);
+  NEEDLES.colorSpace = SRGBColorSpace;
+  NEEDLES.anisotropy = 4;
+  return NEEDLES;
+}
+const keepUV = (g) => {
+  for (const k of Object.keys(g.attributes)) if (!["position", "normal", "color", "uv"].includes(k)) g.deleteAttribute(k);
+  return g.index ? g.toNonIndexed() : g;
+};
+
+// Baumvarianten je Detailstufe: { bark, leaves } in Baum-Einheiten (Höhe ~6 m)
+const TREES = {};
+function treeVariants(lod) {
+  if (TREES[lod]) return TREES[lod];
+  const seg = lod === "hi" ? 9 : lod === "mid" ? 7 : 5;
+  // Blattballen grob (Volumen und Schatten), die Blattkarten geben die Kontur
+  const det = 1;
+  const nCards = lod === "hi" ? 22 : lod === "mid" ? 12 : 0;
+  const out = [];
+  const kinds = [
+    { name: "eiche", h: 2.6, r0: 0.24, r1: 0.16, bark: "#5b4330", leaf: ["#3f6e2e", "#4f7f35", "#5d8c3c"], clusters: 11, spread: 1.9, top: 5.2, rad: [0.9, 1.35] },
+    { name: "linde", h: 2.3, r0: 0.2, r1: 0.14, bark: "#665041", leaf: ["#4c8a3a", "#5c9a44", "#6aa84c"], clusters: 9, spread: 1.5, top: 5.6, rad: [1.0, 1.4] },
+    { name: "birke", h: 3.4, r0: 0.13, r1: 0.08, bark: "#e6e2d8", leaf: ["#7aa84e", "#8cb85a", "#6d9a44"], clusters: 8, spread: 1.05, top: 6.2, rad: [0.6, 0.95] },
+  ];
+  kinds.forEach((k, vi) => {
+    const R = rng(77 + vi * 13);
+    const bark = [];
+    const t = trunkGeo(k.h + 0.6, k.r0, k.r1, seg);
+    bark.push(colorize(t, (c, x, y) => (k.name === "birke" && Math.sin(y * 9 + x * 20) > 0.75 ? c.set("#2c2a26") : c.set(k.bark).multiplyScalar(0.85 + (y / 6) * 0.3))));
+    // Hauptäste
+    const nb = lod === "lo" ? 2 : 4;
+    const tips = [];
+    for (let i = 0; i < nb; i++) {
+      const a = (i / nb) * Math.PI * 2 + R();
+      const len = 1.6 + R() * 0.8, rx = Math.sin(a) * 0.7, rz = Math.cos(a) * 0.7;
+      const bg = branch(len, k.r1 * (k.name === "birke" ? 0.6 : 0.9), 0, k.h * 0.85, 0, rx, rz, Math.max(4, seg - 3));
+      bark.push(colorize(bg, (c) => c.set(k.bark)));
+      // Astspitze (für einen Blattballen, damit kein Ast kahl herausragt)
+      tips.push(new Vector3(0, len * 0.92, 0).applyEuler(_e.set(rx, 0, 0)).applyEuler(new Euler(0, 0, rz)).add(new Vector3(0, k.h * 0.85, 0)));
+    }
+    const leaves = [], cards = [];
+    const hT = (yy) => 0.7 + Math.max(0, Math.min(1, (yy - k.h) / (k.top - k.h + 1))) * 0.55;
+    for (let i = 0; i < k.clusters + tips.length; i++) {
+      let a = R() * Math.PI * 2, rr = R() * k.spread;
+      let y = k.h + 0.8 + R() * (k.top - k.h - 0.8);
+      const rad = k.rad[0] + R() * (k.rad[1] - k.rad[0]);
+      if (i >= k.clusters) {
+        const tp = tips[i - k.clusters];
+        a = Math.atan2(tp.z, tp.x);
+        rr = Math.hypot(tp.x, tp.z);
+        y = tp.y + rad * 0.2;
+      }
+      // mit Blattkarten etwas kleiner und dunkler (Innenschatten der Krone)
+      const g = lump(rad * (nCards ? 0.7 : 1), det, R, 0.28);
+      g.scale(1, 0.82, 1);
+      g.translate(Math.cos(a) * rr, y, Math.sin(a) * rr);
+      const base = new Color(k.leaf[i % k.leaf.length]);
+      const inner = nCards ? 0.62 : 1;
+      leaves.push(colorize(g, (c, x, yy) => c.copy(base).multiplyScalar((hT(yy) + (R() - 0.5) * 0.08) * inner)));
+      if (nCards) cards.push(...leafCards(new Vector3(Math.cos(a) * rr, y, Math.sin(a) * rr), rad, nCards, rad * 1.05, base, R, hT));
+    }
+    out.push({ bark: merge(bark), leaves: merge(leaves), cards: cards.length ? mergeGeometries(cards.map(keepUV)) : null });
+  });
+  // Nadelbaum: gezackte Etagen
+  {
+    const R = rng(991);
+    const bark = [colorize(trunkGeo(2.2, 0.2, 0.08, seg, 0.8), (c) => c.set("#4e3a28"))];
+    const leaves = [], cards = [];
+    const nTw = lod === "hi" ? 16 : lod === "mid" ? 10 : 0;
+    for (let i = 0; i < 5; i++) {
+      const rad = (1.7 - i * 0.3) * (nTw ? 0.86 : 1), hh = 1.6 - i * 0.12;
+      const cone = new ConeGeometry(rad, hh, lod === "lo" ? 8 : 14, 2, true);
+      const p = cone.attributes.position;
+      for (let j = 0; j < p.count; j++) {
+        const x = p.getX(j), z = p.getZ(j), y = p.getY(j);
+        const ang = Math.atan2(z, x);
+        const k = y < -hh / 2 + 0.01 ? 1 + 0.14 * Math.sin(ang * 7 + i) : 1;
+        p.setXYZ(j, x * k, y - (y < -hh / 2 + 0.01 ? 0.12 * Math.abs(Math.sin(ang * 3.5)) : 0), z * k);
+      }
+      cone.computeVertexNormals();
+      cone.translate(0, 1.7 + i * 0.95 + hh / 2, 0);
+      leaves.push(colorize(cone, (c, x, y) => c.set("#2d5c38").multiplyScalar((0.75 + ((y - 1.5) / 6) * 0.45 + (R() - 0.5) * 0.06) * (nTw ? 0.6 : 1))));
+      // hängende Nadelzweige rund um die Etage
+      const Lr = rad / 0.86 * 1.02;
+      for (let j = 0; j < nTw; j++) {
+        const tw = new PlaneGeometry(Lr * 0.55, Lr);
+        tw.rotateX(-Math.PI / 2);
+        tw.translate(0, 0, -Lr / 2);
+        tw.rotateX(-0.32 - R() * 0.25);
+        tw.rotateY((j / nTw) * Math.PI * 2 + i * 0.7 + R() * 0.3);
+        const ty = 1.7 + i * 0.95 + hh * (0.25 + R() * 0.35);
+        tw.translate(0, ty, 0);
+        const tint = 0.85 + R() * 0.2;
+        const p = tw.attributes.position, nrm = tw.attributes.normal;
+        for (let q2 = 0; q2 < p.count; q2++) {
+          _v.set(p.getX(q2), 0.8, p.getZ(q2)).normalize();
+          nrm.setXYZ(q2, _v.x, _v.y, _v.z);
+        }
+        cards.push(colorize(tw, (c, x, y) => c.set("#3a6b40").multiplyScalar(tint * (0.8 + ((y - 1.5) / 6) * 0.4))));
+      }
+    }
+    out.push({ bark: merge(bark), leaves: merge(leaves), cards: cards.length ? mergeGeometries(cards.map(keepUV)) : null, needles: true });
+  }
+  TREES[lod] = out;
+  return out;
+}
+
+// Wind im Vertex-Shader: Kronen/Halme schwingen, Stamm bleibt fest
+function windy(mat, startY, amount) {
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uWind = wind;
+    sh.vertexShader = sh.vertexShader
+      .replace("#include <common>", "#include <common>\nuniform float uWind;")
+      .replace(
+        "#include <begin_vertex>",
+        `#include <begin_vertex>
+        #ifdef USE_INSTANCING
+          vec3 ip = vec3(instanceMatrix[3][0], 0.0, instanceMatrix[3][2]);
+        #else
+          vec3 ip = vec3(0.0);
+        #endif
+        float wk = max(0.0, position.y - ${startY.toFixed(2)}) * ${amount.toFixed(3)};
+        transformed.x += sin(uWind * 1.3 + ip.x * 0.21 + ip.z * 0.13) * wk;
+        transformed.z += cos(uWind * 1.1 + ip.x * 0.17) * wk * 0.7;`
+      );
+  };
+  mat.customProgramCacheKey = () => "wind" + startY + amount;
+  return mat;
+}
+
+// pts: [x, z, scale, rand]
+export function buildForest(group, pts, q) {
+  const lod = q.name === "hoch" ? "hi" : q.name === "mittel" ? "mid" : "lo";
+  const V = treeVariants(lod);
+  const barkMat = surface("#ffffff", { vertexColors: true, roughness: 0.95, ...(q.name !== "niedrig" ? { normalMap: pbrSet("wood", 256).normalMap } : {}) });
+  const leafMat = surface("#ffffff", { vertexColors: true, roughness: 0.82 });
+  if (q.name !== "niedrig") windy(leafMat, 2.0, 0.035);
+  const cardMat = surface("#ffffff", { vertexColors: true, map: leafTexture(), alphaTest: 0.5, side: DoubleSide, roughness: 0.75 });
+  if (q.name !== "niedrig") windy(cardMat, 2.0, 0.035);
+  const needleMat = surface("#ffffff", { vertexColors: true, map: needleTexture(), alphaTest: 0.45, side: DoubleSide, roughness: 0.8 });
+  if (q.name !== "niedrig") windy(needleMat, 2.0, 0.02);
+  const groups = V.map(() => []);
+  for (const p of pts) groups[p[3] < 0.22 ? 3 : Math.floor((p[3] - 0.22) / 0.26) % 3].push(p);
+  const o = new Object3D();
+  groups.forEach((list, vi) => {
+    if (!list.length) return;
+    for (const [geo, mat] of [[V[vi].bark, barkMat], [V[vi].leaves, leafMat], [V[vi].cards, V[vi].needles ? needleMat : cardMat]]) {
+      if (!geo) continue;
+      const m = new InstancedMesh(geo, mat, list.length);
+      list.forEach(([x, z, s, r], i) => {
+        o.position.set(x, 0, z);
+        o.rotation.set(0, r * 40, 0);
+        o.scale.set(s, s * (0.92 + (r * 7) % 0.2), s);
+        o.updateMatrix();
+        m.setMatrixAt(i, o.matrix);
+      });
+      m.castShadow = q.shadows;
+      m.receiveShadow = q.shadows && mat !== barkMat;
+      group.add(m);
+    }
+  });
+}
+
+// Büsche aus mehreren Blattballen
+export function buildBushField(group, pts, q) {
+  const lod = q.name === "niedrig" ? 1 : 2;
+  const R = rng(5150);
+  const parts = [];
+  for (let i = 0; i < 5; i++) {
+    const g = lump(0.42 + R() * 0.22, lod, R, 0.3);
+    g.translate((R() - 0.5) * 0.9, 0.35 + R() * 0.2, (R() - 0.5) * 0.9);
+    const base = new Color(["#3d6e33", "#477c3a", "#35622d"][i % 3]);
+    parts.push(colorize(g, (c, x, y) => c.copy(base).multiplyScalar(0.72 + y * 0.45)));
+  }
+  const meshes = [];
+  // Blattkarten auf den Ballen (Hoch/Mittel); die Ballen werden dann dunkler (Innenschatten)
+  if (q.name !== "niedrig") {
+    const R2 = rng(5151);
+    const cards = [];
+    parts.forEach((g, i) => {
+      g.computeBoundingSphere();
+      const bs = g.boundingSphere;
+      cards.push(...leafCards(bs.center.clone(), bs.radius * 0.85, q.name === "hoch" ? 10 : 6, bs.radius * 0.95, new Color(["#4a7d3b", "#558a42", "#40702f"][i % 3]), R2, (y) => 0.8 + y * 0.35));
+      const col = g.attributes.color;
+      for (let j = 0; j < col.count; j++) col.setXYZ(j, col.getX(j) * 0.68, col.getY(j) * 0.68, col.getZ(j) * 0.68);
+    });
+    const cmat = windy(surface("#ffffff", { vertexColors: true, map: leafTexture(), alphaTest: 0.5, side: DoubleSide, roughness: 0.75 }), 0.4, 0.03);
+    meshes.push(new InstancedMesh(mergeGeometries(cards.map(keepUV)), cmat, pts.length));
+  }
+  const mat = surface("#ffffff", { vertexColors: true, roughness: 0.85 });
+  if (q.name !== "niedrig") windy(mat, 0.4, 0.03);
+  meshes.push(new InstancedMesh(merge(parts), mat, pts.length));
+  const o = new Object3D();
+  pts.forEach(([x, z, s], i) => {
+    o.position.set(x, 0, z);
+    o.scale.set(1.3 * s, 0.95 * s, 1.3 * s);
+    o.rotation.set(0, i * 1.7, 0);
+    o.updateMatrix();
+    for (const m of meshes) m.setMatrixAt(i, o.matrix);
+  });
+  for (const m of meshes) {
+    m.castShadow = q.shadows;
+    m.receiveShadow = q.shadows;
+    group.add(m);
+  }
+}
+
+// 3D-Gras: Büschel aus gekreuzten Halm-Karten
+let BLADES = null;
+function bladeTexture() {
+  if (BLADES) return BLADES;
+  const c = document.createElement("canvas");
+  c.width = 128;
+  c.height = 128;
+  const x = c.getContext("2d");
+  const R = rng(3);
+  for (let i = 0; i < 46; i++) {
+    const bx = 6 + R() * 116, h = 60 + R() * 64, lean = (R() - 0.5) * 26;
+    const g = x.createLinearGradient(0, 128, 0, 128 - h);
+    g.addColorStop(0, "#47702f");
+    g.addColorStop(1, ["#7fb04f", "#8cbc58", "#6ea245", "#9cc463"][i % 4]);
+    x.fillStyle = g;
+    x.beginPath();
+    x.moveTo(bx - 2.2, 128);
+    x.quadraticCurveTo(bx + lean * 0.3, 128 - h * 0.6, bx + lean, 128 - h);
+    x.quadraticCurveTo(bx + lean * 0.3 + 1, 128 - h * 0.6, bx + 2.2, 128);
+    x.fill();
+  }
+  BLADES = new CanvasTexture(c);
+  BLADES.colorSpace = SRGBColorSpace;
+  return BLADES;
+}
+export function buildGrass(group, q, isFree) {
+  const count = q.name === "hoch" ? 7000 : q.name === "mittel" ? 2600 : 0;
+  if (!count) return null;
+  const R = rng(808);
+  const planes = [];
+  for (let i = 0; i < 3; i++) {
+    const p = new PlaneGeometry(0.6, 0.42);
+    p.translate(0, 0.21, 0);
+    p.rotateY((i / 3) * Math.PI);
+    planes.push(p);
+  }
+  const geo = mergeGeometries(planes);
+  const mat = surface("#ffffff", { map: bladeTexture(), alphaTest: 0.45, side: DoubleSide, roughness: 0.9 });
+  windy(mat, 0.05, 0.12);
+  const pts = [];
+  for (let tries = 0; pts.length < count && tries < count * 6; tries++) {
+    const park = tries % 3 !== 0;
+    const x = (R() * 2 - 1) * 78, z = park ? 44 + R() * 34 : (R() * 2 - 1) * 78;
+    if (isFree(x, z)) pts.push([x, z]);
+  }
+  const m = new InstancedMesh(geo, mat, pts.length);
+  const o = new Object3D();
+  pts.forEach(([x, z], i) => {
+    const s = 0.7 + R() * 0.7;
+    o.position.set(x, 0.0, z);
+    o.rotation.set(0, R() * 6.3, 0);
+    o.scale.set(s, s * (0.8 + R() * 0.5), s);
+    o.updateMatrix();
+    m.setMatrixAt(i, o.matrix);
+  });
+  m.receiveShadow = q.shadows;
+  group.add(m);
+  return m;
+}
+
+// Ufer: Schilf mit Kolben und Steine
+export function buildShore(group, q, lake) {
+  const R = rng(1212);
+  const lod = q.name === "niedrig" ? 0 : 1;
+  const reedParts = [];
+  for (let i = 0; i < 5; i++) {
+    const h = 1.0 + R() * 0.8, lean = (R() - 0.5) * 0.3;
+    const st = new CylinderGeometry(0.006, 0.016, h, 4);
+    st.translate(0, h / 2, 0);
+    st.rotateZ(lean);
+    st.translate((R() - 0.5) * 0.35, 0, (R() - 0.5) * 0.35);
+    reedParts.push(colorize(st, (c, x, y) => c.set("#5d7a3a").lerp(new Color("#a9b56a"), y / 1.8)));
+    if (i % 2 === 0 && lod) {
+      const head = new CapsuleGeometry(0.03, 0.18, 2, 6);
+      head.translate(0, h - 0.18, 0);
+      head.rotateZ(lean);
+      head.translate((R() - 0.5) * 0.35, 0, (R() - 0.5) * 0.35);
+      reedParts.push(colorize(head, (c) => c.set("#5a3b22")));
+    }
+    // flaches Blatt
+    const bl = new PlaneGeometry(0.05, h * 0.8);
+    bl.translate(0, h * 0.4, 0);
+    bl.rotateY(R() * 3);
+    bl.rotateZ(lean * 1.5);
+    reedParts.push(colorize(bl, (c) => c.set("#6f8f42")));
+  }
+  const reedGeo = merge(reedParts);
+  const reedMat = surface("#ffffff", { vertexColors: true, roughness: 0.85, side: DoubleSide });
+  if (q.name !== "niedrig") windy(reedMat, 0.2, 0.06);
+  const reedPts = [];
+  for (let i = 0; i < (lod ? 110 : 50); i++) {
+    const a = R() * Math.PI * 2;
+    if (Math.sin(a * 3) < -0.3) continue; // Lücken für den Steg / freie Ufer
+    const r = lake.r - 0.4 + R() * 1.6;
+    reedPts.push([lake.x + Math.cos(a) * r, lake.z + Math.sin(a) * r]);
+  }
+  const reeds = new InstancedMesh(reedGeo, reedMat, reedPts.length);
+  const o = new Object3D();
+  reedPts.forEach(([x, z], i) => {
+    o.position.set(x, 0.02, z);
+    o.rotation.set(0, R() * 6.3, 0);
+    const s = 0.8 + R() * 0.5;
+    o.scale.set(s, s, s);
+    o.updateMatrix();
+    reeds.setMatrixAt(i, o.matrix);
+  });
+  reeds.castShadow = q.shadows;
+  group.add(reeds);
+  // Ufersteine
+  const stoneGeo = lump(0.35, lod ? 2 : 1, R, 0.35);
+  const stones = new InstancedMesh(stoneGeo, surface("#8c877d", { roughness: 0.9, ...(q.name !== "niedrig" ? { normalMap: pbrSet("concrete", 256).normalMap } : {}) }), 70);
+  for (let i = 0; i < 70; i++) {
+    const a = R() * Math.PI * 2, r = lake.r + 0.2 + R() * 1.3;
+    const s = 0.4 + R() * 0.9;
+    o.position.set(lake.x + Math.cos(a) * r, 0.04, lake.z + Math.sin(a) * r);
+    o.rotation.set(R(), R() * 6, R());
+    o.scale.set(s, s * 0.55, s * (0.8 + R() * 0.4));
+    o.updateMatrix();
+    stones.setMatrixAt(i, o.matrix);
+  }
+  stones.castShadow = stones.receiveShadow = q.shadows;
+  group.add(stones);
+}
+
+// Stockente (Erpel oder Weibchen) aus weichen Formen
+export function makeDuck(male, q) {
+  const parts = [];
+  const body = new SphereGeometry(0.26, 14, 10);
+  body.scale(0.85, 0.62, 1.35);
+  parts.push(colorize(body, (c, x, y, z) => (male ? (z > 0.12 ? c.set("#6b4630") : y > 0.05 ? c.set("#b8b6ae") : c.set("#d7d4cc")) : c.set("#8a6a46").multiplyScalar(0.85 + (y + 0.2) * 0.6))));
+  const tail = new ConeGeometry(0.09, 0.22, 8);
+  tail.rotateX(-Math.PI / 2 - 0.5);
+  tail.translate(0, 0.08, -0.36);
+  parts.push(colorize(tail, (c) => c.set(male ? "#1f1f1f" : "#6e5236")));
+  for (const s of [-1, 1]) {
+    const wing = new SphereGeometry(0.2, 10, 6);
+    wing.scale(0.25, 0.42, 1.15);
+    wing.translate(s * 0.19, 0.06, -0.04);
+    parts.push(colorize(wing, (c, x, y, z) => (male && z < -0.12 && z > -0.22 ? c.set("#3d4fb0") : c.set(male ? "#8f8c84" : "#7a5c3c"))));
+  }
+  const neck = new CylinderGeometry(0.07, 0.09, 0.16, 10);
+  neck.translate(0, 0.2, 0.24);
+  parts.push(colorize(neck, (c, x, y) => (male && y < 0.15 ? c.set("#ffffff") : c.set(male ? "#1f5e34" : "#8a6a46"))));
+  const head = new SphereGeometry(0.105, 14, 10);
+  head.scale(0.9, 0.95, 1.15);
+  head.translate(0, 0.33, 0.29);
+  parts.push(colorize(head, (c) => c.set(male ? "#1d6b3a" : "#7d5e3e")));
+  const beak = new BoxGeometry(0.07, 0.035, 0.13);
+  beak.translate(0, 0.3, 0.42);
+  parts.push(colorize(beak, (c) => c.set(male ? "#e3b52a" : "#c98a2e")));
+  for (const s of [-1, 1]) {
+    const eye = new SphereGeometry(0.016, 6, 5);
+    eye.translate(s * 0.07, 0.35, 0.35);
+    parts.push(colorize(eye, (c) => c.set("#0a0a0a")));
+  }
+  const m = new Mesh(merge(parts), surface("#ffffff", { vertexColors: true, roughness: 0.6 }));
+  m.castShadow = q.shadows;
+  return m;
+}
+
+// Waldrand am Horizont: zwei Ringbänder mit Baum-Silhouetten (Alpha-Test),
+// das äußere heller und bläulicher (Luftperspektive) – kostet nur 2 Zeichenaufrufe
+function treelineTexture(seed, far) {
+  const c = document.createElement("canvas");
+  c.width = 1024;
+  c.height = 256;
+  const x = c.getContext("2d");
+  const R = rng(seed);
+  const W = 1024, H = 256;
+  const greens = far ? ["#6f8a72", "#7a947a", "#67836b", "#839c82"] : ["#3f6436", "#4a7040", "#365a30", "#557a46", "#2f5232"];
+  // Unterholz als geschlossene Basis
+  x.fillStyle = greens[0];
+  x.fillRect(0, H * 0.72, W, H * 0.28);
+  const shapes = [];
+  for (let i = 0; i < 120; i++) shapes.push({ px: R() * W, h: H * (0.35 + R() * 0.5), w: 30 + R() * 50, pine: R() < 0.35, col: greens[(R() * greens.length) | 0] });
+  shapes.sort((a, b) => a.h - b.h);
+  for (const sh of shapes)
+    for (const off of [-W, 0, W]) {
+      const cx = sh.px + off, top = H - sh.h;
+      x.fillStyle = sh.col;
+      if (sh.pine) {
+        x.beginPath();
+        x.moveTo(cx, top);
+        x.lineTo(cx - sh.w * 0.45, H * 0.8);
+        x.lineTo(cx + sh.w * 0.45, H * 0.8);
+        x.fill();
+      } else {
+        for (let k = 0; k < 6; k++) {
+          x.beginPath();
+          x.arc(cx + (R() - 0.5) * sh.w * 0.7, top + sh.w * 0.35 + R() * sh.h * 0.35, sh.w * (0.28 + R() * 0.2), 0, Math.PI * 2);
+          x.fill();
+        }
+      }
+      // Lichtkante oben links
+      x.fillStyle = "rgba(255,255,230,0.08)";
+      x.beginPath();
+      x.arc(cx - sh.w * 0.12, top + sh.w * 0.3, sh.w * 0.22, 0, Math.PI * 2);
+      x.fill();
+    }
+  const t = new CanvasTexture(c);
+  t.colorSpace = SRGBColorSpace;
+  t.wrapS = RepeatWrapping;
+  return t;
+}
+export function buildTreeline(group, { radius = 112, height = 13 } = {}) {
+  for (const [r, h, far, rep] of [[radius + 9, height * 1.25, true, 7], [radius, height, false, 9]]) {
+    const geo = new CylinderGeometry(r, r, h, 96, 1, true);
+    geo.translate(0, h / 2 - 0.3, 0);
+    const tex = treelineTexture(far ? 31 : 17, far);
+    tex.repeat.set(rep, 1);
+    const m = new Mesh(geo, surface("#ffffff", { map: tex, alphaTest: 0.5, side: DoubleSide, roughness: 0.95 }));
+    m.renderOrder = -1;
+    group.add(m);
+  }
+}
