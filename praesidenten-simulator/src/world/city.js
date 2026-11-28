@@ -23,7 +23,7 @@ const darker = (c, k) => "#" + new Color(c).multiplyScalar(k).getHexString();
 const SHOPS = new Set(["getraenke", "markt", "kneipe", "autohaus", "sparkasse", "presse"]);
 export const BUILDING_STYLE = {
   jobcenter: "glass", rathaus: "old", getraenke: "shop", markt: "shop", sparkasse: "glass", vhs: "classic", partei: "classic",
-  kneipe: "old", arzt: "classic", presse: "glass", bundestag: "classic", ministerien: "glass", praesidialamt: "old", autohaus: "glass",
+  kneipe: "old", arzt: "classic", kiosk: "shop", presse: "glass", bundestag: "classic", ministerien: "glass", praesidialamt: "old", autohaus: "glass",
 };
 const PITCHED = new Set(["kneipe", "home:eltern", "home:altbau", "home:villa", "home:zweizimmer", "home:sanierung", "home:eigenheim"]);
 

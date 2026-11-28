@@ -10,6 +10,8 @@ import { isWeekend } from "../src/util.js";
 import * as RO from "../src/romance.js";
 import * as T from "../src/dialogs.js";
 import * as Y from "../src/dynasty.js";
+import * as SH from "../src/shop.js";
+import * as L from "../src/world/layout.js";
 
 let fails = 0, n = 0;
 const ok = (cond, msg) => {
@@ -232,6 +234,28 @@ const nextDay = (g) => {
   Y.succession(g, 0, "freiwillig");
   ok(p.vorname === born.vorname && p.alter === 7 && p.rank === 0, "Weiterspielen als eigenes Kind (7 Jahre)");
   ok(mainMission(g).life, "Erbe als Kind: Lebensjahr-Missionen");
+}
+
+// --- Supermarkt & Kiosk mit Alterskontrolle ---
+{
+  ok(!!L.byId.kiosk && !!L.byId.markt, "Supermarkt und Kiosk in der Stadt");
+  for (const c of ["frisch", "snacks", "getraenke", "haushalt", "zeitschriften", "lose", "tabak", "alkohol"]) ok(SH.ITEMS.some((x) => x.cat === c), "Sortiment: " + c);
+  ok(SH.ITEMS.filter((x) => ["tabak", "alkohol", "lose"].includes(x.cat)).every((x) => x.age === 18), "Zigaretten, Alkohol, Rubbellose ab 18");
+  const g = E.newGame({ vorname: "Jonas", nachname: "Klein", alter: 16, bgId: "kind", diffId: "normal", gender: "m" });
+  const p = g.player;
+  p.money = 100;
+  const v0 = p.vorrat;
+  let r = SH.checkout(g, "kiosk", { bier: 1, zigaretten: 1, chips: 2 });
+  ok(r.refused.length === 2 && r.say === SH.REFUSE_TEXT, "Unter 18: Kasse verweigert Bier und Zigaretten mit Warnung");
+  ok(r.sold === 2 && Math.abs(p.money - (100 - 3.98)) < 0.01, "Chips trotzdem verkauft");
+  r = SH.checkout(g, "markt", { brot: 1, obst: 1 });
+  ok(p.vorrat === v0 + 5, "Lebensmittel füllen den Vorrat");
+  ok(SH.checkout(g, "markt", {}).error, "Leerer Warenkorb");
+  p.alter = 18;
+  p.money = 100;
+  r = SH.checkout(g, "kiosk", { bier: 1, rubbellos: 3 });
+  ok(!r.refused.length && r.sold === 4, "Ab 18: Bier und Rubbellose verkauft");
+  ok(SH.checkout(g, "kiosk", { schnaps: 50 }).error, "Nicht genug Geld");
 }
 
 console.log(`\n${n - fails}/${n} Prüfungen bestanden`);

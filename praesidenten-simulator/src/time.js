@@ -37,6 +37,7 @@ export const OPEN = {
   jobcenter: { days: WK, from: 7.5, to: 16, label: "Mo–Fr 7:30–16 Uhr", staff: (r) => r === 3 },
   sparkasse: { days: WK, from: 9, to: 17, label: "Mo–Fr 9–17 Uhr (Geldautomat 24 h)" },
   markt: { days: [1, 2, 3, 4, 5, 6], from: 7, to: 21, label: "Mo–Sa 7–21 Uhr" },
+  kiosk: { days: ALL, from: 6, to: 23, label: "täglich 6–23 Uhr" },
   getraenke: { days: [1, 2, 3, 4, 5, 6], from: 8, to: 20, label: "Mo–Sa 8–20 Uhr", staff: (r) => r === 1 },
   vhs: { days: WK, from: 8, to: 21, label: "Mo–Fr 8–21 Uhr" },
   arzt: { days: WK, from: 7.5, to: 18, label: "Mo–Fr 7:30–18 Uhr" },

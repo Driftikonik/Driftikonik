@@ -392,7 +392,8 @@ function shop(r, ctx, kind) {
     r.box(2.4, 0.85, 1, "#8a6a4a", -5, 0.43, 4.3, { collide: true });
     for (let i = 0; i < 4; i++) r.box(0.5, 0.3, 0.4, ["#c0392b", "#27ae60", "#f39c12", "#2980b9"][i], -5.9 + i * 0.6, 1.0, 4.3, { cast: false });
     r.plane(textTexture("TAFEL · DI + FR", { size: 50, bg: "#3e8f5a" }), 2.2, 0.55, -5, 2.4, r.d / 2 - 0.05, Math.PI);
-    r.point("regal", "Regale", "Wocheneinkauf für 10 Mahlzeiten", -0.8, 0, [A("essen", "einkauf"), A("essen", "bioeinkauf")], { nav: { label: "Essen und Vorrat", tab: "leben", sub: "essen" } });
+    r.point("regal", "Regale", "Lebensmittel, Snacks, Getränke, Haushalt, Zeitschriften", -0.8, 0, [A("essen", "einkauf"), A("essen", "bioeinkauf")], { nav: { label: "Einkaufen (Warenkorb)", shop: "markt" }, nav2: { label: "Essen und Vorrat", tab: "leben", sub: "essen" } });
+    r.point("kasse", "Kasse", "Bezahlen – Alkohol, Tabak und Lose erst ab 18", 4, 5, [], { nav: { label: "Zur Kasse", shop: "markt" } });
     r.point("tafel", "Tafel-Ausgabe", "Lebensmittel gegen 2 € Spende (Di + Fr)", -5, 3.1, [A("essen", "tafel")]);
   } else {
     r.box(1, 1.8, 0.7, "#2c7a4b", r.w / 2 - 0.6, 0.9, 2, { collide: true });
@@ -400,6 +401,19 @@ function shop(r, ctx, kind) {
     r.point("kasse", "Kasse · Dein Arbeitsplatz", "Schicht oder Zusatzschicht", 4, 5, [A("schicht"), A("extraschicht"), A("minijob_suchen")], { nav: { label: "Schichtplan", tab: "amt" } });
     r.point("pfand", "Pfandautomat", "Pfandflaschen abgeben", r.w / 2 - 1.6, 2, [A("mj_flaschen")]);
   }
+}
+
+// Kiosk: Tresen, Zeitschriftenwand, Getränkekühlschrank, Tabakregal hinter der Kasse
+function kiosk(r) {
+  r.sign("KIOSK AM PARK", 0, 2.7, 4);
+  r.box(3.2, 1.05, 0.7, "#8a6a4a", 0, 0.53, -0.6, { collide: true });
+  r.shelf(-r.w / 2 + 0.3, 0.4, 3.2, Math.PI / 2, 7);
+  r.shelf(0, -r.d / 2 + 0.35, 3.4, 0, 15);
+  r.box(1, 1.9, 0.7, "#dfe8ee", r.w / 2 - 0.6, 0.95, 0.6, { collide: true });
+  r.plane(screenTexture(["KALTE GETRÄNKE"], { size: 40, bg: "#1b4f8a", fg: "#ffffff" }), 0.9, 0.3, r.w / 2 - 0.96, 1.7, 0.6, -Math.PI / 2);
+  r.plane(textTexture("Abgabe von Tabak und Alkohol nur ab 18 Jahren", { size: 30, bg: "#7a1f1f" }), 2.2, 0.4, 0, 2.05, -r.d / 2 + 0.05);
+  r.person({ id: "kioskmann", name: "Herr Yılmaz", look: { ...lookFor("kioskmann"), gender: "m", alter: 57 }, rank: 1, x: 0, z: -1.4, ry: 0, info: "„Was darf's sein?“" });
+  r.point("tresen", "Tresen", "Zeitschriften, Snacks, Getränke, Rubbellose, Tabak", 0, 0.6, [], { nav: { label: "Einkaufen", shop: "kiosk" } });
 }
 
 function classroom(r) {
@@ -512,7 +526,7 @@ function office(r, ctx, kind) {
 
 const SIZES = {
   jobcenter: [24, 16], rathaus: [20, 16], bundestag: [30, 24], getraenke: [16, 12], markt: [18, 13], vhs: [16, 12],
-  sparkasse: [16, 12], kneipe: [13, 11], arzt: [16, 12], partei: [16, 12], presse: [16, 12], ministerien: [16, 12], praesidialamt: [16, 12],
+  sparkasse: [16, 12], kneipe: [13, 11], arzt: [16, 12], kiosk: [8, 7], partei: [16, 12], presse: [16, 12], ministerien: [16, 12], praesidialamt: [16, 12],
 };
 const HOME_SIZE = { sanierung: [11, 9], eigenheim: [11, 9], notunterkunft: [10, 8], eltern: [9, 8], wg: [9, 8], einzimmer: [10, 8], zweizimmer: [12, 9], altbau: [14, 11], penthouse: [16, 12], etw: [14, 11], villa: [18, 13] };
 
@@ -667,6 +681,7 @@ export function buildInterior(id, ctx) {
   else if (id === "sparkasse") bank(r, helpers);
   else if (id === "kneipe") bar(r, helpers);
   else if (id === "arzt") clinic(r, helpers);
+  else if (id === "kiosk") kiosk(r, helpers);
   else office(r, helpers, id);
   // Arbeitsplatz: Kollegen und Vorgesetzte stehen im Raum und sind ansprechbar
   const job = ctx.g.player.job;
@@ -681,4 +696,4 @@ export function buildInterior(id, ctx) {
   return r;
 }
 
-export const HAS_INTERIOR = new Set(["jobcenter", "home", "rathaus", "bundestag", "getraenke", "markt", "vhs", "sparkasse", "kneipe", "arzt", "partei", "presse", "ministerien", "praesidialamt"]);
+export const HAS_INTERIOR = new Set(["kiosk", "jobcenter", "home", "rathaus", "bundestag", "getraenke", "markt", "vhs", "sparkasse", "kneipe", "arzt", "partei", "presse", "ministerien", "praesidialamt"]);

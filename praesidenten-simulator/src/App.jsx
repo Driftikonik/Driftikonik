@@ -37,6 +37,7 @@ import { actionHours, clockOf, COLLAPSE, LATE } from "./time.js";
 const round1 = (v) => Math.round(v * 100) / 100;
 import { mainMission, dailyGoals, focusObjective, openGoal } from "./missions.js";
 import { lifeStatus, ageUp } from "./life.js";
+import { ShopPanel } from "./game/ShopPanel.jsx";
 import { BgForm } from "./screens/BgForm.jsx";
 import { PendingModal, AlertOverlay } from "./screens/Overlays.jsx";
 import { AdminLogin, adminSession } from "./admin/AdminLogin.jsx";
@@ -142,6 +143,7 @@ export default function App({ initial }) {
   const [reno, setReno] = useState(null);
   const [autohaus, setAutohaus] = useState(false);
   const [talk, setTalk] = useState(null);
+  const [shop, setShop] = useState(null);
   const [press, setPress] = useState(false);
   const [rally, setRally] = useState(false);
   const [dynasty, setDynasty] = useState(null);
@@ -453,7 +455,7 @@ export default function App({ initial }) {
     toast({ msg: "Admin abgemeldet.", tone: "neutral" });
   };
 
-  const ctx = { g, run, act, info, toast, sfx, settings, setSettings, openForm: () => ((g?.player.alter ?? 30) < 18 ? toast({ title: "Erst ab 18", msg: "Bürgergeld beantragen kann man erst als Volljährige/r. Bis dahin sorgen deine Eltern für dich.", tone: "neutral" }) : setFormOpen(true)), openLetter: setLetter, setTab, sub, setSub, openAdmin, saveNow, lastSave, nextDay, checkNight, openLaptop: () => setLaptopOpen(true), startMini, openReno: (focus) => setReno({ focus: focus || null }), openAutohaus: () => setAutohaus(true), openTalk: (who) => setTalk(who), openPress: () => setPress(true), openRally: () => setRally(true), openDynasty: (item) => setDynasty(item), openLive: () => (adminSession.active() ? (setAdmin(false), setLive(true)) : setAdminLogin(true)) };
+  const ctx = { g, run, act, info, toast, sfx, settings, setSettings, openForm: () => ((g?.player.alter ?? 30) < 18 ? toast({ title: "Erst ab 18", msg: "Bürgergeld beantragen kann man erst als Volljährige/r. Bis dahin sorgen deine Eltern für dich.", tone: "neutral" }) : setFormOpen(true)), openLetter: setLetter, setTab, sub, setSub, openAdmin, saveNow, lastSave, nextDay, checkNight, openLaptop: () => setLaptopOpen(true), startMini, openReno: (focus) => setReno({ focus: focus || null }), openAutohaus: () => setAutohaus(true), openTalk: (who) => setTalk(who), openShop: (kind) => setShop(kind), openPress: () => setPress(true), openRally: () => setRally(true), openDynasty: (item) => setDynasty(item), openLive: () => (adminSession.active() ? (setAdmin(false), setLive(true)) : setAdminLogin(true)) };
 
   // Missionen
   const mission = useMemo(() => (g ? mainMission(g) : null), [g]);
@@ -689,6 +691,7 @@ export default function App({ initial }) {
       {!admin && <RenoPanel open={!!reno} focus={reno?.focus} onClose={() => setReno(null)} />}
       {!admin && <AutohausPanel open={autohaus} onClose={() => setAutohaus(false)} />}
       {!admin && talk && <TalkPanel who={talk} onClose={() => setTalk(null)} />}
+      {!admin && shop && <ShopPanel shop={shop} onClose={() => setShop(null)} />}
       {!admin && <PressPanel open={press} onClose={() => setPress(false)} />}
       {!admin && <RallyPanel open={rally} onClose={() => setRally(false)} />}
       {g.alerts.length > 0 && !loading && <AlertOverlay alert={g.alerts[0]} />}

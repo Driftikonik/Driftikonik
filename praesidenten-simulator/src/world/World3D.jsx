@@ -206,6 +206,7 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
     if (nav.laptop) return ctx.openLaptop?.();
     if (nav.autohaus) return ctx.openAutohaus?.();
     if (nav.press) return ctx.openPress?.();
+    if (nav.shop) return ctx.openShop?.(nav.shop);
     if (nav.reno) return ctx.openReno?.(["strom", "heizung", "waende", "boden"].includes(nav.reno) ? nav.reno : null);
     if (nav.rally) {
       // auf die Bühne stellen, Blick zum Publikum
@@ -653,7 +654,7 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
         <div className="w-help" role="note" onClick={() => setHelp(false)}>
           {touch ? (
             <>
-              <b>Joystick</b> links unten: laufen (ganz nach außen = rennen) · <b>Wischen</b>: Kamera drehen · <b>Zwei Finger</b>: Zoom · goldene Säule = Missionsziel · goldene Ringe = Eingänge
+              <b>Linke Hälfte</b>: Daumen aufsetzen = Joystick · <b>rechte Hälfte wischen</b>: Kamera drehen · <b>Aktion</b>: betreten, sprechen, einsteigen · <b>Sprint</b>: rennen · goldene Säule = Ziel
             </>
           ) : (
             <>
@@ -892,6 +893,11 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
             {B.nav2 && (
               <Btn small kind="ghost" onClick={() => go(B.nav2)}>
                 {B.nav2.label}
+              </Btn>
+            )}
+            {B.id === "markt" && (
+              <Btn small kind="ghost" onClick={() => ctx.openShop?.(B.id)} id="w-shop">
+                <Icon name="cart" size={14} /> Einkaufen
               </Btn>
             )}
             {(B.id === "jobcenter" || JOBS.some((j) => j.place === B.id && !j.politik)) && (
