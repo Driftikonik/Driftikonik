@@ -217,6 +217,9 @@ export function ageUp(g) {
     add("health", -Math.round(1 + (a - 60) / 12));
   }
   if (a >= 90) add("health", -rint(2, 5));
+  // Kinder und Partner/in altern mit
+  for (const k of p.kids || []) k.alter += 1;
+  if (p.partner) p.partner.alter += 1;
   // Bildungsabschlüsse durch das Älterwerden in der Schulzeit
   p.edu ||= { level: "keine", fach: null };
   if (a === 10 && eduN(p.edu.level) < 1) p.edu.level = "grundschule";

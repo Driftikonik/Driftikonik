@@ -6,7 +6,10 @@
 // =====================================================================
 import * as D from "./data.js";
 import { fx, log, person, fullName, lawActive } from "./engine.js";
-import { clamp } from "./util.js";
+import { clamp, pick } from "./util.js";
+import { citizenProfile, contactOf, meet, canRomance, DATE_SPOTS } from "./romance.js";
+import { genderOf, lifeMark } from "./life.js";
+import * as L from "./world/layout.js";
 
 const FIRST = ["Helga", "Murat", "Sabine", "Jonas", "Ilse", "Tobias", "Aylin", "Günter", "Marie", "Kevin", "Renate", "Dariusz", "Fatma", "Lukas", "Ute", "Emre"];
 const JOBS = ["Rentnerin", "Busfahrer", "Pflegekraft", "Student", "Bäckerin", "Lagerist", "Lehrerin", "Handwerker", "Alleinerziehende Mutter", "Kioskbesitzer", "Erzieherin", "Taxifahrer"];
@@ -132,14 +135,52 @@ export function talkScript(g, who) {
     const b = person(g, who.id);
     if (!b) return null;
     const fit = p.party && b.party ? -(D.PARTY_DIST?.[p.party]?.[b.party] ?? 1) + 1 : 0;
-    if (b.rank >= 4) return { who, name: fullName(b), role: b.party ? `${D.RANKS[b.rank].name} · ${D.PARTIES[b.party]?.short}` : D.RANKS[b.rank].name, nodes: politicianNodes(g, b) };
+    const voice = { gender: genderOf(b.vorname), alter: b.alter };
+    if (b.rank >= 4) return { who, name: fullName(b), role: b.party ? `${D.RANKS[b.rank].name} · ${D.PARTIES[b.party]?.short}` : D.RANKS[b.rank].name, nodes: politicianNodes(g, b), voice };
     const status = b.bg?.status;
     const topic = status === "nachforderung" ? { id: "jobcenter", say: "Das Jobcenter will schon wieder Unterlagen von mir. Ich blicke da nicht mehr durch." } : pickW(citizenTopics(g), (g.day * 13 + Number(b.id.slice(1)) * 7) >>> 0);
-    return { who, name: fullName(b), role: D.RANKS[b.rank].name, nodes: citizenNodes(g, topic, { fit }) };
+    return { who, name: fullName(b), role: D.RANKS[b.rank].name, nodes: citizenNodes(g, topic, { fit }), voice };
   }
-  const c = citizenOf(g, who.i);
-  const topic = pickW(citizenTopics(g), c.seed);
-  return { who, name: c.name, role: c.job, nodes: citizenNodes(g, topic, { fit: (c.seed % 3) - 1 }) };
+  // Passant: feste Identität (passend zur 3D-Figur), Gesprächsmenü mit Flirten, Dates, Politik …
+  const c = citizenProfile(who.i);
+  const topic = pickW(citizenTopics(g), (c.seed + g.day * 17) >>> 0);
+  const ct = contactOf(g, c.cid);
+  return { who, name: c.name, role: `${c.job}, ${c.alter} Jahre${ct ? " · " + (ct.partner ? "Partner/in" : "kennt dich") : ""}`, nodes: citizenSocial(g, c, topic), voice: { gender: c.gender, alter: c.alter }, profile: c };
+}
+
+// Gesprächsmenü mit Passanten: zwei Runden, danach Abschied
+function citizenSocial(g, c, topic) {
+  const p = g.player;
+  const ct = contactOf(g, c.cid) || { rel: 0, flirt: 0 };
+  const kidNpc = c.alter < 14, kidMe = (p.alter ?? 30) < 14;
+  const romantic = canRomance(p, c) && !p.partner;
+  const du = kidNpc || kidMe || ct.rel >= 20 ? "du" : "Sie";
+  const base = citizenNodes(g, topic, { fit: (c.seed % 3) - 1 });
+  const target = L.BUILDINGS.filter((b) => !b.spot && b.id !== "home")[(c.seed + g.day) % 13];
+  const O = {
+    small: { label: "Smalltalk", reply: pick(kidNpc ? ["Ich hab heute ein Tor geschossen!", "Kennst du schon das neue Spiel? Voll cool!"] : c.alter >= 66 ? ["Früher war hier noch ein Kino, wissen Sie? Schöne Zeiten.", "Das Wetter macht meinen Knien zu schaffen, aber sonst geht's gut."] : ["Ganz gut, danke! Viel los auf der Arbeit gerade.", "Ich freu mich aufs Wochenende – Grillen am See!", "Kesselbach wird echt schöner, oder?"]), eff: { contact: { rel: 6 }, me: { psyche: 1, stress: -1 }, life: "freunde" } },
+    kompliment: { label: "Ein Kompliment machen", reply: pick(["Oh, danke! Das ist lieb von dir.", "Das hat heute noch niemand gesagt – danke!", "Na, du weißt, wie man jemandem den Tag versüßt."]), eff: { contact: { rel: 7, flirt: romantic ? 5 : 0 }, me: { psyche: 1 }, life: "freunde" } },
+    weg: { label: "Nach dem Weg fragen", reply: `Zur ${target.name.replace(/ Kesselbach$/, "")}? ${pick(["Immer geradeaus und an der Ampel links.", "Zwei Straßen weiter, gegenüber vom Park.", "Folgen Sie einfach der Hauptstraße – nicht zu verfehlen!"])}`, eff: { contact: { rel: 2 }, me: {} } },
+    politik: { label: "Über Politik diskutieren", reply: pick(topic.id === "steuern" ? ["Die Steuern sind zu hoch, Punkt.", "Wer viel hat, soll auch mehr geben."] : ["Die da oben interessieren sich nicht für uns.", "Ich finde, das Bürgergeld muss gerechter werden.", "Mehr Busse und Radwege – dann wähle ich jeden!"]), eff: { contact: { rel: (c.seed % 3) - 1 >= 0 ? 4 : -4 }, me: { beliebtheit: p.rank >= 4 ? 0.6 : 0.1, netzwerk: 0.3 } } },
+    zuhoeren: { label: "Fragen, was sie/ihn bewegt", reply: topic.say, eff: { contact: { rel: 5 }, me: { beliebtheit: p.rank >= 4 ? 0.8 : 0.2 }, life: "freunde" } },
+  };
+  if (romantic) O.flirt = { label: "Flirten", reply: ct.flirt >= 20 || Math.random() < 0.45 + (p.beliebtheit || 0) / 300 ? pick(["(lacht) Du bist ja charmant …", "Hör auf, ich werde ja rot!", "Wollen wir mal einen Kaffee trinken gehen?"]) : pick(["Äh … ich muss dann auch weiter.", "Netter Versuch."]), eff: { contact: { rel: 3, flirt: 12 }, me: { psyche: 1 } } };
+  if (!kidMe && p.money >= 15) O.geschenk = { label: "Kleines Geschenk machen (Blumen, 15 €)", reply: pick(["Für mich? Wie aufmerksam!", "Die sind wunderschön, danke!"]), eff: { contact: { rel: 10, flirt: romantic ? 6 : 0 }, me: { geld: -15 }, life: "freunde" } };
+  if (romantic && ct.flirt >= 35 && ct.rel >= 25) O.date = { label: "Zu einem Date einladen", reply: "Sehr gern! Wohin gehen wir?", eff: { contact: { rel: 2 } }, next: "date" };
+  const okPartner = ct.flirt >= 60 && ct.rel >= 50;
+  if (romantic && okPartner) O.partner = Math.random() < 0.55 + ct.flirt / 250 ? { label: "Fragen, ob ihr zusammen sein wollt", reply: "Ja! Ich hab gehofft, dass du das fragst.", eff: { partner: true, me: { psyche: 10, stress: -6 } }, next: "ende_paar" } : { label: "Fragen, ob ihr zusammen sein wollt", reply: "Ich mag dich wirklich … aber ich brauche noch etwas Zeit.", eff: { contact: { flirt: -8 } }, next: "ende_neutral" };
+  const keys = Object.keys(O);
+  const nodes = { ...base, thema: base.start };
+  const opt = (k, next) => ({ ...O[k], next: O[k].next || next });
+  nodes.start = { say: ct.rel >= 20 ? `Hey, schön ${du === "du" ? "dich" : "Sie"} zu sehen!` : kidNpc ? "Hallo! Wer bist du denn?" : c.alter >= 66 ? "Guten Tag, junger Mensch. Was kann ich für Sie tun?" : "Hallo! Kennen wir uns?", options: keys.map((k) => opt(k, "nach_" + k)) };
+  for (const k of keys) nodes["nach_" + k] = { say: pick(["Noch etwas?", "Und sonst so?", "Was gibt's noch?"]), options: [...keys.filter((x) => x !== k && x !== "partner").map((x) => opt(x, x === "date" ? "date" : "ende_gut")), { label: "Tschüss, bis bald!", reply: "Tschüss!", next: "ende_neutral" }] };
+  nodes.date = { say: "Ich hätte Zeit. Café, Restaurant, Park oder Kino?", options: Object.entries(DATE_SPOTS).filter(([, d]) => d.geld <= Math.max(0, p.money)).map(([k, d]) => ({ label: `${d.name}${d.geld ? ` (${d.geld} €)` : ""}`, reply: pick(d.say), eff: { date: k }, next: "ende_date" })).concat([{ label: "Doch lieber ein andermal", reply: "Schade. Melde dich!", next: "ende_neutral" }]) };
+  nodes.ende_date = { say: "Das war richtig schön. Bis bald!", end: true, mood: 1 };
+  nodes.ende_paar = { say: "Ich freu mich so! Wir sehen uns ganz bald.", end: true, mood: 1 };
+  nodes.ende_neutral = { say: "Bis dann!", end: true, mood: 0 };
+  // Begegnung merken (für Kontakte im Handy)
+  nodes.start.meet = c;
+  return nodes;
 }
 
 export function talkKey(who) {
@@ -164,6 +205,31 @@ export function talkApply(g, who, eff) {
     }
   }
   if (eff.poll && p.party) g.nation.polls[p.party] = clamp(g.nation.polls[p.party] + eff.poll, 1, 60);
+  // Passanten: Kontakt anlegen/pflegen, Dates, Beziehung
+  if (who.kind === "buerger") {
+    const prof = citizenProfile(who.i);
+    const ct = meet(g, prof);
+    if (eff.contact) {
+      ct.rel = clamp(ct.rel + (eff.contact.rel || 0), -100, 100);
+      ct.flirt = clamp(ct.flirt + (eff.contact.flirt || 0), 0, 100);
+    }
+    ct.lastDay = g.day;
+    if (eff.date) {
+      const d = DATE_SPOTS[eff.date];
+      fx(p, { geld: -d.geld, energie: -d.energie, hunger: d.hunger || 0, stress: -5, psyche: 4 }, out, g);
+      ct.rel = clamp(ct.rel + d.rel, -100, 100);
+      ct.flirt = clamp(ct.flirt + d.flirt, 0, 100);
+      ct.dates = (ct.dates || 0) + 1;
+      lifeMark(g, "beziehung");
+    }
+    if (eff.partner && !p.partner) {
+      ct.partner = true;
+      p.partner = { name: ct.name, alter: ct.alter, gender: ct.gender, job: D.PARTNER_JOBS[(prof.seed >>> 3) % D.PARTNER_JOBS.length].id, level: 55, days: 0, cid: ct.cid };
+      lifeMark(g, "beziehung");
+      log(g, "leben", `Ihr seid jetzt ein Paar: ${ct.name}.`, "good");
+    }
+  }
+  if (eff.life) lifeMark(g, eff.life);
   if (eff.promise) (p.flags.promises ||= []).push({ topic: eff.promise, day: g.day });
   return out;
 }
@@ -171,6 +237,7 @@ export function talkEnd(g, who, script, moodSum) {
   const p = g.player;
   g.today[talkKey(who)] = true;
   fx(p, { energie: -4 }, null, g);
+  lifeMark(g, "freunde");
   p.flags.talks = (p.flags.talks || 0) + 1;
   log(g, "mitspieler", `Gespräch mit ${script.name}: ${moodSum > 0 ? "lief gut" : moodSum < 0 ? "lief schlecht" : "neutral"}.`, moodSum > 0 ? "good" : moodSum < 0 ? "bad" : "neutral");
 }

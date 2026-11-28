@@ -5,6 +5,7 @@
 import * as D from "./data.js";
 import { newReno } from "./renovation.js";
 import { lifeMark, eduN, EDU, FAECHER, isChild } from "./life.js";
+import { DATE_SPOTS as DATE_SPOTS_A, canRomance as canRomanceA } from "./romance.js";
 import { JOB, jobReq, newJob, jobTitle, jobBrutto, jobSalary, jobLabel, currentJob, promoStatus, clampRel, LEVEL_PAY } from "./jobs.js";
 import { rnd, rint, chance, pick, clamp, round2, uid, fmtEUR, fmtDay, fmtDate, weekday, isWeekend, nextWeekday } from "./util.js";
 import {
@@ -1168,14 +1169,13 @@ def("partner_zusammen", {
 });
 def("partner_antrag", {
   label: "Heiratsantrag (Ring 1.500 €)", cat: "leben", energie: 20, geld: 1500,
-  req: (g, p) => (!p.partner ? "Kein Partner" : p.partner.verheiratet ? "Ihr seid verheiratet" : p.partner.level < 80 ? "Beziehung mindestens 80 %" : p.partner.days < 30 ? "Ihr kennt euch noch keine 30 Tage" : true),
+  minAge: 18,
+  req: (g, p) => (!p.partner ? "Kein Partner" : p.partner.verheiratet ? "Ihr seid verheiratet" : p.partner.verlobt ? "Ihr seid schon verlobt – jetzt Hochzeit feiern" : p.partner.level < 80 ? "Beziehung mindestens 80 %" : p.partner.days < 20 ? "Ihr kennt euch noch keine 20 Tage" : true),
   run: (g, p, _, out) => {
     if (chance(p.partner.level / 100)) {
-      p.partner.verheiratet = true;
-      p.docs.familienstand = "verheiratet";
-      fx(p, { psyche: 12, stress: -10, beliebtheit: 4, ansehen: 2 }, out, g);
-      if (p.rank >= 4) addNews(g, `Hochzeitsglocken bei ${fullName(p)}`, "blitz", "good", "p");
-      return { msg: `${p.partner.name} sagt JA! Hinweis: Der Familienstand im Melderegister ist jetzt „verheiratet“.`, tone: "good", sfx: "success" };
+      p.partner.verlobt = g.day;
+      fx(p, { psyche: 12, stress: -6 }, out, g);
+      return { msg: `${p.partner.name} sagt JA! Ihr seid verlobt – die Hochzeit feiert ihr im Standesamt (Rathaus).`, tone: "good", sfx: "success", say: { text: "Ja! Ja, ich will dich heiraten!", gender: p.partner.gender || "w", alter: p.partner.alter } };
     }
     p.partner.level = clamp(p.partner.level - 20);
     fx(p, { psyche: -8, stress: 8 }, out, g);
@@ -1208,7 +1208,20 @@ def("familie_geld", {
     return { msg: `Deine Eltern überweisen ${fmtEUR(v)}. „Aber nur dieses eine Mal.“`, tone: "good", sfx: "coin" };
   },
 });
-def("kind_zeit", { label: "Zeit mit dem Kind", cat: "leben", energie: 20, req: (g, p) => (!p.kinder ? "Kein Kind" : today(g, "kind") ? "Heute schon" : true), run: (g, p, _, out) => (mark(g, "kind"), fx(p, { psyche: 6, stress: -4, familie: 2 }, out, g), { msg: "Spielplatz, Eis, Gutenachtgeschichte.", tone: "good" }) });
+def("kind_zeit", {
+  label: (g, p) => (p.kids?.length ? `Zeit mit ${p.kids.length === 1 ? p.kids[0].vorname : "den Kindern"}` : "Zeit mit dem Kind"), cat: "leben", energie: 20,
+  req: (g, p) => (!p.kinder && !p.kids?.length ? "Kein Kind" : today(g, "kind") ? "Heute schon" : true),
+  run: (g, p, _, out) => {
+    mark(g, "kind");
+    fx(p, { psyche: 6, stress: -4, familie: 2 }, out, g);
+    lifeMark(g, "beziehung");
+    const k = p.kids?.length ? pick(p.kids) : null;
+    if (!k) return { msg: "Spielplatz, Eis, Gutenachtgeschichte.", tone: "good" };
+    k.rel = clamp((k.rel || 60) + 6, 0, 100);
+    const what = k.alter < 2 ? "Füttern, wickeln, in den Schlaf wiegen" : k.alter < 6 ? "Sandkasten, Bilderbuch, Gutenachtgeschichte" : k.alter < 13 ? "Hausaufgaben helfen und Fußball im Park" : k.alter < 18 ? "Langes Gespräch und die erste Fahrstunde auf dem Parkplatz" : "Kaffee zusammen und Pläne fürs Leben";
+    return { msg: `${what} mit ${k.vorname} (${k.alter}).`, tone: "good", say: k.alter >= 2 ? { text: k.alter < 13 ? "Das war so schön! Nochmal!" : "Danke, dass du immer für mich da bist.", gender: k.gender, alter: k.alter } : null };
+  },
+});
 // Freizeit
 def("akt", {
   label: (g, p, id) => D.ACTIVITIES[id]?.name, cat: "leben",
@@ -1792,5 +1805,86 @@ def("kollege_reden", {
     lifeMark(g, "freunde");
     const status = k.rel >= 60 ? "Freundschaft" : k.rel <= -40 ? "Rivalität" : k.rel >= 25 ? "gutes Verhältnis" : k.rel <= -10 ? "angespannt" : "neutral";
     return { msg: `${k.vorname} ${k.nachname}: „${pick(T.say)}“ (${status})`, tone: d >= 0 ? "good" : "bad", say: { text: pick(T.say), gender: k.gender, alter: k.alter } };
+  },
+});
+
+// ---------------------------------------------------------------------
+// Hochzeit, Kinder, Bekanntschaften (Passanten)
+// ---------------------------------------------------------------------
+def("hochzeit", {
+  label: (g, p, k) => (k === "gross" ? "Große Hochzeitsfeier (8.000 €)" : "Standesamtliche Hochzeit (600 €)"), cat: "leben", minAge: 18, energie: 30,
+  geld: (g, p, k) => (k === "gross" ? 8000 : 600),
+  desc: "Standesamt im Rathaus, Familie und Freunde – der schönste Tag.",
+  req: (g, p) => (!p.partner ? "Kein Partner" : p.partner.verheiratet ? "Ihr seid schon verheiratet" : !p.partner.verlobt ? "Erst ein Heiratsantrag" : true),
+  run: (g, p, k, out) => {
+    p.partner.verheiratet = true;
+    p.partner.level = clamp(p.partner.level + 15);
+    p.docs.familienstand = "verheiratet";
+    fx(p, { psyche: k === "gross" ? 18 : 12, stress: -12, beliebtheit: k === "gross" ? 6 : 3, ansehen: 2, familie: 10 }, out, g);
+    lifeMark(g, "beziehung");
+    if (p.rank >= 4) addNews(g, `Hochzeitsglocken bei ${fullName(p)}`, "blitz", "good", "p");
+    return { msg: `Ihr habt geheiratet! ${k === "gross" ? "Mit Band, Torte und 80 Gästen am Kesselsee." : "Im Standesamt Kesselbach, danach Kaffee und Kuchen."} Familienstand: verheiratet.`, tone: "good", sfx: "levelup", say: { text: "Ja, ich will!", gender: p.partner.gender || "w", alter: p.partner.alter } };
+  },
+});
+def("kinderwunsch", {
+  label: "Ein Kind bekommen", cat: "leben", minAge: 18, maxAge: 55, energie: 10,
+  desc: "Nach etwa drei Wochen ist das Baby da. Kosten: Kita, Kleidung, Schule.",
+  req: (g, p) => (!p.partner ? "Erst eine Beziehung" : !p.partner.zusammen ? "Erst zusammenziehen" : p.partner.level < 65 ? "Beziehung mindestens 65 %" : p.partner.baby ? "Das Baby ist schon unterwegs" : (p.kids?.length || p.kinder || 0) >= 5 ? "Fünf Kinder sind genug" : true),
+  run: (g, p, _, out) => {
+    p.partner.baby = { due: g.day + 21 };
+    fx(p, { psyche: 8, stress: 4 }, out, g);
+    lifeMark(g, "beziehung");
+    return { msg: `Ihr erwartet ein Baby! Geburtstermin: ${fmtDay(g.day + 21)}.`, tone: "good", sfx: "success" };
+  },
+});
+def("kontakt_date", {
+  label: (g, p, arg) => {
+    const c = p.contacts?.[arg?.[0]];
+    return `${DATE_SPOTS_A[arg?.[1]]?.name || "Date"}${c ? " mit " + c.vorname : ""}`;
+  },
+  cat: "leben", energie: (g, p, arg) => DATE_SPOTS_A[arg?.[1]]?.energie || 8, geld: (g, p, arg) => DATE_SPOTS_A[arg?.[1]]?.geld || 0,
+  req: (g, p, arg) => {
+    const c = p.contacts?.[arg?.[0]];
+    if (!c) return "Unbekannt";
+    if (!DATE_SPOTS_A[arg?.[1]]) return "Unbekannt";
+    if (today(g, "kdate_" + c.cid)) return "Heute schon getroffen";
+    if (c.rel < 15) return "Erst besser kennenlernen";
+    return true;
+  },
+  run: (g, p, arg, out) => {
+    const c = p.contacts[arg[0]];
+    const d = DATE_SPOTS_A[arg[1]];
+    mark(g, "kdate_" + c.cid);
+    const romantic = canRomanceA(p, c);
+    c.rel = clamp(c.rel + d.rel, -100, 100);
+    if (romantic) c.flirt = clamp(c.flirt + d.flirt, 0, 100);
+    c.dates = (c.dates || 0) + 1;
+    if (p.partner?.cid === c.cid) p.partner.level = clamp(p.partner.level + d.rel);
+    fx(p, { stress: -5, psyche: 4, hunger: d.hunger || 0 }, out, g);
+    lifeMark(g, romantic ? "beziehung" : "freunde");
+    return { msg: `${d.name} mit ${c.vorname}. ${romantic ? `Flirt ${Math.round(c.flirt)} %` : `Freundschaft ${Math.round(c.rel)}`}`, tone: "good", say: { text: pick(d.say), gender: c.gender, alter: c.alter } };
+  },
+});
+def("kontakt_partner", {
+  label: (g, p, cid) => `${p.contacts?.[cid]?.vorname || "Kontakt"} fragen, ob ihr zusammen sein wollt`, cat: "leben", energie: 6,
+  req: (g, p, cid) => {
+    const c = p.contacts?.[cid];
+    if (!c) return "Unbekannt";
+    if (p.partner) return "Du bist schon vergeben";
+    if (!canRomanceA(p, c)) return "Nur Freundschaft möglich";
+    if (c.flirt < 60 || c.rel < 50) return `Erst mehr Dates (Flirt ${Math.round(c.flirt)}/60, Sympathie ${Math.round(c.rel)}/50)`;
+    return true;
+  },
+  run: (g, p, cid, out) => {
+    const c = p.contacts[cid];
+    if (!chance(0.55 + c.flirt / 250)) {
+      c.flirt = clamp(c.flirt - 8, 0, 100);
+      return { msg: `${c.vorname} braucht noch Zeit.`, tone: "bad", fail: true, say: { text: "Ich mag dich … aber lass uns nichts überstürzen.", gender: c.gender, alter: c.alter } };
+    }
+    c.partner = true;
+    p.partner = { name: c.name, alter: c.alter, gender: c.gender, job: D.PARTNER_JOBS[c.name.length % D.PARTNER_JOBS.length].id, level: 55, days: 0, cid: c.cid };
+    fx(p, { psyche: 10, stress: -6 }, out, g);
+    lifeMark(g, "beziehung");
+    return { msg: `Ihr seid jetzt ein Paar: ${c.name}!`, tone: "good", sfx: "success", say: { text: "Ja! Ich bin so glücklich.", gender: c.gender, alter: c.alter } };
   },
 });

@@ -11,6 +11,7 @@ import { weatherDaily } from "./effects.js";
 import { dynastyDaily } from "./dynasty.js";
 import { MAX_AGE, genderOf, startEdu, eduN, ensureYear, EDU, FAECHER } from "./life.js";
 import { jobSalary, jobLabel } from "./jobs.js";
+import { romanceDaily } from "./romance.js";
 import {
   rnd, rint, chance, pick, clamp, round2, wpick, uid, fmtEUR, fmtNum, fmtDate, fmtDay, dateOf, weekday, isWeekend,
   nextWeekday, lastDayOfMonth, makeIBAN, makeSteuerId, makeAusweisNr, validIBAN, validSteuerId, cleanIBAN, norm, num, MONTHS,
@@ -1610,6 +1611,14 @@ function dailyPlayer(g) {
   const H = D.HOUSING[p.housing];
   const Df = diff(g);
   p.daysInRank++;
+  // Familie: Geburt nach der Schwangerschaft
+  const fam = romanceDaily(g);
+  if (fam?.born) {
+    const k = fam.born;
+    addMail(g, { from: "Kreißsaal Kesselbach", subject: `Willkommen, ${k.vorname}!`, important: true, body: `Herzlichen Glückwunsch! ${k.vorname} ist gesund auf die Welt gekommen – ${k.gender === "w" ? "ein Mädchen" : "ein Junge"}.\n\nKindergeld wird ab sofort gezahlt. Zeit mit dem Kind findest du in der Leben-App unter „Beziehungen“.` });
+    log(g, "leben", `${k.vorname} ist geboren! Ihr seid jetzt eine Familie mit ${p.kids.length} Kind${p.kids.length > 1 ? "ern" : ""}.`, "good");
+    fx(p, { psyche: 15, stress: 6 }, null, g);
+  }
   // Beruf: unentschuldigt gefehlt → Leistung sinkt, bei Dauer-Fehlen Kündigung
   if (p.job && p.rank < 4 && !isWeekend(g.day) && !g.today.job_arbeiten && p.blockedUntil <= g.day) {
     p.job.perf = clamp(p.job.perf - 2.5);

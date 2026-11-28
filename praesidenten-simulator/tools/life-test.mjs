@@ -7,6 +7,9 @@ import * as LF from "../src/life.js";
 import * as J from "../src/jobs.js";
 import { mainMission } from "../src/missions.js";
 import { isWeekend } from "../src/util.js";
+import * as RO from "../src/romance.js";
+import * as T from "../src/dialogs.js";
+import * as Y from "../src/dynasty.js";
 
 let fails = 0, n = 0;
 const ok = (cond, msg) => {
@@ -166,6 +169,69 @@ const nextDay = (g) => {
   p.alter = 150;
   ok(LF.lifeStatus(g).max && LF.ageUp(g).error, "Maximalalter 150 Jahre");
   ok(LF.bodyScale(4) < 0.7 && LF.bodyScale(30) === 1, "3D-Figur: Kinder kleiner");
+}
+
+// --- Passanten, Dating, Hochzeit, Kinder, Weiterspielen als Kind ---
+{
+  const g = E.newGame({ vorname: "Lena", nachname: "Weber", alter: 28, bgId: "beruf", diffId: "normal", gender: "w", edu: "master", fach: "jura" });
+  const p = g.player;
+  p.money = 50000;
+  p.housing = "zweizimmer";
+  workday(g);
+  // passenden Passanten (erwachsen, ähnliches Alter) suchen
+  let i = 0;
+  while (!RO.canRomance(p, RO.citizenProfile(i)) && i < 400) i++;
+  const prof = RO.citizenProfile(i);
+  ok(prof.name && ["m", "w"].includes(prof.gender), "Passant mit fester Identität (Name, Geschlecht, Alter)");
+  const sc = T.talkScript(g, { kind: "buerger", i });
+  const labels = sc.nodes.start.options.map((o) => o.label).join(" | ");
+  for (const k of ["Smalltalk", "Kompliment", "Flirten", "Geschenk", "Weg", "Politik"]) ok(labels.includes(k), "Gesprächsoption: " + k);
+  ok(sc.voice && sc.voice.gender === prof.gender, "Gespräch hat eine Stimme passend zur Figur");
+  T.talkApply(g, { kind: "buerger", i }, { contact: { rel: 30, flirt: 40 } });
+  const c = p.contacts[prof.cid];
+  ok(c && c.rel === 30 && c.flirt === 40, "Bekanntschaft mit Sympathie und Flirt gespeichert");
+  for (const spot of ["cafe", "restaurant", "park", "kino"]) {
+    g.today = {};
+    p.energie = 100;
+    ok(!A.doAction(g, "kontakt_date", [c.cid, spot]).error, "Date: " + RO.DATE_SPOTS[spot].name);
+  }
+  ok(c.flirt >= 60 && c.rel >= 50, `Dates heben Flirt und Sympathie (${c.flirt}/${c.rel})`);
+  let r;
+  for (let t = 0; t < 30 && !p.partner; t++) {
+    g.today = {};
+    c.flirt = 80;
+    r = A.doAction(g, "kontakt_partner", c.cid);
+  }
+  ok(p.partner?.cid === c.cid, "Beziehung mit der Bekanntschaft");
+  p.partner.level = 90;
+  p.partner.days = 40;
+  ok(!A.doAction(g, "partner_zusammen").error && p.partner.zusammen, "Zusammenziehen ins eigene Zuhause");
+  for (let t = 0; t < 30 && !p.partner.verlobt; t++) {
+    p.partner.level = 99;
+    A.doAction(g, "partner_antrag");
+  }
+  ok(p.partner.verlobt, "Heiratsantrag angenommen (verlobt)");
+  g.today = {};
+  p.energie = 100;
+  r = A.doAction(g, "hochzeit", "klein");
+  ok(!r.error && p.partner.verheiratet && p.docs.familienstand === "verheiratet", "Hochzeit gefeiert");
+  g.today = {};
+  r = A.doAction(g, "kinderwunsch");
+  ok(!r.error && p.partner.baby, "Kinderwunsch: Baby unterwegs");
+  g.day = p.partner.baby.due;
+  const born = RO.romanceDaily(g)?.born;
+  ok(born && p.kids.length === 1 && p.kinder === 1, "Geburt: " + (born?.vorname || "–"));
+  ok(E.monthItems(g, p).some((it) => /Kindergeld/.test(it.label)), "Kindergeld für das Kind");
+  g.today = {};
+  p.energie = 100;
+  ok(!A.doAction(g, "kind_zeit").error, "Zeit mit dem Kind (großziehen)");
+  // Kind altert mit
+  p.kids[0].alter = 7;
+  const h = Y.heirs(g);
+  ok(h[0].vorname === born.vorname && h[0].alter === 7, "Kind steht als Erbe bereit");
+  Y.succession(g, 0, "freiwillig");
+  ok(p.vorname === born.vorname && p.alter === 7 && p.rank === 0, "Weiterspielen als eigenes Kind (7 Jahre)");
+  ok(mainMission(g).life, "Erbe als Kind: Lebensjahr-Missionen");
 }
 
 console.log(`\n${n - fails}/${n} Prüfungen bestanden`);

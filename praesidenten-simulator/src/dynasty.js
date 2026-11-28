@@ -14,6 +14,8 @@ const KIDS = ["Mia", "Leon", "Emilia", "Noah", "Lina", "Paul", "Ella", "Ben", "C
 export function ensureDynasty(p) {
   if (!p.dynasty) p.dynasty = { gen: 1, ancestors: [], kids: [] };
   const d = p.dynasty;
+  // echte Kinder (Geburt im Spiel) haben Vorrang
+  if (p.kids?.length) d.kids = p.kids.map((k) => ({ vorname: k.vorname, gender: k.gender, alter: k.alter, born: 2026 - k.alter }));
   while (d.kids.length < (p.kinder || 0)) d.kids.push({ vorname: KIDS[(d.kids.length * 5 + (p.vorname?.length || 3)) % KIDS.length], born: 2026 - Math.max(0, (p.alter || 30) - 26 - d.kids.length * 2) });
   return d;
 }
@@ -29,7 +31,7 @@ export function inheritanceTax(g, estate, child) {
 export function heirs(g) {
   const p = g.player;
   const d = ensureDynasty(p);
-  const list = d.kids.map((k, i) => ({ idx: i, vorname: k.vorname, child: true, label: "Kind" }));
+  const list = d.kids.map((k, i) => ({ idx: i, vorname: k.vorname, gender: k.gender, alter: k.alter, child: true, label: k.alter != null ? `Kind, ${k.alter} Jahre` : "Kind" }));
   if (!list.length) list.push({ idx: -1, vorname: pick(KIDS), child: false, label: "Neffe/Nichte" });
   return list;
 }
@@ -66,7 +68,16 @@ export function succession(g, heirIdx, reason = "freiwillig") {
   const old = { ...p };
   const nv = heir.vorname;
   p.vorname = nv;
-  p.alter = 22 + rint(0, 6);
+  // Weiterspielen als eigenes Kind: mit dessen Alter (auch als Kind oder Jugendliche/r)
+  p.alter = heir.alter != null ? heir.alter : 22 + rint(0, 6);
+  if (heir.gender) p.gender = heir.gender;
+  p.kids = [];
+  p.job = null;
+  p.rente = 0;
+  p.contacts = {};
+  p.licenses = p.alter >= 18 ? { B: true } : {};
+  p.edu = { level: p.alter >= 19 ? "abitur" : p.alter >= 16 ? "realschule" : p.alter >= 10 ? "grundschule" : "keine", fach: null };
+  p.life = null;
   p.health = 86;
   p.stress = 25;
   p.psyche = 70;
@@ -103,7 +114,7 @@ export function succession(g, heirIdx, reason = "freiwillig") {
     p.docs.geburtsdatum = `${String(rint(1, 28)).padStart(2, "0")}.${String(rint(1, 12)).padStart(2, "0")}.${y}`;
     p.docs.familienstand = "ledig";
   }
-  setRank(g, p, pv.startRank, { force: true, quiet: true });
+  setRank(g, p, p.alter < 18 ? 0 : pv.startRank, { force: true, quiet: true });
   p.daysInRank = 0;
   d.ancestors.unshift(ancestor);
   d.gen++;
@@ -132,10 +143,7 @@ export function dynastyDaily(g) {
   const p = g.player;
   ensureDynasty(p);
   const f = p.flags;
-  if (g.day % 365 === 0) {
-    p.alter++;
-    addMail(g, { from: "Familie", subject: `Alles Gute zum ${p.alter}. Geburtstag!`, body: "Wir sind stolz auf dich. Bleib gesund!" });
-  }
+  // Älter wird man über „+1 Jahr“ (Lebensjahr-Missionen), nicht automatisch
   const offer = (reason, title, text, forced = false) => {
     if (g.pending.some((x) => x.type === "dynasty")) return;
     pushPending(g, { type: "dynasty", reason, title, text, forced });
@@ -150,5 +158,5 @@ export function dynastyDaily(g) {
     f.renteAsk = g.day;
     offer("alter", "Zeit für den Ruhestand?", `Mit ${p.alter} Jahren könntest du in Rente gehen. Dein Erbe würde übernehmen.`);
   }
-  if (p.alter >= 82 && p.health < 30 && Math.random() < 0.02) offer("tod", "Abschied", `${p.vorname} ${p.nachname} ist friedlich eingeschlafen. Die Familie trauert – und das Erbe geht weiter.`, true);
+  if (p.alter >= 90 && p.health < 15 && Math.random() < 0.02) offer("tod", "Abschied", `${p.vorname} ${p.nachname} ist friedlich eingeschlafen. Die Familie trauert – und das Erbe geht weiter.`, true);
 }

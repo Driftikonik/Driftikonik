@@ -7,6 +7,7 @@ import { canRent, financing, DATES, courseCost } from "../actions.js";
 import { dailyGoals, openGoal } from "../missions.js";
 import { laptopUser, laptopPassword } from "../laptop.js";
 import { JobsPanel, EduPanel } from "./Career.jsx";
+import { DATE_SPOTS, canRomance, relWord } from "../romance.js";
 
 // Tagesziele kommen aus dem Missionssystem (mit Ort in der 3D-Stadt)
 export function todos(g, ctx) {
@@ -534,17 +535,44 @@ function Relations() {
                 <ActionBtn key={k} id="partner_date" arg={k} icon="heart" compact />
               ))}
               <ActionBtn id="partner_zusammen" icon="home" />
-              <ActionBtn id="partner_antrag" icon="star" />
+              {!p.partner.verlobt && !p.partner.verheiratet && <ActionBtn id="partner_antrag" icon="ring" />}
+              {p.partner.verlobt && !p.partner.verheiratet && (
+                <>
+                  <ActionBtn id="hochzeit" arg="klein" icon="ring" />
+                  <ActionBtn id="hochzeit" arg="gross" icon="ring" compact />
+                </>
+              )}
+              {p.partner.baby ? <p className="text-[13px] text-good" id="baby-due">Baby unterwegs – Geburtstermin {fmtDay(p.partner.baby.due)}</p> : <ActionBtn id="kinderwunsch" icon="baby" />}
               <ActionBtn id="partner_trennen" icon="x" confirm />
             </div>
           </>
         ) : (
           <>
-            <p className="text-[13px] text-mute mb-3">Allein in Kesselbach. Eine Beziehung senkt Stress und stärkt die Psyche, braucht aber Zeit.</p>
+            <p className="text-[13px] text-mute mb-3">Allein in Kesselbach. Sprich Passanten auf der Straße an (Smalltalk, Flirten, Komplimente, Geschenke) oder nutze die Dating-App ab 18.</p>
             <ActionBtn id="date_app" icon="phone" />
           </>
         )}
       </Card>
+      <Contacts />
+      {p.kids?.length > 0 && (
+        <Card title={`Deine Kinder (${p.kids.length})`} icon="baby">
+          <div className="grid gap-2" id="kids-list">
+            {p.kids.map((k, i) => (
+              <div key={i} className="flex items-center gap-3">
+                <Avatar p={{ vorname: k.vorname, nachname: p.nachname, color: k.gender === "w" ? "#e07fa0" : "#79a3f3" }} size={34} />
+                <span className="min-w-0 flex-1">
+                  <b className="block text-[13.5px]">{k.vorname}</b>
+                  <span className="block text-[12px] text-mute">{k.alter} Jahre · {k.gender === "w" ? "Tochter" : "Sohn"}</span>
+                </span>
+                <span className="w-16">
+                  <Bar value={k.rel || 60} toneName="good" h={5} />
+                </span>
+              </div>
+            ))}
+          </div>
+          <p className="text-[12px] text-mute mt-2">Kinder werden mit dir älter. Später kannst du als eines deiner Kinder weiterspielen (Generationswechsel).</p>
+        </Card>
+      )}
       <Card title="Familie" icon="home">
         <Meter k="familie" value={p.familie} label="Verhältnis zu den Eltern" sub="Eltern wohnen in Talheim. Gute Beziehung: Unterstützung in Notlagen." />
         <div className="grid gap-2 mt-3">
@@ -555,6 +583,53 @@ function Relations() {
         </div>
       </Card>
     </>
+  );
+}
+
+// Bekanntschaften aus Gesprächen mit Passanten: Dates, Beziehung
+function Contacts() {
+  const { g } = useGame();
+  const p = g.player;
+  const list = Object.values(p.contacts || {}).sort((a, b) => b.rel + b.flirt - (a.rel + a.flirt));
+  if (!list.length) return null;
+  return (
+    <Card title={`Bekanntschaften (${list.length})`} icon="users" sub="Aus Gesprächen auf der Straße. Dates heben Sympathie und Flirt.">
+      <div className="grid gap-2" id="contacts">
+        {list.slice(0, 12).map((c) => (
+          <ContactRow key={c.cid} c={c} />
+        ))}
+      </div>
+    </Card>
+  );
+}
+function ContactRow({ c }) {
+  const { g } = useGame();
+  const [open, setOpen] = useState(false);
+  const romantic = canRomance(g.player, c);
+  return (
+    <div className="job-team-row">
+      <button className="flex items-center gap-3 w-full text-left" onClick={() => setOpen((o) => !o)} id={"contact-" + c.cid}>
+        <Avatar p={{ vorname: c.vorname, nachname: c.name.split(" ")[1] || "", color: c.gender === "w" ? "#e07fa0" : "#79a3f3" }} size={34} />
+        <span className="min-w-0 flex-1">
+          <b className="block text-[13.5px]">{c.name}</b>
+          <span className="block text-[12px] text-mute">
+            {c.alter} · {c.job} · {relWord(c)}
+          </span>
+        </span>
+        <span className="w-20 grid gap-1">
+          <Bar value={(c.rel + 100) / 2} toneName="good" h={4} />
+          {romantic && <Bar value={c.flirt} toneName="bad" h={4} />}
+        </span>
+      </button>
+      {open && (
+        <div className="grid gap-1.5 mt-2">
+          {Object.keys(DATE_SPOTS).map((k) => (
+            <ActionBtn key={k} id="kontakt_date" arg={[c.cid, k]} icon={romantic ? "heart" : "smile"} compact />
+          ))}
+          {romantic && !g.player.partner && <ActionBtn id="kontakt_partner" arg={c.cid} icon="heart" compact />}
+        </div>
+      )}
+    </div>
   );
 }
 

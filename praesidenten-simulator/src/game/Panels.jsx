@@ -10,6 +10,7 @@ import { useGame, Modal, Btn, Icon, Bar, Chip, Delta } from "../ui.jsx";
 import { useDo } from "./useDo.js";
 import { CARS, CAR_ORDER, carReq, carPrice, buyCar, sellCar, setActiveCar, garage } from "../cars.js";
 import { talkScript, talkApply, talkEnd, canTalk } from "../dialogs.js";
+import { say, voiceFor, stopSpeech } from "../speech.js";
 import { pressSetup, pressFinish, canPress, PRESS_SECONDS } from "../press.js";
 import { GIFTS, TOPICS, rallyOf, rallySetup, rallyGift, rallySpeechTopic, rallyFinish, canRally } from "../rally.js";
 import { heirs, successionPreview, succession, ensureDynasty } from "../dynasty.js";
@@ -130,9 +131,12 @@ export function TalkPanel({ who, onClose }) {
   const [deltas, setDeltas] = useState([]);
   const doneRef = useRef(false);
   const bodyRef = useRef(null);
+  // Stimme der Figur (Mann, Frau, Kind, Senior/in)
+  const voice = script?.voice ? voiceFor(script.voice) : "sprecher";
   useEffect(() => {
     setNode("start");
     setLines(script ? [{ from: "npc", text: script.nodes.start.say }] : []);
+    if (script && canTalk(g, who) === true) say(script.nodes.start.say, voice);
     setMood(0);
     setDeltas([]);
     doneRef.current = false;
@@ -144,6 +148,7 @@ export function TalkPanel({ who, onClose }) {
   const blocked = canTalk(g, who);
   const N = script.nodes[node];
   const finish = () => {
+    stopSpeech();
     if (!doneRef.current && lines.length > 1) {
       doneRef.current = true;
       run((d) => talkEnd(d, who, script, mood));
@@ -152,13 +157,16 @@ export function TalkPanel({ who, onClose }) {
   };
   const choose = (o) => {
     const out = run((d) => talkApply(d, who, o.eff));
-    const m = (o.eff?.rel || 0) > 0 ? 1 : (o.eff?.rel || 0) < 0 ? -1 : 0;
+    const dr = o.eff?.rel ?? o.eff?.contact?.rel ?? (o.eff?.date || o.eff?.partner ? 1 : 0);
+    const m = dr > 0 ? 1 : dr < 0 ? -1 : 0;
     setMood((x) => x + m);
     setDeltas((ds) => [...ds, ...(out || [])]);
     const next = script.nodes[o.next];
     setLines((ls) => [...ls, { from: "me", text: o.label }, { from: "npc", text: o.reply }, ...(next?.end ? [{ from: "npc", text: next.say }] : next ? [{ from: "npc", text: next.say }] : [])]);
     setNode(o.next);
     sfx?.(m > 0 ? "success" : m < 0 ? "fail" : "tap");
+    if (o.reply) say(o.reply, voice);
+    if (next?.say) say(next.say, voice, { queue: true });
     if (next?.end) {
       doneRef.current = true;
       run((d) => talkEnd(d, who, script, mood + m));
