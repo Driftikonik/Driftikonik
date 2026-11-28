@@ -1,0 +1,102 @@
+// =====================================================================
+//  3D-Stadt · Kino-Bildpipeline
+//  • Prozedurale Umgebungs-Map (PMREM) aus dem aktuellen Himmel: Glas,
+//    Lack, Metall und Wasser spiegeln Himmel und Horizont
+//  • Post-Processing (Stufe Hoch): RenderPass → UnrealBloom (Laternen,
+//    Scheinwerfer, Fenster bei Nacht) → OutputPass (ACES-Filmic, sRGB)
+//  Spieleentwickler: Niyatim
+// =====================================================================
+import { PMREMGenerator, Scene, Mesh, SphereGeometry, ShaderMaterial, BackSide, Color, Vector2, Vector3, HalfFloatType, WebGLRenderTarget } from "three";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+
+// Himmel für die Spiegelungen: Verlauf, Sonne, warmer Boden
+export class SkyEnvironment {
+  constructor(renderer) {
+    this.renderer = renderer;
+    this.pmrem = new PMREMGenerator(renderer);
+    this.scene = new Scene();
+    this.mat = new ShaderMaterial({
+      uniforms: { top: { value: new Color() }, horizon: { value: new Color() }, ground: { value: new Color() }, sunDir: { value: new Vector3(0, 1, 0) }, sun: { value: 1 } },
+      vertexShader: `varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      fragmentShader: `uniform vec3 top; uniform vec3 horizon; uniform vec3 ground; uniform vec3 sunDir; uniform float sun; varying vec3 vDir;
+        void main(){ vec3 d = normalize(vDir);
+          vec3 col = d.y > 0.0 ? mix(horizon, top, pow(d.y, 0.5)) : mix(horizon * 0.85, ground, pow(-d.y, 0.35));
+          float s = max(dot(d, normalize(sunDir)), 0.0);
+          col += vec3(1.0, 0.9, 0.72) * (pow(s, 200.0) * 18.0 + pow(s, 8.0) * 0.6) * sun;
+          gl_FragColor = vec4(col, 1.0); }`,
+      side: BackSide,
+      depthWrite: false,
+    });
+    this.scene.add(new Mesh(new SphereGeometry(10, 32, 16), this.mat));
+    this.rt = null;
+    this.last = -99;
+  }
+  update(sky, ground, force = false) {
+    const u = this.mat.uniforms;
+    u.top.value.copy(sky.top);
+    u.horizon.value.copy(sky.bottom);
+    u.ground.value.copy(ground);
+    u.sunDir.value.copy(sky.sunDir);
+    u.sun.value = sky.mat?.uniforms?.sunStrength?.value ?? 1;
+    const old = this.rt;
+    this.rt = this.pmrem.fromScene(this.scene, 0.02);
+    old?.dispose();
+    return this.rt.texture;
+  }
+  dispose() {
+    this.rt?.dispose();
+    this.pmrem.dispose();
+    this.mat.dispose();
+  }
+}
+
+// Innenräume: neutrale Studio-Spiegelung
+let roomEnv = null;
+export function roomEnvironment(renderer) {
+  if (roomEnv) return roomEnv;
+  const pm = new PMREMGenerator(renderer);
+  roomEnv = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+  pm.dispose();
+  return roomEnv;
+}
+export function resetRoomEnvironment() {
+  roomEnv?.dispose();
+  roomEnv = null;
+}
+
+// Post-Processing nur auf „Hoch“: Bloom + Filmic-Tonemapping
+export class PostFX {
+  constructor(renderer, scene, camera, { samples = 4 } = {}) {
+    const size = renderer.getDrawingBufferSize(new Vector2());
+    const rt = new WebGLRenderTarget(size.x, size.y, { type: HalfFloatType, samples });
+    this.composer = new EffectComposer(renderer, rt);
+    this.renderPass = new RenderPass(scene, camera);
+    this.bloom = new UnrealBloomPass(new Vector2(size.x / 2, size.y / 2), 0.45, 0.55, 0.92);
+    this.output = new OutputPass();
+    this.composer.addPass(this.renderPass);
+    this.composer.addPass(this.bloom);
+    this.composer.addPass(this.output);
+  }
+  setSize(w, h, pr) {
+    this.composer.setPixelRatio(pr);
+    this.composer.setSize(w, h);
+  }
+  // Nachts stärker (Laternen, Fenster, Scheinwerfer), tagsüber nur ein Hauch
+  render(scene, camera, night = 0, dt = 0.016) {
+    this.renderPass.scene = scene;
+    this.renderPass.camera = camera;
+    this.bloom.strength = 0.16 + night * 0.38;
+    this.bloom.threshold = 0.92 - night * 0.12;
+    this.composer.render(dt);
+  }
+  dispose() {
+    this.composer.renderTarget1?.dispose();
+    this.composer.renderTarget2?.dispose();
+    this.bloom.dispose?.();
+    this.output.dispose?.();
+  }
+}

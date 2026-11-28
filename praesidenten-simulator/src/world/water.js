@@ -68,6 +68,7 @@ export function makeWaterMaterial(quality = 0) {
         // Uferlinie etwas heller (flaches Wasser, Schaum)
         col = mix(col, vec3(0.85, 0.9, 0.92), smoothstep(0.965, 1.0, dEdge) * 0.35 * (1.0 - night));
         gl_FragColor = vec4(col, 1.0);
+        #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
   });

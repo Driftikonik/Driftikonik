@@ -365,3 +365,55 @@ export function screenTexture(lines, { bg = "#0b1d33", fg = "#7fe0ff", w = 512, 
     lines.forEach((l, i) => x.fillText(l, w / 2, (h / (lines.length + 1)) * (i + 1), w - 30));
   });
 }
+
+// Weicher Lichtfleck (radialer Verlauf) für Laternenkreise, Leuchten, Schatten
+let _glow = null;
+export function glowTexture() {
+  if (_glow) return _glow;
+  const c = document.createElement("canvas");
+  c.width = c.height = 128;
+  const x = c.getContext("2d");
+  const gr = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+  gr.addColorStop(0, "rgba(255,255,255,1)");
+  gr.addColorStop(0.35, "rgba(255,255,255,0.55)");
+  gr.addColorStop(1, "rgba(255,255,255,0)");
+  x.fillStyle = gr;
+  x.fillRect(0, 0, 128, 128);
+  _glow = new CanvasTexture(c);
+  _glow.colorSpace = SRGBColorSpace;
+  return _glow;
+}
+// Lichtkegel: oben hell, nach unten auslaufend
+let _beam = null;
+export function beamTexture() {
+  if (_beam) return _beam;
+  const c = document.createElement("canvas");
+  c.width = 4;
+  c.height = 128;
+  const x = c.getContext("2d");
+  const gr = x.createLinearGradient(0, 0, 0, 128);
+  gr.addColorStop(0, "rgba(255,255,255,1)");
+  gr.addColorStop(0.5, "rgba(255,255,255,0.35)");
+  gr.addColorStop(1, "rgba(255,255,255,0)");
+  x.fillStyle = gr;
+  x.fillRect(0, 0, 4, 128);
+  _beam = new CanvasTexture(c);
+  _beam.colorSpace = SRGBColorSpace;
+  return _beam;
+}
+// Kontaktschatten unter Figuren, Autos und Bäumen (auch ohne Schattenkarte)
+let _blob = null;
+export function blobTexture() {
+  if (_blob) return _blob;
+  const c = document.createElement("canvas");
+  c.width = c.height = 64;
+  const x = c.getContext("2d");
+  const gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, "rgba(0,0,0,0.75)");
+  gr.addColorStop(0.6, "rgba(0,0,0,0.35)");
+  gr.addColorStop(1, "rgba(0,0,0,0)");
+  x.fillStyle = gr;
+  x.fillRect(0, 0, 64, 64);
+  _blob = new CanvasTexture(c);
+  return _blob;
+}

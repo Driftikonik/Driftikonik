@@ -6,13 +6,17 @@ import {
   Group, Mesh, BoxGeometry, CylinderGeometry, SphereGeometry, PlaneGeometry, CircleGeometry, RingGeometry, IcosahedronGeometry, ConeGeometry,
   MeshLambertMaterial, MeshBasicMaterial, InstancedMesh, Object3D, Color, DoubleSide, AdditiveBlending,
 } from "three";
+import { surface, metal, paint, glass } from "./materials.js";
 import * as L from "./layout.js";
-import { facade, textTexture, posterTexture, grassTexture, asphaltTexture, pavingTexture, asphaltBump, pavingBump, rng, hash } from "./textures.js";
+import { facade, textTexture, posterTexture, grassTexture, asphaltTexture, pavingTexture, asphaltBump, pavingBump, rng, hash, glowTexture, beamTexture } from "./textures.js";
 import { makeWaterMaterial, updateWater } from "./water.js";
+import { WindowBatch, wallMaterial, placeWindows, gableRoof, gutters, parapet, shopWindow } from "./architecture.js";
 
-const lam = (color, extra = {}) => new MeshLambertMaterial({ color, ...extra });
+const lam = (c, x = {}) => surface(c, x);
 const darker = (c, k) => "#" + new Color(c).multiplyScalar(k).getHexString();
 
+// Ladenlokale mit Schaufenstern im Erdgeschoss
+const SHOPS = new Set(["getraenke", "markt", "kneipe", "autohaus", "sparkasse", "presse"]);
 export const BUILDING_STYLE = {
   jobcenter: "glass", rathaus: "old", getraenke: "shop", markt: "shop", sparkasse: "glass", vhs: "classic", partei: "classic",
   kneipe: "old", arzt: "classic", presse: "glass", bundestag: "classic", ministerien: "glass", praesidialamt: "old", autohaus: "glass",
@@ -30,9 +34,12 @@ export class City {
     this.ducks = [];
     this.group = new Group();
     scene.add(this.group);
+    this.windows = new WindowBatch(quality);
+    this.shopLights = [];
     this.buildGround();
     this.buildRoads();
     for (const b of L.BUILDINGS) if (b.id !== "home" && !b.spot) this.buildBuilding(b);
+    this.windows.build(this.group, quality.shadows);
     this.homeHousing = null;
     this.setHome(housing);
     this.buildLake();
@@ -150,74 +157,104 @@ export class City {
     const grp = new Group();
     grp.position.set(b.x, 0, b.z);
     const f = b.face;
-    const seed = hash(key);
-    // Sockel
-    const plinth = new Mesh(new BoxGeometry(w + 0.4, 0.9, d + 0.4), lam(darker(color, 0.62)));
+    const cast = this.q.shadows;
+    const shop = SHOPS.has(b.id);
+    // Sockel aus Naturstein
+    const plinth = new Mesh(new BoxGeometry(w + 0.4, 0.9, d + 0.4), this.stoneMat || (this.stoneMat = wallMaterial(this.q, "old", "#8d8678", w, 1)));
     plinth.position.y = 0.45;
-    plinth.castShadow = plinth.receiveShadow = this.q.shadows;
+    plinth.castShadow = plinth.receiveShadow = cast;
     grp.add(plinth);
-    // Fassade mit Fenstern (Tag) und Licht (Nacht)
-    const bumpOn = this.q.tex >= 256;
-    const front = facade(w, h - 0.9, style, seed, this.q.tex || 512, bumpOn);
-    const side = facade(d, h - 0.9, style, seed + 7, this.q.tex || 512, bumpOn);
-    const mk = (tx) => {
-      const m = lam(color, { map: tx.map, emissiveMap: tx.emissive, emissive: "#ffffff", emissiveIntensity: 0, ...(tx.bump ? { bumpMap: tx.bump, bumpScale: 2.2 } : {}) });
-      this.nightMats.push(m);
-      return m;
-    };
-    const mf = mk(front), ms = mk(side), mt = lam(roofC);
+    // Baukörper: Wand mit Putz/Stein/Backstein/Beton (Normal- und Rauheitskarte)
+    const mf = wallMaterial(this.q, style, color, w, h - 0.9), ms = wallMaterial(this.q, style, color, d, h - 0.9), mt = lam(darker(roofC, 1.1));
     const body = new Mesh(new BoxGeometry(w, h - 0.9, d), [ms, ms, mt, mt, mf, mf]);
     body.position.y = 0.9 + (h - 0.9) / 2;
-    body.castShadow = body.receiveShadow = this.q.shadows;
+    body.castShadow = body.receiveShadow = cast;
     grp.add(body);
-    // Gesims
-    const cornice = new Mesh(new BoxGeometry(w + 0.6, 0.4, d + 0.6), lam(darker(roofC, 1.35)));
+    // Fenster (3D, instanziert): beim Zuhause im eigenen Satz, sonst stadtweit
+    const batch = homeStyle ? new WindowBatch(this.q) : this.windows;
+    const at = homeStyle ? { x: 0, z: 0, face: f } : { x: b.x, z: b.z, face: f };
+    const signText0 = homeStyle?.sign ?? b.sign;
+    placeWindows(batch, at, { w, h, d }, style, { shopFront: shop, residential: !!homeStyle && !["notunterkunft", "penthouse", "etw"].includes(homeStyle.key), sign: signText0 ? { y: Math.min(h - 1.4, 5.3), w: Math.min(w - 1.2, 9) } : null });
+    // Geschossgesims (Altbau) bzw. Traufgesims
+    const cornice = new Mesh(new BoxGeometry(w + 0.6, 0.34, d + 0.6), lam(darker(color, 0.86), { roughness: 0.8 }));
     cornice.position.y = h + 0.1;
-    cornice.castShadow = this.q.shadows;
+    cornice.castShadow = cast;
     grp.add(cornice);
+    if (style === "old") {
+      const band = new Mesh(new BoxGeometry(w + 0.16, 0.18, d + 0.16), lam(darker(color, 0.9), { roughness: 0.8 }));
+      band.position.y = 0.9 + Math.max(3, (h - 0.9) / Math.max(1, Math.round((h - 0.9) / 3.2))) - 0.05;
+      grp.add(band);
+    }
     if (PITCHED.has(key)) {
-      const roof = new Mesh(new CylinderGeometry(0.01, 0.74, Math.min(5, w * 0.35), 4, 1), lam(roofC));
-      roof.scale.set(w, 1, d);
-      roof.rotation.y = Math.PI / 4;
-      roof.position.y = h + 0.3 + Math.min(5, w * 0.35) / 2;
-      roof.castShadow = this.q.shadows;
-      grp.add(roof);
+      // Satteldach mit Ziegeln, Giebeln, Regenrinnen und Fallrohren
+      const r = gableRoof(this.q, grp, { w, h: h + 0.2, d, color: roofC }, cast);
+      const gab = new Mesh(r.gable, ms);
+      gab.castShadow = cast;
+      grp.add(gab);
+      gutters(grp, { w, h: h + 0.22, d }, cast);
     } else {
-      // Flachdach mit Brüstung und Technik
-      const R = rng(seed);
+      // Flachdach mit Attika und Technik
+      parapet(grp, { w, h: h + 0.27, d, color }, cast);
+      const R = rng(hash(key));
       const n = 1 + Math.floor(R() * 3);
       for (let i = 0; i < n; i++) {
-        const u = new Mesh(new BoxGeometry(1.2 + R() * 1.4, 0.8 + R() * 0.6, 1 + R() * 1.2), lam("#8a8f96"));
+        const u = new Mesh(new BoxGeometry(1.2 + R() * 1.4, 0.8 + R() * 0.6, 1 + R() * 1.2), metal("#8a8f96", { roughness: 0.5, metalness: 0.6 }));
         u.position.set((R() - 0.5) * (w - 3), h + 0.7, (R() - 0.5) * (d - 3));
-        u.castShadow = this.q.shadows;
+        u.castShadow = cast;
         grp.add(u);
       }
     }
-    // Eingang mit Vordach und Schild
-    const door = new Mesh(new BoxGeometry(2.2, 2.8, 0.25), lam("#2a3442", { emissive: "#ffd28a", emissiveIntensity: 0 }));
-    door.position.set(0, 1.4 + 0.3, f * (d / 2 + 0.06));
+    // Eingang: Türrahmen, Glastür (nachts erleuchtet), Stufen, Vordach
+    const doorFrame = new Mesh(new BoxGeometry(2.5, 3.0, 0.2), metal("#2b3038", { roughness: 0.45, metalness: 0.7 }));
+    doorFrame.position.set(0, 0.9 + 1.5 - 0.6, f * (d / 2 + 0.06));
+    grp.add(doorFrame);
+    const door = new Mesh(new BoxGeometry(2.1, 2.7, 0.08), lam("#22303d", { emissive: "#ffd28a", emissiveIntensity: 0, roughness: 0.15, metalness: 0.4 }));
+    door.position.set(0, 0.9 + 1.35 - 0.6, f * (d / 2 + 0.17));
     this.nightMats.push(door.material);
     grp.add(door);
-    const canopy = new Mesh(new BoxGeometry(3.8, 0.18, 1.6), lam(darker(roofC, 1.15)));
+    for (let i = 0; i < 2; i++) {
+      const st = new Mesh(new BoxGeometry(3.2 - i * 0.4, 0.15, 0.55), this.stoneMat);
+      st.position.set(0, 0.075 + i * 0.15, f * (d / 2 + 0.55 - i * 0.3));
+      st.receiveShadow = cast;
+      grp.add(st);
+    }
+    const canopy = new Mesh(new BoxGeometry(3.8, 0.16, 1.6), metal(darker(roofC, 1.15), { roughness: 0.5, metalness: 0.5 }));
     canopy.position.set(0, 3.45, f * (d / 2 + 0.75));
-    canopy.castShadow = this.q.shadows;
+    canopy.castShadow = cast;
     grp.add(canopy);
+    // Ladenlokale: vorgebaute, beleuchtete Schaufenster mit Regalen
+    if (shop) {
+      const sw = shopWindow(grp, { w, d, f }, b.id, cast);
+      for (const side of [-1, 1]) {
+        const cx = b.x + side * (sw.sw / 4 + 1.15), half = sw.sw / 4;
+        this.colliders.push({ id: b.id + "-schaufenster", h: 3.4, minX: cx - half, maxX: cx + half, minZ: f > 0 ? b.z + d / 2 : b.z - d / 2 - sw.depth - 0.1, maxZ: f > 0 ? b.z + d / 2 + sw.depth + 0.1 : b.z - d / 2 });
+      }
+      grp.traverse((o) => o.userData.shopLight && this.shopLights.push(o));
+    }
+    // Leuchtschild als 3D-Kasten (nachts beleuchtet)
     const signText = homeStyle?.sign ?? b.sign;
     if (signText) {
       const sw = Math.min(w - 1.2, 9);
-      const sign = new Mesh(new PlaneGeometry(sw, 1.4), new MeshBasicMaterial({ map: textTexture(signText), transparent: true }));
-      sign.position.set(0, Math.min(h - 1.4, 5.3), f * (d / 2 + 0.07));
-      sign.rotation.y = f > 0 ? 0 : Math.PI;
+      const tex = textTexture(signText);
+      const face = lam("#ffffff", { map: tex, emissive: "#ffffff", emissiveMap: tex, emissiveIntensity: 0.15, roughness: 0.35 });
+      this.nightMats.push(face);
+      const edge = metal("#20242a", { roughness: 0.4 });
+      const sign = new Mesh(new BoxGeometry(sw, 1.4, 0.16), [edge, edge, edge, edge, f > 0 ? face : edge, f > 0 ? edge : face]);
+      sign.position.set(0, Math.min(h - 1.4, 5.3), f * (d / 2 + 0.24));
       grp.add(sign);
     }
     // Stufen vor Regierungsgebäuden
     if (["bundestag", "praesidialamt", "rathaus", "ministerien"].includes(b.id)) {
       for (let i = 0; i < 3; i++) {
-        const st = new Mesh(new BoxGeometry(Math.min(w - 2, 14) - i * 0.8, 0.22, 0.6), lam("#d8d4c8"));
+        const st = new Mesh(new BoxGeometry(Math.min(w - 2, 14) - i * 0.8, 0.22, 0.6), this.stoneMat);
         st.position.set(0, 0.11 + i * 0.22, f * (d / 2 + 2.1 - i * 0.55));
-        st.receiveShadow = this.q.shadows;
+        st.receiveShadow = cast;
         grp.add(st);
       }
+    }
+    if (homeStyle) {
+      batch.build(grp, cast);
+      grp.userData.batch = batch;
     }
     this.extras(b, grp, { w, h, d, f, color, roofC });
     this.group.add(grp);
@@ -298,9 +335,11 @@ export class City {
     if (this.home) {
       this.group.remove(this.home.grp);
       this.home.grp.traverse((o) => {
-        o.geometry?.dispose();
+        // geteilte Einheitsformen und Materialien (Fenster, Sockelstein) nicht freigeben
+        if (!o.userData?.sharedGeo) o.geometry?.dispose();
         const ms = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
         for (const m of ms) {
+          if (m === this.stoneMat) continue;
           this.nightMats = this.nightMats.filter((x) => x !== m);
           m.map?.dispose();
           m.emissiveMap?.dispose();
@@ -546,7 +585,8 @@ export class City {
     const arms = new InstancedMesh(new BoxGeometry(0.08, 0.08, 1), lam("#3a3f47"), n);
     this.lampMat = lam("#f6edd2", { emissive: "#ffd98c", emissiveIntensity: 0 });
     const heads = new InstancedMesh(new BoxGeometry(0.34, 0.14, 0.5), this.lampMat, n);
-    this.poolMat = new MeshBasicMaterial({ color: "#ffcf73", transparent: true, opacity: 0, depthWrite: false, blending: AdditiveBlending });
+    // weicher Lichtkreis auf dem Gehweg (Verlauf statt harter Scheibe)
+    this.poolMat = new MeshBasicMaterial({ color: "#ffcf73", map: glowTexture(), transparent: true, opacity: 0, depthWrite: false, blending: AdditiveBlending, fog: false });
     const pools = new InstancedMesh(new CircleGeometry(3.2, 20), this.poolMat, n);
     const o = new Object3D();
     pts.forEach(([x, z, rot, axis], i) => {
@@ -576,7 +616,7 @@ export class City {
     if (this.q.name !== "niedrig") {
       const cg = new ConeGeometry(2.2, 4.3, 18, 1, true);
       cg.translate(0, -2.15, 0); // Spitze am Lampenkopf
-      this.coneMat = new MeshBasicMaterial({ color: "#ffc56b", transparent: true, opacity: 0, depthWrite: false, blending: AdditiveBlending, side: DoubleSide });
+      this.coneMat = new MeshBasicMaterial({ color: "#ffc56b", map: beamTexture(), transparent: true, opacity: 0, depthWrite: false, blending: AdditiveBlending, side: DoubleSide });
       this.cones = new InstancedMesh(cg, this.coneMat, n);
       pts.forEach(([x, z, rot, axis], i) => {
         const dx = axis === "x" ? (rot < 0 ? -1 : 1) : 0;
@@ -820,13 +860,19 @@ export class City {
     if (this.waterMat) updateWater(this.waterMat, { t, sky, night, ducks: this.ducks });
     if (this.coneMat) {
       this.cones.visible = night > 0.12 && !this.blackout;
-      this.coneMat.opacity = night * 0.06;
+      // auf „Hoch“ übernimmt der Bloom den Lichtschein, die Kegel bleiben aus
+      this.cones.visible = this.cones.visible && !this.q.post;
+      this.coneMat.opacity = night * 0.07;
     }
     // Stromausfall: Fenster und Laternen bleiben dunkel
     const lit = this.blackout ? 0 : night;
-    for (const m of this.nightMats) m.emissiveIntensity = lit * (this.q.tex >= 256 ? 1.25 : 1.05);
-    this.lampMat.emissiveIntensity = lit * 1.6;
-    this.poolMat.opacity = night * 0.32;
+    // mit Bloom (Hoch) dezenter, sonst etwas kräftiger
+    for (const m of this.nightMats) m.emissiveIntensity = lit * (this.q.post ? 0.62 : this.q.tex >= 256 ? 1.1 : 1.0);
+    this.lampMat.emissiveIntensity = lit * (this.q.post ? 2.4 : 1.6);
+    this.windows.setNight(lit);
+    this.home?.grp.userData.batch?.setNight(lit);
+    for (const m of this.shopLights) m.material.color.setScalar(0.85 + lit * (this.q.post ? 0.9 : 0.4));
+    this.poolMat.opacity = (this.blackout ? 0 : night) * 0.36;
     for (const m of this.markers) m.material.opacity = 0.42 + Math.sin(t * 3) * 0.24;
     for (const f of this.flags) {
       const p = f.geometry.attributes.position;

@@ -5,13 +5,14 @@
 //  Kamera-Ausblendung), Interaktionspunkte und Personen.
 // =====================================================================
 import { Group, Mesh, BoxGeometry, CylinderGeometry, SphereGeometry, PlaneGeometry, RingGeometry, MeshLambertMaterial, MeshBasicMaterial, DoubleSide } from "three";
+import { surface, metal, paint, glass } from "./materials.js";
 import { textTexture, screenTexture, woodFloorTexture, tileFloorTexture, carpetTexture, posterTexture, rng, hash } from "./textures.js";
 import { makeHumanoid, lookFor } from "./characters.js";
 import { PARTIES, HOUSING } from "../data.js";
 import { WALL_COLORS, RENO_TASKS, missingForMoveIn } from "../renovation.js";
 import { Color } from "three";
 
-const lam = (c, extra = {}) => new MeshLambertMaterial({ color: c, ...extra });
+const lam = (c, x = {}) => surface(c, x);
 
 class Room {
   constructor({ w, d, h = 3.6, floorTex, wall = "#e9e5dc", name, shadows, detail = true }) {

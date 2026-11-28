@@ -1,0 +1,64 @@
+// Grafik-Prüfung: Screenshots fester Ansichten bei Tag und Nacht + Render-Statistik
+// Aufruf: OUT=<ordner> QUALITY=hoch|mittel|niedrig PHONE=1 node tools/shots.mjs
+import { createRequire } from "node:module";
+import path from "node:path";
+import fs from "node:fs";
+import { fileURLToPath } from "node:url";
+const require = createRequire(import.meta.url);
+const { chromium } = require("playwright");
+const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const OUT = process.env.OUT || "/tmp/shots";
+const Q = process.env.QUALITY || "hoch";
+const PHONE = !!process.env.PHONE;
+const ONLY = (process.env.ONLY || "").split(",").filter(Boolean);
+fs.mkdirSync(OUT, { recursive: true });
+const browser = await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+const page = await browser.newPage(PHONE ? { viewport: { width: 844, height: 390 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true } : { viewport: { width: 1280, height: 720 } });
+const errs = [];
+page.on("pageerror", (e) => errs.push(e.message));
+page.on("console", (m) => m.type() === "error" && !/fonts|ERR_|net::|Failed to load/.test(m.text()) && errs.push(m.text()));
+await page.goto("file://" + path.join(root, "dist/pwa/index.html"));
+await page.evaluate((q) => {
+  localStorage.setItem("praesim-settings-v1", JSON.stringify({ quality: q, sound: false, music: false }));
+  localStorage.setItem("praesim-test", "true");
+  sessionStorage.setItem("praesim-intro", "1");
+}, Q);
+await page.reload();
+await page.click("#btn-new");
+await page.waitForTimeout(300);
+await page.click("#btn-start");
+await page.waitForSelector("#loading", { state: "detached", timeout: 90000 });
+await page.waitForFunction(() => window.__praesimWorld?.time > 0.5, null, { timeout: 90000 });
+if (await page.locator("#tut-skip").count()) await page.click("#tut-skip");
+// HUD ausblenden, damit man die Grafik sieht
+await page.addStyleTag({ content: ".hud, .w-panel, .w-tr, .w-joy, .toasts, .hud-dock, .w-help, #admin-fab, .tut, .chapter, [class^='hud'] { display: none !important; }" });
+await page.evaluate(() => window.__praesimRun((d) => { d.player.money = 500000; d.player.rank = 9; d.nation.praesidentId = "p"; d.player.garage = [{ id: "c1", model: "staat", color: "#07080a", km: 0, value: 0, bought: 1 }]; d.player.carActive = "c1"; d.weather = { type: "klar", day: d.day, admin: true, until: d.day + 5 }; }));
+await page.waitForSelector("#promo-ok", { timeout: 6000 }).then(() => page.click("#promo-ok")).catch(() => {});
+await page.waitForTimeout(600);
+for (const sel of ["#promo-ok", "#pending-ok", "#alert-ok"]) if (await page.locator(sel).count()) await page.click(sel).catch(() => {});
+await page.addStyleTag({ content: ".chapter-banner, .banner-chapter { display: none !important; }" });
+const W = (src, a) => page.evaluate(([s, a]) => new Function("w", "a", s)(window.__praesimWorld, a), [src, a]);
+const views = [
+  { n: "strasse", x: 12, z: -3, ry: 0.55, yaw: Math.PI + 0.55, pitch: 0.22, dist: 9 },
+  { n: "rathaus", x: 18, z: -1.5, ry: 0, yaw: Math.PI, pitch: 0.18, dist: 11 },
+  { n: "ueberblick", x: 0, z: 10, ry: 0, yaw: Math.PI * 0.75, pitch: 0.75, dist: 20 },
+  { n: "see", x: 4, z: 46, ry: 0, yaw: Math.PI + 0.3, pitch: 0.35, dist: 9 },
+  { n: "auto", x: -10.5, z: 33.5, ry: 2.6, yaw: 2.6 + Math.PI, pitch: 0.3, dist: 6 },
+  { n: "figur", x: -18, z: 37.5, ry: Math.PI * 0.85, yaw: Math.PI * 0.85, pitch: 0.12, dist: 2.6 },
+  { n: "gesicht", x: -18, z: 37.5, ry: Math.PI, yaw: Math.PI, pitch: 0.05, dist: 2, cam: { pos: [-17.75, 1.72, 36.62], at: [-18, 1.62, 37.5] } },
+  { n: "laden", x: 58, z: 0.5, ry: 0, yaw: Math.PI, pitch: 0.2, dist: 10 },
+];
+const stats = [];
+for (const hour of [13, 21.5]) {
+  for (const v of views) {
+    if (ONLY.length && !ONLY.includes(v.n)) continue;
+    await W("w.setClock(a.h); w.teleport(a.x, a.z, a.ry); w.yaw = a.yaw; w.pitch = a.pitch; w.dist = a.dist; w.camDist = a.dist; w.snapCamera(); w.manualCam = 99; w.debugCam = a.cam || null;", { ...v, h: hour });
+    await page.waitForTimeout(1400);
+    const s = await W("const i = w.frameInfo || w.renderer.info.render; return { calls: i.calls, tris: i.triangles };");
+    stats.push({ view: v.n, hour, ...s });
+    await page.screenshot({ path: path.join(OUT, `${PHONE ? "phone-" : ""}${Q}-${v.n}-${hour < 18 ? "tag" : "nacht"}.png`) });
+  }
+}
+console.log(JSON.stringify(stats));
+if (errs.length) console.log("FEHLER:", [...new Set(errs)].join(" | "));
+await browser.close();

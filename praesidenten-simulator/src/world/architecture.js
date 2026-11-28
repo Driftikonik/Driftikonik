@@ -1,0 +1,361 @@
+// =====================================================================
+//  3D-Stadt · Architektur
+//  Echte 3D-Fassaden statt aufgemalter Fenster:
+//  • Fenster: Rahmen (stehen vor der Wand → tiefe Laibung), Sprossen,
+//    Fensterbank, spiegelndes Glas, dunkler Raum dahinter, nachts zum
+//    Teil beleuchtet; Altbau mit Schlussstein, Wohnhäuser mit Balkonen
+//  • Glasbauten: Glasbänder je Geschoss mit Pfosten und Brüstungen
+//  • Dächer: Satteldach mit Ziegeln, Ortgang, Regenrinnen, Fallrohren;
+//    Flachdach mit Attika
+//  • Ladenlokale: vorgebaute, beleuchtete Schaufenster mit Regalen
+//  Alle Fenster einer Stadt sind wenige InstancedMeshes (schnell).
+//  Spieleentwickler: Niyatim
+// =====================================================================
+import { Group, Mesh, InstancedMesh, Object3D, BoxGeometry, PlaneGeometry, CylinderGeometry, Shape, ExtrudeGeometry, MeshBasicMaterial, Color, CanvasTexture, SRGBColorSpace, DoubleSide } from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { surface, metal, glass } from "./materials.js";
+import { pbrSet, pbrRepeat } from "./pbr.js";
+import { rng } from "./textures.js";
+
+const ni = (g) => {
+  const c = g.index ? g.toNonIndexed() : g;
+  for (const k of Object.keys(c.attributes)) if (!["position", "normal", "uv"].includes(k)) c.deleteAttribute(k);
+  return c;
+};
+const merge = (list) => mergeGeometries(list.map(ni));
+const box = (w, h, d, x = 0, y = 0, z = 0) => new BoxGeometry(w, h, d).translate(x, y, z);
+
+// Einheitsfenster (1 × 1, Blick nach +z, Wandfläche bei z = 0)
+const UNIT = {
+  frame: () => merge([box(1.08, 0.08, 0.12, 0, 0.5, 0.06), box(1.08, 0.08, 0.12, 0, -0.5, 0.06), box(0.08, 1.0, 0.12, -0.5, 0, 0.06), box(0.08, 1.0, 0.12, 0.5, 0, 0.06)]),
+  mullion: () => merge([box(0.035, 0.94, 0.04, 0, 0, 0.045), box(0.94, 0.035, 0.04, 0, 0.18, 0.045)]),
+  sill: () => box(1.22, 0.06, 0.22, 0, -0.56, 0.1),
+  glass: () => new PlaneGeometry(0.94, 0.94).translate(0, 0, 0.03),
+  back: () => new PlaneGeometry(0.94, 0.94).translate(0, 0, 0.006),
+  lit: () => new PlaneGeometry(0.94, 0.94).translate(0, 0, 0.012),
+  key: () => box(0.16, 0.2, 0.08, 0, 0.6, 0.04),
+  balcony: () =>
+    merge([
+      box(1.9, 0.12, 1.0, 0, -0.62, 0.5),
+      ...[-0.9, 0.9].map((x) => box(0.04, 0.95, 0.04, x, -0.1, 0.98)),
+      box(1.84, 0.05, 0.05, 0, 0.36, 0.98),
+      ...Array.from({ length: 9 }, (_, i) => box(0.02, 0.86, 0.02, -0.8 + i * 0.2, -0.13, 0.98)),
+      ...[-1, 1].map((s) => box(0.04, 0.95, 0.96, s * 0.93, -0.1, 0.5).scale(1, 1, 1)),
+    ]),
+  mullV: () => box(0.07, 1, 0.08, 0, 0, 0.05),
+  band: () => box(1, 1, 0.14, 0, 0, 0.07),
+};
+let UGEO = null;
+const ugeo = () => {
+  if (UGEO) return UGEO;
+  UGEO = Object.fromEntries(Object.entries(UNIT).map(([k, f]) => [k, f()]));
+  // Balkon-Seitengitter: nur dünne Stäbe statt Platte
+  UGEO.balcony = merge([box(1.9, 0.12, 1.0, 0, -0.62, 0.5), box(1.84, 0.05, 0.05, 0, 0.36, 0.98), ...Array.from({ length: 10 }, (_, i) => box(0.022, 0.9, 0.022, -0.86 + i * 0.19, -0.12, 0.98)), ...[-1, 1].flatMap((s) => [box(0.04, 0.05, 0.96, s * 0.93, 0.36, 0.5), ...Array.from({ length: 5 }, (_, i) => box(0.022, 0.9, 0.022, s * 0.93, -0.12, 0.1 + i * 0.2))])]);
+  return UGEO;
+};
+
+// Raum hinter einem beleuchteten Fenster (Vorhang, Lampe, Möbel-Silhouette)
+let ROOMTEX = null;
+function roomTexture() {
+  if (ROOMTEX) return ROOMTEX;
+  const c = document.createElement("canvas");
+  c.width = 256;
+  c.height = 64;
+  const x = c.getContext("2d");
+  const R = rng(9);
+  for (let i = 0; i < 4; i++) {
+    const x0 = i * 64;
+    const g = x.createRadialGradient(x0 + 32, 14, 2, x0 + 32, 30, 44);
+    const warm = [["#fff1cf", "#c98b46"], ["#ffe6b8", "#a8692e"], ["#eaf2ff", "#6f86a8"], ["#fff6e0", "#b07a3c"]][i];
+    g.addColorStop(0, warm[0]);
+    g.addColorStop(1, warm[1]);
+    x.fillStyle = g;
+    x.fillRect(x0, 0, 64, 64);
+    x.fillStyle = "rgba(40,22,10,0.45)";
+    if (i % 2) x.fillRect(x0 + 6, 38, 26, 26);
+    else x.fillRect(x0 + 34, 30, 22, 34);
+    x.fillStyle = `rgba(255,255,255,${0.15 + R() * 0.2})`;
+    x.fillRect(x0 + 2, 0, 9, 64);
+    x.fillRect(x0 + 53, 0, 9, 64);
+  }
+  ROOMTEX = new CanvasTexture(c);
+  ROOMTEX.colorSpace = SRGBColorSpace;
+  return ROOMTEX;
+}
+
+// Sammelt Fensterteile und baut daraus InstancedMeshes
+export class WindowBatch {
+  constructor(q) {
+    this.q = q;
+    this.items = {};
+    this.o = new Object3D();
+    this.R = rng(42);
+  }
+  push(kind, x, y, z, ry, sx, sy, sz = 1, tint = null) {
+    (this.items[kind] ||= []).push({ x, y, z, ry, sx, sy, sz, tint });
+  }
+  // Fenster an Weltposition (Mitte der Öffnung), Blickrichtung ry
+  window(x, y, z, ry, w, h, { lit = 0.4, style = "classic", balcony = false } = {}) {
+    for (const k of ["frame", "glass", "back"]) this.push(k, x, y, z, ry, w, h);
+    if (this.q.name !== "niedrig") this.push("mullion", x, y, z, ry, w, h);
+    this.push("sill", x, y, z, ry, w, h);
+    if (style === "old" && this.q.name !== "niedrig") this.push("key", x, y, z, ry, w, h);
+    if (balcony && this.q.name !== "niedrig") this.push("balcony", x, y, z, ry, Math.max(1, w * 0.9), Math.max(1, h * 0.75));
+    if (this.R() < lit) this.push("lit", x, y, z, ry, w, h, 1, (this.R() * 4) | 0);
+  }
+  build(parent, shadows) {
+    const U = ugeo();
+    const G = glass("#2a3a48", { opacity: 0.72, roughness: 0.03, envMapIntensity: 1.6 });
+    const mats = {
+      frame: surface("#e9e6df", { roughness: 0.5 }),
+      mullion: surface("#e9e6df", { roughness: 0.5 }),
+      sill: surface("#d7d2c8", { roughness: 0.7 }),
+      key: surface("#d9cfbd", { roughness: 0.8 }),
+      glass: G,
+      back: surface("#1b2129", { roughness: 0.9 }),
+      lit: new MeshBasicMaterial({ map: roomTexture(), color: new Color(0, 0, 0) }),
+      balcony: metal("#3a3f46", { roughness: 0.55, metalness: 0.6 }),
+      mullV: metal("#59616b", { roughness: 0.4, metalness: 0.7 }),
+      band: surface("#cfd4d8", { roughness: 0.6 }),
+    };
+    this.meshes = {};
+    for (const [k, list] of Object.entries(this.items)) {
+      if (!list.length) continue;
+      let geom = U[k];
+      if (k === "lit") {
+        // vier verschiedene Räume aus einer Textur: UV-Versatz je Instanz über eigene Geometrien
+        const groups = [0, 1, 2, 3].map((t) => list.filter((it) => (it.tint | 0) === t));
+        groups.forEach((gl, t) => {
+          if (!gl.length) return;
+          const g = U.lit.clone();
+          const uv = g.attributes.uv;
+          for (let i = 0; i < uv.count; i++) uv.setX(i, (uv.getX(i) + t) / 4);
+          this.instanced("lit" + t, g, mats.lit, gl, parent, false, false);
+        });
+        continue;
+      }
+      this.instanced(k, geom, mats[k], list, parent, shadows && ["frame", "sill", "balcony", "band"].includes(k), shadows && k !== "lit");
+    }
+    this.litMat = mats.lit;
+    this.parent = parent;
+    return this;
+  }
+  instanced(key, geom, mat, list, parent, cast, receive) {
+    const m = new InstancedMesh(geom, mat, list.length);
+    const o = this.o;
+    list.forEach((it, i) => {
+      o.position.set(it.x, it.y, it.z);
+      o.rotation.set(0, it.ry, 0);
+      o.scale.set(it.sx, it.sy, it.sz);
+      o.updateMatrix();
+      m.setMatrixAt(i, o.matrix);
+    });
+    m.castShadow = cast;
+    m.receiveShadow = receive;
+    m.userData.sharedGeo = key !== "lit0" && key !== "lit1" && key !== "lit2" && key !== "lit3";
+    parent.add(m);
+    this.meshes[key] = m;
+  }
+  // nachts beleuchtete Fenster (Bloom auf „Hoch“)
+  setNight(lit) {
+    if (!this.litMat) return;
+    const k = lit * (this.q.post ? 1.6 : 1.1);
+    this.litMat.color.setRGB(k, k, k);
+    for (const key of ["lit0", "lit1", "lit2", "lit3"]) if (this.meshes[key]) this.meshes[key].visible = lit > 0.03;
+  }
+}
+
+// Wandmaterial je Fassadenstil (mit Normal- und Rauheitskarte)
+export function wallMaterial(q, style, color, w, h) {
+  const kind = style === "old" ? "stone" : style === "shop" ? "brick" : style === "glass" ? "concrete" : "plaster";
+  // Backstein behält seine Farbe, die Hausfarbe tönt nur leicht
+  if (kind === "brick") color = new Color(color).lerp(new Color("#c98a6a"), 0.78);
+  const size = q.tex >= 512 ? 512 : q.tex >= 256 ? 256 : 128;
+  const tile = kind === "stone" ? 2.6 : kind === "brick" ? 3.2 : 4;
+  const set = pbrRepeat(pbrSet(kind, size), Math.max(1, w / tile), Math.max(1, h / tile));
+  if (q.name === "niedrig") return surface(color, { map: set.map });
+  return surface(color, { map: set.map, normalMap: set.normalMap, roughnessMap: set.roughnessMap, roughness: 1 });
+}
+
+// Fenster auf allen vier Seiten eines Quaders verteilen
+// b: Gebäude {x, z, face}, dims {w, h, d}, style, opts {skipFront: [x0, x1], shopFront, residential}
+export function placeWindows(batch, b, { w, h, d }, style, opts = {}) {
+  const base = 0.9;
+  const floors = Math.max(1, Math.round((h - base) / 3.2));
+  const fh = (h - base) / floors;
+  const sides = [
+    { nx: 0, nz: 1, len: w, off: d / 2 },
+    { nx: 0, nz: -1, len: w, off: d / 2 },
+    { nx: 1, nz: 0, len: d, off: w / 2 },
+    { nx: -1, nz: 0, len: d, off: w / 2 },
+  ];
+  const front = b.face || 1;
+  for (const s of sides) {
+    const ry = Math.atan2(s.nx, s.nz);
+    const isFront = s.nz === front && s.nx === 0;
+    if (style === "glass") {
+      // Glasbänder je Geschoss mit Pfosten
+      for (let f = 0; f < floors; f++) {
+        if (isFront && f === 0) continue;
+        const cy = base + f * fh + fh * 0.52;
+        const gw = s.len - 0.7, gh = fh - 0.75;
+        const cx = b.x + s.nx * s.off, cz = b.z + s.nz * s.off;
+        batch.push("glass", cx, cy, cz, ry, gw, gh);
+        batch.push("back", cx, cy, cz, ry, gw, gh);
+        if (batch.R() < 0.35) batch.push("lit", cx, cy, cz, ry, gw, gh, 1, (batch.R() * 4) | 0);
+        const n = Math.max(2, Math.round(gw / 1.5));
+        for (let i = 0; i <= n; i++) {
+          const t = -gw / 2 + (i * gw) / n;
+          batch.push("mullV", cx + Math.cos(ry) * t, cy, cz - Math.sin(ry) * t, ry, 1, gh + 0.1);
+        }
+        // Brüstungsband unter dem Glas
+        batch.push("band", cx, base + f * fh + 0.18, cz, ry, s.len - 0.3, 0.36);
+      }
+      continue;
+    }
+    const cols = Math.max(1, Math.floor((s.len - 1.2) / 2.55));
+    const span = s.len - 1.4;
+    for (let f = 0; f < floors; f++) {
+      if (isFront && f === 0 && opts.shopFront) continue;
+      for (let i = 0; i < cols; i++) {
+        const t = cols === 1 ? 0 : -span / 2 + (i + 0.5) * (span / cols);
+        if (isFront && f === 0 && Math.abs(t) < 1.9) continue; // Eingang frei lassen
+        // hinter dem Leuchtschild keine Fenster
+        if (isFront && opts.sign && Math.abs(base + f * fh + fh * 0.5 - opts.sign.y) < 1.5 && Math.abs(t) < opts.sign.w / 2 + 0.7) continue;
+        const ww = style === "old" ? 1.15 : 1.3, wh = style === "old" ? Math.min(1.95, fh * 0.6) : Math.min(1.6, fh * 0.52);
+        const cy = base + f * fh + fh * 0.5;
+        const px = b.x + s.nx * s.off + Math.cos(ry) * t;
+        const pz = b.z + s.nz * s.off - Math.sin(ry) * t;
+        batch.window(px, cy, pz, ry, ww, wh, { style, lit: 0.4, balcony: opts.residential && f > 0 && isFront && i % 2 === 0 });
+      }
+    }
+  }
+  return { floors, fh };
+}
+
+// Satteldach mit Ziegeln, Ortgang, Regenrinnen und Fallrohren (lokale Koordinaten des Gebäudes)
+export function gableRoof(q, grp, { w, h, d, color }, shadows) {
+  const rh = Math.min(4.2, Math.max(1.6, Math.min(w, d) * 0.42));
+  const over = 0.45;
+  const sh = new Shape();
+  sh.moveTo(-w / 2 - over, 0);
+  sh.lineTo(0, rh);
+  sh.lineTo(w / 2 + over, 0);
+  sh.lineTo(w / 2 + over, -0.18);
+  sh.lineTo(0, rh - 0.18);
+  sh.lineTo(-w / 2 - over, -0.18);
+  sh.closePath();
+  const roofG = new ExtrudeGeometry(sh, { depth: d + over * 2, bevelEnabled: false });
+  roofG.translate(0, h + 0.05, -(d + over * 2) / 2);
+  const size = q.tex >= 512 ? 512 : 256;
+  const set = pbrRepeat(pbrSet("roof", size), (d + 1) / 1.6, Math.hypot(w / 2, rh) / 1.2);
+  const mat = q.name === "niedrig" ? surface(color) : surface(color, { map: set.map, normalMap: set.normalMap, roughnessMap: set.roughnessMap, roughness: 1 });
+  // UV entlang der Dachflächen (für die Ziegelreihen)
+  const pos = roofG.attributes.position, uv = roofG.attributes.uv;
+  for (let i = 0; i < pos.count; i++) uv.setXY(i, (pos.getZ(i) + d / 2 + over) / (d + 2 * over), (h + rh - pos.getY(i)) / rh);
+  const roof = new Mesh(roofG, mat);
+  roof.castShadow = roof.receiveShadow = shadows;
+  grp.add(roof);
+  // Giebelwände (Dreiecke in Wandfarbe)
+  const gs = new Shape();
+  gs.moveTo(-w / 2, 0);
+  gs.lineTo(0, rh - 0.12);
+  gs.lineTo(w / 2, 0);
+  gs.closePath();
+  const gable = new ExtrudeGeometry(gs, { depth: d - 0.02, bevelEnabled: false });
+  gable.translate(0, h + 0.02, -(d - 0.02) / 2);
+  return { roof, gable, rh };
+}
+export function gutters(grp, { w, h, d }, shadows) {
+  const m = metal("#8c8f93", { roughness: 0.45, metalness: 0.8 });
+  const parts = [];
+  for (const s of [-1, 1]) {
+    const gt = new CylinderGeometry(0.07, 0.07, d + 0.9, 8);
+    gt.rotateX(Math.PI / 2);
+    gt.translate(s * (w / 2 + 0.5), h + 0.0, 0);
+    parts.push(gt);
+    for (const zz of [-1, 1]) {
+      const dp = new CylinderGeometry(0.05, 0.05, h + 0.05, 8);
+      dp.translate(s * (w / 2 + 0.12), h / 2, zz * (d / 2 + 0.12));
+      parts.push(dp);
+    }
+  }
+  const mesh = new Mesh(merge(parts), m);
+  mesh.castShadow = shadows;
+  grp.add(mesh);
+}
+// Attika (Dachbrüstung) für Flachdächer
+export function parapet(grp, { w, h, d, color }, shadows) {
+  const t = 0.25, ph = 0.55;
+  const g = merge([box(w + 0.2, ph, t, 0, h + ph / 2, d / 2 - t / 2 + 0.1), box(w + 0.2, ph, t, 0, h + ph / 2, -d / 2 + t / 2 - 0.1), box(t, ph, d, w / 2 - t / 2 + 0.1, h + ph / 2, 0), box(t, ph, d, -w / 2 + t / 2 - 0.1, h + ph / 2, 0), box(w + 0.32, 0.08, 0.36, 0, h + ph + 0.04, d / 2 + 0.05), box(w + 0.32, 0.08, 0.36, 0, h + ph + 0.04, -d / 2 - 0.05)]);
+  const mesh = new Mesh(g, surface(new Color(color).multiplyScalar(0.92), { roughness: 0.85 }));
+  mesh.castShadow = mesh.receiveShadow = shadows;
+  grp.add(mesh);
+}
+
+// Vorgebautes Schaufenster mit Regalen und Waren (lokal, Front bei z = +d/2 · f)
+const PRODUCT = ["#e0685c", "#e6c14f", "#56b97a", "#6f95e8", "#f2f2f0", "#a97ee0", "#e3913b", "#3fbcac"];
+export function shopWindow(grp, { w, d, f }, kind, shadows) {
+  const depth = 0.85, sw = Math.min(w - 4.4, 9), sh = 2.2, y0 = 0.9;
+  const z0 = f * (d / 2), z1 = f * (d / 2 + depth);
+  const R = rng(kind.length * 31 + Math.round(w * 10));
+  for (const side of [-1, 1]) {
+    const cx = side * (sw / 4 + 1.15);
+    const ww = sw / 2 - 0.3;
+    const zc = (z0 + z1) / 2;
+    // Rahmen (Sockel, Sturz, Seiten) in Metall
+    const frame = merge([box(ww + 0.16, 0.55, depth, cx, y0 + 0.275 - 0.55, zc), box(ww + 0.16, 0.22, depth, cx, y0 + sh + 0.11, zc), box(0.08, sh, depth, cx - ww / 2 - 0.04, y0 + sh / 2, zc), box(0.08, sh, depth, cx + ww / 2 + 0.04, y0 + sh / 2, zc)]);
+    const fm = new Mesh(frame, metal("#2c3138", { roughness: 0.4, metalness: 0.75 }));
+    fm.castShadow = shadows;
+    grp.add(fm);
+    // Rückwand hell (beleuchteter Laden) und Boden
+    const back = new Mesh(new PlaneGeometry(ww, sh), new MeshBasicMaterial({ color: "#f3ead8" }));
+    back.position.set(cx, y0 + sh / 2, z0 + f * 0.01);
+    back.rotation.y = f > 0 ? 0 : Math.PI;
+    back.userData.shopLight = true;
+    grp.add(back);
+    // Regalböden mit Waren
+    const items = [];
+    for (let s = 0; s < 3; s++) {
+      const sy = y0 + 0.25 + s * 0.62;
+      items.push(box(ww - 0.1, 0.04, depth * 0.7, cx, sy, z0 + f * depth * 0.4));
+    }
+    const shelf = new Mesh(merge(items), surface("#c9b28c", { roughness: 0.7 }));
+    grp.add(shelf);
+    const prods = [];
+    const cols = [];
+    for (let s = 0; s < 3; s++)
+      for (let k = 0; k < Math.floor(ww / 0.22); k++) {
+        const ph = 0.16 + R() * 0.22, pw = 0.1 + R() * 0.08;
+        const px = cx - ww / 2 + 0.12 + k * 0.22;
+        prods.push(box(pw, ph, 0.14, px, y0 + 0.27 + s * 0.62 + ph / 2, z0 + f * (depth * 0.25 + R() * 0.3)));
+        cols.push(PRODUCT[(R() * PRODUCT.length) | 0]);
+      }
+    // Waren mit Farben (Vertex-Farben)
+    const geos = prods.map((g, i) => {
+      const c = ni(g);
+      const col = new Color(cols[i]);
+      const arr = new Float32Array(c.attributes.position.count * 3);
+      for (let j = 0; j < arr.length; j += 3) {
+        arr[j] = col.r;
+        arr[j + 1] = col.g;
+        arr[j + 2] = col.b;
+      }
+      c.setAttribute("color", new (c.attributes.position.constructor)(arr, 3));
+      c.deleteAttribute("uv");
+      return c;
+    });
+    const pm = new Mesh(mergeGeometries(geos), surface("#ffffff", { vertexColors: true, roughness: 0.5 }));
+    grp.add(pm);
+    // Glasfront und Lichtleiste
+    const gl = new Mesh(new PlaneGeometry(ww, sh), glass("#cfe2ec", { opacity: 0.28, roughness: 0.02 }));
+    gl.position.set(cx, y0 + sh / 2, z1);
+    gl.rotation.y = f > 0 ? 0 : Math.PI;
+    grp.add(gl);
+    const strip = new Mesh(new BoxGeometry(ww - 0.2, 0.04, 0.08), new MeshBasicMaterial({ color: "#fff3d6" }));
+    strip.position.set(cx, y0 + sh - 0.05, (z0 + z1) / 2);
+    strip.userData.shopLight = true;
+    grp.add(strip);
+  }
+  return { depth, sw };
+}

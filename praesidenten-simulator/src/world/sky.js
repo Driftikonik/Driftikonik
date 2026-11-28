@@ -7,16 +7,16 @@ import { rng } from "./textures.js";
 
 // Stützstellen: Stunde → Farben und Lichtstärken
 const KEYS = [
-  { h: 0, top: "#050a1a", bottom: "#121c33", sun: 0, hemi: 0.45, sky: "#3a4a78", ground: "#1a2018", night: 1 },
+  { h: 0, top: "#050a1a", bottom: "#121c33", sun: 0, hemi: 0.6, sky: "#3a4a78", ground: "#1a2018", night: 1 },
   { h: 5, top: "#0b1430", bottom: "#24304d", sun: 0, hemi: 0.5, sky: "#44558a", ground: "#1d241b", night: 1 },
-  { h: 6.2, top: "#3a4f86", bottom: "#f0a56a", sun: 0.6, hemi: 1.0, sky: "#c9b7c8", ground: "#3f4a33", night: 0.45 },
-  { h: 8, top: "#5f97d4", bottom: "#cfe4f5", sun: 2.3, hemi: 2.0, sky: "#e2efff", ground: "#56663f", night: 0 },
-  { h: 13, top: "#4a8ad0", bottom: "#d3e8f8", sun: 2.6, hemi: 2.2, sky: "#e6f2ff", ground: "#5a6a42", night: 0 },
-  { h: 17.5, top: "#5d8fc9", bottom: "#e6d6c0", sun: 2.1, hemi: 1.9, sky: "#ffe9cf", ground: "#56603e", night: 0 },
-  { h: 19.3, top: "#3c4d86", bottom: "#ff9a5c", sun: 1.0, hemi: 1.2, sky: "#f0b49a", ground: "#3d4330", night: 0.35 },
+  { h: 6.2, top: "#3a4f86", bottom: "#f0a56a", sun: 0.6, hemi: 1.0, sky: "#c9b7c8", ground: "#5e4e3a", night: 0.45 },
+  { h: 8, top: "#5f97d4", bottom: "#cfe4f5", sun: 2.3, hemi: 2.0, sky: "#e2efff", ground: "#7a6a50", night: 0 },
+  { h: 13, top: "#4a8ad0", bottom: "#d3e8f8", sun: 2.6, hemi: 2.2, sky: "#e6f2ff", ground: "#806e52", night: 0 },
+  { h: 17.5, top: "#5d8fc9", bottom: "#e6d6c0", sun: 2.1, hemi: 1.9, sky: "#ffe9cf", ground: "#7c6648", night: 0 },
+  { h: 19.3, top: "#3c4d86", bottom: "#ff9a5c", sun: 1.0, hemi: 1.2, sky: "#f0b49a", ground: "#5a4636", night: 0.35 },
   { h: 20.6, top: "#141d42", bottom: "#5a4a7a", sun: 0.05, hemi: 0.65, sky: "#5c5f96", ground: "#222820", night: 0.85 },
-  { h: 22, top: "#060b1c", bottom: "#141e38", sun: 0, hemi: 0.45, sky: "#3a4a78", ground: "#1a2018", night: 1 },
-  { h: 24, top: "#050a1a", bottom: "#121c33", sun: 0, hemi: 0.45, sky: "#3a4a78", ground: "#1a2018", night: 1 },
+  { h: 22, top: "#060b1c", bottom: "#141e38", sun: 0, hemi: 0.6, sky: "#3a4a78", ground: "#1a2018", night: 1 },
+  { h: 24, top: "#050a1a", bottom: "#121c33", sun: 0, hemi: 0.6, sky: "#3a4a78", ground: "#1a2018", night: 1 },
 ];
 const cA = new Color(), cB = new Color();
 function lerpColor(out, a, b, k) {
@@ -41,7 +41,8 @@ export class Sky {
           float s = max(dot(d, normalize(sunDir)), 0.0);
           col += vec3(1.0, 0.86, 0.6) * (pow(s, 900.0) * 3.0 + pow(s, 10.0) * 0.18) * sunStrength;
           gl_FragColor = vec4(col, 1.0);
-          #include <colorspace_fragment>
+          #include <tonemapping_fragment>
+        #include <colorspace_fragment>
         }`,
       side: BackSide,
       depthWrite: false,

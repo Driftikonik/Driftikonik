@@ -9,12 +9,13 @@ import {
   Group, Mesh, BoxGeometry, CylinderGeometry, SphereGeometry, PlaneGeometry, ConeGeometry, InstancedMesh, Object3D, Color,
   MeshLambertMaterial, MeshBasicMaterial, BufferGeometry, Float32BufferAttribute, Points, PointsMaterial, LineSegments, LineBasicMaterial, DoubleSide,
 } from "three";
+import { surface, metal, paint, glass } from "./materials.js";
 import * as L from "./layout.js";
 import { makeHumanoid, animateHumanoid, disposeHumanoid, lookFor } from "./characters.js";
 import { textTexture, rng } from "./textures.js";
 import { makeCar, flashLights } from "./vehicles.js";
 
-const lam = (c, x = {}) => new MeshLambertMaterial({ color: c, ...x });
+const lam = (c, x = {}) => surface(c, x);
 function dispose(root) {
   // Figuren teilen sich Materialien, Autos teilen sich Geometrien: nur Eigenes freigeben
   const skip = new Set();

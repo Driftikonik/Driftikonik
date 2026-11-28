@@ -5,7 +5,9 @@
 //  Für Multiplayer vorbereitet: upsertRemote / remoteState / removeRemote.
 //  Spieleentwickler: Niyatim
 // =====================================================================
-import { Scene, PerspectiveCamera, WebGLRenderer, Color, Fog, HemisphereLight, DirectionalLight, PCFSoftShadowMap, PCFShadowMap, SRGBColorSpace, Vector3, Group, Mesh, CylinderGeometry, ConeGeometry, MeshBasicMaterial, AdditiveBlending, DoubleSide } from "three";
+import { Scene, PerspectiveCamera, WebGLRenderer, Color, FogExp2, HemisphereLight, DirectionalLight, PCFSoftShadowMap, PCFShadowMap, SRGBColorSpace, ACESFilmicToneMapping, Vector3, Group, Mesh, CylinderGeometry, ConeGeometry, MeshBasicMaterial, AdditiveBlending, DoubleSide } from "three";
+import { setMaterialTier } from "./materials.js";
+import { SkyEnvironment, PostFX, roomEnvironment } from "./render.js";
 import * as L from "./layout.js";
 import { City } from "./city.js";
 import { Sky } from "./sky.js";
@@ -17,8 +19,8 @@ import { CityFX } from "./fx3d.js";
 import { makeCar, makeBike, flashLights } from "./vehicles.js";
 
 export const QUALITY = {
-  hoch: { pr: 2, shadows: true, shadowSize: 2048, cars: 14, trees: 160, crowd: 14, aa: true, tex: 512 },
-  mittel: { pr: 1.5, shadows: true, shadowSize: 1024, cars: 10, trees: 120, crowd: 8, aa: true, tex: 256 },
+  hoch: { pr: 2, shadows: true, shadowSize: 4096, cars: 14, trees: 160, crowd: 14, aa: true, tex: 512, post: true, env: true },
+  mittel: { pr: 1.5, shadows: true, shadowSize: 2048, cars: 10, trees: 120, crowd: 8, aa: true, tex: 256, env: true },
   niedrig: { pr: 1, shadows: false, shadowSize: 0, cars: 6, trees: 80, crowd: 4, aa: false, tex: 192 },
 };
 export const QUALITY_LABEL = { auto: "Automatisch", hoch: "Hoch", mittel: "Mittel", niedrig: "Niedrig (Akku sparen)" };
@@ -78,17 +80,22 @@ export class CityWorld {
     this.canvas = canvas;
     this.q = opts.quality || resolveQuality("auto", false);
     this.showcase = !!opts.showcase;
+    setMaterialTier(this.q.name);
     const dpr = window.devicePixelRatio || 1;
     this.renderer = new WebGLRenderer({ canvas, antialias: this.q.aa, powerPreference: "high-performance", alpha: false });
     this.renderer.setPixelRatio(Math.min(dpr, this.q.pr));
     this.renderer.outputColorSpace = SRGBColorSpace;
+    // Filmisches Tonemapping (ACES) für satte, kinoreife Farben
+    this.renderer.toneMapping = ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.08;
     if (this.q.shadows) {
       this.renderer.shadowMap.enabled = true;
-      // weiche Schattenkanten: gefiltert mit Radius (Hoch weicher als Mittel)
-      this.renderer.shadowMap.type = PCFShadowMap;
+      // Hoch: weiche Schatten (PCFSoft, 4096), Mittel: gefiltert (PCF, 2048)
+      this.renderer.shadowMap.type = this.q.name === "hoch" ? PCFSoftShadowMap : PCFShadowMap;
     }
     this.scene = new Scene();
-    this.scene.fog = new Fog("#cfe4f5", 70, 230);
+    // Tiefennebel: exponentiell, schluckt den Horizont weich
+    this.scene.fog = new FogExp2("#cfe4f5", 0.0068);
     this.camera = new PerspectiveCamera(58, 1, 0.1, 800);
 
     // Licht: Himmel/Boden + Sonne (wirft Schatten)
@@ -109,6 +116,10 @@ export class CityWorld {
     }
     this.scene.add(this.hemi, this.sun, this.sun.target);
     this.sky = new Sky(this.scene);
+    // Umgebungs-Spiegelungen (Glas, Lack, Metall, Wasser) aus dem aktuellen Himmel
+    this.envGen = this.q.env ? new SkyEnvironment(this.renderer) : null;
+    this.envAt = -99;
+    this.groundTint = new Color("#6b6250");
     this.city = new City(this.scene, { quality: this.q, housing: opts.housing || "wg" });
     this.traffic = new Traffic(this.scene, this.showcase ? this.q.cars + 4 : this.q.cars, this.q.shadows, this.city.parkedCars || []);
 
@@ -156,6 +167,9 @@ export class CityWorld {
       this.camera.position.set(60, 40, 60);
     }
     this.camTarget = new Vector3();
+    // Post-Processing (Bloom + ACES) nur auf „Hoch“
+    this.post = this.q.post ? new PostFX(this.renderer, this.scene, this.camera, { samples: this.q.aa ? 4 : 0 }) : null;
+    this.fpsAvg = 60;
     this.buildWaypoint();
     this.applyLight();
     this.resize();
@@ -422,6 +436,10 @@ export class CityWorld {
       key.shadow.normalBias = 0.02;
     }
     sc.add(hemi, key, key.target, room.group);
+    if (this.q.env) {
+      sc.environment = roomEnvironment(this.renderer);
+      sc.environmentIntensity = 0.45;
+    }
     this.iHemi = hemi;
     this.iKey = key;
     this.cityPose = { x: this.player.position.x, z: this.player.position.z, ry: this.player.rotation.y, yaw: this.yaw };
@@ -732,6 +750,7 @@ export class CityWorld {
   // ---------------- Hauptschleife ----------------
   update(dt, input) {
     this.time += dt;
+    if (dt > 0) this.fpsAvg += (Math.min(120, 1 / dt) - this.fpsAvg) * 0.03;
     // in der Stadt läuft die Uhr bis in die Nacht weiter (kein Sprung auf 0 Uhr), im Titelbild endlos
     this.hours = this.showcase ? (this.hours + dt * this.clockRate) % 24 : Math.min(30, this.hours + dt * this.clockRate);
     if (this.showcase) {
@@ -743,7 +762,7 @@ export class CityWorld {
     this.manualCam -= dt;
     this.yaw -= input.yawDelta;
     this.pitch = Math.max(inside ? 0.35 : 0.1, Math.min(inside ? 1.3 : 1.2, this.pitch + input.pitchDelta));
-    this.dist = Math.max(inside ? 3.5 : 3.5, Math.min(inside ? 11 : 20, this.dist + input.zoomDelta));
+    this.dist = Math.max(this.driving ? 5 : 1.6, Math.min(inside ? 11 : 20, this.dist + input.zoomDelta));
     input.yawDelta = input.pitchDelta = input.zoomDelta = 0;
 
     const ix = input.kx || input.jx || 0;
@@ -817,6 +836,12 @@ export class CityWorld {
     this.camSnap = true;
   }
   updateCamera(dt) {
+    // feste Kamera (nur für Grafik-Prüfungen)
+    if (this.debugCam) {
+      this.camera.position.set(...this.debugCam.pos);
+      this.camera.lookAt(...this.debugCam.at);
+      return;
+    }
     const sm = this.mode === "city" ? this.spectateMesh() : null;
     const p = sm ? sm.position : this.player.position;
     const tx = p.x, ty = (this.mode === "interior" ? 1.1 : this.driving ? 1.7 : 1.45) + (sm ? 0 : p.y || 0), tz = p.z;
@@ -884,14 +909,23 @@ export class CityWorld {
     }
     this.sun.target.position.set(cxs, 0, czs);
     this.scene.fog.color.copy(res.fog);
+    this.scene.fog.density = 0.0068;
     if (this.fx) {
       const m = this.fx.lightMod();
       this.sun.intensity *= m.sun;
       this.hemi.intensity = this.hemi.intensity * (0.72 + 0.28 * m.sun) + m.flash * 2.2;
-      this.scene.fog.near = m.fogNear;
-      this.scene.fog.far = m.fogFar;
+      this.scene.fog.density = 1.55 / m.fogFar;
       if (m.sun < 1) this.scene.fog.color.lerp(cGrey, (1 - m.sun) * 0.7);
     }
+    // Umgebungs-Map regelmäßig an Himmel und Wetter anpassen
+    if (this.envGen && (Math.abs(this.hours - this.envAt) > 0.15 || this.envWeather !== this.fx?.weather)) {
+      this.envAt = this.hours;
+      this.envWeather = this.fx?.weather;
+      this.scene.environment = this.envGen.update(this.sky, this.groundTint.copy(this.sky.groundLight).multiplyScalar(0.8));
+    }
+    this.scene.environmentIntensity = 0.18 + Math.min(1, res.sun / 2.2) * 0.42;
+    // Die Umgebungs-Map liefert schon indirektes Licht: Halbkugellicht etwas zurücknehmen
+    if (this.envGen) this.hemi.intensity *= 0.62;
     return res;
   }
 
@@ -1016,17 +1050,27 @@ export class CityWorld {
     this.player.userData.wave = 1.2;
   }
   render() {
-    this.renderer.render(this.mode === "interior" && this.iscene ? this.iscene : this.scene, this.camera);
+    const sc = this.mode === "interior" && this.iscene ? this.iscene : this.scene;
+    // Statistik über alle Durchgänge eines Bildes (Schatten, Szene, Post)
+    const info = this.renderer.info;
+    info.autoReset = false;
+    info.reset();
+    if (this.post) this.post.render(sc, this.camera, this.mode === "interior" ? 0.3 : this.light?.night || 0);
+    else this.renderer.render(sc, this.camera);
+    this.frameInfo = { calls: info.render.calls, triangles: info.render.triangles };
   }
   resize() {
     const w = this.canvas.clientWidth || 300, h = this.canvas.clientHeight || 300;
     this.renderer.setSize(w, h, false);
+    this.post?.setSize(w, h, this.renderer.getPixelRatio());
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
   }
   dispose() {
     if (this.room) disposeTree(this.room.group);
     this.fx?.dispose();
+    this.post?.dispose();
+    this.envGen?.dispose();
     disposeTree(this.scene);
     this.renderer.dispose();
     this.renderer.forceContextLoss?.();

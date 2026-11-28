@@ -7,7 +7,10 @@ import { InstancedMesh, BoxGeometry, CylinderGeometry, MeshLambertMaterial, Mesh
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import * as L from "./layout.js";
 import { lightState } from "./layout.js";
-import { rng } from "./textures.js";
+import { rng, glowTexture } from "./textures.js";
+import { carParts } from "./carmodel.js";
+import { carMats } from "./vehicles.js";
+import { paint, materialTier } from "./materials.js";
 
 const COLORS = ["#c0392b", "#2c3e50", "#ecf0f1", "#2980b9", "#16a085", "#f39c12", "#7f8c8d", "#1b1b1b", "#8e44ad", "#d35400"];
 
@@ -74,53 +77,69 @@ export function carGeometries() {
 
 export class Traffic {
   constructor(scene, count, shadows, parked = []) {
+    this.o = new Object3D();
     const R = rng(99);
     const L2 = lanes();
+    const lod = materialTier() === "hoch" ? "hi" : materialTier() === "mittel" ? "mid" : "lo";
+    // Karosserieformen im Verkehr (auf „Niedrig“ nur eine)
+    const styles = lod === "lo" ? ["sedan"] : ["sedan", "kompakt", "kombi", "suv"];
     this.cars = [];
     for (let i = 0; i < count; i++) {
       const lane = L2[i % L2.length];
       const pos = lane.from + R() * (lane.to - lane.from);
-      this.cars.push({ lane, pos, speed: 6 + R() * 4, max: 7 + R() * 5, color: COLORS[Math.floor(R() * COLORS.length)] });
+      this.cars.push({ lane, pos, speed: 6 + R() * 4, max: 7 + R() * 5, color: COLORS[Math.floor(R() * COLORS.length)], style: styles[i % styles.length] });
     }
-    const G = carGeometries();
-    const body = G.body;
-    this.bodies = new InstancedMesh(body, new MeshLambertMaterial({ color: "#ffffff" }), count);
-    this.darks = new InstancedMesh(G.dark, new MeshLambertMaterial({ color: "#1b222c" }), count);
-    this.rimMat = new MeshLambertMaterial({ color: "#c9ced6" });
-    this.rims = new InstancedMesh(G.rims, this.rimMat, count);
-    this.headMat = new MeshBasicMaterial({ color: "#fff4d0" });
-    this.tailMat = new MeshBasicMaterial({ color: "#c0392b" });
-    this.heads = new InstancedMesh(G.heads, this.headMat, count);
-    this.tails = new InstancedMesh(G.tails, this.tailMat, count);
-    // Scheinwerferkegel auf der Fahrbahn (nur nachts sichtbar)
-    this.beamMat = new MeshBasicMaterial({ color: "#ffe9b0", transparent: true, opacity: 0, depthWrite: false, blending: AdditiveBlending });
-    this.beams = new InstancedMesh(G.beam, this.beamMat, count);
-    this.beams.visible = false;
-    scene.add(this.rims, this.beams);
+    parked.forEach((pc, i) => (pc.style = styles[(i * 3 + 1) % styles.length]));
+    const M = carMats();
+    this.mats = M;
+    // Lack mit Klarlack (Farbe je Instanz)
+    this.paintMat = paint("#ffffff");
+    this.sets = {};
+    this.meshes = [];
     const c = new Color();
-    this.cars.forEach((car, i) => this.bodies.setColorAt(i, c.set(car.color)));
-    this.bodies.castShadow = shadows;
-    this.darks.castShadow = shadows;
-    scene.add(this.bodies, this.darks, this.heads, this.tails);
-    this.o = new Object3D();
-    // parkende Autos (stehen still, sind aber Hindernisse)
-    this.parked = parked;
-    if (parked.length) {
-      const pb = new InstancedMesh(body, this.bodies.material, parked.length);
-      const pd = new InstancedMesh(this.darks.geometry, this.darks.material, parked.length);
-      const pr = new InstancedMesh(G.rims, this.rimMat, parked.length);
-      parked.forEach((pc, i) => {
+    for (const st of styles) {
+      const P = carParts(st, lod);
+      const moving = this.cars.filter((x) => x.style === st);
+      const still = parked.filter((x) => x.style === st);
+      const n = moving.length + still.length;
+      if (!n) continue;
+      const mk = (geom, mat, cast) => {
+        if (!geom) return null;
+        const m = new InstancedMesh(geom, mat, n);
+        m.castShadow = cast && shadows;
+        m.receiveShadow = shadows;
+        m.frustumCulled = false;
+        scene.add(m);
+        this.meshes.push(m);
+        return m;
+      };
+      const set = { P, n, parts: [mk(P.paint, this.paintMat, true), mk(P.dark, M.dark, true), mk(P.metal, M.metal, false), mk(P.glass, M.glass, false), mk(P.heads, M.head, false), mk(P.tails, M.tail, false), mk(P.plates, M.plate, false), mk(P.shadow, M.shadow, false)].filter(Boolean) };
+      set.paint = set.parts[0];
+      set.beams = mk(P.beam, null, false);
+      moving.forEach((car, i) => {
+        car.set = set;
+        car.slot = i;
+        set.paint.setColorAt(i, c.set(car.color));
+      });
+      still.forEach((pc, j) => {
+        const i = moving.length + j;
         this.o.position.set(pc.x, 0.02, pc.z);
         this.o.rotation.set(0, pc.rot, 0);
         this.o.updateMatrix();
-        pb.setMatrixAt(i, this.o.matrix);
-        pd.setMatrixAt(i, this.o.matrix);
-        pr.setMatrixAt(i, this.o.matrix);
-        pb.setColorAt(i, c.set(pc.color));
+        for (const m of set.parts) m.setMatrixAt(i, this.o.matrix);
+        set.paint.setColorAt(i, c.set(pc.color));
+        // geparkte Autos: keine Lichtkegel
+        this.o.scale.set(0, 0, 0);
+        this.o.updateMatrix();
+        set.beams?.setMatrixAt(i, this.o.matrix);
+        this.o.scale.set(1, 1, 1);
       });
-      pb.castShadow = pd.castShadow = shadows;
-      scene.add(pb, pd, pr);
+      this.sets[st] = set;
     }
+    // Scheinwerferkegel auf der Fahrbahn (nur nachts sichtbar)
+    this.beamMat = new MeshBasicMaterial({ color: "#ffe9b0", map: glowTexture(), transparent: true, opacity: 0, depthWrite: false, blending: AdditiveBlending });
+    for (const st of Object.values(this.sets)) if (st.beams) st.beams.material = this.beamMat;
+    this.parked = parked;
     this.t = 0;
     this.update(0, []);
   }
@@ -167,22 +186,22 @@ export class Traffic {
       if (car.lane.dir < 0 && car.pos < car.lane.from - 3) car.pos = car.lane.to + 3;
     }
     const o = this.o;
-    cars.forEach((car, i) => {
+    for (const car of cars) {
       const [x, z] = this.xz(car);
       o.position.set(x, 0.02, z);
       o.rotation.set(0, car.lane.axis === "x" ? (car.lane.dir > 0 ? Math.PI / 2 : -Math.PI / 2) : car.lane.dir > 0 ? 0 : Math.PI, 0);
       o.updateMatrix();
-      this.bodies.setMatrixAt(i, o.matrix);
-      this.darks.setMatrixAt(i, o.matrix);
-      this.heads.setMatrixAt(i, o.matrix);
-      this.tails.setMatrixAt(i, o.matrix);
-      this.rims.setMatrixAt(i, o.matrix);
-      this.beams.setMatrixAt(i, o.matrix);
-    });
-    for (const m of [this.bodies, this.darks, this.heads, this.tails, this.rims, this.beams]) m.instanceMatrix.needsUpdate = true;
-    this.beams.visible = night > 0.15;
-    this.beamMat.opacity = night * 0.16;
-    this.headMat.color.setRGB(0.55 + night * 0.45, 0.55 + night * 0.42, 0.5 + night * 0.3);
+      for (const m of car.set.parts) m.setMatrixAt(car.slot, o.matrix);
+      car.set.beams?.setMatrixAt(car.slot, o.matrix);
+    }
+    for (const m of this.meshes) m.instanceMatrix.needsUpdate = true;
+    for (const st of Object.values(this.sets)) if (st.beams) st.beams.visible = night > 0.15;
+    this.beamMat.opacity = night * 0.22;
+    // Scheinwerfer und Rücklichter nachts heller (Bloom auf „Hoch“)
+    if (this.mats.head.emissiveIntensity !== undefined) {
+      this.mats.head.emissiveIntensity = 0.4 + night * 2.6;
+      this.mats.tail.emissiveIntensity = 0.25 + night * 1.6;
+    }
   }
   // Autos als Hindernis für den Spieler
   blocks(x, z, r = 0.5) {
@@ -193,7 +212,8 @@ export class Traffic {
     }
     for (const car of this.cars) {
       const [cx, cz] = this.xz(car);
-      const hx = car.lane.axis === "x" ? 2.1 : 0.95, hz = car.lane.axis === "x" ? 0.95 : 2.1;
+      const hl = car.set?.P.len || 2.1, hw = car.set?.P.wid || 0.95;
+      const hx = car.lane.axis === "x" ? hl : hw, hz = car.lane.axis === "x" ? hw : hl;
       if (Math.abs(x - cx) < hx + r && Math.abs(z - cz) < hz + r) return true;
     }
     return false;
