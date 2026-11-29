@@ -1445,7 +1445,13 @@ export class City {
       roof.castShadow = this.q.shadows;
       const back = new Mesh(new BoxGeometry(3.3, 2.1, 0.05), new MeshLambertMaterial({ color: "#b9d4e6", transparent: true, opacity: 0.35 }));
       back.position.set(0, 1.25, 0.75);
-      const ad = new Mesh(new PlaneGeometry(1.1, 1.6), new MeshBasicMaterial({ map: posterTexture("Klipp", "Werde Creator!", "#ff3b6b") }));
+      // Werbevitrine: tags vom Licht beschienen, nachts hinterleuchtet (statt immer voll leuchtend – überstrahlte nachts)
+      if (!this.stopAdMat) {
+        const t = posterTexture("Klipp", "Werde Creator!", "#ff3b6b");
+        this.stopAdMat = lam("#ffffff", { map: t, emissive: "#ffffff", emissiveMap: t, emissiveIntensity: 0, roughness: 0.3 });
+        this.nightMats.push(this.stopAdMat);
+      }
+      const ad = new Mesh(new PlaneGeometry(1.1, 1.6), this.stopAdMat);
       ad.position.set(1.05, 1.25, 0.72);
       ad.rotation.y = Math.PI;
       const bench = new Mesh(new BoxGeometry(2, 0.1, 0.42), lam("#8a5a34"));
@@ -1467,12 +1473,60 @@ export class City {
       const body = new Mesh(new BoxGeometry(0.95, 1.9, 0.72), paint("#b3262a"));
       body.position.y = 0.95;
       body.castShadow = this.q.shadows;
-      const front = new Mesh(new PlaneGeometry(0.74, 1.3), new MeshBasicMaterial({ map: textTexture("SNACKS", { w: 128, h: 224, bg: "#1d2633", fg: "#ffe27a", size: 30 }) }));
-      front.position.set(-0.04, 1.12, -0.365);
+      if (!this.vendTex) {
+        // Blick durch die Glasfront: fünf Fächer mit Spiralen und bunten Snacks, oben ein Leuchtkopf
+        const c = document.createElement("canvas");
+        c.width = 128;
+        c.height = 224;
+        const x = c.getContext("2d");
+        x.fillStyle = "#1a2230";
+        x.fillRect(0, 0, 128, 224);
+        x.fillStyle = "#ffe27a";
+        x.fillRect(0, 0, 128, 26);
+        x.fillStyle = "#b3262a";
+        x.font = "700 20px 'Barlow Condensed', 'Arial Narrow', Arial, sans-serif";
+        x.textAlign = "center";
+        x.fillText("SNACKS", 64, 20);
+        const cols = ["#d0261d", "#f1c40f", "#2e86de", "#27ae60", "#e67e22", "#8e44ad", "#ecf0f1"];
+        for (let row = 0; row < 5; row++) {
+          const y = 34 + row * 37;
+          x.fillStyle = "#9aa3ad";
+          x.fillRect(4, y + 30, 120, 3);
+          for (let i = 0; i < 4; i++) {
+            x.fillStyle = cols[(row * 3 + i) % cols.length];
+            x.fillRect(8 + i * 30, y + 6, 22, 24);
+            x.strokeStyle = "rgba(200,210,220,0.7)";
+            x.lineWidth = 1.5;
+            x.beginPath();
+            for (let k = 0; k < 5; k++) x.arc(19 + i * 30, y + 28, 6, Math.PI * (k % 2), Math.PI * (k % 2) + Math.PI);
+            x.stroke();
+          }
+        }
+        x.fillStyle = "rgba(255,255,255,0.12)";
+        x.beginPath();
+        x.moveTo(0, 26);
+        x.lineTo(40, 26);
+        x.lineTo(0, 120);
+        x.fill();
+        this.vendTex = new CanvasTexture(c);
+        this.vendTex.colorSpace = SRGBColorSpace;
+        this.vendMat = lam("#ffffff", { map: this.vendTex, emissive: "#ffffff", emissiveMap: this.vendTex, emissiveIntensity: 0.25, roughness: 0.15 });
+        this.nightMats.push(this.vendMat);
+      }
+      const front = new Mesh(new PlaneGeometry(0.62, 1.3), this.vendMat);
+      front.position.set(0.1, 1.12, -0.365);
       front.rotation.y = Math.PI;
+      // Bedienfeld rechts (in Blickrichtung links): Tastenfeld, Münzschlitz, Display
+      const panel = new Mesh(new BoxGeometry(0.2, 0.6, 0.03), lam("#20242a"));
+      panel.position.set(-0.35, 1.25, -0.37);
+      const disp = new Mesh(new PlaneGeometry(0.14, 0.06), new MeshBasicMaterial({ color: "#7dffb0" }));
+      disp.position.set(-0.35, 1.46, -0.388);
+      disp.rotation.y = Math.PI;
+      const keys = new Mesh(new BoxGeometry(0.14, 0.18, 0.02), metal("#b9c0c8", { roughness: 0.3 }));
+      keys.position.set(-0.35, 1.25, -0.39);
       const slot = new Mesh(new BoxGeometry(0.5, 0.16, 0.05), lam("#14171c"));
       slot.position.set(0, 0.3, -0.37);
-      vend.add(body, front, slot);
+      vend.add(body, front, panel, disp, keys, slot);
       grp.add(vend);
       const wx = b.x + (f > 0 ? -2.55 : 2.55), wz = b.z + (f > 0 ? -0.42 : 0.42) + 0.12;
       this.colliders.push({ id: "automat", h: 1.9, minX: wx - 0.5, maxX: wx + 0.5, minZ: wz - 0.4, maxZ: wz + 0.4 });
