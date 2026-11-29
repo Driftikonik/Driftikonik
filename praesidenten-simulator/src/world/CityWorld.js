@@ -5,7 +5,7 @@
 //  Für Multiplayer vorbereitet: upsertRemote / remoteState / removeRemote.
 //  Spieleentwickler: Niyatim
 // =====================================================================
-import { Scene, PerspectiveCamera, WebGLRenderer, Color, FogExp2, HemisphereLight, DirectionalLight, PCFSoftShadowMap, PCFShadowMap, SRGBColorSpace, ACESFilmicToneMapping, Vector3, Group, Mesh, CylinderGeometry, ConeGeometry, MeshBasicMaterial, AdditiveBlending, DoubleSide, RingGeometry, MeshStandardMaterial, Shape, ExtrudeGeometry } from "three";
+import { Scene, PerspectiveCamera, WebGLRenderer, Color, FogExp2, HemisphereLight, DirectionalLight, PointLight, PCFSoftShadowMap, PCFShadowMap, SRGBColorSpace, ACESFilmicToneMapping, Vector3, Group, Mesh, CylinderGeometry, ConeGeometry, MeshBasicMaterial, AdditiveBlending, DoubleSide, RingGeometry, MeshStandardMaterial, Shape, ExtrudeGeometry } from "three";
 import { setMaterialTier, paintReflections } from "./materials.js";
 import { SkyEnvironment, PostFX, roomEnvironment } from "./render.js";
 import * as L from "./layout.js";
@@ -133,6 +133,12 @@ export class CityWorld {
       this.shadowExt = ext;
     }
     this.scene.add(this.hemi, this.sun, this.sun.target);
+    // Aufhelllicht für die eigene Figur: nachts weich von der Kameraseite (wie die Augen-
+    // anpassung), tagsüber aus. Auf Handys nur bei „hoch“ (jedes Punktlicht kostet Leistung)
+    if (!this.q.touch || this.q.name === "hoch") {
+      this.fill = new PointLight("#ffe7cc", 0, 6.5, 1.4);
+      this.scene.add(this.fill);
+    }
     this.sky = new Sky(this.scene);
     // Umgebungs-Spiegelungen (Glas, Lack, Metall, Wasser) aus dem aktuellen Himmel
     this.envGen = this.q.env ? new SkyEnvironment(this.renderer) : null;
@@ -1287,6 +1293,14 @@ export class CityWorld {
       this.hemi.groundColor.lerp(cLampBounce, res.night * 0.5);
     }
     this.cityExposure = 1.08 + res.night * 0.34;
+    if (this.fill && this.player) {
+      // zwischen Figur und Kamera, leicht erhöht
+      const p = this.player.position, c = this.camera.position;
+      const dx = c.x - p.x, dz = c.z - p.z, l = Math.hypot(dx, dz) || 1;
+      this.fill.position.set(p.x + (dx / l) * 1.6, (p.y || 0) + 2.1, p.z + (dz / l) * 1.6);
+      this.fill.intensity = res.night * 2.6;
+      this.fill.visible = res.night > 0.02;
+    }
     return res;
   }
 
