@@ -42,6 +42,8 @@ await page.addStyleTag({ content: ".chapter-banner, .banner-chapter { display: n
 const W = (src, a) => page.evaluate(([s, a]) => new Function("w", "a", s)(window.__praesimWorld, a), [src, a]);
 // feste Auflösung (Software-Renderer ist langsam, die dynamische Auflösung würde sonst herunterregeln)
 await W("w.fixedRes = true; w.renderer.setPixelRatio(w.prBase); w.resize();");
+// HOUSING=zweizimmer|altbau|…: Zuhause als dieser Wohnungstyp (für die Ansicht „haus“)
+if (process.env.HOUSING) await W("w.setHome(a);", process.env.HOUSING);
 // AODEBUG=1: nur den entrauschten AO-Puffer zeigen (zum Einstellen)
 if (process.env.AODEBUG) await W("if (w.post && w.post.ao) w.post.ao.output = 5;");
 const views = [

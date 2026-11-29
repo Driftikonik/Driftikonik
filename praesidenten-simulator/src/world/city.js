@@ -4,7 +4,7 @@
 // =====================================================================
 import {
   Group, Mesh, BoxGeometry, CylinderGeometry, SphereGeometry, PlaneGeometry, CircleGeometry, RingGeometry, IcosahedronGeometry, ConeGeometry,
-  CapsuleGeometry, TubeGeometry, QuadraticBezierCurve3, Vector3,
+  CapsuleGeometry, TubeGeometry, QuadraticBezierCurve3, Vector3, TorusGeometry,
   MeshLambertMaterial, MeshBasicMaterial, InstancedMesh, Object3D, Color, DoubleSide, AdditiveBlending,
 } from "three";
 import { surface, metal, paint, glass } from "./materials.js";
@@ -309,7 +309,7 @@ export class City {
     const batch = homeStyle ? new WindowBatch(this.q) : this.windows;
     const at = homeStyle ? { x: 0, z: 0, face: f } : { x: b.x, z: b.z, face: f };
     const signText0 = homeStyle?.sign ?? b.sign;
-    placeWindows(batch, at, { w, h, d }, style, { shopFront: shop, residential: !!homeStyle && !["notunterkunft", "penthouse", "etw"].includes(homeStyle.key), sign: signText0 ? (b.id === "kneipe" ? { y: 3.86, w: 4.2 } : { y: Math.min(h - 1.4, 5.3), w: Math.min(w - 1.2, 9) }) : null });
+    placeWindows(batch, at, { w, h, d }, style, { shopFront: shop, residential: !!homeStyle && !["notunterkunft", "penthouse", "etw"].includes(homeStyle.key), sign: signText0 && !homeStyle ? (b.id === "kneipe" ? { y: 3.86, w: 4.2 } : { y: Math.min(h - 1.4, 5.3), w: Math.min(w - 1.2, 9) }) : null });
     // Geschossgesims (Altbau) bzw. Traufgesims
     const cornice = new Mesh(new BoxGeometry(w + 0.6, 0.34, d + 0.6), lam(darker(color, 0.86), { roughness: 0.8 }));
     cornice.position.y = h + 0.1;
@@ -327,6 +327,22 @@ export class City {
       gab.castShadow = cast;
       grp.add(gab);
       gutters(grp, { w, h: h + 0.22, d }, cast);
+      // rundes Giebelfenster (Ochsenauge) mit Steinrahmen; nachts teils erleuchtet
+      if (b.id !== "kneipe") {
+        const rh = Math.min(4.2, Math.max(1.6, Math.min(w, d) * 0.42));
+        const gy = h + 0.25 + rh * 0.36, gz = f * (d / 2 + 0.02);
+        const ring = new Mesh(new TorusGeometry(0.42, 0.07, 8, 24), this.stoneMat);
+        ring.position.set(0, gy, gz + f * 0.02);
+        const pane = new Mesh(new CircleGeometry(0.42, 24), lam("#2a3440", { roughness: 0.08, metalness: 0.6, emissive: "#ffcf8a", emissiveIntensity: 0 }));
+        pane.position.set(0, gy, gz + f * 0.005);
+        pane.rotation.y = f > 0 ? 0 : Math.PI;
+        if (hash(key) % 3 === 0) this.nightMats.push(pane.material);
+        const cross = new Mesh(new BoxGeometry(0.84, 0.04, 0.03), this.stoneMat);
+        cross.position.copy(ring.position);
+        const cross2 = cross.clone();
+        cross2.rotation.z = Math.PI / 2;
+        grp.add(ring, pane, cross, cross2);
+      }
     } else {
       // Flachdach mit Attika und Technik
       parapet(grp, { w, h: h + 0.27, d, color }, cast);
@@ -418,6 +434,13 @@ export class City {
       letters.position.set(0, plaque.position.y, f * (d / 2 + 0.135));
       letters.rotation.y = f > 0 ? 0 : Math.PI;
       grp.add(plaque, letters);
+    } else if (signText && homeStyle) {
+      // Wohnhaus: blaues Emaille-Hausschild neben der Tür statt Leuchtreklame
+      const tex = textTexture(signText, { w: 512, h: 160, size: 70, bg: "#1f4f9c", fg: "#ffffff", radius: 22, stroke: "#ffffff" });
+      const plate = new Mesh(new BoxGeometry(0.9, 0.28, 0.03), [lam("#1f4f9c"), lam("#1f4f9c"), lam("#1f4f9c"), lam("#1f4f9c"), lam("#ffffff", { map: tex, roughness: 0.25 }), lam("#ffffff", { map: tex, roughness: 0.25 })]);
+      plate.position.set(1.95, 2.35, f * (d / 2 + 0.03));
+      plate.rotation.y = f > 0 ? 0 : Math.PI;
+      grp.add(plate);
     } else if (signText && !gov) {
       const sw = Math.min(w - 1.2, 9);
       // Läden (niedrige Häuser): schmaleres Schild über Schaufenstern und Vordach
