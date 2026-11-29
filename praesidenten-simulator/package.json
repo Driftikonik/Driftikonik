@@ -26,5 +26,8 @@
     "three": "^0.170.0"
   },
   "private": true,
-  "type": "module"
+  "type": "module",
+  "dependencies": {
+    "@capacitor-community/text-to-speech": "^6.1.0"
+  }
 }

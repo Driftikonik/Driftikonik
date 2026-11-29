@@ -15,6 +15,7 @@ import { attachControls } from "./controls.js";
 import { JOBS } from "../jobs.js";
 import { lookFor } from "./characters.js";
 import * as L from "./layout.js";
+import { shopCart } from "../game/cart.js";
 import { worldStatus, worldClock, worldBus } from "../game/status.js";
 import { isOpen } from "../time.js";
 import { cityEffects, effectsKey } from "../effects.js";
@@ -444,7 +445,7 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
         worldClock.pos = world.mode === "city" ? { x: world.player.position.x, z: world.player.position.z } : worldClock.pos;
         ctxRef.current.checkNight?.(world.hours);
         const wp = world.waypointInfo();
-        worldStatus.set({ zone: n.zone, clock: n.clock, mode: n.mode, room: n.room || null, wp: wp ? { ...wp, dist: wp.dist == null ? null : Math.round(wp.dist), rel: wp.rel == null ? null : Math.round((wp.rel * 180) / Math.PI / 5) * 5 } : null });
+        worldStatus.set({ zone: n.zone, clock: n.clock, mode: n.mode, room: n.room || null, near: n.near || (n.nearHome ? "home" : null), wp: wp ? { ...wp, dist: wp.dist == null ? null : Math.round(wp.dist), rel: wp.rel == null ? null : Math.round((wp.rel * 180) / Math.PI / 5) * 5 } : null });
         if (!readySent && world.time > 0.25) {
           readySent = true;
           worldStatus.set({ ready: true });
@@ -658,6 +659,8 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
   useEffect(() => {
     worldRef.current?.setWaypoint(objective);
   }, [objective?.target, objective?.point]);
+  // Einkaufswagen im Laden: 3D-Wagen vor der Figur, mit sichtbarer Ware
+  useEffect(() => shopCart.sub(() => worldRef.current?.setCartItems(shopCart.count())), []);
   // Ohne WebGL gilt die Welt sofort als bereit (Ladebildschirm schließen)
   useEffect(() => {
     if (err) {

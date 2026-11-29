@@ -114,7 +114,7 @@ export function dailyGoals(g) {
   const p = g.player;
   const out = [];
   const add = (o) => out.push(o);
-  if (p.hunger < 35) add({ id: "hunger", icon: "utensils", tone: "bad", text: p.vorrat ? `Hunger! Iss etwas (${p.vorrat} Mahlzeiten im Vorrat).` : "Hunger und kein Vorrat. Einkaufen gehen!", target: p.vorrat ? "home" : "markt", point: p.vorrat ? "kueche" : "regal", tab: "leben", sub: "essen" });
+  if (p.hunger < 35) add({ id: "hunger", icon: "utensils", tone: "bad", text: p.vorrat ? `Hunger! Iss etwas (${p.vorrat} Mahlzeiten im Vorrat).` : "Hunger und kein Vorrat. Einkaufen gehen!", target: p.vorrat ? "home" : "markt", point: p.vorrat ? "kueche" : "regal-frisch", tab: "leben", sub: "essen" });
   if (p.energie < 15) add({ id: "energie", icon: "bed", tone: "warn", text: "Du bist erschöpft. Schlafen gehen.", target: "home", point: "bett", tab: "leben" });
   if (p.bg.status === "none" && p.rank === 0) add({ id: "bg", icon: "file", tone: "warn", text: "Du hast noch keinen Bürgergeld-Antrag gestellt.", target: "jobcenter", point: "schalter1", form: true });
   if (p.bg.status === "nachforderung") add({ id: "nachf", icon: "file", tone: "bad", text: `Jobcenter wartet auf Unterlagen (Frist ${fmtDate(p.bg.deadline)}).`, target: "jobcenter", point: "schalter1", tab: "amt" });

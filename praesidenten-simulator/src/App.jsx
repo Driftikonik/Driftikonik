@@ -32,7 +32,9 @@ import { StudioIntro } from "./game/Studio.jsx";
 import { Laptop } from "./game/Laptop.jsx";
 import { InstallModal } from "./game/InstallModal.jsx";
 import { showInstall } from "./game/install.js";
-import { worldStatus, worldClock } from "./game/status.js";
+import { worldStatus, worldClock, useWorldStatus } from "./game/status.js";
+import { onsite, isHere, placeText } from "./places.js";
+import { shopCart } from "./game/cart.js";
 import { actionHours, clockOf, COLLAPSE, LATE } from "./time.js";
 const round1 = (v) => Math.round(v * 100) / 100;
 import { mainMission, dailyGoals, focusObjective, openGoal } from "./missions.js";
@@ -206,8 +208,29 @@ export default function App({ initial }) {
     window.__praesimExam = (cls) => examSheet(cls).map((q) => q.ok);
     window.__praesimAudio = musicState;
   }
+  // Wegführung zu einem Ort (Lichtsäule + Pfeil), z. B. „Weg zeigen“ bei Vor-Ort-Aktionen
+  const [guide, setGuide] = useState(null);
+  const guideTo = useCallback((places, what) => {
+    const pos = worldClock.pos;
+    // nächstgelegener erlaubter Ort
+    const list = places.filter((id) => id === "home" || LY.byId[id]);
+    const dist = (id) => {
+      const b = LY.byId[id];
+      return b && pos ? Math.hypot(b.x - pos.x, b.z - pos.z) : 0;
+    };
+    const target = list.sort((a, b) => dist(a) - dist(b))[0] || places[0];
+    setGuide({ id: "vor-ort", kind: "main", target, text: `${what ? what + " – " : ""}${placeText([target])}` });
+    setPhone((ph) => ({ ...ph, open: false }));
+    toast({ title: "Auf zum Ort", msg: `Folge der goldenen Lichtsäule: ${placeText([target])}.`, tone: "neutral" });
+  }, [toast]);
   const act = useCallback(
     (id, arg, miniScore) => {
+      // Vor-Ort-Aktionen gehen nicht übers Handy: hinführen statt ausführen
+      const places = onsite(id, arg);
+      if (places && !isHere(places, worldStatus.get())) {
+        guideTo(places, actionInfo(gref.current, id, arg)?.label);
+        return { error: `Nur vor Ort – ${placeText(places)}`, onsite: true };
+      }
       // Nebenjobs: zuerst das 10-Sekunden-Minispiel, dann die eigentliche Aktion mit Bonus
       const M = MINI_ACTIONS[id];
       if (M && miniScore === undefined && gref.current && canDo(gref.current, id, arg) === true) {
@@ -241,7 +264,7 @@ export default function App({ initial }) {
       }
       return r;
     },
-    [run, toast, startMini]
+    [run, toast, startMini, guideTo]
   );
   const actRef = useRef(act);
   actRef.current = act;
@@ -510,7 +533,7 @@ export default function App({ initial }) {
       }
     }
   };
-  const ctx = { g, run, act, openFahrschule: () => setFahr(true), openTheory: (cls) => setTheory(cls), startDrive, onLesson, info, toast, sfx, settings, setSettings, openForm: () => ((g?.player.alter ?? 30) < 18 ? toast({ title: "Erst ab 18", msg: "Bürgergeld beantragen kann man erst als Volljährige/r. Bis dahin sorgen deine Eltern für dich.", tone: "neutral" }) : setFormOpen(true)), openLetter: setLetter, setTab, sub, setSub, openAdmin, saveNow, lastSave, nextDay, checkNight, openLaptop: () => setLaptopOpen(true), startMini, openReno: (focus) => setReno({ focus: focus || null }), openAutohaus: () => setAutohaus(true), openTalk: (who) => setTalk(who), openShop: (kind) => setShop(kind), openPress: () => setPress(true), openRally: () => setRally(true), openDynasty: (item) => setDynasty(item), openLive: () => (adminSession.active() ? (setAdmin(false), setLive(true)) : setAdminLogin(true)) };
+  const ctx = { g, run, act, openFahrschule: () => setFahr(true), openTheory: (cls) => setTheory(cls), startDrive, onLesson, info, toast, sfx, settings, setSettings, openForm: () => ((g?.player.alter ?? 30) < 18 ? toast({ title: "Erst ab 18", msg: "Bürgergeld beantragen kann man erst als Volljährige/r. Bis dahin sorgen deine Eltern für dich.", tone: "neutral" }) : setFormOpen(true)), openLetter: setLetter, setTab, sub, setSub, openAdmin, saveNow, lastSave, nextDay, checkNight, openLaptop: () => setLaptopOpen(true), startMini, openReno: (focus) => setReno({ focus: focus || null }), openAutohaus: () => setAutohaus(true), openTalk: (who) => setTalk(who), openShop: (kind) => setShop(kind), guideTo, openPress: () => setPress(true), openRally: () => setRally(true), openDynasty: (item) => setDynasty(item), openLive: () => (adminSession.active() ? (setAdmin(false), setLive(true)) : setAdminLogin(true)) };
 
   // Missionen
   const mission = useMemo(() => (g ? mainMission(g) : null), [g]);
@@ -536,9 +559,27 @@ export default function App({ initial }) {
   };
   const dailies = useMemo(() => (g ? dailyGoals(g) : []), [g]);
   const focusBase = useMemo(() => (g ? focusObjective(g, tracked) : null), [g, tracked]);
+  const wsNow = useWorldStatus();
+  // Laden verlassen: der Einkaufswagen bleibt im Laden (unbezahlte Ware zurück ins Regal)
+  const prevRoom = useRef(null);
+  useEffect(() => {
+    const was = prevRoom.current;
+    prevRoom.current = wsNow.room || null;
+    const c = shopCart.get();
+    if (was && was !== wsNow.room && c.shop === was && shopCart.count() > 0) {
+      shopCart.clear();
+      toast({ title: "Einkaufswagen abgestellt", msg: "Unbezahlte Ware bleibt im Laden. Bezahlt wird an der Kasse.", tone: "neutral" });
+    }
+  }, [wsNow.room]);
+  useEffect(() => {
+    if (guide && isHere([guide.target], wsNow)) {
+      setGuide(null);
+      sfx?.("ping");
+    }
+  }, [guide, wsNow.room, wsNow.near]);
   // Während des Tutorials (Passwort → Zuhause → Laptop) zeigt die Lichtsäule auf den Laptop
   const tutStep = g?.tutorial && !g.tutorial.done && !g.tutorial.kid ? g.tutorial.step || 0 : -1;
-  const focus = useMemo(() => (tutStep >= 5 && tutStep <= 7 ? { id: "tut-laptop", kind: "main", text: "Laptop zu Hause entsperren", target: "home", point: "laptop" } : focusBase), [tutStep, focusBase]);
+  const focus = useMemo(() => (tutStep >= 5 && tutStep <= 7 ? { id: "tut-laptop", kind: "main", text: "Laptop zu Hause entsperren", target: "home", point: "laptop" } : guide || focusBase), [tutStep, focusBase, guide]);
   // Gesprochene Tipps: neues Ziel (mit Wegbeschreibung) und Hinweise bei Erschöpfung/Hunger
   const tipRef = useRef({ id: null, t: 0, low: -1 });
   useEffect(() => {

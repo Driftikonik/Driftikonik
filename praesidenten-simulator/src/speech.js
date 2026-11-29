@@ -4,7 +4,14 @@
 //  Wird beim ersten Tippen entsperrt (iOS/Android verlangen eine Geste).
 //  Spieleentwickler: Niyatim
 // =====================================================================
+import { TextToSpeech } from "@capacitor-community/text-to-speech";
+
 const synth = typeof window !== "undefined" ? window.speechSynthesis : null;
+// In der Android-/iOS-App (Capacitor) gibt es in der WebView keine Browser-Sprachausgabe:
+// dort spricht die Sprach-Engine des Geräts über das TTS-Plugin
+const native = () => typeof window !== "undefined" && !!window.Capacitor?.isNativePlatform?.();
+let nativeBusy = false;
+let nativeChain = Promise.resolve();
 let enabled = true;
 let volume = 0.9;
 let voices = [];
@@ -65,7 +72,7 @@ export function voiceFor({ gender = "m", alter = 35 } = {}) {
 export function configureSpeech({ speech = true, volume: v } = {}) {
   enabled = speech !== false;
   if (typeof v === "number") volume = Math.max(0, Math.min(1, v * 1.4));
-  if (!enabled) synth?.cancel();
+  if (!enabled) stopSpeech();
 }
 
 // Beim ersten Tippen aufrufen: leere Äußerung entsperrt die Sprachausgabe auf iOS
@@ -130,6 +137,7 @@ export function say(text, kind = "sprecher", { queue = false, rate = 1, onEnd = 
   const clean = String(text || "").replace(/[„“"»«]/g, "").replace(/\s+/g, " ").trim();
   if (!clean) return;
   logSay(clean, kind);
+  if (enabled && native()) return sayNative(clean, kind, { queue, rate, onEnd });
   if (!enabled || !synth || typeof SpeechSynthesisUtterance === "undefined") {
     if (onEnd) setTimeout(onEnd, Math.min(9000, 400 + clean.length * 55));
     return;
@@ -159,6 +167,38 @@ export function say(text, kind = "sprecher", { queue = false, rate = 1, onEnd = 
     if (onEnd) setTimeout(onEnd, 1500);
   }
 }
-export const speaking = () => !!synth?.speaking;
-export const stopSpeech = () => synth?.cancel();
-export const speechAvailable = () => !!synth;
+// Geräte-Sprachausgabe (App): Sätze nacheinander, jeder wartet auf das Ende des vorigen
+function sayNative(clean, kind, { queue, rate, onEnd }) {
+  const P = PROFILES[kind] || PROFILES.sprecher;
+  const list = chunks(clean, 300);
+  const id = ++sayId;
+  const speakAll = async () => {
+    nativeBusy = true;
+    try {
+      for (const c of list) {
+        if (id !== sayId && !queue) return;
+        // Android: 1,0 = normales Tempo; die Stimmlage über die Tonhöhe
+        await TextToSpeech.speak({ text: c, lang: "de-DE", rate: Math.max(0.5, Math.min(1.6, P.rate * rate)), pitch: P.pitch, volume, category: "playback", queueStrategy: 1 });
+      }
+    } catch {
+      /* keine Sprach-Engine oder kein Deutsch installiert: Text bleibt sichtbar */
+    } finally {
+      if (id === sayId) nativeBusy = false;
+      if (onEnd && (id === sayId || queue)) onEnd();
+    }
+  };
+  if (queue) nativeChain = nativeChain.then(speakAll);
+  else {
+    nativeChain = TextToSpeech.stop()
+      .catch(() => {})
+      .then(speakAll);
+  }
+}
+export const speaking = () => nativeBusy || !!synth?.speaking;
+export function stopSpeech() {
+  sayId++;
+  nativeBusy = false;
+  if (native()) TextToSpeech.stop().catch(() => {});
+  else synth?.cancel();
+}
+export const speechAvailable = () => native() || !!synth;

@@ -4,11 +4,14 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from "react";
 import { STAT_LABEL, BAD_UP, PARTIES } from "./data.js";
 import { fmtEUR, fmtNum } from "./util.js";
+import { useWorldStatus } from "./game/status.js";
+import { onsite, isHere, placeText } from "./places.js";
 
 export const GameCtx = createContext(null);
 export const useGame = () => useContext(GameCtx);
 
 const P = {
+  pin: '<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>',
   home: '<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/>',
   briefcase: '<path d="M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/><rect width="20" height="14" x="2" y="6" rx="2"/>',
   landmark: '<line x1="3" x2="21" y1="22" y2="22"/><line x1="6" x2="6" y1="18" y2="11"/><line x1="10" x2="10" y1="18" y2="11"/><line x1="14" x2="14" y1="18" y2="11"/><line x1="18" x2="18" y1="18" y2="11"/><polygon points="12 2 20 7 4 7"/>',
@@ -195,10 +198,34 @@ export function Delta({ k, v }) {
 
 // Aktions-Knopf, der Kosten und Sperrgrund zeigt
 export function ActionBtn({ id, arg, label, desc, icon, compact, kind, onDone, confirm }) {
-  const { g, act, info } = useGame();
+  const { g, act, info, guideTo } = useGame();
   const inf = info(id, arg);
   const [ask, setAsk] = useState(false);
+  // Vor-Ort-Aktionen: am Handy nur mit Hinweis und Wegführung
+  const ws = useWorldStatus();
+  const places = onsite(id, arg);
+  const away = !!places && !isHere(places, ws);
   if (!inf) return null;
+  if (away) {
+    return (
+      <div className={`action action-off action-away ${compact ? "action-compact" : ""}`} data-onsite={places.join(",")}>
+        <div className="action-main">
+          <span className="action-ico">
+            <Icon name="pin" size={16} />
+          </span>
+          <span className="min-w-0 flex-1 text-left">
+            <span className="block font-semibold text-[14px] leading-tight">{label || inf.label}</span>
+            <span className="block text-[12px] text-warn leading-snug mt-0.5">Nur vor Ort – {placeText(places)}</span>
+          </span>
+          {guideTo && (
+            <button type="button" className="btn btn-ghost btn-small action-go" onClick={() => guideTo(places, label || inf.label)}>
+              Weg zeigen
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
   const ok = inf.ok === true;
   const run = () => {
     if (confirm && !ask) return setAsk(true);

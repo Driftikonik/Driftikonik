@@ -732,6 +732,13 @@ export function animateHumanoid(m, mode, dt) {
     u.armR.rotation.z = 2.6;
     u.elbowR.rotation.x = -0.5 + Math.sin(u.t * 14) * 0.35;
   } else u.armR.rotation.z += (0.07 + G.armOut - u.armR.rotation.z) * Math.min(1, dt * 10);
+  // Einkaufswagen schieben: beide Arme nach vorn an den Griff, Ellbogen leicht gebeugt
+  if (u.push) {
+    u.armL.rotation.x = u.armR.rotation.x = -0.95;
+    u.armL.rotation.z = -0.12;
+    u.armR.rotation.z = 0.12;
+    u.elbowL.rotation.x = u.elbowR.rotation.x = -0.35;
+  }
   // Senioren schauen beim Gehen etwas mehr nach vorn (Kopf gleicht die Beugung aus)
   if (G.hunch) u.head.rotation.x -= G.hunch * 0.7;
 }

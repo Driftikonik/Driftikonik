@@ -538,6 +538,7 @@ export class CityWorld {
     return true;
   }
   exit() {
+    this.setCartItems(0);
     if (this.mode !== "interior") return;
     const b = L.byId[this.roomId];
     const dp = L.door(b);
@@ -1035,6 +1036,78 @@ export class CityWorld {
     this.updateCamera(dt);
   }
   // ---------------- Begleiter: Hund und Leibwächter folgen der Figur ----------------
+  // Einkaufswagen vor der Figur (im Laden, solange Ware darin liegt); n = Anzahl Artikel
+  setCartItems(n) {
+    const want = n > 0 && this.mode === "interior";
+    if (!want) {
+      if (this.cartMesh) {
+        this.player.userData.push = false;
+        this.cartMesh.removeFromParent();
+        this.cartMesh.traverse((o) => o.geometry?.dispose());
+        this.cartMesh = null;
+      }
+      return;
+    }
+    if (!this.cartMesh) {
+      const g = new Group();
+      const steel = new MeshStandardMaterial({ color: "#b9c0c8", metalness: 0.85, roughness: 0.3 });
+      const grip = new MeshStandardMaterial({ color: "#c8352b", roughness: 0.6 });
+      const dark = new MeshStandardMaterial({ color: "#222428", roughness: 0.7 });
+      const bar = (len, x, y, z, rx = 0, rz = 0) => {
+        const m = new Mesh(new CylinderGeometry(0.012, 0.012, len, 6), steel);
+        m.position.set(x, y, z);
+        m.rotation.set(rx, 0, rz);
+        g.add(m);
+      };
+      // Korb: Drahtrahmen (Kanten und Streben), leicht trapezförmig
+      const W = 0.5, D = 0.8, H = 0.42, y0 = 0.42;
+      for (const sx of [-1, 1]) {
+        bar(D, (sx * W) / 2, y0, 0, Math.PI / 2);
+        bar(D, (sx * W) / 2, y0 + H, 0, Math.PI / 2);
+        for (let i = 0; i <= 4; i++) bar(H, (sx * W) / 2, y0 + H / 2, -D / 2 + (i * D) / 4);
+      }
+      for (const sz of [-1, 1]) {
+        bar(W, 0, y0, (sz * D) / 2, 0, Math.PI / 2);
+        bar(W, 0, y0 + H, (sz * D) / 2, 0, Math.PI / 2);
+        for (let i = 1; i < 4; i++) bar(H, -W / 2 + (i * W) / 4, y0 + H / 2, (sz * D) / 2);
+      }
+      // Griff (rot) zur Figur hin, Gestell und vier Rollen
+      const handle = new Mesh(new CylinderGeometry(0.02, 0.02, W + 0.04, 8), grip);
+      handle.rotation.z = Math.PI / 2;
+      handle.position.set(0, y0 + H + 0.12, -D / 2 - 0.12);
+      g.add(handle);
+      bar(0.2, -W / 2, y0 + H + 0.05, -D / 2 - 0.06, -0.9);
+      bar(0.2, W / 2, y0 + H + 0.05, -D / 2 - 0.06, -0.9);
+      for (const sx of [-1, 1]) {
+        bar(y0, (sx * W) / 2.4, y0 / 2, -D / 2 + 0.05);
+        bar(y0, (sx * W) / 2.4, y0 / 2, D / 2 - 0.05);
+        for (const sz of [-1, 1]) {
+          const wh = new Mesh(new CylinderGeometry(0.045, 0.045, 0.03, 10), dark);
+          wh.rotation.z = Math.PI / 2;
+          wh.position.set((sx * W) / 2.4, 0.045, (sz * (D / 2 - 0.05)));
+          g.add(wh);
+        }
+      }
+      // Waren im Korb (bunte Packungen), je nach Anzahl sichtbar
+      const colors = ["#c0392b", "#27ae60", "#f1c40f", "#2980b9", "#e67e22", "#ecf0f1", "#8e44ad", "#d35400"];
+      g.userData.items = [];
+      for (let i = 0; i < 12; i++) {
+        const it = new Mesh(new CylinderGeometry(0.05, 0.05, 0.16, 6), new MeshStandardMaterial({ color: colors[i % colors.length], roughness: 0.6 }));
+        if (i % 3 === 1) it.scale.set(1.6, 0.8, 1.1);
+        it.position.set(-0.15 + (i % 3) * 0.15, y0 + 0.1 + Math.floor(i / 6) * 0.15, -0.25 + (Math.floor(i / 3) % 2) * 0.3 + (i >= 6 ? 0.12 : 0));
+        it.rotation.y = i * 0.7;
+        it.visible = false;
+        g.add(it);
+        g.userData.items.push(it);
+      }
+      // Griff in Handhöhe direkt vor der Figur (die Arme greifen ihn beim Schieben)
+      g.position.set(0, 0, 0.78);
+      this.player.add(g);
+      this.cartMesh = g;
+      this.player.userData.push = true;
+    }
+    this.cartMesh.userData.items.forEach((it, i) => (it.visible = i < Math.min(12, n)));
+  }
   setCompanions({ pet = null, guards = false } = {}) {
     if (!this.player || this.showcase) return;
     const want = pet ? pet.kind : null;

@@ -618,8 +618,12 @@ function shop(r, ctx, kind) {
     r.box(2.4, 0.85, 1, "#8a6a4a", -5, 0.43, 4.3, { collide: true });
     for (let i = 0; i < 4; i++) r.box(0.5, 0.3, 0.4, ["#c0392b", "#27ae60", "#f39c12", "#2980b9"][i], -5.9 + i * 0.6, 1.0, 4.3, { cast: false });
     r.plane(textTexture("TAFEL · DI + FR", { size: 50, bg: "#3e8f5a" }), 2.2, 0.55, -5, 2.4, r.d / 2 - 0.05, Math.PI);
-    r.point("regal", "Regale", "Lebensmittel, Snacks, Getränke, Haushalt, Zeitschriften", -0.8, 0, [A("essen", "einkauf"), A("essen", "bioeinkauf")], { nav: { label: "Einkaufen (Warenkorb)", shop: "markt" }, nav2: { label: "Essen und Vorrat", tab: "leben", sub: "essen" } });
-    r.point("kasse", "Kasse", "Bezahlen – Alkohol, Tabak und Lose erst ab 18", 4, 5, [], { nav: { label: "Zur Kasse", shop: "markt" } });
+    // Wocheneinkauf vor Ort: an den Regalen in den Einkaufswagen, vorn an der Kasse bezahlen
+    const shelfNav = (cats, title) => ({ label: "Ins Regal greifen", shop: { kind: "markt", mode: "regal", cats, title } });
+    r.point("regal-frisch", "Regal · Frische Lebensmittel", "Obst, Gemüse, Brot, Milch, Käse, Nudeln, Tiefkühl", -5, -1.05, [A("essen", "einkauf"), A("essen", "bioeinkauf")], { nav: shelfNav(["frisch"], "Frische Lebensmittel") });
+    r.point("regal-snacks", "Regal · Snacks & Getränke", "Chips, Schokolade, Wasser, Saft, Kaffee", -0.8, -1.05, [], { nav: shelfNav(["snacks", "getraenke"], "Snacks & Getränke") });
+    r.point("regal-haushalt", "Regal · Haushalt & Zeitschriften", "Waschmittel, Toilettenpapier, Zeitung, Rätselhefte", 3.4, -1.05, [], { nav: shelfNav(["haushalt", "zeitschriften"], "Haushalt & Zeitschriften") });
+    r.point("kasse", "Kasse", "Einkaufswagen bezahlen – Alkohol, Tabak und Lose erst ab 18", 4, 5, [], { nav: { label: "Bezahlen", shop: { kind: "markt", mode: "kasse" } } });
     r.point("tafel", "Tafel-Ausgabe", "Lebensmittel gegen 2 € Spende (Di + Fr)", -5, 3.1, [A("essen", "tafel")]);
   } else {
     r.box(1, 1.8, 0.7, "#2c7a4b", r.w / 2 - 0.6, 0.9, 2, { collide: true });
