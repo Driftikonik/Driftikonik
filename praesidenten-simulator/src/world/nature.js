@@ -327,13 +327,51 @@ function windy(mat, startY, amount) {
   return mat;
 }
 
+// Blattballen ohne Kugel-Look: Helligkeit und Normalen im Shader mit Rauschen in
+// Blattgröße aufbrechen – das Innere der Krone wirkt wie dichtes Laub statt glatter Bälle
+function foliage(mat, scale = 7) {
+  const prev = mat.onBeforeCompile;
+  const key = mat.customProgramCacheKey ? mat.customProgramCacheKey() : "";
+  mat.onBeforeCompile = (sh, r) => {
+    prev?.(sh, r);
+    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vFolP;").replace("#include <project_vertex>", `#include <project_vertex>\nvFolP = transformed * ${scale.toFixed(1)};`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace(
+        "#include <common>",
+        `#include <common>
+        varying vec3 vFolP;
+        float folH(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
+        float folN(vec3 p) {
+          vec3 i = floor(p), f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(mix(folH(i), folH(i + vec3(1, 0, 0)), f.x), mix(folH(i + vec3(0, 1, 0)), folH(i + vec3(1, 1, 0)), f.x), f.y),
+                     mix(mix(folH(i + vec3(0, 0, 1)), folH(i + vec3(1, 0, 1)), f.x), mix(folH(i + vec3(0, 1, 1)), folH(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+        }`
+      )
+      .replace(
+        "#include <color_fragment>",
+        `#include <color_fragment>
+        float fo = folN(vFolP) * 0.6 + folN(vFolP * 2.3 + 5.0) * 0.4;
+        diffuseColor.rgb *= 0.5 + fo * 0.85;`
+      )
+      .replace(
+        "#include <normal_fragment_maps>",
+        `#include <normal_fragment_maps>
+        vec3 fd = vec3(folN(vFolP * 1.7 + 3.1), folN(vFolP * 1.7 + 7.7), folN(vFolP * 1.7 + 1.3)) - 0.5;
+        normal = normalize(normal + fd * 1.1);`
+      );
+  };
+  mat.customProgramCacheKey = () => key + "-laub" + scale;
+  return mat;
+}
+
 // pts: [x, z, scale, rand]
 export function buildForest(group, pts, q) {
   const lod = q.name === "hoch" ? "hi" : q.name === "mittel" ? "mid" : "lo";
   const V = treeVariants(lod);
   const barkMat = surface("#ffffff", { vertexColors: true, roughness: 0.95, ...(q.name !== "niedrig" ? { normalMap: pbrSet("wood", 256).normalMap } : {}) });
   const leafMat = surface("#ffffff", { vertexColors: true, roughness: 0.82 });
-  if (q.name !== "niedrig") windy(leafMat, 2.0, 0.035);
+  if (q.name !== "niedrig") foliage(windy(leafMat, 2.0, 0.035));
   const cardMat = surface("#ffffff", { vertexColors: true, map: leafTexture(), alphaTest: 0.5, side: DoubleSide, roughness: 0.75 });
   if (q.name !== "niedrig") windy(cardMat, 2.0, 0.035);
   const needleMat = surface("#ffffff", { vertexColors: true, map: needleTexture(), alphaTest: 0.45, side: DoubleSide, roughness: 0.8 });
@@ -389,7 +427,7 @@ export function buildBushField(group, pts, q) {
     meshes.push(new InstancedMesh(mergeGeometries(cards.map(keepUV)), cmat, pts.length));
   }
   const mat = surface("#ffffff", { vertexColors: true, roughness: 0.85 });
-  if (q.name !== "niedrig") windy(mat, 0.4, 0.03);
+  if (q.name !== "niedrig") foliage(windy(mat, 0.4, 0.03), 9);
   meshes.push(new InstancedMesh(merge(parts), mat, pts.length));
   const o = new Object3D();
   pts.forEach(([x, z, s], i) => {
