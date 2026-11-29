@@ -42,6 +42,9 @@ await page.addStyleTag({ content: ".chapter-banner, .banner-chapter { display: n
 const W = (src, a) => page.evaluate(([s, a]) => new Function("w", "a", s)(window.__praesimWorld, a), [src, a]);
 // feste Auflösung (Software-Renderer ist langsam, die dynamische Auflösung würde sonst herunterregeln)
 await W("w.fixedRes = true; w.renderer.setPixelRatio(w.prBase); w.resize();");
+// Vergleich für Belege: NOENV=1 schaltet die Umgebungs-Map (PMREM) ab, NOSHADOW=1 die Schatten
+if (process.env.NOENV) await W("w.envGen = null; w.scene.environment = null; w.scene.traverse((o) => { const ms = Array.isArray(o.material) ? o.material : o.material ? [o.material] : []; for (const m of ms) if (m.envMap) { m.envMap = null; m.needsUpdate = true; } });");
+if (process.env.NOSHADOW) await W("w.renderer.shadowMap.enabled = false; w.scene.traverse((o) => { const ms = Array.isArray(o.material) ? o.material : o.material ? [o.material] : []; for (const m of ms) m.needsUpdate = true; });");
 // HOUSING=zweizimmer|altbau|…: Zuhause als dieser Wohnungstyp (für die Ansicht „haus“)
 if (process.env.HOUSING) await W("w.setHome(a);", process.env.HOUSING);
 // AODEBUG=1: nur den entrauschten AO-Puffer zeigen (zum Einstellen)
