@@ -549,6 +549,23 @@ export class City {
       grp.userData.batch = batch;
     }
     this.extras(b, grp, { w, h, d, f, color, roofC });
+    // Alles Undurchsichtige am Gebäude wirft Schatten: Schilder, Türrahmen, Vordächer, Säulen,
+    // Fahnenmasten … (auf „mittel“ nur, was größer als ein Meter ist – spart Schatten-Zeichenaufrufe)
+    if (cast) {
+      const hi = this.q.name === "hoch";
+      grp.traverse((o) => {
+        if (!o.isMesh || o.castShadow) return;
+        const m = Array.isArray(o.material) ? o.material[0] : o.material;
+        if (!m || m.transparent || m.isMeshBasicMaterial || m.alphaTest > 0 || m.blending !== 1) return;
+        if (o.geometry.type === "PlaneGeometry" || o.geometry.type === "CircleGeometry") return;
+        if (!hi) {
+          if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+          const bb = o.geometry.boundingBox;
+          if (Math.max(bb.max.x - bb.min.x, bb.max.y - bb.min.y, bb.max.z - bb.min.z) < 1) return;
+        }
+        o.castShadow = true;
+      });
+    }
     this.group.add(grp);
     const col = { id: b.id, h: h + (b.id === "rathaus" ? 14 : b.id === "bundestag" ? 7 : 1), minX: b.x - w / 2 - 0.2, maxX: b.x + w / 2 + 0.2, minZ: b.z - d / 2 - 0.2, maxZ: b.z + d / 2 + 0.2 };
     this.colliders.push(col);
