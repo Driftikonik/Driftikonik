@@ -86,8 +86,41 @@ function windowView() {
   return VIEW;
 }
 
+// Gemälde: Landschaft mit Himmel, Sonne und Hügeln (je Bild andere Farben)
+function artTexture(seed) {
+  const c = document.createElement("canvas");
+  c.width = 128;
+  c.height = 96;
+  const x = c.getContext("2d");
+  const R = rng(seed);
+  const skies = [["#f6c89a", "#f9e5c4"], ["#8fb8de", "#dbe9f3"], ["#c9a6d4", "#f3d9c6"], ["#9cc9c0", "#eef0dc"]];
+  const sky = skies[Math.floor(R() * skies.length)];
+  const g = x.createLinearGradient(0, 0, 0, 96);
+  g.addColorStop(0, sky[0]);
+  g.addColorStop(1, sky[1]);
+  x.fillStyle = g;
+  x.fillRect(0, 0, 128, 96);
+  x.fillStyle = "rgba(255,240,200,0.9)";
+  x.beginPath();
+  x.arc(20 + R() * 88, 18 + R() * 20, 7 + R() * 5, 0, Math.PI * 2);
+  x.fill();
+  const hills = ["#6f8f5a", "#4f7346", "#8aa06a", "#3d5b3a"];
+  for (let i = 0; i < 3; i++) {
+    x.fillStyle = hills[(i + Math.floor(R() * 4)) % 4];
+    x.beginPath();
+    x.moveTo(0, 96);
+    const base = 52 + i * 14;
+    for (let px = 0; px <= 128; px += 8) x.lineTo(px, base - Math.sin(px * 0.05 + R() * 6 + i) * (6 + R() * 6));
+    x.lineTo(128, 96);
+    x.fill();
+  }
+  const t = new CanvasTexture(c);
+  t.colorSpace = SRGBColorSpace;
+  return t;
+}
+
 class Room {
-  constructor({ w, d, h = 3.6, floorTex, wall = "#e9e5dc", name, shadows, detail = true }) {
+  constructor({ w, d, h = 3.6, floorTex, wall = "#e9e5dc", name, shadows, detail = true, curtains = null }) {
     this.detail = detail;
     this.w = w;
     this.d = d;
@@ -181,6 +214,24 @@ class Room {
         sill.position.set(x, wy - wh / 2 - 0.085, z0 + 0.1);
         sill.castShadow = shadows;
         this.group.add(sill);
+        if (curtains) {
+          // Vorhänge links und rechts mit Faltenwurf (leicht gewellte Stoffbahn) und Stange
+          const cm = this.curtainMat || (this.curtainMat = lam(curtains, { roughness: 0.95, side: DoubleSide }));
+          for (const sd of [-1, 1]) {
+            const cg = new PlaneGeometry(0.42, wh + 0.75, 8, 1);
+            const pa = cg.attributes.position;
+            for (let k = 0; k < pa.count; k++) pa.setZ(k, Math.sin(pa.getX(k) * 34) * 0.03);
+            cg.computeVertexNormals();
+            const cur = new Mesh(cg, cm);
+            cur.position.set(x + sd * (ww / 2 + 0.2), wy + 0.02, z0 + 0.09);
+            cur.castShadow = shadows;
+            this.group.add(cur);
+          }
+          const rod = new Mesh(new CylinderGeometry(0.015, 0.015, ww + 1.0, 8), lam("#3a3632"));
+          rod.rotation.z = Math.PI / 2;
+          rod.position.set(x, wy + wh / 2 + 0.36, z0 + 0.1);
+          this.group.add(rod);
+        }
       }
     }
     // Ausgang in der Südwand
@@ -261,12 +312,49 @@ class Room {
     this.box(0.46, 0.5, 0.06, color, bx, 0.74, bz, { rot });
     this.box(0.08, 0.44, 0.08, "#333333", x, 0.22, z, { cast: false });
   }
-  plant(x, z) {
-    this.cyl(0.26, 0.5, "#8b5a3c", x, 0.25, z, { collide: true });
-    const leaves = new Mesh(new SphereGeometry(0.55, 10, 8), lam("#3f7a3a", { flatShading: true }));
-    leaves.position.set(x, 1.0, z);
-    leaves.castShadow = this.shadows;
-    this.group.add(leaves);
+  // Zimmerpflanze: Topf, Erde und einzelne, schräg abstehende Blätter (keine grüne Kugel)
+  plant(x, z, size = 1) {
+    const pot = new Mesh(new CylinderGeometry(0.24 * size, 0.18 * size, 0.46 * size, 16), lam("#b4694a", { roughness: 0.8 }));
+    pot.position.set(x, 0.23 * size, z);
+    pot.castShadow = this.shadows;
+    const soil = new Mesh(new CylinderGeometry(0.22 * size, 0.22 * size, 0.02, 16), lam("#3b2b20"));
+    soil.position.set(x, 0.45 * size, z);
+    this.group.add(pot, soil);
+    this.colliders.push({ minX: x - 0.26, maxX: x + 0.26, minZ: z - 0.26, maxZ: z + 0.26 });
+    const leafM = this.leafMat || (this.leafMat = lam("#3f7a3a", { roughness: 0.7 }));
+    const R = rng(Math.round(x * 100 + z * 7));
+    const n = this.detail ? 11 : 6;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + R() * 0.5, tilt = 0.35 + R() * 0.75, len = (0.38 + R() * 0.3) * size;
+      const leaf = new Mesh(new SphereGeometry(0.5, 8, 6), leafM);
+      leaf.scale.set(0.11 * size, len * 0.5, 0.025 * size);
+      // Stiel im Topf, Blatt kippt nach außen
+      leaf.position.set(x + Math.sin(a) * Math.sin(tilt) * len * 0.5, 0.46 * size + Math.cos(tilt) * len * 0.5, z + Math.cos(a) * Math.sin(tilt) * len * 0.5);
+      leaf.rotation.set(tilt, a, 0, "YXZ"); // erst zur Seite a drehen, dann nach außen kippen
+      leaf.castShadow = this.shadows;
+      this.group.add(leaf);
+    }
+  }
+  // gerahmtes Bild an einer Wand (nx: Wandnormale in x, 0 = Rückwand)
+  picture(x, y, z, rotY, w = 0.9, h = 0.68, seed = 1) {
+    const frame = new Mesh(new BoxGeometry(w + 0.08, h + 0.08, 0.04), lam("#3b2a1e", { roughness: 0.6 }));
+    frame.position.set(x, y, z);
+    frame.rotation.y = rotY;
+    const art = new Mesh(new PlaneGeometry(w, h), lam("#ffffff", { map: artTexture(seed), roughness: 0.85 }));
+    art.position.set(x + Math.sin(rotY) * 0.021, y, z + Math.cos(rotY) * 0.021);
+    art.rotation.y = rotY;
+    this.group.add(frame, art);
+  }
+  // Stehlampe: leuchtet nachts (Schirm von innen), CityWorld stellt die Helligkeit ein
+  floorLamp(x, z) {
+    this.cyl(0.16, 0.03, "#2b2b2b", x, 0.015, z);
+    this.cyl(0.018, 1.5, "#2b2b2b", x, 0.77, z);
+    const shadeM = lam("#f1e6cf", { emissive: "#ffcf8a", emissiveIntensity: 0, side: DoubleSide });
+    const shade = new Mesh(new CylinderGeometry(0.17, 0.24, 0.3, 18, 1, true), shadeM);
+    shade.position.set(x, 1.62, z);
+    this.group.add(shade);
+    (this.lampMats ||= []).push(shadeM);
+    this.colliders.push({ minX: x - 0.2, maxX: x + 0.2, minZ: z - 0.2, maxZ: z + 0.2 });
   }
   shelf(x, z, w, rot = 0, seed = 1) {
     this.box(w, 2, 0.5, "#d9d4c8", x, 1, z, { collide: true, rot });
@@ -421,6 +509,14 @@ function home(r, ctx) {
       }
     }
     r.box(0.5, 0.9, 0.3, "#c0392b", -1.6, 0.45, r.d / 2 - 0.35, { collide: true });
+    // Wohnlichkeit: Teppich in der Sofa-Ecke, Pflanze, Bilder, Stehlampe
+    if (!big && r.detail) r.box(3.0, 0.02, 2.3, "#8a7d6b", 1.75, 0.012, r.d / 2 - 3.25, { cast: false, mat: lam("#ffffff", { map: carpetTexture([1.5, 1.2], "#7d6f5f") }) });
+    if (r.detail) {
+      r.plant(r.w / 2 - 0.5, 0.9);
+      r.floorLamp(3.15, r.d / 2 - 2.5);
+      r.picture(-r.w / 2 + 0.02, 1.85, 0.8, Math.PI / 2, 0.9, 0.68, 11);
+      r.picture(r.w / 2 - 0.02, 1.8, r.d / 2 - 2.4, -Math.PI / 2, 1.1, 0.75, 23);
+    }
     r.point("bett", "Bett", "Schlafen beendet den Tag", -r.w / 2 + 1.6, -r.d / 2 + 3.1, [], { nav: { label: "Schlafen · Tag beenden", sleep: true } });
     r.point("kueche", `Küche · ${p.vorrat} Mahlzeiten im Vorrat`, "Kochen oder bestellen", r.w / 2 - 1.6, -r.d / 2 + 1.6, [A("essen", "kochen"), A("essen", "liefer")], { nav: { label: "Essen und Vorrat", tab: "leben", sub: "essen" } });
     r.point("laptop", "Laptop", "E-Mails, Online-Banking, Jobcenter-Portal, Klipp Studio", -r.w / 2 + 2.4, 0.8, [A("bewerbung"), A("social_post", "sachlich"), A("lotto")], { nav: { label: "Laptop öffnen", laptop: true } });
@@ -797,7 +893,8 @@ export function buildInterior(id, ctx) {
   // Wandfarbe: alte Tapete → gewählte Farbe, je nach Fortschritt beim Streichen
   const renoWall = reno ? "#" + new Color("#9c9284").lerp(new Color(WALL_COLORS[reno.farbe]?.[1] || "#efe3cc"), hid === "eigenheim" ? 1 : Math.min(1, (reno.waende || 0) / 100)).getHexString() : null;
   const walls = { bundestag: "#e9e6de", kneipe: "#c9a77c", home: hid === "notunterkunft" ? "#d7d8d2" : renoWall && (hid === "sanierung" || hid === "eigenheim") ? renoWall : "#efe8dc", praesidialamt: "#f2ecdf", rathaus: "#efe6d3" };
-  const r = new Room({ detail: ctx.detail !== false, w, d, h: id === "bundestag" ? 5 : 3.6, floorTex: floors[id] || woodFloorTexture([w / 3, d / 3]), wall: walls[id] || "#ebe7de", shadows });
+  const curtains = id === "home" && hid !== "notunterkunft" ? (["penthouse", "villa"].includes(hid) ? "#c8b89a" : "#8f6f62") : id === "kneipe" ? "#6b2f2f" : null;
+  const r = new Room({ detail: ctx.detail !== false, w, d, h: id === "bundestag" ? 5 : 3.6, floorTex: floors[id] || woodFloorTexture([w / 3, d / 3]), wall: walls[id] || "#ebe7de", shadows, curtains });
   const helpers = {
     ...ctx,
     waiting: ctx.g.bots.filter((b) => b.rank <= 1 && ["eingereicht", "pruefung", "nachforderung"].includes(b.bg.status)).concat(ctx.g.bots.filter((b) => b.rank === 0)).filter((b, i, a) => a.indexOf(b) === i),

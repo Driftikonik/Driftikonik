@@ -1411,6 +1411,7 @@ export class CityWorld {
   // Innenraum nach Tageszeit: Fensterglas Himmel/Nacht, Raumlicht nachts wärmer (Lampen)
   roomDaylight(night) {
     if (this.room?.winMat) this.room.winMat.color.lerpColors(cWinDay, cWinNight, night);
+    for (const m of this.room?.lampMats || []) m.emissiveIntensity = 0.15 + night * 1.6;
     if (this.iHemi) this.iHemi.color.lerpColors(cRoomDay, cRoomNight, night);
     if (this.iKey) this.iKey.color.lerpColors(cKeyDay, cKeyNight, night);
   }
