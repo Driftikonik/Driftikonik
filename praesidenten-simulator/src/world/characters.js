@@ -222,10 +222,11 @@ function shapes(lod) {
     fore: limb(0.046, 0.049, 0.034, 0.25, R, ring),
     // Becken, Rumpf (Taille, Brust, Schultern), Hals
     pelvis: lathe([[0, 0.84], [0.12, 0.845], [0.152, 0.87], [0.162, 0.93], [0.158, 0.99], [0.152, 1.02], [0, 1.03]], R),
-    torso: lathe([[0, 0.98], [0.158, 0.985], [0.152, 1.06], [0.158, 1.14], [0.178, 1.24], [0.196, 1.33], [0.2, 1.4], [0.19, 1.45], [0.15, 1.5], [0.085, 1.535], [0, 1.545]], R),
-    jacket: lathe([[0, 0.9], [0.17, 0.905], [0.168, 0.98], [0.164, 1.07], [0.17, 1.15], [0.188, 1.24], [0.205, 1.33], [0.21, 1.4], [0.2, 1.46], [0.16, 1.51], [0.09, 1.545], [0, 1.555]], R),
+    torso: lathe([[0, 0.98], [0.158, 0.985], [0.152, 1.06], [0.158, 1.14], [0.178, 1.24], [0.196, 1.33], [0.2, 1.4], [0.195, 1.44], [0.17, 1.47], [0.125, 1.495], [0.08, 1.522], [0, 1.535]], R),
+    jacket: lathe([[0, 0.9], [0.17, 0.905], [0.168, 0.98], [0.164, 1.07], [0.17, 1.15], [0.188, 1.24], [0.205, 1.33], [0.21, 1.4], [0.205, 1.445], [0.178, 1.478], [0.13, 1.505], [0.085, 1.535], [0, 1.548]], R),
     vest: lathe([[0, 1.0], [0.168, 1.005], [0.165, 1.12], [0.19, 1.25], [0.208, 1.35], [0.21, 1.42], [0, 1.43]], R),
-    neck: lathe([[0, 1.5], [0.05, 1.5], [0.046, 1.56], [0.047, 1.62], [0, 1.63]], Math.max(8, R - 4)),
+    // Hals mit breiterem Ansatz (Kopfnicker- und Trapezmuskel), oben etwas schmaler
+    neck: lathe([[0, 1.49], [0.068, 1.49], [0.06, 1.52], [0.055, 1.56], [0.053, 1.62], [0, 1.63]], Math.max(8, R - 4)),
     deltoid: new SphereGeometry(0.054, R, lo ? 4 : Math.max(6, R >> 1)),
     head: new SphereGeometry(0.112, lod === "hi" ? 32 : lod === "mid" ? 22 : 11, lod === "hi" ? 24 : lod === "mid" ? 16 : 8),
     ear: new SphereGeometry(0.028, lo ? 5 : 8, lo ? 4 : 6),
@@ -409,9 +410,10 @@ export function makeHumanoid({ id, name, look, rank = 0, accent = "#e7c463", tag
   add(W.suit ? S.jacket : S.torso, top, BONE.chest, { scale: female ? [0.93, 1, 0.66] : [1, 1, 0.64], cloth: 1, tint: clothTint, blend: (vx, vy) => [BONE.body, ramp(1.1 - vy, 0, 0.12) * 0.7] });
   // Frauen: Brust unter der Kleidung
   if (female && age >= 13) for (const sd of [-1, 1]) add(S.bust, top, BONE.chest, { pos: [sd * 0.058, 1.3, 0.088], scale: [1, 0.85, 0.58], cloth: 0.6 });
-  add(S.neck, L.skin, BONE.head, { blend: (vx, vy) => [BONE.chest, ramp(1.55 - vy, 0, 0.05)] });
+  add(S.neck, L.skin, BONE.head, { scale: female || age < 13 ? [0.86, 1, 0.84] : [1, 1, 0.92], blend: (vx, vy) => [BONE.chest, ramp(1.55 - vy, 0, 0.05)] });
   // Schulterschräge (Trapezmuskel) vom Hals zum Arm – keine Kugelschultern
-  for (const side of [-1, 1]) add(S.trap, sleeve, BONE.chest, { pos: [side * 0.122, 1.49, -0.008], rot: [0, 0, side * (Math.PI / 2 - 0.36)], scale: [0.86, 1, 1.08], cloth: 0.8, blend: () => [side < 0 ? BONE.armL : BONE.armR, 0.25] });
+  // flach und tief angesetzt, damit kein Wulst über der Schulter entsteht (Daunenjacken-Effekt)
+  for (const side of [-1, 1]) add(S.trap, sleeve, BONE.chest, { pos: [side * 0.118, 1.472, -0.012], rot: [0, 0, side * (Math.PI / 2 - 0.3)], scale: [0.6, 1, 1.0], cloth: 0.8, blend: () => [side < 0 ? BONE.armL : BONE.armR, 0.25] });
   // Schultern rund (Deltamuskel unter dem Stoff)
   for (const side of [-1, 1]) add(S.deltoid, sleeve, side < 0 ? BONE.armL : BONE.armR, { pos: [side * (armX - 0.032), SHOULDER_Y - 0.03, 0], scale: [0.8, 0.58, 0.94], cloth: 0.9, blend: () => [BONE.chest, 0.45] });
 
@@ -466,12 +468,13 @@ export function makeHumanoid({ id, name, look, rank = 0, accent = "#e7c463", tag
     add(S.ear, L.skin, hb, { pos: [HC[0] + sd * 0.094, HC[1] - 0.004, HC[2] - 0.006], scale: [0.38, 1, 0.75], rot: [0, sd * 0.25, 0] });
     if (lod !== "lo") {
       add(S.eye, "#e4ddd4", hb, { pos: [sd * 0.0365, HC[1] + 0.0135, HC[2] + 0.0845], scale: [1.12, 0.66, 0.7] });
-      add(S.iris, eyeC, hb, { pos: [sd * 0.0365, HC[1] + 0.0128, HC[2] + 0.0928], scale: [1.06, 1.06, 0.42] });
+      add(S.iris, eyeC, hb, { pos: [sd * 0.0365, HC[1] + 0.0128, HC[2] + 0.0928], scale: [0.98, 0.98, 0.42] });
       add(S.pupil, "#0a0806", hb, { pos: [sd * 0.0365, HC[1] + 0.0128, HC[2] + 0.0962], scale: [1, 1, 0.4] });
-      add(S.lid, new Color(L.skin).multiplyScalar(0.93).getStyle(), hb, { pos: [sd * 0.0365, HC[1] + 0.0172, HC[2] + 0.0832], rot: [0.38, 0, 0], scale: [1.2, 0.95, 0.86] });
+      // Oberlid deckt nur den oberen Irisrand ab (wacher Blick statt Schlafzimmerblick)
+      add(S.lid, new Color(L.skin).multiplyScalar(0.93).getStyle(), hb, { pos: [sd * 0.0365, HC[1] + 0.0184, HC[2] + 0.0832], rot: [0.3, 0, 0], scale: [1.2, 0.95, 0.86] });
       // Wimpernlinie (bei Frauen kräftiger) und weiches Unterlid
-      add(S.brow, female ? "#1b1410" : "#3a2c24", hb, { pos: [sd * 0.0365, HC[1] + 0.0225, HC[2] + 0.0935], rot: [0, 0, Math.PI / 2 - sd * 0.05], scale: [female ? 0.7 : 0.45, 1.0, 0.4] });
-      add(S.brow, new Color(L.skin).multiplyScalar(0.9).getStyle(), hb, { pos: [sd * 0.0365, HC[1] + 0.0052, HC[2] + 0.0925], rot: [0, 0, Math.PI / 2], scale: [0.6, 0.85, 0.4] });
+      add(S.brow, female ? "#1b1410" : "#3a2c24", hb, { pos: [sd * 0.0365, HC[1] + 0.0236, HC[2] + 0.0932], rot: [0, 0, Math.PI / 2 - sd * 0.05], scale: [female ? 0.6 : 0.36, 1.0, 0.4] });
+      add(S.brow, new Color(L.skin).multiplyScalar(0.9).getStyle(), hb, { pos: [sd * 0.0365, HC[1] + 0.0024, HC[2] + 0.0918], rot: [0, 0, Math.PI / 2], scale: [0.42, 0.85, 0.38] });
       // Glanzpunkt im Auge (lebendiger Blick)
       add(S.pupil, "#ffffff", hb, { pos: [sd * 0.0365 - 0.003, HC[1] + 0.0155, HC[2] + 0.0976], scale: [0.36, 0.36, 0.3] });
       // geschwungene Augenbraue: inneres und äußeres Stück
@@ -498,10 +501,10 @@ export function makeHumanoid({ id, name, look, rank = 0, accent = "#e7c463", tag
       },
     });
   }
-  add(S.noseTip, L.skin, hb, { pos: [0, HC[1] - 0.027, HC[2] + 0.0965], scale: [0.86, 0.72, 0.7] });
+  add(S.noseTip, L.skin, hb, { pos: [0, HC[1] - 0.027, HC[2] + 0.0958], scale: [0.72, 0.64, 0.68] });
   if (lod !== "lo") {
     for (const sd of [-1, 1]) {
-      add(S.noseTip, new Color(L.skin).multiplyScalar(0.96).getStyle(), hb, { pos: [sd * 0.0105, HC[1] - 0.0305, HC[2] + 0.0905], scale: [0.55, 0.5, 0.55] });
+      add(S.noseTip, new Color(L.skin).multiplyScalar(0.96).getStyle(), hb, { pos: [sd * 0.0098, HC[1] - 0.0302, HC[2] + 0.0895], scale: [0.46, 0.44, 0.5] });
       add(S.pupil, new Color(L.skin).multiplyScalar(0.62).getStyle(), hb, { pos: [sd * 0.0058, HC[1] - 0.0345, HC[2] + 0.0945], scale: [0.55, 0.32, 0.45] });
     }
 
@@ -530,7 +533,12 @@ export function makeHumanoid({ id, name, look, rank = 0, accent = "#e7c463", tag
   }
   if (style === 2) add(S.hairLong, L.hair, hb, { pos: [hp[0], hp[1] - 0.02, hp[2] - 0.035], scale: [0.95, 1.05, 0.75], cloth: -1, tint: hairTint, blend: (vx, vy) => [BONE.chest, ramp(NECK_Y - vy, 0, 0.08) * 0.6] });
   if (style === 3) add(S.bun, L.hair, hb, { pos: [hp[0], hp[1] + 0.06, hp[2] - 0.1], cloth: -1 });
-  if (beard) add(S.beard, L.hair, hb, { pos: [HC[0], HC[1] + 0.002, HC[2] + 0.006], scale: [0.84, 1.08, 0.99], cloth: -1 });
+  // Bart mit Mundöffnung: um die Lippen tritt der Bart zurück (Schnurrbart darüber bleibt)
+  const mouthGap = (v) => {
+    const q = (v.x / 0.03) ** 2 + ((v.y + 0.057) / 0.0135) ** 2;
+    if (q < 1 && v.z > 0) v.multiplyScalar(1 - 0.26 * (1 - q) ** 0.5);
+  };
+  if (beard) add(S.beard, L.hair, hb, { pos: [HC[0], HC[1] + 0.002, HC[2] + 0.006], scale: [0.84, 1.08, 0.99], cloth: -1, shape: mouthGap });
 
   // ---------- Kleidung je Rang ----------
   const chestZ = 0.128;
