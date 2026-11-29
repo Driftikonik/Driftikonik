@@ -421,9 +421,12 @@ export class City {
     if (signText && (b.id === "vhs" || b.id === "partei") && !homeStyle) {
       // Edelstahl-Lettern direkt auf der Fassade statt Leuchtkasten
       const sw = Math.min(w - 4, 7.4), sh = 0.95, y = Math.min(h - 1.4, 5.3);
-      const back = new Mesh(new BoxGeometry(sw + 0.5, sh + 0.3, 0.05), lam(b.id === "partei" ? "#2c3a5e" : "#e8e4f2", { roughness: 0.7 }));
+      // Schule: helle Tafel nachts hinterleuchtet (dunkle Schrift bleibt lesbar)
+      const backMat = b.id === "partei" ? lam("#2c3a5e", { roughness: 0.7 }) : lam("#e8e4f2", { roughness: 0.7, emissive: "#fff4dc", emissiveIntensity: 0 });
+      if (b.id !== "partei") this.nightMats.push(backMat);
+      const back = new Mesh(new BoxGeometry(sw + 0.5, sh + 0.3, 0.05), backMat);
       back.position.set(0, y, f * (d / 2 + 0.03));
-      const let_ = new Mesh(new PlaneGeometry(sw, sh), this.letters(signText, sw, sh, b.id === "partei" ? { fg: "#ffffff", shadow: "rgba(0,0,0,0.6)" } : { fg: "#3d3a52", shadow: "rgba(255,255,255,0.4)", glow: "#fff4dc" }));
+      const let_ = new Mesh(new PlaneGeometry(sw, sh), this.letters(signText, sw, sh, b.id === "partei" ? { fg: "#ffffff", shadow: "rgba(0,0,0,0.6)" } : { fg: "#3d3a52", shadow: "rgba(255,255,255,0.4)", glow: "#000000" }));
       let_.position.set(0, y, f * (d / 2 + 0.06));
       let_.rotation.y = f > 0 ? 0 : Math.PI;
       grp.add(back, let_);
@@ -715,6 +718,7 @@ export class City {
     if (b.id === "rathaus" || b.id === "ministerien") this.flagPole(grp, -w / 2 + 1, h, "#e7c463");
     if (b.id === "kneipe") this.fachwerk(grp, { w, h, d, f });
     if (b.id === "kiosk") this.kioskFront(grp, { w, h, d, f });
+    if (b.id === "jobcenter") this.jobcenterFront(grp, { w, h, d, f });
     if (b.id === "partei") {
       // drei Fahnen vor dem Eingang, senkrechtes Banner an der Fassade
       this.groundFlag(grp, -w / 2 + 0.9, f * (d / 2 + 1.6), "#c8352b");
@@ -896,6 +900,59 @@ export class City {
       pg.rotation.set(f * -0.12, f > 0 ? 0 : Math.PI, 0);
       grp.add(pg);
     }
+  }
+  // Jobcenter: Öffnungszeiten-Tafel neben der Tür, Infostele mit Lageplan an der Fassade
+  jobcenterFront(grp, { w, h, d, f }) {
+    const z0 = f * (d / 2);
+    const steel = metal("#c9ced6", { roughness: 0.3, metalness: 0.85 });
+    // Öffnungszeiten neben der Tür
+    const c = document.createElement("canvas");
+    c.width = 192;
+    c.height = 256;
+    const x = c.getContext("2d");
+    x.fillStyle = "#f4f6f8";
+    x.fillRect(0, 0, 192, 256);
+    x.fillStyle = "#2c3e5a";
+    x.fillRect(0, 0, 192, 44);
+    x.fillStyle = "#ffffff";
+    x.font = "700 26px 'Barlow Condensed', 'Arial Narrow', Arial, sans-serif";
+    x.textAlign = "center";
+    x.fillText("ÖFFNUNGSZEITEN", 96, 31);
+    x.fillStyle = "#1d2330";
+    x.font = "22px 'Barlow Condensed', 'Arial Narrow', Arial, sans-serif";
+    ["Mo–Fr", "7:30 – 16:00 Uhr", "", "Termine nur mit", "Wartenummer"].forEach((t, i) => x.fillText(t, 96, 84 + i * 32));
+    const tex = new CanvasTexture(c);
+    tex.colorSpace = SRGBColorSpace;
+    const plate = new Mesh(new PlaneGeometry(0.48, 0.64), lam("#ffffff", { map: tex, roughness: 0.4 }));
+    plate.position.set(-1.75, 1.75, z0 + f * 0.03);
+    plate.rotation.y = f > 0 ? 0 : Math.PI;
+    grp.add(plate);
+    // Infostele mit Lageplan
+    const stele = new Mesh(new BoxGeometry(0.62, 1.8, 0.12), metal("#2c3e5a", { roughness: 0.45, metalness: 0.5 }));
+    stele.position.set(-w / 2 + 1.4, 0.9 + 0.12, z0 + f * 0.08);
+    stele.castShadow = this.q.shadows;
+    const mc = document.createElement("canvas");
+    mc.width = 128;
+    mc.height = 192;
+    const m = mc.getContext("2d");
+    m.fillStyle = "#e9eef2";
+    m.fillRect(0, 0, 128, 192);
+    m.fillStyle = "#c9d3db";
+    for (let i = 0; i < 6; i++) m.fillRect(10 + (i % 2) * 58, 40 + Math.floor(i / 2) * 46, 50, 36);
+    m.fillStyle = "#d0261d";
+    m.beginPath();
+    m.arc(64, 120, 8, 0, Math.PI * 2);
+    m.fill();
+    m.fillStyle = "#2c3e5a";
+    m.font = "700 18px 'Barlow Condensed', Arial, sans-serif";
+    m.textAlign = "center";
+    m.fillText("SIE SIND HIER", 64, 26);
+    const mt = new CanvasTexture(mc);
+    mt.colorSpace = SRGBColorSpace;
+    const map = new Mesh(new PlaneGeometry(0.5, 0.75), lam("#ffffff", { map: mt, roughness: 0.4 }));
+    map.position.set(-w / 2 + 1.4, 1.35, z0 + f * 0.145);
+    map.rotation.y = f > 0 ? 0 : Math.PI;
+    grp.add(stele, map);
   }
   floodlights(grp, { w, h, d, f }) {
     if (!this.washMat) this.washMat = new MeshBasicMaterial({ color: "#ffd9a0", map: washTexture(), transparent: true, opacity: 0, depthWrite: false, blending: AdditiveBlending, fog: false, side: DoubleSide });
