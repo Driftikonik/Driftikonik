@@ -35,7 +35,7 @@ export function roundRect(x, X, Y, w, h, r) {
   x.closePath();
 }
 
-export function textTexture(text, { w = 512, h = 128, bg = "#141c2b", fg = "#ffffff", size = 58, radius = 18, stroke = null, font = "Barlow Condensed" } = {}) {
+export function textTexture(text, { w = 512, h = 128, bg = "#141c2b", fg = "#ffffff", size = 58, radius = 18, stroke = null, font = "Barlow Condensed", shadow = null } = {}) {
   return make(w, h, (x) => {
     if (bg) {
       x.fillStyle = bg;
@@ -47,10 +47,16 @@ export function textTexture(text, { w = 512, h = 128, bg = "#141c2b", fg = "#fff
         x.stroke();
       }
     }
-    x.fillStyle = fg;
-    x.font = `700 ${size}px "${font}", "Arial Narrow", Arial, sans-serif`;
+    // eine Schriftliste („Georgia, serif“) wird unverändert übernommen
+    x.font = font.includes(",") ? `700 ${size}px ${font}` : `700 ${size}px "${font}", "Arial Narrow", Arial, sans-serif`;
     x.textAlign = "center";
     x.textBaseline = "middle";
+    if (shadow) {
+      // Schlagschatten: Lettern wirken aufgesetzt
+      x.fillStyle = shadow;
+      x.fillText(text, w / 2 + 3, h / 2 + 7, w - 28);
+    }
+    x.fillStyle = fg;
     x.fillText(text, w / 2, h / 2 + 3, w - 28);
   });
 }

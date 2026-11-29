@@ -18,6 +18,8 @@ import { buildStreetDetails, buildNeon } from "./details.js";
 import { WindowBatch, wallMaterial, placeWindows, gableRoof, gutters, parapet, shopWindow, shopGlow } from "./architecture.js";
 
 const lam = (c, x = {}) => surface(c, x);
+// Regierungsbauten: Goldschrift auf Naturstein statt Leuchtkasten
+const GOV = new Set(["bundestag", "praesidialamt", "rathaus", "ministerien"]);
 const darker = (c, k) => "#" + new Color(c).multiplyScalar(k).getHexString();
 
 // Ladenlokale mit Schaufenstern im Erdgeschoss
@@ -370,10 +372,13 @@ export class City {
       st.receiveShadow = cast;
       grp.add(st);
     }
-    const canopy = new Mesh(new BoxGeometry(3.8, 0.16, 1.6), metal(darker(roofC, 1.15), { roughness: 0.5, metalness: 0.5 }));
-    canopy.position.set(0, 3.45, f * (d / 2 + 0.75));
-    canopy.castShadow = cast;
-    grp.add(canopy);
+    // Vordach (das Rathaus bekommt stattdessen einen Säulenportikus, siehe extras)
+    if (b.id !== "rathaus" || homeStyle) {
+      const canopy = new Mesh(new BoxGeometry(3.8, 0.16, 1.6), metal(darker(roofC, 1.15), { roughness: 0.5, metalness: 0.5 }));
+      canopy.position.set(0, 3.45, f * (d / 2 + 0.75));
+      canopy.castShadow = cast;
+      grp.add(canopy);
+    }
     // Ladenlokale: vorgebaute, beleuchtete Schaufenster mit Regalen
     if (shop) {
       const sw = shopWindow(grp, { w, d, f }, b.id, cast);
@@ -394,7 +399,17 @@ export class City {
     }
     // Leuchtschild als 3D-Kasten (nachts beleuchtet)
     const signText = homeStyle?.sign ?? b.sign;
-    if (signText) {
+    const gov = !homeStyle && GOV.has(b.id);
+    if (signText && gov && b.id !== "rathaus") {
+      // Regierungsbau: vergoldete Antiqua-Lettern auf einer Natursteintafel statt Leuchtkasten
+      const sw = Math.min(w - 1.2, 8.5), sh = 1.0;
+      const plaque = new Mesh(new BoxGeometry(sw + 0.4, sh + 0.24, 0.12), lam("#ece4d2", { roughness: 0.75 }));
+      plaque.position.set(0, Math.min(h - 1.4, 5.3), f * (d / 2 + 0.07));
+      const letters = new Mesh(new PlaneGeometry(sw, sh), this.goldLetters(signText, sw, sh));
+      letters.position.set(0, plaque.position.y, f * (d / 2 + 0.135));
+      letters.rotation.y = f > 0 ? 0 : Math.PI;
+      grp.add(plaque, letters);
+    } else if (signText && !gov) {
       const sw = Math.min(w - 1.2, 9);
       // Läden (niedrige Häuser): schmaleres Schild über Schaufenstern und Vordach
       const sh = shop ? 1.0 : 1.4;
@@ -425,9 +440,47 @@ export class City {
     this.colliders.push(col);
     return { grp, col };
   }
+  // vergoldete Lettern (Antiqua mit Schlagschatten); nachts von Strahlern angeleuchtet
+  goldLetters(text, sw, sh) {
+    const th = Math.max(96, Math.round((1024 * sh) / sw));
+    const tex = textTexture(text, { w: 1024, h: th, size: Math.round(th * 0.66), bg: null, fg: "#e0bb62", shadow: "rgba(48,32,10,0.55)", font: "Georgia, 'Times New Roman', serif" });
+    const m = metal("#ffffff", { map: tex, transparent: true, alphaTest: 0.3, roughness: 0.32, metalness: 0.8, emissive: "#ffd48a", emissiveMap: tex, emissiveIntensity: 0, depthWrite: false });
+    this.nightMats.push(m);
+    return m;
+  }
   extras(b, grp, { w, h, d, f, color, roofC }) {
     const cast = this.q.shadows;
     if (b.id === "rathaus") {
+      // Säulenportikus über dem Eingang: zwei Säulen, Gebälk mit Goldschrift, Dreiecksgiebel
+      const stone = lam("#efe7d4", { roughness: 0.72 });
+      const pz = f * (d / 2 + 1.5), seg = this.q.name === "niedrig" ? 10 : 18;
+      for (const sx of [-1, 1]) {
+        const col = new Mesh(new CylinderGeometry(0.23, 0.27, 3.06, seg), stone);
+        col.position.set(sx * 2.0, 0.44 + 1.53, pz);
+        const foot = new Mesh(new BoxGeometry(0.68, 0.2, 0.68), stone);
+        foot.position.set(sx * 2.0, 0.54, pz);
+        const capital = new Mesh(new BoxGeometry(0.64, 0.16, 0.64), stone);
+        capital.position.set(sx * 2.0, 3.42, pz);
+        col.castShadow = foot.castShadow = capital.castShadow = cast;
+        grp.add(col, foot, capital);
+        // Säulen sind Hindernisse (die Tür in der Mitte bleibt frei)
+        const cx = b.x + sx * 2.0, cz = b.z + pz;
+        this.colliders.push({ id: "rathaus-saeule", h: 4, minX: cx - 0.34, maxX: cx + 0.34, minZ: cz - 0.34, maxZ: cz + 0.34 });
+      }
+      const beam = new Mesh(new BoxGeometry(5.0, 0.56, 2.05), stone);
+      beam.position.set(0, 3.78, f * (d / 2 + 1.0));
+      beam.castShadow = cast;
+      const ped = new Mesh(new CylinderGeometry(1, 1, 2.05, 3, 1), stone);
+      ped.rotation.x = -Math.PI / 2;
+      ped.scale.set(5.3 / 1.732, 1, 1.05 / 1.5); // Achse → Tiefe, lokales z → Höhe
+      ped.position.set(0, 4.06 + 0.35, f * (d / 2 + 1.0));
+      ped.castShadow = cast;
+      const ledge = new Mesh(new BoxGeometry(5.3, 0.1, 2.15), stone);
+      ledge.position.set(0, 4.1, f * (d / 2 + 1.0));
+      const letters = new Mesh(new PlaneGeometry(3.6, 0.42), this.goldLetters(b.sign || "RATHAUS", 3.6, 0.42));
+      letters.position.set(0, 3.78, f * (d / 2 + 2.04));
+      letters.rotation.y = f > 0 ? 0 : Math.PI;
+      grp.add(beam, ped, ledge, letters);
       const tower = new Mesh(new BoxGeometry(4, 10, 4), lam(color));
       tower.position.set(0, h + 5, 0);
       tower.castShadow = cast;
