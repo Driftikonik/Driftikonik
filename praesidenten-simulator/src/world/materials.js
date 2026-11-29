@@ -32,7 +32,9 @@ export function metal(color, extra = {}) {
 const PAINTS = new Set();
 export function paint(color, extra = {}) {
   if (!pbr()) return new MeshLambertMaterial({ color, ...lambertOnly(extra) });
-  const m = tier === "mittel" ? new MeshStandardMaterial({ color, roughness: 0.32, metalness: 0.55, ...extra }) : new MeshPhysicalMaterial({ color, roughness: 0.34, metalness: 0.55, clearcoat: 1.0, clearcoatRoughness: 0.06, ...extra });
+  // Mittel (ohne Klarlack-Schicht): weniger Metallanteil und glatter, damit die Spiegelung
+  // ungefärbt bleibt wie bei Klarlack – sonst verschluckt schwarzer Lack nachts jedes Licht
+  const m = tier === "mittel" ? new MeshStandardMaterial({ color, roughness: 0.24, metalness: 0.3, ...extra }) : new MeshPhysicalMaterial({ color, roughness: 0.34, metalness: 0.55, clearcoat: 1.0, clearcoatRoughness: 0.06, ...extra });
   PAINTS.add(m);
   m.addEventListener("dispose", () => PAINTS.delete(m));
   return m;

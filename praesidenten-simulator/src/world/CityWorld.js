@@ -1272,7 +1272,8 @@ export class CityWorld {
       this.scene.environment = this.envGen.update(this.sky, this.groundTint.copy(this.sky.groundLight).multiplyScalar(0.8));
     }
     this.scene.environmentIntensity = 0.18 + Math.min(1, res.sun / 2.2) * 0.42;
-    if (this.scene.environment) paintReflections(this.scene.environment, this.scene.environmentIntensity * (1 + res.night * 4));
+    // ohne Nachbearbeitung (mittel) fehlt die Belichtungsanpassung: Lack dort nachts stärker spiegeln lassen
+    if (this.scene.environment) paintReflections(this.scene.environment, this.scene.environmentIntensity * (1 + res.night * (this.q.post ? 4 : 9)));
     // Die Umgebungs-Map liefert schon indirektes Licht: Halbkugellicht etwas zurücknehmen
     if (this.envGen) this.hemi.intensity *= 0.62;
     // Nachts: etwas Mond-Aufhellung und Augen-Anpassung (Belichtung), damit Figuren lesbar bleiben
