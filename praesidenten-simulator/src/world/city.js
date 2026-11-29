@@ -9,6 +9,7 @@ import {
 } from "three";
 import { surface, metal, paint, glass } from "./materials.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { Reflector } from "three/addons/objects/Reflector.js";
 import * as L from "./layout.js";
 import { facade, textTexture, posterTexture, rng, hash, glowTexture, beamTexture } from "./textures.js";
 import { makeWaterMaterial, updateWater, makeWaterPBR, updateWaterPBR } from "./water.js";
@@ -783,8 +784,25 @@ export class City {
     // Wasser mit Wellen, Himmelsspiegelung, Sonnenglitzern und Ringen um die Enten
     // Hoch/Mittel: PBR-Wasser mit echter Umgebungsspiegelung, Niedrig: einfacher Shader
     this.waterPBR = this.q.name !== "niedrig";
-    this.waterMat = this.waterPBR ? makeWaterPBR(this.q.name === "hoch" ? 1 : 0) : makeWaterMaterial(0);
-    this.water = new Mesh(new CircleGeometry(L.LAKE.r, 64), this.waterMat);
+    const lakeGeo = new CircleGeometry(L.LAKE.r, 64);
+    // Hoch am Desktop: echte Spiegelung (Reflector, halbe Auflösung, einmal je Bild)
+    if (this.q.name === "hoch" && !this.q.touch) {
+      this.water = new Reflector(lakeGeo, { textureWidth: 640, textureHeight: 640, clipBias: 0.003, multisample: 0 });
+      const tm = this.water.material.uniforms.textureMatrix.value;
+      this.water.material.dispose();
+      this.waterMat = makeWaterPBR(1, { texture: this.water.getRenderTarget().texture, matrix: tm });
+      this.water.material = this.waterMat;
+      const once = this.water.onBeforeRender;
+      // nur im Hauptdurchgang spiegeln (nicht erneut im AO-Pass) und nur, wenn der See zu sehen ist
+      this.water.onBeforeRender = (r, sc, cam, ...rest) => {
+        if (this.reflFrame === this.frameNo) return;
+        this.reflFrame = this.frameNo;
+        once(r, sc, cam, ...rest);
+      };
+    } else {
+      this.waterMat = this.waterPBR ? makeWaterPBR(this.q.name === "hoch" ? 1 : 0) : makeWaterMaterial(0);
+      this.water = new Mesh(lakeGeo, this.waterMat);
+    }
     this.water.rotation.x = -Math.PI / 2;
     this.water.position.set(L.LAKE.x, 0.07, L.LAKE.z);
     this.add(this.water, { receive: true });
@@ -1290,6 +1308,7 @@ export class City {
     }
   }
   update(dt, t, night, sky) {
+    this.frameNo = (this.frameNo || 0) + 1; // für die Seespiegelung (einmal je Bild)
     this.applyWet(dt);
     if (this.tlLamps) this.updateLights(t);
     wind.value = t;

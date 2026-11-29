@@ -89,22 +89,39 @@ export function updateWater(mat, { t, sky, night, ducks }) {
 
 // PBR-Wasser (Hoch/Mittel): echte Umgebungs-Spiegelung, Sonnenreflex und Schatten,
 // Wellen-Normalen im Shader, flaches Ufer heller, Ringe um die Enten
-export function makeWaterPBR(quality = 1) {
+// refl (nur „hoch“ am Desktop): { texture, matrix } eines Reflector-Spiegelbilds – der See
+// spiegelt dann Ufer, Bäume und Häuser statt nur den dunstigen Himmel
+export function makeWaterPBR(quality = 1, refl = null) {
   const u = { time: { value: 0 }, night: { value: 0 }, center: { value: new Vector2(0, 63) }, radius: { value: 13 }, ducks: { value: [new Vector2(), new Vector2(), new Vector2(), new Vector2()] } };
+  if (refl) Object.assign(u, { tReflect: { value: refl.texture }, uReflMat: { value: refl.matrix } });
   const m = new MeshPhysicalMaterial({ color: "#1d4a5e", roughness: 0.04, metalness: 0, ior: 1.33, reflectivity: 0.6, envMapIntensity: 1.3 });
   m.userData.u = u;
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader
-      .replace("#include <common>", "#include <common>\nvarying vec3 vWPos;")
-      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;");
+      .replace("#include <common>", "#include <common>\nvarying vec3 vWPos;" + (refl ? "\nuniform mat4 uReflMat; varying vec4 vReflUv;" : ""))
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;" + (refl ? "\nvReflUv = uReflMat * vec4(transformed, 1.0);" : ""));
+    if (refl)
+      sh.fragmentShader = sh.fragmentShader
+        .replace("#include <common>", "#include <common>\nuniform sampler2D tReflect; varying vec4 vReflUv;")
+        .replace(
+          "#include <opaque_fragment>",
+          `// Spiegelbild, von den Wellen verzerrt, nach Fresnel eingemischt (flach: viel, steil: wenig)
+          vec2 ruv = vReflUv.xy / vReflUv.w + g * 0.22;
+          vec3 refl = texture2D(tReflect, ruv).rgb;
+          float cosT = clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
+          float fres = clamp(0.06 + 0.94 * pow(1.0 - cosT, 4.0), 0.0, 1.0);
+          outgoingLight = mix(outgoingLight, refl * vec3(0.86, 0.93, 0.95), fres * 0.92);
+          #include <opaque_fragment>`
+        );
     sh.fragmentShader = sh.fragmentShader
       .replace("#include <common>", `#include <common>
         varying vec3 vWPos; uniform float time; uniform float night; uniform vec2 center; uniform float radius; uniform vec2 ducks[4];
         vec2 wave(vec2 p, vec2 d, float f, float sp, float a) { float ph = dot(p, d) * f + time * sp; return d * cos(ph) * a * f; }`)
       .replace("#include <color_fragment>", `#include <color_fragment>
         float dEdge = length(vWPos.xz - center) / radius;
-        diffuseColor.rgb = mix(vec3(0.05, 0.16, 0.22), vec3(0.2, 0.42, 0.44), smoothstep(0.6, 1.0, dEdge));
+        // Wasser streut kaum Licht zurück: tief fast schwarz-grün, am flachen Ufer etwas Sandton
+        diffuseColor.rgb = mix(vec3(0.012, 0.04, 0.05), vec3(0.09, 0.14, 0.12), smoothstep(0.72, 1.0, dEdge));
         diffuseColor.rgb *= mix(1.0, 0.3, night);`)
       .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
         vec2 p = vWPos.xz;
@@ -114,7 +131,7 @@ export function makeWaterPBR(quality = 1) {
         vec3 wn = normalize(vec3(-g.x, 1.0, -g.y));
         normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz);`);
   };
-  m.customProgramCacheKey = () => "wasser" + quality;
+  m.customProgramCacheKey = () => "wasser" + quality + (refl ? "-spiegel" : "");
   return m;
 }
 export function updateWaterPBR(mat, { t, ducks, night = 0 }) {

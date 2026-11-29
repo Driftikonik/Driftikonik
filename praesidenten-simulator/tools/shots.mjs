@@ -62,6 +62,8 @@ const views = [
   { n: "laden", x: 58, z: 0.5, ry: 0, yaw: Math.PI, pitch: 0.2, dist: 10 },
   // Nahaufnahme der rechten Hand der Spielfigur (Kamera relativ zur Figur)
   { n: "hand", x: -46, z: 34.6, ry: Math.PI * 0.85, yaw: Math.PI * 0.85, pitch: 0.12, dist: 2.6, playerCam: [0.9, 0.75, 1.0, 0.85] },
+  // Seeufer in Augenhöhe (Wasser, Schilf, Enten)
+  { n: "ufer", x: 4, z: 46, ry: 0, yaw: Math.PI, pitch: 0.2, dist: 6, cam: { pos: [7, 1.7, 48.5], at: [-1, 0.2, 60] } },
   // Wohnhaus (Satteldach, Balkone) und Gasthaus schräg von vorn
   { n: "haus", x: -18, z: 37, ry: Math.PI, yaw: 0, pitch: 0.2, dist: 6, cam: { pos: [-8, 7, 45], at: [-18, 7, 29] } },
   { n: "kneipe", x: 58, z: -4, ry: Math.PI, yaw: 0, pitch: 0.2, dist: 6, cam: { pos: [65, 3.2, 0], at: [58, 4, -11] } },
