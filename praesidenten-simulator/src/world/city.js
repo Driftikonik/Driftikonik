@@ -5,7 +5,7 @@
 import {
   Group, Mesh, BoxGeometry, CylinderGeometry, SphereGeometry, PlaneGeometry, CircleGeometry, RingGeometry, IcosahedronGeometry, ConeGeometry,
   CapsuleGeometry, TubeGeometry, QuadraticBezierCurve3, Vector3, TorusGeometry,
-  MeshLambertMaterial, MeshBasicMaterial, InstancedMesh, Object3D, Color, DoubleSide, AdditiveBlending,
+  MeshLambertMaterial, MeshBasicMaterial, InstancedMesh, Object3D, Color, DoubleSide, AdditiveBlending, CanvasTexture, SRGBColorSpace,
 } from "three";
 import { surface, metal, paint, glass } from "./materials.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -418,7 +418,24 @@ export class City {
     const signText = homeStyle?.sign ?? b.sign;
     const gov = !homeStyle && GOV.has(b.id);
     // Bauten mit Säulenhalle tragen die Inschrift im Gebälk (siehe extras)
-    if (signText && b.id === "kneipe" && !homeStyle) {
+    if (signText && b.id === "kiosk" && !homeStyle) {
+      // Kiosk: Leuchtbuchstaben-Kasten auf dem Dach statt Schild vor der Tür
+      const sw = w * 0.78, sh = 0.62;
+      const tex = textTexture(signText, { w: 512, h: Math.round((512 * sh) / sw), size: 46, radius: 8, bg: "#1f4f9c" });
+      const face = lam("#ffffff", { map: tex, emissive: "#ffffff", emissiveMap: tex, emissiveIntensity: 0.15, roughness: 0.35 });
+      this.nightMats.push(face);
+      const edge = metal("#20242a", { roughness: 0.4 });
+      const sign = new Mesh(new BoxGeometry(sw, sh, 0.18), [edge, edge, edge, edge, f > 0 ? face : edge, f > 0 ? edge : face]);
+      // auf der Attika (Oberkante ca. 0,9 m über dem Dach) an der Vorderkante, mit zwei Haltern
+      const top = h + 0.27 + 0.63;
+      sign.position.set(0, top + 0.14 + sh / 2, f * (d / 2 - 0.02));
+      for (const sx of [-sw / 3, sw / 3]) {
+        const post = new Mesh(new BoxGeometry(0.06, 0.16, 0.06), edge);
+        post.position.set(sx, top + 0.07, f * (d / 2 - 0.02));
+        grp.add(post);
+      }
+      grp.add(sign);
+    } else if (signText && b.id === "kneipe" && !homeStyle) {
       // Wirtshausschild: dunkles Holzbrett mit vergoldeter Schrift über der Gaststube
       const board = new Mesh(new BoxGeometry(4.4, 0.72, 0.08), lam("#3a2616", { roughness: 0.75 }));
       board.position.set(0, 3.86, f * (d / 2 + 0.1));
@@ -573,6 +590,7 @@ export class City {
     }
     if (b.id === "rathaus" || b.id === "ministerien") this.flagPole(grp, -w / 2 + 1, h, "#e7c463");
     if (b.id === "kneipe") this.fachwerk(grp, { w, h, d, f });
+    if (b.id === "kiosk") this.kioskFront(grp, { w, h, d, f });
     // Regierungsbauten werden nachts angestrahlt: Bodenstrahler mit warmem Lichtkegel auf der Fassade
     if (GOV.has(b.id) && this.q.name !== "niedrig") this.floodlights(grp, { w, h, d, f });
     if (b.id === "markt" || b.id === "getraenke") {
@@ -642,6 +660,61 @@ export class City {
     m.castShadow = this.q.shadows;
     m.receiveShadow = this.q.shadows;
     grp.add(m);
+  }
+  // Büdchen: Verkaufsfenster mit Theke und Markise, Zeitungsständer, Eis-Aufsteller
+  kioskFront(grp, { w, h, d, f }) {
+    const z0 = f * (d / 2);
+    const hx = w / 2 - 0.95;
+    // erleuchtetes Verkaufsfenster mit Auslage dahinter
+    const back = new Mesh(new PlaneGeometry(1.3, 0.95), lam("#f6e7c4", { emissive: "#ffd08a", emissiveIntensity: 0 }));
+    this.nightMats.push(back.material);
+    back.position.set(hx, 1.55, z0 + f * 0.012);
+    back.rotation.y = f > 0 ? 0 : Math.PI;
+    const R = rng(77);
+    const goods = [];
+    const pal = ["#c0392b", "#f1c40f", "#27ae60", "#2980b9", "#e67e22", "#8e44ad", "#ecf0f1"];
+    for (let row = 0; row < 2; row++)
+      for (let i = 0; i < 7; i++) {
+        const g = new BoxGeometry(0.12, 0.16 + R() * 0.06, 0.04).translate(hx - 0.55 + i * 0.18, 1.3 + row * 0.38, z0 + f * 0.03);
+        goods.push(g);
+      }
+    const gm = new Mesh(mergeGeometries(goods), lam(pal[Math.floor(R() * pal.length)], { roughness: 0.6 }));
+    const frame = new Mesh(mergeGeometries([new BoxGeometry(1.46, 0.08, 0.1).translate(hx, 2.06, z0 + f * 0.05), new BoxGeometry(0.08, 1.05, 0.1).translate(hx - 0.69, 1.55, z0 + f * 0.05), new BoxGeometry(0.08, 1.05, 0.1).translate(hx + 0.69, 1.55, z0 + f * 0.05)]), metal("#2b3038", { roughness: 0.45, metalness: 0.7 }));
+    const counter = new Mesh(new BoxGeometry(1.5, 0.06, 0.42), lam("#8a6040", { roughness: 0.6 }));
+    counter.position.set(hx, 1.04, z0 + f * 0.2);
+    counter.castShadow = this.q.shadows;
+    // gestreifte Markise über dem Fenster (rot-weiß), schräg nach vorn
+    if (!this.awningMat) {
+      const c = document.createElement("canvas");
+      c.width = 64;
+      c.height = 8;
+      const x = c.getContext("2d");
+      for (let i = 0; i < 8; i++) {
+        x.fillStyle = i % 2 ? "#f4f1ea" : "#c8352b";
+        x.fillRect(i * 8, 0, 8, 8);
+      }
+      const t = new CanvasTexture(c);
+      t.colorSpace = SRGBColorSpace;
+      this.awningMat = lam("#ffffff", { map: t, side: DoubleSide, roughness: 0.8 });
+    }
+    const aw = new Mesh(new PlaneGeometry(1.7, 0.75), this.awningMat);
+    aw.position.set(hx, 2.32, z0 + f * 0.33);
+    aw.rotation.set(f * -1.05, f > 0 ? 0 : Math.PI, 0);
+    aw.castShadow = this.q.shadows;
+    grp.add(back, gm, frame, counter, aw);
+    // Zeitungsständer auf der anderen Seite
+    const rx = -(w / 2 - 0.85);
+    const rack = new Mesh(new BoxGeometry(0.9, 1.1, 0.32), metal("#3a3f47", { roughness: 0.5, metalness: 0.5 }));
+    rack.position.set(rx, 0.55 + 0.12, z0 + f * 0.3);
+    rack.rotation.x = f * -0.12;
+    rack.castShadow = this.q.shadows;
+    grp.add(rack);
+    for (let i = 0; i < 3; i++) {
+      const pg = new Mesh(new PlaneGeometry(0.24, 0.32), lam("#ffffff", { map: textTexture(["BOTE", "BILD", "SPORT"][i], { w: 96, h: 128, size: 22, bg: ["#f4f1e8", "#d0261d", "#1f4f9c"][i], fg: i ? "#ffffff" : "#111111", radius: 0 }), roughness: 0.8 }));
+      pg.position.set(rx - 0.28 + i * 0.28, 0.95, z0 + f * 0.475);
+      pg.rotation.set(f * -0.12, f > 0 ? 0 : Math.PI, 0);
+      grp.add(pg);
+    }
   }
   floodlights(grp, { w, h, d, f }) {
     if (!this.washMat) this.washMat = new MeshBasicMaterial({ color: "#ffd9a0", map: washTexture(), transparent: true, opacity: 0, depthWrite: false, blending: AdditiveBlending, fog: false, side: DoubleSide });

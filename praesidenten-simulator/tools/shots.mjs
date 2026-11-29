@@ -67,6 +67,8 @@ const views = [
   // Wohnhaus (Satteldach, Balkone) und Gasthaus schräg von vorn
   { n: "haus", x: -18, z: 37, ry: Math.PI, yaw: 0, pitch: 0.2, dist: 6, cam: { pos: [-8, 7, 45], at: [-18, 7, 29] } },
   { n: "kneipe", x: 58, z: -4, ry: Math.PI, yaw: 0, pitch: 0.2, dist: 6, cam: { pos: [65, 3.2, 0], at: [58, 4, -11] } },
+  // Kiosk am Park mit Dachschild und Verkaufsfenster
+  { n: "kiosk", x: 22, z: 44, ry: Math.PI, yaw: 0, pitch: 0.2, dist: 6, cam: { pos: [25.5, 2.6, 43.2], at: [21.5, 2.6, 48.5] } },
   // moderne Glasbauten
   { n: "jobcenter", x: -18, z: 3, ry: 0, yaw: Math.PI, pitch: 0.2, dist: 6, cam: { pos: [-8, 3.2, -1], at: [-18, 4.5, 11] } },
   { n: "autohaus", x: 58, z: 49, ry: 0, yaw: Math.PI, pitch: 0.2, dist: 6, cam: { pos: [68, 3.2, 45], at: [58, 3.5, 57] } },
