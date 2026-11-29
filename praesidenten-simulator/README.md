@@ -59,6 +59,14 @@ Der Spielstand wird automatisch im Gerät gespeichert (localStorage).
 | **Pausemenü** | Fortsetzen, Handy, Speichern, Einstellungen, Steuerung, Info & Credits, Admin-Konsole, Hauptmenü. |
 | **Szenen** | Ladebildschirm mit Tipps, Kapitel-Einblendung, Beförderungsszene mit deiner 3D-Figur im neuen Outfit. |
 
+### Neu in Version 1.7.1 – Läden und Stadt aufgehübscht
+
+- **Discounter und Getränkemarkt:** echte Ladenregale mit Böden, Preisleisten und gemischter Ware; Kasse mit Förderband, Warentrenner und Kartenterminal; Obstkisten an der Tafel; Pfandautomat mit Flascheneinwurf.
+- **Kiosk am Park:** Leuchtschild auf dem Dach, Verkaufsfenster mit Markise, Zeitungsständer – die Tür ist frei.
+- **Ärztehaus:** Leuchtkasten mit grünem Kreuz, Messing-Praxisschilder.
+- **Regierungsbauten:** nachts von Bodenstrahlern angestrahlt.
+- **Figuren:** lockere Armbewegung im Stand.
+
 ### Neu in Version 1.7.0 – Selbst hingehen statt alles am Handy
 
 - **Wocheneinkauf im Laden:** Im Discounter an den Regalen (Frisches, Snacks & Getränke, Haushalt & Zeitschriften) Ware in den Einkaufswagen legen und vorn an der Kasse bezahlen. Die Figur schiebt einen echten 3D-Einkaufswagen mit der Ware. Wer den Laden mit vollem Wagen verlässt, stellt ihn ab.
