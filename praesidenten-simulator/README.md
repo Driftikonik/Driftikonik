@@ -59,6 +59,14 @@ Der Spielstand wird automatisch im Gerät gespeichert (localStorage).
 | **Pausemenü** | Fortsetzen, Handy, Speichern, Einstellungen, Steuerung, Info & Credits, Admin-Konsole, Hauptmenü. |
 | **Szenen** | Ladebildschirm mit Tipps, Kapitel-Einblendung, Beförderungsszene mit deiner 3D-Figur im neuen Outfit. |
 
+### Neu in Version 1.6.1 – Grafik-Politur
+
+- **Autos:** moderne Karosserie (runde Nase und Heck, gewölbte Haube und Dach, eingezogene Kabine), sichtbare LED-Scheinwerfer mit Tagfahrlicht, Grill mit Chromrahmen, Kennzeichen, Rücklichtleiste, Türfugen, Chrom-Fensterleiste; schwarze Wagen spiegeln nachts und bleiben lesbar.
+- **Straßen:** offene Kreuzungen mit sichtbaren Zebrastreifen, Bordsteine an allen Straßen, Reifenspuren, Ölstreifen und Flickstellen im Asphalt; moderne LED-Laternen mit geschwungenem Ausleger.
+- **Regierungsviertel:** Rathaus mit Säulenportikus, Giebel und vergoldeter Inschrift; Bundestag und Präsidialamt mit Inschrift im Gebälk, Säulen mit Basis und Kapitell.
+- **Figuren:** natürliche Schulterlinie, kräftigerer Hals, wacher Blick, Bart mit sichtbarem Mund.
+- **Innenräume:** Fenster mit Ausblick (nachts dunkel), Raumlicht nach Tageszeit, kein milchiger Schleier mehr; Wohnungen mit Vorhängen, Bildern, Pflanzen, Teppich und Stehlampe; Etagenbetten mit Gestell.
+
 ### Neu in Version 1.6
 
 - **Nie mehr feststecken:** Startpunkt in Zimmern immer frei, schlankere Figur (Radius 0,35), Sicherheitsnetz gegen Hängenbleiben, Joystick wird beim Raumwechsel zurückgesetzt; Kletter-Parcours mit leuchtendem Zielkreis im Kinderzimmer.
