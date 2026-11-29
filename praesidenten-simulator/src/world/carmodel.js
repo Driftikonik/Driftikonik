@@ -232,17 +232,7 @@ export function carParts(style = "sedan", lod = "hi") {
   if (lod !== "lo") {
     const front = L2 - d.hood, back = -L2 + d.trunk;
     for (const sx of [-1, 1]) {
-      // A-Säule (schräg), B-Säule, C-Säule
-      const a = pillar(Math.hypot(d.ws, d.roofH - d.belt) + 0.04, 0.035, 0.045);
-      a.rotateX(-Math.atan2(d.ws, d.roofH - d.belt));
-      a.translate(sx * (cabW / 2 - 0.01), (d.belt + d.roofH) / 2, front - d.ws / 2);
-      const bz = (front - d.ws + back + d.rear) / 2 + 0.05;
-      const bp = pillar(d.roofH - d.belt, 0.03, 0.055);
-      bp.translate(sx * (cabW / 2 + 0.005), (d.belt + d.roofH) / 2, bz);
-      const c = pillar(Math.hypot(d.rear, d.roofH - d.belt) + 0.04, 0.035, d.hatch ? 0.09 : 0.06);
-      c.rotateX(Math.atan2(d.rear, d.roofH - d.belt));
-      c.translate(sx * (cabW / 2 - 0.01), (d.belt + d.roofH) / 2, back + d.rear / 2);
-      pillars.push(a, bp, c);
+      // (A-, B-, C-Säulen als flacher Fensterrahmen, siehe frames unten – keine abstehenden Stäbe)
       // Spiegel
       const m = new SphereGeometry(0.085, 10, 8);
       m.scale(0.55, 0.65, 1.05);
@@ -255,6 +245,25 @@ export function carParts(style = "sedan", lod = "hi") {
   // Dunkle Teile: Reifen, Kühlergrill, Spiegelglas, Unterboden, Innenraum
   const dark = [];
   const wheelPos = [[-1, d.wb / 2], [1, d.wb / 2], [-1, -d.wb / 2], [1, -d.wb / 2]];
+  // Fensterrahmen (schwarz, bündig auf dem Glas): Umriss der Seitenscheiben mit A- und C-Säule
+  // und eine B-Säule – folgt exakt der Glasform, weil er aus derselben Kontur entsteht
+  const frames = [];
+  if (lod !== "lo") {
+    const outerS = cabinShape(d, 0.02);
+    outerS.holes.push(cabinShape(d, 0.085));
+    const t = 0.03, gx = (cabW - 0.02) / 2;
+    const front = L2 - d.hood, back = -L2 + d.trunk;
+    const bz = (front - d.ws + back + d.rear) / 2 + 0.05;
+    for (const sx of [-1, 1]) {
+      const fr = new ExtrudeGeometry(outerS, { depth: t, bevelEnabled: false, curveSegments: 10 });
+      fr.rotateY(-Math.PI / 2); // Profil-x → Fahrzeug-z, Tiefe → −x
+      fr.translate(sx * (gx + 0.004) + t / 2, 0, 0);
+      frames.push(fr);
+      const bp = new BoxGeometry(t, d.roofH - d.belt - 0.06, 0.1);
+      bp.translate(sx * (gx + 0.004), (d.belt + d.roofH) / 2 - 0.02, bz);
+      frames.push(bp);
+    }
+  }
   const tw = d.wheel * 0.68;
   for (const [sx, wz] of wheelPos) {
     const t = tire(d.wheel, tw, wseg);
@@ -387,6 +396,7 @@ export function carParts(style = "sedan", lod = "hi") {
   shadow.rotateX(-Math.PI / 2);
   shadow.translate(0, 0.025, 0);
   // Reifen und Felgen sind die ersten vier Teile ihrer Listen und bleiben rund
+  dark.push(...frames);
   const keepRound = (list) => list.map((g, i) => (i < 4 ? g : W(g)));
   const res = { dims: d, paint, glass: merge([glassG]), dark: merge(keepRound(dark)), metal: merge(keepRound(metal)), heads: merge(heads.map((g) => W(g))), tails: merge(tails.map((g) => W(g))), plates: merge(plates.map((g) => W(g))), beam, shadow, len: L2, wid: W2 };
   cache[key] = res;

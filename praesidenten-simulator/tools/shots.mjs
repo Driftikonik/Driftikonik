@@ -57,6 +57,9 @@ const views = [
   { n: "auto", x: -10.5, z: 33.5, ry: 2.6, yaw: 2.6 + Math.PI, pitch: 0.3, dist: 6 },
   // Nahaufnahme der Staatskarosse schräg von vorn (Kamera relativ zum Wagen)
   { n: "wagen", x: -10.5, z: 33.5, ry: 2.6, yaw: 2.6 + Math.PI, pitch: 0.3, dist: 6, carCam: [0.75, 7.2, 1.7] },
+  // Nahaufnahmen: Rad/Felge und Blick durchs Seitenfenster in den Innenraum
+  { n: "felge", x: -10.5, z: 33.5, ry: 2.6, yaw: 2.6 + Math.PI, pitch: 0.3, dist: 6, carCam: [1.15, 3.0, 0.55] },
+  { n: "innenraum", x: -10.5, z: 33.5, ry: 2.6, yaw: 2.6 + Math.PI, pitch: 0.3, dist: 6, carCam: [Math.PI / 2 + 0.25, 2.6, 1.85] },
   { n: "wagenfront", x: -10.5, z: 33.5, ry: 2.6, yaw: 2.6 + Math.PI, pitch: 0.3, dist: 6, carCam: [0.25, 6.5, 1.3] },
   { n: "wagenheck", x: -10.5, z: 33.5, ry: 2.6, yaw: 2.6 + Math.PI, pitch: 0.3, dist: 6, carCam: [Math.PI - 0.5, 7, 1.5] },
   // auf dem Gehweg (nicht auf der Fahrbahn, sonst hält dort der Verkehr)
