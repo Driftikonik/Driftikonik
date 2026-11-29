@@ -10,18 +10,19 @@
 //  Spieleentwickler: Niyatim
 // =====================================================================
 import { Shape, ExtrudeGeometry, BoxGeometry, CylinderGeometry, CapsuleGeometry, LatheGeometry, TorusGeometry, SphereGeometry, PlaneGeometry, Vector2 } from "three";
-import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { mergeGeometries, toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js";
 
 // Karosserieformen (Maße in Metern, Front bei +z)
 const STYLES = {
-  kompakt: { L: 3.95, W: 1.74, belt: 0.92, roofH: 1.42, hood: 0.85, trunk: 0.35, ws: 0.62, rear: 0.4, ground: 0.3, wheel: 0.33, wb: 2.45, hatch: true },
-  sedan: { L: 4.55, W: 1.82, belt: 0.95, roofH: 1.43, hood: 1.15, trunk: 0.85, ws: 0.72, rear: 0.62, ground: 0.3, wheel: 0.35, wb: 2.75 },
-  kombi: { L: 4.6, W: 1.8, belt: 0.95, roofH: 1.47, hood: 1.05, trunk: 0.2, ws: 0.7, rear: 0.12, ground: 0.31, wheel: 0.35, wb: 2.75, hatch: true },
-  suv: { L: 4.7, W: 1.92, belt: 1.12, roofH: 1.74, hood: 1.05, trunk: 0.2, ws: 0.6, rear: 0.2, ground: 0.42, wheel: 0.4, wb: 2.85, hatch: true },
-  sport: { L: 4.45, W: 1.9, belt: 0.82, roofH: 1.22, hood: 1.45, trunk: 0.6, ws: 0.95, rear: 0.75, ground: 0.24, wheel: 0.35, wb: 2.6 },
-  staat: { L: 5.6, W: 1.95, belt: 1.0, roofH: 1.5, hood: 1.35, trunk: 1.0, ws: 0.72, rear: 0.62, ground: 0.32, wheel: 0.38, wb: 3.6 },
-  police: { L: 4.6, W: 1.82, belt: 0.95, roofH: 1.44, hood: 1.1, trunk: 0.8, ws: 0.72, rear: 0.6, ground: 0.3, wheel: 0.35, wb: 2.75 },
-  van: { L: 5.0, W: 1.98, belt: 1.12, roofH: 2.0, hood: 0.75, trunk: 0.1, ws: 0.55, rear: 0.05, ground: 0.36, wheel: 0.38, wb: 3.1, hatch: true },
+  // moderne Proportionen: flach geneigte Frontscheibe, fließendes Heck, kurze Überhänge
+  kompakt: { L: 4.05, W: 1.78, belt: 0.95, roofH: 1.46, hood: 0.82, trunk: 0.32, ws: 0.86, rear: 0.5, ground: 0.29, wheel: 0.34, wb: 2.6, hatch: true },
+  sedan: { L: 4.75, W: 1.85, belt: 0.98, roofH: 1.44, hood: 1.05, trunk: 0.62, ws: 1.02, rear: 0.86, ground: 0.29, wheel: 0.36, wb: 2.88 },
+  kombi: { L: 4.75, W: 1.83, belt: 0.98, roofH: 1.48, hood: 1.0, trunk: 0.2, ws: 0.95, rear: 0.2, ground: 0.3, wheel: 0.36, wb: 2.88, hatch: true },
+  suv: { L: 4.8, W: 1.95, belt: 1.12, roofH: 1.72, hood: 1.05, trunk: 0.2, ws: 0.82, rear: 0.32, ground: 0.4, wheel: 0.41, wb: 2.92, hatch: true },
+  sport: { L: 4.5, W: 1.94, belt: 0.82, roofH: 1.2, hood: 1.4, trunk: 0.55, ws: 1.08, rear: 0.95, ground: 0.22, wheel: 0.36, wb: 2.65 },
+  staat: { L: 5.75, W: 1.98, belt: 1.02, roofH: 1.53, hood: 1.28, trunk: 0.78, ws: 0.98, rear: 0.9, ground: 0.31, wheel: 0.39, wb: 3.65 },
+  police: { L: 4.75, W: 1.85, belt: 0.98, roofH: 1.45, hood: 1.05, trunk: 0.6, ws: 1.0, rear: 0.82, ground: 0.29, wheel: 0.36, wb: 2.88 },
+  van: { L: 5.0, W: 1.98, belt: 1.12, roofH: 2.0, hood: 0.78, trunk: 0.1, ws: 0.62, rear: 0.05, ground: 0.36, wheel: 0.38, wb: 3.1, hatch: true },
 };
 export const CAR_STYLES = Object.keys(STYLES);
 export const carDims = (style) => STYLES[style] || STYLES.sedan;
@@ -36,10 +37,53 @@ function merge(list) {
   return parts.length ? mergeGeometries(parts) : null;
 }
 // Seitenprofil extrudieren (Profil in z/y, Breite entlang x), mit runder Fase
-function extrudeSide(shape, width, bevel, segs) {
-  const g = new ExtrudeGeometry(shape, { depth: width - bevel * 2, bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel, bevelSegments: segs, curveSegments: 10 });
+function extrudeSide(shape, width, bevel, segs, steps = 1) {
+  const g = new ExtrudeGeometry(shape, { depth: width - bevel * 2, steps, bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel, bevelSegments: segs, curveSegments: 10 });
   g.translate(0, 0, -(width - bevel * 2) / 2);
   g.rotateY(-Math.PI / 2); // Profil-x → Fahrzeug-z (vorn +z), Tiefe → Breite x
+  return g;
+}
+
+const smooth = (a, b, v) => {
+  const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+// Karosserie-Formung als stetige Raumverformung (alle Teile verformen sich gleich und
+// bleiben deshalb passgenau): runde Ecken in der Draufsicht vorn und hinten, gewölbte
+// Haube, gewölbtes Dach und nach oben eingezogene Fahrgastzelle („Tumblehome“).
+// Die Seitenflächen bleiben eben (kein Streifen-Schattieren auf dem Klarlack).
+function warp(g, d) {
+  const p = g.attributes.position;
+  const L2 = d.L / 2, W2 = d.W / 2;
+  const fl = Math.min(0.95, d.L * 0.18), rl = Math.min(0.75, d.L * 0.14);
+  const hR = Math.max(0.2, d.roofH - d.belt);
+  const tumble = d.roofH > 1.8 ? 0.05 : 0.1;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const u = Math.min(1, Math.abs(x) / W2), u2 = u * u;
+    let nz = z;
+    if (z > L2 - fl) {
+      const t = (z - L2 + fl) / fl;
+      nz -= 0.15 * u2 * t * t;
+    } else if (z < -L2 + rl) {
+      const t = (-L2 + rl - z) / rl;
+      nz += 0.12 * u2 * t * t;
+    }
+    const crown = (1 - u2) * (0.028 * smooth(d.belt - 0.35, d.belt, y) + 0.03 * smooth(d.belt + 0.1, d.roofH, y));
+    const sx = 1 - tumble * Math.min(1, Math.max(0, (y - d.belt) / hR));
+    p.setXYZ(i, x * sx, y + crown, nz);
+  }
+  return g;
+}
+// verformen und Normalen neu berechnen: gekrümmte Flächen glatt, echte Kanten scharf
+function shaped(g, d, crease = false) {
+  if (!g) return g;
+  warp(g, d);
+  if (crease) {
+    if (g.attributes.uv) g.deleteAttribute("uv");
+    return toCreasedNormals(g, 0.7);
+  }
+  g.computeVertexNormals();
   return g;
 }
 
@@ -152,16 +196,38 @@ export function carParts(style = "sedan", lod = "hi") {
   const bevel = lod === "lo" ? 0 : 0.07;
   const wseg = lod === "hi" ? 28 : lod === "mid" ? 20 : 12;
   // Lack: Unterbau + Dach + Säulen + Spiegelkappen
-  const lower = extrudeSide(lowerShape(d), d.W, bevel, segs);
+  const steps = lod === "hi" ? 8 : lod === "mid" ? 4 : 1;
+  const form = lod !== "lo";
+  // Teile durch die Karosserie-Formung schicken (auf „niedrig“ unverändert)
+  const W = (g, crease = false) => (form ? shaped(g, d, crease) : g);
+  const lowerRaw = extrudeSide(lowerShape(d), d.W, bevel, segs, steps);
+  // Front und Heck abtasten (vor der Formung): Lichter, Grill und Kennzeichen sitzen
+  // auf dem Blech statt in der durch die Kantenrundung gewachsenen Karosserie zu verschwinden
+  const LP = lowerRaw.attributes.position.array.slice();
+  const tolX = Math.max(0.13, ((d.W - bevel * 2) / steps) * 0.55);
+  // nur die gesuchte Wagenhälfte; Suchfenster in der Höhe wächst, bis Stützpunkte da sind
+  const surf = (x, y, dir) => {
+    for (const win of [0.05, 0.1, 0.16]) {
+      let best = -Infinity;
+      for (let i = 0; i < LP.length; i += 3) {
+        const z = LP[i + 2] * dir;
+        if (z <= 0 || Math.abs(LP[i] - x) > tolX || Math.abs(LP[i + 1] - y) > win) continue;
+        best = Math.max(best, z);
+      }
+      if (Number.isFinite(best)) return best * dir;
+    }
+    return dir * L2;
+  };
+  const lower = W(lowerRaw, true);
   const cabW = d.W - 0.24;
-  const glassG = extrudeSide(cabinShape(d, 0.02), cabW - 0.02, lod === "lo" ? 0 : 0.03, segs ? 2 : 0);
+  const glassG = W(extrudeSide(cabinShape(d, 0.02), cabW - 0.02, lod === "lo" ? 0 : 0.03, segs ? 2 : 0, form ? 4 : 1), true);
   // Dach als dünne Schale über dem Glas
   const roofLen = d.L - d.hood - d.trunk - d.ws - d.rear + 0.1;
   let roof;
   if (lod === "lo") {
     roof = new BoxGeometry(cabW + 0.02, 0.06, Math.max(0.4, roofLen));
     roof.translate(0, d.roofH + 0.005, (L2 - d.hood - d.ws + (-L2 + d.trunk + d.rear)) / 2);
-  } else roof = extrudeSide(roofShape(d), cabW + 0.02, 0.03, segs);
+  } else roof = W(extrudeSide(roofShape(d), cabW + 0.02, 0.03, segs, steps), true);
   const pillars = [];
   if (lod !== "lo") {
     const front = L2 - d.hood, back = -L2 + d.trunk;
@@ -184,7 +250,7 @@ export function carParts(style = "sedan", lod = "hi") {
       pillars.push(m);
     }
   }
-  const paint = merge([lower, roof, ...pillars]);
+  const paint = merge([lower, roof, ...pillars.map((g) => W(g))]);
 
   // Dunkle Teile: Reifen, Kühlergrill, Spiegelglas, Unterboden, Innenraum
   const dark = [];
@@ -195,8 +261,9 @@ export function carParts(style = "sedan", lod = "hi") {
     t.translate(sx * (W2 - tw / 2 - 0.02), d.wheel, wz);
     dark.push(t);
   }
-  const grille = new BoxGeometry(d.W * 0.48, (d.belt - d.ground) * 0.34, 0.06);
-  grille.translate(0, d.ground + (d.belt - d.ground) * 0.42, L2 - 0.005);
+  const gy = d.ground + (d.belt - d.ground) * 0.42, gz = surf(0, gy, 1);
+  const grille = new BoxGeometry(d.W * 0.48, (d.belt - d.ground) * 0.34, 0.1);
+  grille.translate(0, gy, gz - 0.045);
   dark.push(grille);
   const under = new BoxGeometry(d.W - 0.3, 0.06, d.L - 0.5);
   under.translate(0, d.ground + 0.02, 0);
@@ -224,6 +291,17 @@ export function carParts(style = "sedan", lod = "hi") {
     wheelG.rotateX(-0.45);
     wheelG.translate(-0.38, d.belt + 0.2, front - 0.42);
     dark.push(wheelG);
+    // Türfugen: vorn hinter dem Radlauf, an der B-Säule, hinten vor dem Radlauf
+    const rr = d.wheel + 0.06;
+    const fz = d.wb / 2 - rr - 0.05, bz2 = (front - d.ws + back + d.rear) / 2 + 0.05, rz = -d.wb / 2 + rr + 0.05;
+    const seams = d.roofH > 1.8 ? [fz, bz2] : fz - bz2 > 0.5 && bz2 - rz > 0.5 ? [fz, bz2, rz] : [fz, bz2];
+    const sh = d.belt - d.ground - 0.12;
+    for (const sx of [-1, 1])
+      for (const z of seams) {
+        const seam = new BoxGeometry(0.012, sh, 0.009);
+        seam.translate(sx * (W2 + 0.001), d.ground + 0.08 + sh / 2, z);
+        dark.push(seam);
+      }
     for (const sx of [-1, 1]) {
       const mg = new BoxGeometry(0.02, 0.09, 0.16);
       mg.translate(sx * (W2 + 0.105), d.belt + 0.1, front - 0.12);
@@ -238,16 +316,28 @@ export function carParts(style = "sedan", lod = "hi") {
     metal.push(rm);
   }
   if (lod !== "lo") {
-    const frame = new TorusGeometry(1, 0.025, 4, 4);
-    frame.scale(d.W * 0.25, (d.belt - d.ground) * 0.17, 1);
-    frame.rotateZ(Math.PI / 4);
-    frame.scale(1, 1, 1);
-    frame.translate(0, d.ground + (d.belt - d.ground) * 0.42, L2 + 0.012);
-    metal.push(frame);
+    // Chromrahmen um den Grill (vier Leisten)
+    const gw = d.W * 0.48, gh = (d.belt - d.ground) * 0.34;
+    for (const [w, h, x, y] of [[gw + 0.04, 0.022, 0, gh / 2], [gw + 0.04, 0.022, 0, -gh / 2], [0.022, gh, gw / 2, 0], [0.022, gh, -gw / 2, 0]]) {
+      const f = new BoxGeometry(w, h, 0.03);
+      f.translate(x, gy + y, gz + 0.006);
+      metal.push(f);
+    }
     for (let i = 0; i < 3; i++) {
       const slat = new BoxGeometry(d.W * 0.44, 0.015, 0.02);
-      slat.translate(0, d.ground + (d.belt - d.ground) * (0.34 + i * 0.08), L2 + 0.02);
+      slat.translate(0, d.ground + (d.belt - d.ground) * (0.34 + i * 0.08), gz + 0.012);
       metal.push(slat);
+    }
+    // Chromleiste entlang der Fensterlinie
+    {
+      const front = L2 - d.hood, back = -L2 + d.trunk;
+      const len = front - back - 0.12;
+      for (const sx of [-1, 1]) {
+        const strip = new BoxGeometry(0.022, 0.018, len);
+        // die Kantenrundung hebt die Schulter um die Fasenbreite: Leiste sitzt darauf
+        strip.translate(sx * (cabW / 2 + 0.003), d.belt + 0.02 + bevel + 0.004, (front + back) / 2);
+        metal.push(strip);
+      }
     }
     const doorZ = [L2 - d.hood - 0.45, -0.25];
     for (const sx of [-1, 1])
@@ -261,21 +351,33 @@ export function carParts(style = "sedan", lod = "hi") {
   const heads = [], tails = [], plates = [];
   for (const sx of [-1, 1]) {
     const hl = new SphereGeometry(0.16, lod === "lo" ? 6 : 12, lod === "lo" ? 4 : 8);
-    hl.scale(1.35, 0.45, 0.35);
-    hl.translate(sx * (W2 - 0.3), d.belt - 0.16, L2 - 0.06);
+    hl.scale(1.45, 0.36, 0.33);
+    hl.rotateZ(sx * 0.07); // außen leicht ansteigend
+    const hx = sx * (W2 - 0.3), hy = d.belt - 0.15;
+    hl.translate(hx, hy, surf(hx, hy, 1) - 0.03);
     heads.push(hl);
+    if (lod !== "lo") {
+      // LED-Tagfahrlicht als schmaler Streifen unter dem Scheinwerfer
+      const dy = hy - 0.085;
+      const drl = new BoxGeometry(0.36, 0.018, 0.03);
+      drl.rotateZ(sx * 0.07);
+      drl.translate(hx - sx * 0.02, dy, surf(hx, dy, 1) - 0.006);
+      heads.push(drl);
+    }
     const tl = new BoxGeometry(0.42, 0.11, 0.06);
-    tl.translate(sx * (W2 - 0.3), d.belt - 0.1, -L2 + 0.02);
+    const tx = sx * (W2 - 0.3), ty = d.belt - 0.1;
+    tl.translate(tx, ty, surf(tx, ty, -1) + 0.02);
     tails.push(tl);
   }
   if (style !== "sport") {
     const tbar = new BoxGeometry(d.W * 0.36, 0.035, 0.05);
-    tbar.translate(0, d.belt - 0.1, -L2 + 0.015);
+    tbar.translate(0, d.belt - 0.1, surf(0, d.belt - 0.1, -1) + 0.017);
     tails.push(tbar);
   }
-  for (const z of [L2 + 0.015, -L2 - 0.01]) {
+  for (const dir of [1, -1]) {
+    const py = d.ground + 0.17;
     const pl = new BoxGeometry(0.52, 0.12, 0.02);
-    pl.translate(0, d.ground + 0.17, z);
+    pl.translate(0, py, surf(0, py, dir) + dir * 0.006);
     plates.push(pl);
   }
   const beam = new PlaneGeometry(2.6, 7);
@@ -284,7 +386,9 @@ export function carParts(style = "sedan", lod = "hi") {
   const shadow = new PlaneGeometry(d.W + 0.5, d.L + 0.5);
   shadow.rotateX(-Math.PI / 2);
   shadow.translate(0, 0.025, 0);
-  const res = { dims: d, paint, glass: merge([glassG]), dark: merge(dark), metal: merge(metal), heads: merge(heads), tails: merge(tails), plates: merge(plates), beam, shadow, len: L2, wid: W2 };
+  // Reifen und Felgen sind die ersten vier Teile ihrer Listen und bleiben rund
+  const keepRound = (list) => list.map((g, i) => (i < 4 ? g : W(g)));
+  const res = { dims: d, paint, glass: merge([glassG]), dark: merge(keepRound(dark)), metal: merge(keepRound(metal)), heads: merge(heads.map((g) => W(g))), tails: merge(tails.map((g) => W(g))), plates: merge(plates.map((g) => W(g))), beam, shadow, len: L2, wid: W2 };
   cache[key] = res;
   return res;
 }

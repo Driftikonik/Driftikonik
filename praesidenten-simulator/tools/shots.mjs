@@ -50,6 +50,10 @@ const views = [
   { n: "ueberblick", x: 0, z: 10, ry: 0, yaw: Math.PI * 0.75, pitch: 0.75, dist: 20 },
   { n: "see", x: 4, z: 46, ry: 0, yaw: Math.PI + 0.3, pitch: 0.35, dist: 9 },
   { n: "auto", x: -10.5, z: 33.5, ry: 2.6, yaw: 2.6 + Math.PI, pitch: 0.3, dist: 6 },
+  // Nahaufnahme der Staatskarosse schräg von vorn (Kamera relativ zum Wagen)
+  { n: "wagen", x: -10.5, z: 33.5, ry: 2.6, yaw: 2.6 + Math.PI, pitch: 0.3, dist: 6, carCam: [0.75, 7.2, 1.7] },
+  { n: "wagenfront", x: -10.5, z: 33.5, ry: 2.6, yaw: 2.6 + Math.PI, pitch: 0.3, dist: 6, carCam: [0.25, 6.5, 1.3] },
+  { n: "wagenheck", x: -10.5, z: 33.5, ry: 2.6, yaw: 2.6 + Math.PI, pitch: 0.3, dist: 6, carCam: [Math.PI - 0.5, 7, 1.5] },
   // auf dem Gehweg (nicht auf der Fahrbahn, sonst hält dort der Verkehr)
   { n: "figur", x: -46, z: 34.6, ry: Math.PI * 0.85, yaw: Math.PI * 0.85, pitch: 0.12, dist: 2.6 },
   { n: "gesicht", x: -46, z: 34.6, ry: Math.PI, yaw: Math.PI, pitch: 0.05, dist: 2, cam: { pos: [-45.75, 1.72, 33.72], at: [-46, 1.62, 34.6] } },
@@ -61,6 +65,7 @@ for (const hour of HOURS) {
   for (const v of views) {
     if (ONLY.length && !ONLY.includes(v.n)) continue;
     await W("w.setClock(a.h); w.teleport(a.x, a.z, a.ry); w.yaw = a.yaw; w.pitch = a.pitch; w.dist = a.dist; w.camDist = a.dist; w.snapCamera(); w.manualCam = 99; w.debugCam = a.cam || null;", { ...v, h: hour });
+    if (v.carCam) await W("const c = w.car && w.car.mesh; if (c) { const [an, ds, h] = a.carCam; const r = c.rotation.y + an; w.debugCam = { pos: [c.position.x + Math.sin(r) * ds, h, c.position.z + Math.cos(r) * ds], at: [c.position.x, 0.75, c.position.z] }; }", v);
     // warten, bis mindestens zwei Bilder mit der neuen Uhrzeit gerendert sind
     await W("w._shotT = w.time;");
     await page.waitForFunction(() => window.__praesimWorld.time > window.__praesimWorld._shotT + 0.1, null, { timeout: 120000 }).catch(() => {});

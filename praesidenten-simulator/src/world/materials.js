@@ -29,10 +29,24 @@ export function metal(color, extra = {}) {
   return new MeshStandardMaterial({ color, roughness, metalness, ...rest });
 }
 // Lack mit Klarlack (Autos)
+const PAINTS = new Set();
 export function paint(color, extra = {}) {
   if (!pbr()) return new MeshLambertMaterial({ color, ...lambertOnly(extra) });
-  if (tier === "mittel") return new MeshStandardMaterial({ color, roughness: 0.32, metalness: 0.55, ...extra });
-  return new MeshPhysicalMaterial({ color, roughness: 0.34, metalness: 0.55, clearcoat: 1.0, clearcoatRoughness: 0.06, ...extra });
+  const m = tier === "mittel" ? new MeshStandardMaterial({ color, roughness: 0.32, metalness: 0.55, ...extra }) : new MeshPhysicalMaterial({ color, roughness: 0.34, metalness: 0.55, clearcoat: 1.0, clearcoatRoughness: 0.06, ...extra });
+  PAINTS.add(m);
+  m.addEventListener("dispose", () => PAINTS.delete(m));
+  return m;
+}
+// Lack-Spiegelungen eigens steuern: nachts spiegelt der Klarlack Himmel und
+// Stadtlicht kräftiger, damit auch schwarze Wagen ihre Form zeigen
+export function paintReflections(env, intensity) {
+  for (const m of PAINTS) {
+    if (m.envMap !== env) {
+      if (!m.envMap !== !env) m.needsUpdate = true;
+      m.envMap = env;
+    }
+    m.envMapIntensity = intensity;
+  }
 }
 // Glas (Fenster, Autoscheiben): spiegelt die Umgebung, leicht getönt
 export function glass(color = "#20303c", extra = {}) {

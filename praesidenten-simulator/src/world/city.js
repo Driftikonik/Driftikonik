@@ -78,6 +78,35 @@ export class City {
     if (["asphalt", "paving", "concrete"].includes(kind)) (this.wetMats ||= []).push({ m, base: m.color.clone() });
     return m;
   }
+  // Fahrbahn-Verschleiß im Shader: dunklere Reifenspuren, Ölstreifen in Spurmitte,
+  // heller Staub am Bordstein, vereinzelte Flickstellen (ohne zusätzliche Geometrie)
+  roadWear(m, axis, edge) {
+    const W = L.ROAD_W.toFixed(1);
+    m.onBeforeCompile = (sh) => {
+      sh.uniforms.uRoadEdge = { value: edge };
+      sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vRP;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvRP = (modelMatrix * vec4(transformed, 1.0)).xz;");
+      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec2 vRP;\nuniform float uRoadEdge;").replace(
+        "#include <map_fragment>",
+        `#include <map_fragment>
+        float acr = ${axis === "x" ? "vRP.y" : "vRP.x"} - uRoadEdge;
+        float alg = ${axis === "x" ? "vRP.x" : "vRP.y"};
+        float tr = exp(-pow((acr - 1.2) / 0.3, 2.0)) + exp(-pow((acr - 2.8) / 0.3, 2.0)) + exp(-pow((acr - 5.2) / 0.3, 2.0)) + exp(-pow((acr - 6.8) / 0.3, 2.0));
+        float oil = exp(-pow((acr - 2.0) / 0.22, 2.0)) + exp(-pow((acr - 6.0) / 0.22, 2.0));
+        float edg = 1.0 - smoothstep(0.0, 0.7, min(acr, ${W} - acr));
+        vec2 cell = vec2(floor(alg / 5.0), floor(acr / 2.0));
+        float h = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
+        vec2 f = vec2(fract(alg / 5.0), fract(acr / 2.0));
+        float patchM = step(0.86, h) * step(0.12, f.x) * step(f.x, 0.8) * step(0.1, f.y) * step(f.y, 0.9);
+        float wv = 0.5 + 0.5 * sin(alg * 0.37 + acr * 0.9) * sin(alg * 0.11);
+        diffuseColor.rgb *= 1.0 - 0.09 * clamp(tr, 0.0, 1.0) * (0.7 + 0.3 * wv);
+        diffuseColor.rgb *= 1.0 - 0.06 * clamp(oil, 0.0, 1.0) * wv;
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.12, 1.1, 1.04), edg * 0.55);
+        diffuseColor.rgb *= 1.0 - 0.13 * patchM;`
+      );
+    };
+    m.customProgramCacheKey = () => "strasse-" + axis;
+    return m;
+  }
   propFree(x, z, pad = 0.4) {
     if (this.colliders.some((c) => x > c.minX - pad && x < c.maxX + pad && z > c.minZ - pad && z < c.maxZ + pad)) return false;
     if (L.CROSSINGS.some((k) => Math.abs(k.x - x) < 7 && Math.abs(k.z - z) < 7)) return false;
@@ -151,35 +180,72 @@ export class City {
     const W = L.ROAD_W;
     const half = L.HALF;
     const asph = (len) => this.pmat("asphalt", len / 6, W / 6, { color: "#b9b9b9" });
-    const walkMat = this.pmat("paving", (half * 2) / 2.4, 1);
-    const curbMat = this.pmat("concrete", (half * 2) / 3, 1, { color: "#c9c7c0" });
+    // Texturkoordinaten der Gehweg- und Bordsteinstücke in Metern (siehe strip): ein Material für alle
+    const walkMat = this.pmat("paving", 1, 1);
+    const curbMat = this.pmat("concrete", 1, 1, { color: "#c9c7c0" });
+    // Gehwege und Bordsteine enden an den Einmündungen (sonst lägen sie als Platte quer
+    // über der Fahrbahn und verdeckten die Zebrastreifen). Teilstücke behalten die
+    // Texturkoordinaten der ganzen Straße, damit das Pflaster durchläuft.
+    const cut = (from, to, holes) => {
+      const out = [];
+      let cur = from;
+      for (const [a, b] of holes.sort((p, q) => p[0] - q[0])) {
+        if (a > cur) out.push([cur, Math.min(a, to)]);
+        cur = Math.max(cur, b);
+      }
+      if (cur < to) out.push([cur, to]);
+      return out.filter(([a, b]) => b - a > 0.05);
+    };
+    // Längskoordinate in Metern / Kachelgröße; welche UV-Achse längs läuft, hängt von der Fläche ab
+    const strip = (axis, a, b, tile, h, wid) => {
+      const len = b - a;
+      const g = axis === "x" ? new BoxGeometry(len, h, wid) : new BoxGeometry(wid, h, len);
+      const pos = g.attributes.position, nor = g.attributes.normal, uv = g.attributes.uv;
+      for (let i = 0; i < pos.count; i++) {
+        const t = ((axis === "x" ? pos.getX(i) : pos.getZ(i)) + (a + b) / 2) / tile;
+        if (axis === "x") {
+          if (Math.abs(nor.getX(i)) < 0.5) uv.setX(i, t);
+        } else if (Math.abs(nor.getY(i)) > 0.5) uv.setY(i, t);
+        else if (Math.abs(nor.getX(i)) > 0.5) uv.setX(i, t);
+      }
+      return g;
+    };
     // waagerechte Straßen
     for (const z of L.ROADS_Z) {
-      const m = new Mesh(new PlaneGeometry(half * 2, W), asph(half * 2));
+      const m = new Mesh(new PlaneGeometry(half * 2, W), this.roadWear(asph(half * 2), "x", z - W / 2));
       m.rotation.x = -Math.PI / 2;
       m.position.set(0, 0.03, z);
       this.add(m, { receive: true });
       for (const s of [-1, 1]) {
-        const sw = new Mesh(new BoxGeometry(half * 2, 0.12, 2.4), walkMat);
-        sw.position.set(0, 0.06, z + s * (W / 2 + 1.2));
-        this.add(sw, { receive: true });
-        const c = new Mesh(new BoxGeometry(half * 2, 0.16, 0.18), curbMat);
-        c.position.set(0, 0.08, z + s * (W / 2 + 0.05));
-        this.add(c, { receive: true });
+        const band = z + s * (W / 2 + 1.2);
+        const holes = L.ROADS_X.filter((r) => band > r.from - 0.5 && band < r.to + 0.5).map((r) => [r.x - W / 2, r.x + W / 2]);
+        for (const [a, b] of cut(-half, half, holes)) {
+          const sw = new Mesh(strip("x", a, b, 2.4, 0.12, 2.4), walkMat);
+          sw.position.set((a + b) / 2, 0.06, band);
+          this.add(sw, { receive: true });
+          const c = new Mesh(strip("x", a, b, 3, 0.16, 0.18), curbMat);
+          c.position.set((a + b) / 2, 0.08, z + s * (W / 2 + 0.05));
+          this.add(c, { receive: true });
+        }
       }
     }
     // senkrechte Straßen
     for (const r of L.ROADS_X) {
       const len = r.to - r.from, cz = (r.from + r.to) / 2;
-      const m = new Mesh(new PlaneGeometry(W, len), this.pmat("asphalt", W / 6, len / 6, { color: "#b9b9b9" }));
+      const m = new Mesh(new PlaneGeometry(W, len), this.roadWear(this.pmat("asphalt", W / 6, len / 6, { color: "#b9b9b9" }), "z", r.x - W / 2));
       m.rotation.x = -Math.PI / 2;
       m.position.set(r.x, 0.035, cz);
       this.add(m, { receive: true });
-      for (const s of [-1, 1]) {
-        const sw = new Mesh(new BoxGeometry(2.4, 0.12, len), this.pmat("paving", 1, len / 2.4));
-        sw.position.set(r.x + s * (W / 2 + 1.2), 0.061, cz);
-        this.add(sw, { receive: true });
-      }
+      const holes = L.ROADS_Z.filter((z) => z > r.from - W && z < r.to + W).map((z) => [z - W / 2, z + W / 2]);
+      for (const s of [-1, 1])
+        for (const [a, b] of cut(r.from, r.to, holes)) {
+          const sw = new Mesh(strip("z", a, b, 2.4, 0.12, 2.4), walkMat);
+          sw.position.set(r.x + s * (W / 2 + 1.2), 0.061, (a + b) / 2);
+          this.add(sw, { receive: true });
+          const c = new Mesh(strip("z", a, b, 3, 0.16, 0.18), curbMat);
+          c.position.set(r.x + s * (W / 2 + 0.05), 0.081, (a + b) / 2);
+          this.add(c, { receive: true });
+        }
     }
     // Mittelstreifen und Zebrastreifen
     const dashes = [];
@@ -190,9 +256,10 @@ export class City {
     for (const r of L.ROADS_X)
       for (const z of L.ROADS_Z) {
         if (z < r.from - 1 || z > r.to + 1) continue;
+        // Überwege nur dort, wo die Querstraße wirklich weiterführt (nicht hinter einer Einmündung)
         for (let i = -3; i <= 3; i++) {
-          zebras.push([r.x + i * 1.05, z - W / 2 - 1.3, Math.PI / 2]);
-          zebras.push([r.x + i * 1.05, z + W / 2 + 1.3, Math.PI / 2]);
+          if (z - W / 2 - 1.3 > r.from) zebras.push([r.x + i * 1.05, z - W / 2 - 1.3, Math.PI / 2]);
+          if (z + W / 2 + 1.3 < r.to) zebras.push([r.x + i * 1.05, z + W / 2 + 1.3, Math.PI / 2]);
           zebras.push([r.x - W / 2 - 1.3, z + i * 1.05, 0]);
           zebras.push([r.x + W / 2 + 1.3, z + i * 1.05, 0]);
         }

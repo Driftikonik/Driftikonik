@@ -6,7 +6,7 @@
 //  Spieleentwickler: Niyatim
 // =====================================================================
 import { Scene, PerspectiveCamera, WebGLRenderer, Color, FogExp2, HemisphereLight, DirectionalLight, PCFSoftShadowMap, PCFShadowMap, SRGBColorSpace, ACESFilmicToneMapping, Vector3, Group, Mesh, CylinderGeometry, ConeGeometry, MeshBasicMaterial, AdditiveBlending, DoubleSide, RingGeometry, MeshStandardMaterial, Shape, ExtrudeGeometry } from "three";
-import { setMaterialTier } from "./materials.js";
+import { setMaterialTier, paintReflections } from "./materials.js";
 import { SkyEnvironment, PostFX, roomEnvironment } from "./render.js";
 import * as L from "./layout.js";
 import { genderOf } from "../life.js";
@@ -1272,6 +1272,7 @@ export class CityWorld {
       this.scene.environment = this.envGen.update(this.sky, this.groundTint.copy(this.sky.groundLight).multiplyScalar(0.8));
     }
     this.scene.environmentIntensity = 0.18 + Math.min(1, res.sun / 2.2) * 0.42;
+    if (this.scene.environment) paintReflections(this.scene.environment, this.scene.environmentIntensity * (1 + res.night * 4));
     // Die Umgebungs-Map liefert schon indirektes Licht: Halbkugellicht etwas zurücknehmen
     if (this.envGen) this.hemi.intensity *= 0.62;
     // Nachts: etwas Mond-Aufhellung und Augen-Anpassung (Belichtung), damit Figuren lesbar bleiben

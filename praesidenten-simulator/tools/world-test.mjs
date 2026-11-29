@@ -286,7 +286,8 @@ await rendered(phone, "nach Grafikabsturz");
   await phone.waitForSelector("#klipp-post");
   await phone.click("#klipp-len-60");
   await phone.click("#klipp-post");
-  await phone.waitForTimeout(900);
+  // der Spielstand wird verzögert gespeichert: unter Last auf die Änderung warten
+  await phone.waitForFunction((e) => (JSON.parse(localStorage.getItem("praesim-save-v3")).player.energie || 0) < e, before.player.energie, { timeout: 10000 }).catch(() => {});
   await shot(phone, "w8b-klipp");
   const after = await save(phone);
   const clip = after.social?.clips?.[0];
