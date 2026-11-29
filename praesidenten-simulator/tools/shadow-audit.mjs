@@ -55,6 +55,7 @@ try {
       const sx = (bb.max.x - bb.min.x) * Math.abs(s.x), sy = (bb.max.y - bb.min.y) * Math.abs(s.y), sz = (bb.max.z - bb.min.z) * Math.abs(s.z);
       // flache Dinge (Boden, Straßen, Markierungen, Platten) werfen keinen sichtbaren Schatten
       if ((sy < 0.35 || Math.max(sx, sz) < 0.25) && skip("flach/klein")) return;
+      if (Math.max(sx, sz) > 60 && skip("Horizont")) return;
       if ((g.type === "PlaneGeometry" || g.type === "CircleGeometry") && skip("Fläche")) return;
       out.total++;
       if (o.castShadow) out.casting++;

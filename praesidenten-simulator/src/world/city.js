@@ -71,6 +71,24 @@ export class City {
     // 3D-Gras zuletzt, wenn alle Hindernisse bekannt sind
     // (in der Titel-Kulisse aus 34 m Höhe unsichtbar – dort weglassen)
     this.grass = showcase ? null : buildGrass(this.group, this.q, (x, z) => this.grassFree(x, z));
+    this.castAll();
+  }
+  // Stadtmöbel, Brunnen, Poller, Schilder …: alles Undurchsichtige über ~0,5 m wirft Schatten
+  // (nur Stufe hoch; „mittel“ behält die bisherige Auswahl). Ausgenommen: Waldring am Horizont.
+  castAll() {
+    if (!this.q.shadows || this.q.name !== "hoch") return;
+    this.group.traverse((o) => {
+      if (!o.isMesh || o.castShadow) return;
+      const m = Array.isArray(o.material) ? o.material[0] : o.material;
+      if (!m || m.transparent || m.isMeshBasicMaterial || m.isShaderMaterial || m.alphaTest > 0 || m.blending !== 1) return;
+      const t = o.geometry.type;
+      if (t === "PlaneGeometry" || t === "CircleGeometry" || t === "RingGeometry") return;
+      if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+      const bb = o.geometry.boundingBox;
+      const sx = bb.max.x - bb.min.x, sy = bb.max.y - bb.min.y, sz = bb.max.z - bb.min.z;
+      if (sy < 0.3 || Math.max(sx, sz) > 60 || Math.max(sx, sy, sz) < 0.5) return;
+      o.castShadow = true;
+    });
   }
   // PBR-Material aus prozeduralen Karten (Niedrig: nur Farbkarte, Lambert)
   pmat(kind, rx, ry, extra = {}) {
