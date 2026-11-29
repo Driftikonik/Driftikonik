@@ -76,7 +76,8 @@ function disposeTree(root) {
       disposeHumanoid(o);
       return;
     }
-    o.geometry?.dispose();
+    // geteilte Fahrzeug-Geometrien (Zwischenspeicher) nicht freigeben
+    if (!o.userData?.sharedGeo) o.geometry?.dispose();
     const ms = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
     for (const m of ms) {
       m.map?.dispose();

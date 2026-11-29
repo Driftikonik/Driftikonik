@@ -3,7 +3,8 @@
 //  Polizeimotorräder, Begleitfahrzeug mit Blaulicht (Eskorte)
 //  Spieleentwickler: Niyatim
 // =====================================================================
-import { Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, BoxGeometry, CylinderGeometry, SphereGeometry, PlaneGeometry, CapsuleGeometry, TorusGeometry, DoubleSide, CanvasTexture, SRGBColorSpace } from "three";
+import { Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, BoxGeometry, CylinderGeometry, SphereGeometry, PlaneGeometry, CapsuleGeometry, TorusGeometry, DoubleSide, CanvasTexture, SRGBColorSpace, Shape, ExtrudeGeometry } from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { surface, metal, paint, glass, materialTier } from "./materials.js";
 import { carParts } from "./carmodel.js";
 import { blobTexture, textTexture } from "./textures.js";
@@ -324,28 +325,120 @@ export function makeTruck(shadows = true) {
   g2.userData = { len: 4.6, wid: 1.3, lights: [] };
   return g2;
 }
+// Stadtbus (12 m): Karosserie mit gerundeten Dachkanten, Fensterband mit Pfosten, große
+// Frontscheibe, zwei Doppeltüren rechts, Zielanzeige, Klimaanlage, Radläufe, Lichter
+let BUS = null;
 export function makeBusVehicle(shadows = true) {
+  if (!BUS) {
+    const L = 11.5, W = 2.5, H = 2.95, y0 = 0.32, r = 0.42;
+    // Seitenprofil (z entlang der Länge, y hoch), extrudiert über die Breite
+    const sh = new Shape();
+    sh.moveTo(-L / 2, y0);
+    sh.lineTo(L / 2 - 0.05, y0);
+    sh.lineTo(L / 2, y0 + 0.5);
+    sh.lineTo(L / 2 - 0.08, y0 + H - r);
+    sh.quadraticCurveTo(L / 2 - 0.12, y0 + H, L / 2 - r - 0.1, y0 + H);
+    sh.lineTo(-L / 2 + r, y0 + H);
+    sh.quadraticCurveTo(-L / 2, y0 + H, -L / 2, y0 + H - r);
+    sh.lineTo(-L / 2, y0);
+    const bevel = 0.06;
+    const body = new ExtrudeGeometry(sh, { depth: W - bevel * 2, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 2, curveSegments: 6 });
+    body.translate(0, 0, -(W - bevel * 2) / 2);
+    body.rotateY(-Math.PI / 2);
+    // Fensterband (Seiten) mit Pfosten, Frontscheibe, Heckscheibe
+    const winY = y0 + 1.45, winH = 1.15;
+    const glassParts = [new BoxGeometry(W + 0.05, winH, L - 2.4).translate(0, winY + winH / 2, -0.55)];
+    glassParts.push(new BoxGeometry(W - 0.25, H - 1.0, 0.06).rotateX(-0.06).translate(0, y0 + 0.75 + (H - 1.0) / 2, L / 2 - 0.02));
+    glassParts.push(new BoxGeometry(W - 0.5, 0.9, 0.06).translate(0, winY + 0.55, -L / 2 + 0.01));
+    const posts = [];
+    for (let i = 0; i <= 8; i++) {
+      const z = -L / 2 + 1.25 + i * ((L - 2.4) / 8) - 0.55 + 0.55;
+      for (const sx of [-1, 1]) posts.push(new BoxGeometry(0.04, winH + 0.02, 0.09).translate(sx * (W / 2 + 0.035), winY + winH / 2, z - 0.55));
+    }
+    // Türen rechts (in Fahrtrichtung rechts = −x): vorn und Mitte, je zwei Glasflügel mit Rahmen
+    const doors = [];
+    const doorFrames = [];
+    for (const dz of [L / 2 - 1.05, 0.2]) {
+      doors.push(new BoxGeometry(0.03, 2.2, 1.25).translate(-W / 2 - 0.03, y0 + 1.15, dz));
+      doorFrames.push(new BoxGeometry(0.05, 2.28, 0.06).translate(-W / 2 - 0.04, y0 + 1.15, dz));
+      doorFrames.push(new BoxGeometry(0.05, 0.05, 1.3).translate(-W / 2 - 0.04, y0 + 2.27, dz));
+    }
+    // dunkle Teile: Schürze/Stoßfänger, Radläufe, Klimaanlage-Gitter
+    const dark = [new BoxGeometry(W + 0.04, 0.28, L + 0.04).translate(0, y0 + 0.14, 0)];
+    // Vorderachse hinter der Fronttür (langer Frontüberhang wie beim Stadtbus)
+    for (const z of [2.95, -2.9]) for (const sx of [-1, 1]) dark.push(new BoxGeometry(0.06, 0.62, 1.25).translate(sx * (W / 2 + 0.01), y0 + 0.3, z));
+    const roofParts = [new BoxGeometry(1.6, 0.32, 3.2).translate(0, y0 + H + 0.16, -1.2), new BoxGeometry(1.2, 0.18, 1.4).translate(0, y0 + H + 0.09, 3.0)];
+    // Lichter
+    const heads = [], tails = [];
+    for (const sx of [-1, 1]) {
+      heads.push(new BoxGeometry(0.42, 0.16, 0.05).translate(sx * (W / 2 - 0.35), y0 + 0.55, L / 2 + 0.01));
+      tails.push(new BoxGeometry(0.16, 0.6, 0.05).translate(sx * (W / 2 - 0.15), y0 + 0.9, -L / 2 - 0.01));
+    }
+    // Zielanzeige (LED, orange) vorn und an der Seite
+    const c = document.createElement("canvas");
+    c.width = 256;
+    c.height = 40;
+    const x = c.getContext("2d");
+    x.fillStyle = "#120b04";
+    x.fillRect(0, 0, 256, 40);
+    x.fillStyle = "#ffae2e";
+    x.font = "700 28px 'Barlow Condensed', 'Arial Narrow', Arial, sans-serif";
+    x.fillText("42", 10, 30);
+    x.textAlign = "center";
+    x.fillText("Rathaus · Park", 150, 30);
+    const tex = new CanvasTexture(c);
+    tex.colorSpace = SRGBColorSpace;
+    const sign = new PlaneGeometry(1.8, 0.28).translate(0, y0 + H - 0.28, L / 2 + 0.035);
+    const ni = (g) => (g.index ? g.toNonIndexed() : g);
+    const mg = (list) => mergeGeometries(list.map((g) => {
+      const n = ni(g);
+      if (n.attributes.uv) n.deleteAttribute("uv");
+      return n;
+    }));
+    BUS = {
+      body,
+      glass: mg(glassParts),
+      posts: mg([...posts, ...doorFrames]),
+      doors: mg(doors),
+      dark: mg(dark),
+      roof: mg(roofParts),
+      heads: mg(heads),
+      tails: mg(tails),
+      sign,
+      tex,
+    };
+  }
+  const B = BUS;
   const root = new Group();
-  const body = new Mesh(new BoxGeometry(2.5, 2.7, 11.5), paint("#f2c230"));
-  body.position.set(0, 1.75, 0);
-  body.castShadow = shadows;
-  body.receiveShadow = shadows;
-  const band = new Mesh(new BoxGeometry(2.52, 1.0, 10.6), glass("#1d2a35", { opacity: 0.85 }));
-  band.position.set(0, 2.35, -0.2);
-  const front = new Mesh(new PlaneGeometry(2.2, 1.4), glass("#1d2a35", { opacity: 0.9 }));
-  front.position.set(0, 2.2, 5.76);
-  const roof = new Mesh(new BoxGeometry(2.3, 0.25, 9.5), lam("#e3e6ea"));
-  roof.position.set(0, 3.2, -0.5);
-  root.add(body, band, front, roof);
-  for (const z of [3.9, -3.6])
+  const add = (geo, mat, cast = false) => {
+    const m = new Mesh(geo, mat);
+    m.castShadow = cast && shadows;
+    m.receiveShadow = shadows;
+    m.userData.sharedGeo = true;
+    root.add(m);
+    return m;
+  };
+  add(B.body, paint("#f2c230"), true);
+  // Scheiben liegen etwas vor dem Lack und sind fast deckend dunkel getönt (sonst scheint Gelb durch)
+  // nachts innen beleuchtet: die Scheiben leuchten warm (Traffic stellt die Stärke ein)
+  const winMat = glass("#16212b", { opacity: 0.96, transparent: false, emissive: "#ffe2a8", emissiveIntensity: 0 });
+  add(B.glass, winMat);
+  add(B.posts, lam("#1a1c20"));
+  add(B.doors, glass("#22313c", { opacity: 0.95, transparent: false, emissive: "#ffe2a8", emissiveIntensity: 0 }));
+  add(B.dark, lam("#2b2e33", { roughness: 0.8 }));
+  add(B.roof, metal("#d9dde2", { roughness: 0.5 }), true);
+  add(B.heads, new MeshStandardMaterial({ color: "#fffaf0", emissive: "#fff4d6", emissiveIntensity: 0.6 }));
+  add(B.tails, new MeshStandardMaterial({ color: "#7a0c0c", emissive: "#ff2a1a", emissiveIntensity: 0.4 }));
+  add(B.sign, new MeshBasicMaterial({ map: B.tex, toneMapped: false }));
+  for (const z of [2.95, -2.9])
     for (const sx of [-1, 1]) {
       const w = wheel(0.5, 0.2, shadows);
-      w.position.set(sx * 1.1, 0.52, z);
+      w.position.set(sx * 1.08, 0.52, z);
       root.add(w);
     }
   const g2 = new Group();
   g2.add(root);
-  g2.userData = { len: 5.75, wid: 1.3, lights: [] };
+  g2.userData = { len: 5.75, wid: 1.3, lights: [], interior: [winMat, root.children[3].material] };
   return g2;
 }
 export function makeSchoolVehicle(model, shadows = true) {

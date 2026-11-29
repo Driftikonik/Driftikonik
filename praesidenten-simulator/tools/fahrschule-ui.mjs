@@ -71,7 +71,11 @@ try {
   await must("#fs-B", "Fahrschul-Karte Klasse B");
   await must("#fs-reg-B", "Anmelde-Knopf B");
   await page.click("#fs-reg-B");
-  await page.waitForTimeout(400);
+  // der Spielstand wird verzögert gespeichert: auf Anmeldung und Abbuchung warten
+  await page.waitForFunction(() => {
+    const p = JSON.parse(localStorage.getItem("praesim-save-v3")).player;
+    return !!p.fahrschule?.B && Math.round(p.money) === 9000 - 2400;
+  }, null, { timeout: 10000 }).catch(() => {});
   const s1 = await save();
   if (!s1.player.fahrschule?.B) errors.push("Anmeldung B nicht gespeichert");
   if (Math.round(s1.player.money) !== 9000 - 2400) errors.push(`Kosten B falsch abgebucht (${s1.player.money})`);
@@ -122,6 +126,7 @@ try {
   if (!lines.some((t) => /Fahrlehrerin/.test(t))) errors.push("Begrüßung der Fahrlehrerin nicht gesprochen");
   if (!lines.some((t) => /rechts abbiegen/.test(t))) errors.push("Ansage „rechts abbiegen“ fehlt");
   if (!lines.some((t) => /Ampel/.test(t))) errors.push("Ansage zur Ampel fehlt");
+  await page.waitForFunction(() => (JSON.parse(localStorage.getItem("praesim-save-v3")).player.fahrschule?.B?.stunden || 0) >= 1, null, { timeout: 10000 }).catch(() => {});
   const s2 = await save();
   if ((s2.player.fahrschule?.B?.stunden || 0) < 1) errors.push("Fahrstunde nicht gezählt");
   if (await W("return !!w.lesson || w.driving")) errors.push("Welt bleibt im Fahrschulmodus");
@@ -148,7 +153,8 @@ try {
   await must("#drive-overlay", "Prüfungs-Overlay 2");
   const ok2 = await driveRoute();
   if (!ok2) errors.push("Prüfstrecke nicht abgeschlossen");
-  await page.waitForTimeout(600);
+  // der Spielstand wird verzögert gespeichert: auf den Führerschein warten
+  await page.waitForFunction(() => !!JSON.parse(localStorage.getItem("praesim-save-v3")).player.licenses?.B, null, { timeout: 10000 }).catch(() => {});
   const s4 = await save();
   if (!s4.player.licenses?.B) errors.push("Führerschein B nach bestandener Prüfung fehlt");
   const lines2 = await said();

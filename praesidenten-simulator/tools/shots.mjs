@@ -70,6 +70,10 @@ const views = [
   // Wohnhaus (Satteldach, Balkone) und Gasthaus schräg von vorn
   { n: "haus", x: -18, z: 37, ry: Math.PI, yaw: 0, pitch: 0.2, dist: 6, cam: { pos: [-8, 7, 45], at: [-18, 7, 29] } },
   { n: "kneipe", x: 58, z: -4, ry: Math.PI, yaw: 0, pitch: 0.2, dist: 6, cam: { pos: [65, 3.2, 0], at: [58, 4, -11] } },
+  // Linienbus von der Türseite
+  { n: "bus", x: 0, z: 20, ry: 0, yaw: Math.PI, pitch: 0.2, dist: 6, busCam: [-Math.PI / 2 + 0.55, 11, 2.4] },
+  // Bushaltestelle Jobcenter (Wartehäuschen, Automaten)
+  { n: "haltestelle", x: -29.6, z: 3.2, ry: 0, yaw: Math.PI, pitch: 0.2, dist: 6, cam: { pos: [-25.5, 2.2, 2.4], at: [-30.2, 1.4, 5.6] } },
   // Kiosk am Park mit Dachschild und Verkaufsfenster
   { n: "kiosk", x: 22, z: 44, ry: Math.PI, yaw: 0, pitch: 0.2, dist: 6, cam: { pos: [25.5, 2.6, 43.2], at: [21.5, 2.6, 48.5] } },
   // Discounter mit Werbetafel am Mast
@@ -91,6 +95,8 @@ for (const hour of HOURS) {
     if (ONLY.length && !ONLY.includes(v.n)) continue;
     await W("w.setClock(a.h); w.teleport(a.x, a.z, a.ry); w.yaw = a.yaw; w.pitch = a.pitch; w.dist = a.dist; w.camDist = a.dist; w.snapCamera(); w.manualCam = 99; w.debugCam = a.cam || null;", { ...v, h: hour });
     if (v.playerCam) await W("const p = w.player; const [an, ds, h, ay] = a.playerCam; const r = p.rotation.y + an; w.debugCam = { pos: [p.position.x + Math.sin(r) * ds, h, p.position.z + Math.cos(r) * ds], at: [p.position.x + Math.sin(p.rotation.y + Math.PI / 2) * -0.2, ay, p.position.z + Math.cos(p.rotation.y + Math.PI / 2) * -0.2] };", v);
+    // busCam: Kamera seitlich am ersten Linienbus (rechte Seite mit Türen = −x des Busses)
+    if (v.busCam) await W("const b = w.traffic.buses[0].mesh; b.updateMatrixWorld(); const [an, ds, h] = a.busCam; const r = b.rotation.y + an; w.debugCam = { pos: [b.position.x + Math.sin(r) * ds, h, b.position.z + Math.cos(r) * ds], at: [b.position.x, 1.5, b.position.z] };", v);
     if (v.carCam) await W("const c = w.car && w.car.mesh; if (c) { const [an, ds, h] = a.carCam; const r = c.rotation.y + an; w.debugCam = { pos: [c.position.x + Math.sin(r) * ds, h, c.position.z + Math.cos(r) * ds], at: [c.position.x, 0.75, c.position.z] }; }", v);
     // warten, bis mindestens zwei Bilder mit der neuen Uhrzeit gerendert sind
     await W("w._shotT = w.time;");

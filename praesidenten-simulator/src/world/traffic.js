@@ -235,6 +235,8 @@ export class Traffic {
       this.mats.head.emissiveIntensity = 0.4 + night * 2.6;
       this.mats.tail.emissiveIntensity = 0.25 + night * 1.6;
     }
+    // Linienbusse: Innenraum nachts beleuchtet
+    for (const b of this.buses || []) for (const m of b.mesh.userData.interior || []) if (m.emissiveIntensity !== undefined) m.emissiveIntensity = night * 0.28;
   }
   // Autos als Hindernis für den Spieler
   blocks(x, z, r = 0.5) {
