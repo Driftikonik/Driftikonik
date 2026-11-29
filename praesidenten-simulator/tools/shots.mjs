@@ -70,6 +70,9 @@ const views = [
   // moderne Glasbauten
   { n: "jobcenter", x: -18, z: 3, ry: 0, yaw: Math.PI, pitch: 0.2, dist: 6, cam: { pos: [-8, 3.2, -1], at: [-18, 4.5, 11] } },
   { n: "autohaus", x: 58, z: 49, ry: 0, yaw: Math.PI, pitch: 0.2, dist: 6, cam: { pos: [68, 3.2, 45], at: [58, 3.5, 57] } },
+  // Bank und Zeitungsredaktion (Schaufenster)
+  { n: "sparkasse", x: -18, z: -3, ry: 0, yaw: Math.PI, pitch: 0.2, dist: 6, cam: { pos: [-12, 2.6, 1.5], at: [-18, 2.4, -6] } },
+  { n: "presse", x: -58, z: 37, ry: Math.PI, yaw: 0, pitch: 0.2, dist: 6, cam: { pos: [-52, 2.6, 40.5], at: [-58, 2.4, 34] } },
   // Regierungsviertel (Kamera direkt gesetzt)
   { n: "bundestag", x: 0, z: -44, ry: Math.PI, yaw: 0, pitch: 0.2, dist: 6, cam: { pos: [6, 4.5, -30], at: [0, 5, -49] } },
   { n: "praesidialamt", x: 58, z: -44, ry: Math.PI, yaw: 0, pitch: 0.2, dist: 6, cam: { pos: [64, 3.5, -34], at: [58, 4, -51] } },

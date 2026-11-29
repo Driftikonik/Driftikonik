@@ -315,6 +315,36 @@ function shopLit(mat) {
 }
 // Vorgebautes Schaufenster mit Regalen und Waren (lokal, Front bei z = +d/2 · f)
 const PRODUCT = ["#e0685c", "#e6c14f", "#56b97a", "#6f95e8", "#f2f2f0", "#a97ee0", "#e3913b", "#3fbcac"];
+// kleine Leinwand-Textur für Schaufenster-Inhalte (Zeitungsseiten, Plakate)
+function canvasTex(wd, ht, draw) {
+  const c = document.createElement("canvas");
+  c.width = wd;
+  c.height = ht;
+  draw(c.getContext("2d"));
+  const t = new CanvasTexture(c);
+  t.colorSpace = SRGBColorSpace;
+  return t;
+}
+// Titelseite einer (fiktiven) Zeitung: Kopf, Schlagzeile, Foto, Textspalten
+function frontPage(seed) {
+  const R = rng(seed);
+  const heads = ["Haushalt beschlossen", "Neuer Bürgermeister", "Stadtfest am See", "Bus fährt öfter", "Rekord im Rathaus"];
+  return canvasTex(192, 256, (x) => {
+    x.fillStyle = "#f4f1e8";
+    x.fillRect(0, 0, 192, 256);
+    x.fillStyle = "#111";
+    x.font = "700 26px Georgia, serif";
+    x.textAlign = "center";
+    x.fillText("TAGESBLATT", 96, 30);
+    x.fillRect(10, 38, 172, 2);
+    x.font = "700 17px Arial, sans-serif";
+    x.fillText(heads[seed % heads.length], 96, 62);
+    x.fillStyle = ["#7b8fa6", "#a4876a", "#6f8f6a"][seed % 3];
+    x.fillRect(12, 72, 104, 70);
+    x.fillStyle = "#9a978f";
+    for (let col = 0; col < 2; col++) for (let i = 0; i < 16; i++) x.fillRect(col ? 124 : 12, (col ? 74 : 150) + i * 6.2, (col ? 56 : 168) * (0.7 + R() * 0.3), 2.4);
+  });
+}
 export function shopWindow(grp, { w, d, f }, kind, shadows) {
   // Autohaus: tiefer Showroom, in dem je ein Ausstellungswagen steht
   const depth = kind === "autohaus" ? 2.2 : 0.85, sw = Math.min(w - 4.4, 9), sh = 2.2, y0 = 0.9;
@@ -386,6 +416,75 @@ export function shopWindow(grp, { w, d, f }, kind, shadows) {
       gl.position.set(cx, y0 + sh / 2, z1);
       gl.rotation.y = f > 0 ? 0 : Math.PI;
       grp.add(gl);
+      continue;
+    }
+    if (kind === "sparkasse") {
+      // SB-Zone: zwei Geldautomaten, rotes Markenband, Werbeplakat
+      back.material.color.set("#f6f6f4");
+      const band = new Mesh(new BoxGeometry(ww, 0.26, 0.03), new MeshBasicMaterial({ color: "#d0261d" }));
+      band.position.set(cx, y0 + sh - 0.32, z0 + f * 0.03);
+      grp.add(band);
+      const atmM = metal("#4a5058", { roughness: 0.35, metalness: 0.7 });
+      for (const ax of [-ww / 4, ww / 4]) {
+        const atm = new Mesh(new BoxGeometry(0.62, 1.45, 0.42), atmM);
+        atm.position.set(cx + ax, y0 + 0.725, z0 + f * 0.24);
+        atm.castShadow = shadows;
+        const scr = new Mesh(new PlaneGeometry(0.34, 0.26), new MeshBasicMaterial({ color: "#bcdcff" }));
+        scr.position.set(cx + ax, y0 + 1.18, z0 + f * 0.452);
+        scr.rotation.y = f > 0 ? 0 : Math.PI;
+        scr.userData.shopLight = true;
+        const pad = new Mesh(new BoxGeometry(0.28, 0.04, 0.16), metal("#2a2e33"));
+        pad.position.set(cx + ax, y0 + 0.92, z0 + f * 0.5);
+        const logo = new Mesh(new BoxGeometry(0.62, 0.14, 0.43), new MeshBasicMaterial({ color: "#d0261d" }));
+        logo.position.set(cx + ax, y0 + 1.52, z0 + f * 0.24);
+        grp.add(atm, scr, pad, logo);
+      }
+      const poster = new Mesh(
+        new PlaneGeometry(0.7, 0.95),
+        new MeshBasicMaterial({
+          map: canvasTex(140, 190, (x) => {
+            x.fillStyle = "#d0261d";
+            x.fillRect(0, 0, 140, 190);
+            x.fillStyle = "#fff";
+            x.textAlign = "center";
+            x.font = "700 20px Arial, sans-serif";
+            x.fillText("Ihr Zuhause", 70, 70);
+            x.font = "700 30px Arial, sans-serif";
+            x.fillText("3,9 %", 70, 112);
+            x.font = "14px Arial, sans-serif";
+            x.fillText("Baufinanzierung", 70, 140);
+          }),
+        })
+      );
+      poster.position.set(cx, y0 + 1.15, z0 + f * 0.025);
+      poster.rotation.y = f > 0 ? 0 : Math.PI;
+      grp.add(poster);
+    } else if (kind === "presse") {
+      // Redaktion: aufgehängte Titelseiten und ein Ständer mit Zeitungsstapeln
+      back.material.color.set("#e9e6df");
+      const n = Math.max(2, Math.floor(ww / 0.85));
+      for (let i = 0; i < n; i++) {
+        const pg = new Mesh(new PlaneGeometry(0.62, 0.83), new MeshBasicMaterial({ map: frontPage(i + side * 7 + 9) }));
+        pg.position.set(cx - ww / 2 + (i + 0.5) * (ww / n), y0 + 1.35, z0 + f * 0.025);
+        pg.rotation.y = f > 0 ? 0 : Math.PI;
+        pg.userData.shopLight = true;
+        grp.add(pg);
+      }
+      const rack = [box(ww - 0.3, 0.04, 0.38, cx, y0 + 0.55, z0 + f * 0.3), box(ww - 0.3, 0.04, 0.38, cx, y0 + 0.18, z0 + f * 0.3)];
+      grp.add(new Mesh(merge(rack), shopLit(surface("#8a6a48", { roughness: 0.7 }))));
+      const stacks = [];
+      for (let i = 0; i < Math.floor(ww / 0.45); i++) stacks.push(box(0.34, 0.08 + (i % 3) * 0.03, 0.26, cx - ww / 2 + 0.35 + i * 0.45, y0 + 0.6 + (0.04 + (i % 3) * 0.015), z0 + f * 0.3));
+      grp.add(new Mesh(merge(stacks), shopLit(surface("#efece4", { roughness: 0.9 }))));
+    }
+    if (kind === "sparkasse" || kind === "presse") {
+      const gl = new Mesh(new PlaneGeometry(ww, sh), glass("#cfe2ec", { opacity: 0.24, roughness: 0.02 }));
+      gl.position.set(cx, y0 + sh / 2, z1);
+      gl.rotation.y = f > 0 ? 0 : Math.PI;
+      grp.add(gl);
+      const strip = new Mesh(new BoxGeometry(ww - 0.2, 0.04, 0.08), new MeshBasicMaterial({ color: "#fff3d6" }));
+      strip.position.set(cx, y0 + sh - 0.05, (z0 + z1) / 2);
+      strip.userData.shopLight = true;
+      grp.add(strip);
       continue;
     }
     if (kind === "kneipe") {
