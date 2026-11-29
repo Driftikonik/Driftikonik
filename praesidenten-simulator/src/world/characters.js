@@ -430,7 +430,9 @@ export function makeHumanoid({ id, name, look, rank = 0, accent = "#e7c463", tag
       // Handfläche (zum Körper gedreht) mit vier Fingern und Daumen
       add(S.palm, L.skin, el, { pos: [x, wristY - 0.045, 0.004], scale: [0.55, 1, 1.05] });
       const fingers = [[0.024, 0.052], [0.008, 0.056], [-0.008, 0.053], [-0.023, 0.045]];
-      for (const [fz, fl] of fingers) add(S.finger, L.skin, el, { pos: [x + side * 0.004, wristY - 0.1 - fl * 0.42, fz], rot: [0, 0, side * 0.12], scale: [1, fl / 0.056, 1] });
+      // Finger setzen im breiten Teil der Handfläche an (nicht an der runden Kapselspitze),
+      // sonst klafft unter der Hand eine Lücke
+      for (const [fz, fl] of fingers) add(S.finger, L.skin, el, { pos: [x + side * 0.004, wristY - 0.078 - fl * 0.5, fz * 0.92], rot: [0, 0, side * 0.1], scale: [1, (fl * 1.12) / 0.056, 1] });
       add(S.thumb, L.skin, el, { pos: [x - side * 0.012, wristY - 0.06, 0.03], rot: [0.55, 0, -side * 0.35] });
     }
     // Hemdmanschette unter dem Sakko

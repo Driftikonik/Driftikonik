@@ -58,6 +58,8 @@ const views = [
   { n: "figur", x: -46, z: 34.6, ry: Math.PI * 0.85, yaw: Math.PI * 0.85, pitch: 0.12, dist: 2.6 },
   { n: "gesicht", x: -46, z: 34.6, ry: Math.PI, yaw: Math.PI, pitch: 0.05, dist: 2, cam: { pos: [-45.75, 1.72, 33.72], at: [-46, 1.62, 34.6] } },
   { n: "laden", x: 58, z: 0.5, ry: 0, yaw: Math.PI, pitch: 0.2, dist: 10 },
+  // Nahaufnahme der rechten Hand der Spielfigur (Kamera relativ zur Figur)
+  { n: "hand", x: -46, z: 34.6, ry: Math.PI * 0.85, yaw: Math.PI * 0.85, pitch: 0.12, dist: 2.6, playerCam: [0.9, 0.75, 1.0, 0.85] },
   // Wohnhaus (Satteldach, Balkone) und Gasthaus schräg von vorn
   { n: "haus", x: -18, z: 37, ry: Math.PI, yaw: 0, pitch: 0.2, dist: 6, cam: { pos: [-8, 7, 45], at: [-18, 7, 29] } },
   { n: "kneipe", x: 58, z: -4, ry: Math.PI, yaw: 0, pitch: 0.2, dist: 6, cam: { pos: [65, 3.2, 0], at: [58, 4, -11] } },
@@ -71,6 +73,7 @@ for (const hour of HOURS) {
   for (const v of views) {
     if (ONLY.length && !ONLY.includes(v.n)) continue;
     await W("w.setClock(a.h); w.teleport(a.x, a.z, a.ry); w.yaw = a.yaw; w.pitch = a.pitch; w.dist = a.dist; w.camDist = a.dist; w.snapCamera(); w.manualCam = 99; w.debugCam = a.cam || null;", { ...v, h: hour });
+    if (v.playerCam) await W("const p = w.player; const [an, ds, h, ay] = a.playerCam; const r = p.rotation.y + an; w.debugCam = { pos: [p.position.x + Math.sin(r) * ds, h, p.position.z + Math.cos(r) * ds], at: [p.position.x + Math.sin(p.rotation.y + Math.PI / 2) * -0.2, ay, p.position.z + Math.cos(p.rotation.y + Math.PI / 2) * -0.2] };", v);
     if (v.carCam) await W("const c = w.car && w.car.mesh; if (c) { const [an, ds, h] = a.carCam; const r = c.rotation.y + an; w.debugCam = { pos: [c.position.x + Math.sin(r) * ds, h, c.position.z + Math.cos(r) * ds], at: [c.position.x, 0.75, c.position.z] }; }", v);
     // warten, bis mindestens zwei Bilder mit der neuen Uhrzeit gerendert sind
     await W("w._shotT = w.time;");
