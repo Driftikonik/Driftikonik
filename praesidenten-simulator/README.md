@@ -59,6 +59,13 @@ Der Spielstand wird automatisch im Gerät gespeichert (localStorage).
 | **Pausemenü** | Fortsetzen, Handy, Speichern, Einstellungen, Steuerung, Info & Credits, Admin-Konsole, Hauptmenü. |
 | **Szenen** | Ladebildschirm mit Tipps, Kapitel-Einblendung, Beförderungsszene mit deiner 3D-Figur im neuen Outfit. |
 
+### Neu in Version 1.7.0 – Selbst hingehen statt alles am Handy
+
+- **Wocheneinkauf im Laden:** Im Discounter an den Regalen (Frisches, Snacks & Getränke, Haushalt & Zeitschriften) Ware in den Einkaufswagen legen und vorn an der Kasse bezahlen. Die Figur schiebt einen echten 3D-Einkaufswagen mit der Ware. Wer den Laden mit vollem Wagen verlässt, stellt ihn ab.
+- **Nur vor Ort:** Einkaufen, Kochen (zu Hause), Restaurant, Imbiss, Kantine, Arzt, Kredit (Sparkasse), Kita/Schule/Kurse, Jobcenter-Termin, Schichten, Freizeit im Park und Reden/Sitzungen gehen nur am jeweiligen Ort. Im Handy steht dann „Nur vor Ort“ mit „Weg zeigen“ – die goldene Lichtsäule führt hin.
+- **Stationen in der Stadt:** Geldautomaten (Kontoauszug, alle Rechnungen überweisen), gelbe Briefkästen (Bewerbung per Post), Mülleimer (Pfand), Parkbank am See.
+- **Tutorial spricht:** In der Android-/iOS-App liest jetzt die Sprachausgabe des Geräts vor (vorher stumm). Der Prolog-Kameraflug wird nicht mehr durch eine zufällige Berührung abgebrochen; ohne deutsche Stimme auf dem Gerät erscheint ein Hinweis mit „Stimme installieren“.
+
 ### Neu in Version 1.6.2 – Grafik-Politur, zweite Runde
 
 - **See:** echte Spiegelung von Ufer, Bäumen und Häusern (Stufe hoch am Desktop), dunkleres, realistisches Wasser auf allen Stufen.

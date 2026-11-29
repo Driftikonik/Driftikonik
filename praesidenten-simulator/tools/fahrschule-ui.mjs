@@ -137,7 +137,8 @@ try {
   const f = await page.textContent("#drive-faults").catch(() => "");
   if (!/1/.test(f)) errors.push(`Ampelfehler nicht gezählt (${f})`);
   await page.click("#drive-abort");
-  await page.waitForTimeout(600);
+  // der Spielstand wird verzögert gespeichert: unter Last auf den Fehlversuch warten
+  await page.waitForFunction(() => (JSON.parse(localStorage.getItem("praesim-save-v3")).player.fahrschule?.B?.praxisVersuche || 0) >= 1, null, { timeout: 10000 }).catch(() => {});
   const s3 = await save();
   if (s3.player.licenses?.B) errors.push("Abgebrochene Prüfung gibt Führerschein");
   if ((s3.player.fahrschule?.B?.praxisVersuche || 0) < 1) errors.push("Abgebrochene Prüfung nicht gezählt");

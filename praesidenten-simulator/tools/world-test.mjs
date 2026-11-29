@@ -162,7 +162,7 @@ await tut(() => phone.click("#tut-next"), "Älter werden");
 await tut(() => phone.click("#tut-next"), "Arbeit oder Bürgergeld");
 await tut(() => phone.click("#tut-next"), "Renovieren");
 await tut(() => phone.click("#tut-next"), "Präsidialamt");
-await tut(() => phone.click("#tut-next"), "entdecken");
+await tut(() => phone.click("#tut-next"), "Selbst hingehen");
 {
   const spoken = await phone.evaluate(() => (window.__praesimSay || []).map((x) => x.text).join(" | "));
   if (!/Bedürfnisse/.test(spoken) || !/Bürgergeld/.test(spoken)) errors.push("Tutorial wird nicht vorgelesen");

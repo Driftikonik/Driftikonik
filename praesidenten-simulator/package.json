@@ -1,11 +1,11 @@
 {
   "name": "praesidenten-simulator",
-  "version": "1.6.2",
+  "version": "1.7.0",
   "description": "Präsidenten- und Lebenssimulator (PWA / Capacitor). Spieleentwickler: Niyatim",
   "scripts": {
     "build": "node build.mjs",
     "icons": "node tools/make-icons.mjs",
-    "test": "node tools/features-test.mjs && node tools/life-test.mjs && node tools/extras-test.mjs && node tools/smoke.mjs && node tools/world-test.mjs && node tools/features-ui.mjs && node tools/fahrschule-ui.mjs && node tools/needs-ui.mjs && node tools/extras-ui.mjs && node tools/bugfix-ui.mjs && node tools/audio-ui.mjs && node tools/pwa-ios.mjs",
+    "test": "node tools/features-test.mjs && node tools/life-test.mjs && node tools/extras-test.mjs && node tools/smoke.mjs && node tools/world-test.mjs && node tools/features-ui.mjs && node tools/fahrschule-ui.mjs && node tools/needs-ui.mjs && node tools/extras-ui.mjs && node tools/bugfix-ui.mjs && node tools/audio-ui.mjs && node tools/pwa-ios.mjs && node tools/onsite-ui.mjs && node tools/tutorial-flow.mjs",
     "test:online": "tools/sql-test.sh && tools/online-test.sh",
     "serve": "python3 -m http.server 8080 --directory dist/pwa"
   },

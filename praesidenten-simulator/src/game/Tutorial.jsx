@@ -18,7 +18,7 @@ const GUIDE = [
   { id: "jobs", title: "Arbeit oder Bürgergeld", text: "Ab 16 findest du in der Jobbörse, am Laptop, im Jobcenter oder direkt an den Gebäuden, 50 Berufe vom Praktikum bis zur Chefin. Arbeite regelmäßig, steig in fünf Stufen auf und verdiene mehr. Oder du beantragst beim Jobcenter Bürgergeld: Formular ausfüllen, Nachweise einreichen, Termine wahrnehmen. Beides ist erlaubt, du entscheidest." },
   { id: "house", title: "Wohnen und Renovieren", text: "Im Handy unter „Wohnen“ mietest oder kaufst du Wohnungen und Häuser. Das Sanierungsobjekt Lindenweg 7 renovierst du selbst mit kleinen Minispielen: Elektrik, Heizung, Wände und Boden. Oder du beauftragst Handwerker. Mit Handwerker-Talenten wird es günstiger, Luxus wie Sauna oder Pool kommt später dazu." },
   { id: "president", target: "#hud-quest", title: "Bis ins Präsidialamt", text: "Deine Karriere führt über Minijob, Praktikum und Rathaus in den Stadtrat, zum Bürgermeisteramt, in den Bundestag, ins Kabinett und am Ende zur Wahl als Präsidentin oder Präsident. Halte Reden auf dem Marktplatz, gewinne Wahlen, pflege dein Netzwerk und hüte dich vor Skandalen." },
-  { id: "more", target: ".w-mini-wrap", title: "Selbst hingehen", text: "Vieles erledigst du vor Ort in der Stadt: einkaufen, kochen, zum Arzt, in die Schule, Kredit in der Sparkasse, Rechnungen am Geldautomaten, Briefe am gelben Briefkasten, Pfand aus dem Mülleimer, Pause auf der Parkbank. Steht im Handy „Nur vor Ort“, tippe auf „Weg zeigen“: Die goldene Lichtsäule führt dich hin. Tippe auf die Minikarte, um mit Bus oder Taxi schnell überall hinzukommen." },
+  { id: "more", target: ".w-mini-wrap", title: "Selbst hingehen", text: "Einkaufen, Kochen, Arzt, Schule, Kredit und vieles mehr machst du selbst vor Ort. Geldautomat, Briefkasten, Mülleimer und Parkbank kannst du direkt in der Stadt benutzen. Steht im Handy „Nur vor Ort“, tippe auf „Weg zeigen“. Über die Minikarte fährst du mit Bus oder Taxi." },
 ];
 
 export function tutorialSteps(touch, password = "Kesselbach2026", kid = false) {
@@ -135,7 +135,14 @@ export function Tutorial({ step, onStep, onSkip, onDone, password, kid = false }
     const W = Math.min(340, vw - 24);
     const left = Math.max(12, Math.min(vw - W - 12, rect.x + rect.w / 2 - W / 2));
     const below = rect.y + rect.h / 2 < window.innerHeight * 0.5;
-    style = below ? { left, width: W, top: Math.min(window.innerHeight - 220, rect.y + rect.h + 14) } : { left, width: W, bottom: Math.max(12, window.innerHeight - rect.y + 14) };
+    const H = window.innerHeight;
+    if (below) {
+      const top = Math.max(8, Math.min(H - 220, rect.y + rect.h + 14));
+      style = { left, width: W, top, maxHeight: H - top - 8 };
+    } else {
+      const bottom = Math.max(12, H - rect.y + 14);
+      style = { left, width: W, bottom, maxHeight: H - bottom - 8 };
+    }
   }
   return (
     <div className={`tut ${centered ? "tut-center" : ""} ${s.banner ? "tut-banner" : ""}`} id="tutorial" role="dialog" aria-label={`Tutorial: ${s.title}`}>
