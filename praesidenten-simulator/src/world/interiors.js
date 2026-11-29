@@ -737,6 +737,20 @@ function shop(r, ctx, kind) {
   } else {
     r.box(1, 1.8, 0.7, "#2c7a4b", r.w / 2 - 0.6, 0.9, 2, { collide: true });
     r.plane(screenTexture(["PFAND", "0,25 €"], { size: 46, bg: "#0f2a1c", fg: "#8ff0b5" }), 0.6, 0.35, r.w / 2 - 0.96, 1.3, 2, -Math.PI / 2);
+    if (r.detail) {
+      // Pfandautomat: Flascheneinwurf (rund, beleuchteter Rand), Kisten-Schacht, Bonknopf, Leuchtband oben
+      const px = r.w / 2 - 1.105;
+      const ring = new Mesh(new RingGeometry(0.09, 0.13, 24), new MeshBasicMaterial({ color: "#c9f7da" }));
+      ring.position.set(px - 0.001, 0.95, 1.85);
+      ring.rotation.y = -Math.PI / 2;
+      const hole = new Mesh(new RingGeometry(0.0, 0.09, 24), lam("#0b0d0c"));
+      hole.position.set(px, 0.95, 1.85);
+      hole.rotation.y = -Math.PI / 2;
+      r.group.add(ring, hole);
+      r.box(0.04, 0.32, 0.5, "#0f1411", px + 0.01, 0.35, 2.05, { cast: false });
+      r.box(0.03, 0.06, 0.08, "#e7c463", px, 0.95, 2.22, { cast: false });
+      r.box(1.02, 0.08, 0.72, "#8ff0b5", r.w / 2 - 0.6, 1.84, 2, { cast: false, mat: new MeshBasicMaterial({ color: "#8ff0b5" }) });
+    }
     r.point("kasse", "Kasse · Dein Arbeitsplatz", "Schicht oder Zusatzschicht", 4, 5, [A("schicht"), A("extraschicht"), A("minijob_suchen")], { nav: { label: "Schichtplan", tab: "amt" } });
     r.point("pfand", "Pfandautomat", "Pfandflaschen abgeben", r.w / 2 - 1.6, 2, [A("mj_flaschen")]);
   }
