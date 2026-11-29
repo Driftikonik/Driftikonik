@@ -10,7 +10,8 @@ import { textTexture, screenTexture, woodFloorTexture, tileFloorTexture, carpetT
 import { makeHumanoid, lookFor } from "./characters.js";
 import { PARTIES, HOUSING } from "../data.js";
 import { WALL_COLORS, RENO_TASKS, missingForMoveIn } from "../renovation.js";
-import { Color, CanvasTexture, SRGBColorSpace } from "three";
+import { Color, CanvasTexture, SRGBColorSpace, Float32BufferAttribute } from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { pbrSet, pbrRepeat } from "./pbr.js";
 import { JOB } from "../jobs.js";
 
@@ -205,6 +206,9 @@ class Room {
         const pane = new Mesh(new PlaneGeometry(ww, wh), this.winMat);
         pane.position.set(x, wy, z0 + 0.012);
         this.group.add(pane);
+        const win = { x, w: ww + 0.4, y0: wy - wh / 2 - 0.12, y1: wy + wh / 2 + 0.4, parts: [pane] };
+        (this.windows ||= []).push(win);
+        const before = this.group.children.length;
         for (const [bw, bh, bx, by] of [[ww + 0.12, 0.07, 0, wh / 2 + 0.03], [ww + 0.12, 0.07, 0, -wh / 2 - 0.03], [0.07, wh, -ww / 2 - 0.03, 0], [0.07, wh, ww / 2 + 0.03, 0], [0.045, wh, 0, 0], [ww, 0.045, 0, wh * 0.18]]) {
           const f = new Mesh(new BoxGeometry(bw, bh, 0.06), frameM);
           f.position.set(x + bx, wy + by, z0 + 0.03);
@@ -232,6 +236,7 @@ class Room {
           rod.position.set(x, wy + wh / 2 + 0.36, z0 + 0.1);
           this.group.add(rod);
         }
+        win.parts.push(...this.group.children.slice(before));
       }
     }
     // Ausgang in der Südwand
@@ -273,7 +278,14 @@ class Room {
   }
   // Schild an der Nordwand
   sign(text, x, y = 2.7, w = 4) {
-    return this.plane(textTexture(text, { size: 52 }), w, w / 4, x, y, -this.d / 2 + 0.02);
+    // Fenster hinter dem Schild entfallen (sonst schauen Rahmen durch die Schrift)
+    const h = w / 4;
+    for (const win of this.windows || []) {
+      if (win.gone || Math.abs(win.x - x) > (w + win.w) / 2 || win.y1 < y - h / 2 || win.y0 > y + h / 2) continue;
+      win.gone = true;
+      for (const m of win.parts) m.removeFromParent();
+    }
+    return this.plane(textTexture(text, { size: 52 }), w, h, x, y, -this.d / 2 + 0.02);
   }
   point(id, label, desc, x, z, actions = [], extra = {}) {
     this.points.push({ id, label, desc, x, z, actions, ...extra });
@@ -356,17 +368,91 @@ class Room {
     (this.lampMats ||= []).push(shadeM);
     this.colliders.push({ minX: x - 0.2, maxX: x + 0.2, minZ: z - 0.2, maxZ: z + 0.2 });
   }
+  // Ladenregal (Gondel): Sockel, Rückwand, Seitenwangen, vier Böden je Seite mit Preisleisten
+  // und gemischter Ware (Kartons, Flaschen, Dosen) – Ware als ein Mesh mit Vertex-Farben
   shelf(x, z, w, rot = 0, seed = 1) {
-    this.box(w, 2, 0.5, "#d9d4c8", x, 1, z, { collide: true, rot });
     const R = rng(seed);
-    const colors = ["#c0392b", "#f1c40f", "#27ae60", "#2980b9", "#e67e22", "#8e44ad", "#ecf0f1"];
-    for (let row = 0; row < 3; row++)
-      for (let i = 0; i < Math.floor(w / 0.45); i++) {
-        const off = -w / 2 + 0.25 + i * 0.45;
-        const c = Math.cos(rot), s = Math.sin(rot);
-        const side = row % 2 ? 0.27 : -0.27;
-        this.box(0.32, 0.32, 0.12, colors[Math.floor(R() * colors.length)], x + off * c + side * s, 0.45 + row * 0.6, z - off * s + side * c, { rot, cast: false });
+    const g = new Group();
+    g.position.set(x, 0, z);
+    g.rotation.y = rot;
+    const D = 0.62;
+    const frameM = this.shelfFrame || (this.shelfFrame = metal("#d8dcdf", { roughness: 0.45, metalness: 0.35 }));
+    const frame = [
+      new BoxGeometry(w, 0.12, D).translate(0, 0.06, 0),
+      new BoxGeometry(w, 1.92, 0.04).translate(0, 1.08, 0),
+      new BoxGeometry(0.05, 2.04, D).translate(-w / 2, 1.02, 0),
+      new BoxGeometry(0.05, 2.04, D).translate(w / 2, 1.02, 0),
+      new BoxGeometry(w + 0.04, 0.05, D + 0.02).translate(0, 2.04, 0),
+    ];
+    const levels = [0.14, 0.6, 1.06, 1.52];
+    const strips = [];
+    for (const sd of [-1, 1])
+      for (const ly of levels) {
+        frame.push(new BoxGeometry(w - 0.06, 0.025, 0.28).translate(0, ly, sd * 0.165));
+        strips.push(new BoxGeometry(w - 0.06, 0.05, 0.012).translate(0, ly - 0.012, sd * 0.31));
       }
+    const fm = new Mesh(mergeGeometries(frame), frameM);
+    fm.castShadow = this.shadows;
+    fm.receiveShadow = this.shadows;
+    const sm = new Mesh(mergeGeometries(strips), this.shelfStrip || (this.shelfStrip = lam("#f4d33a", { roughness: 0.5 })));
+    g.add(fm, sm);
+    // Ware: Reihen je Boden, mit Lücken; Farben aus einer Ladenpalette
+    const pal = ["#c0392b", "#e74c3c", "#f1c40f", "#27ae60", "#2ecc71", "#2980b9", "#3498db", "#e67e22", "#8e44ad", "#ecf0f1", "#d35400", "#16a085", "#f5e6c8", "#34495e"];
+    const items = [];
+    const col = new Color();
+    const tint = (geo, c) => {
+      const n = geo.attributes.position.count;
+      const a = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) {
+        a[i * 3] = c.r;
+        a[i * 3 + 1] = c.g;
+        a[i * 3 + 2] = c.b;
+      }
+      geo.setAttribute("color", new Float32BufferAttribute(a, 3));
+      if (geo.attributes.uv) geo.deleteAttribute("uv");
+      return geo.index ? geo.toNonIndexed() : geo;
+    };
+    const lo = !this.detail;
+    for (const sd of [-1, 1])
+      for (const ly of levels) {
+        let px = -w / 2 + 0.08;
+        const kind = Math.floor(R() * 3); // je Boden eine Warengruppe: 0 Kartons, 1 Flaschen, 2 Dosen
+        const base = pal[Math.floor(R() * pal.length)];
+        while (px < w / 2 - 0.12) {
+          if (R() < 0.08) {
+            px += 0.14; // Lücke (schon verkauft)
+            continue;
+          }
+          col.set(R() < 0.7 ? base : pal[Math.floor(R() * pal.length)]).multiplyScalar(0.85 + R() * 0.25);
+          const zc = sd * (0.17 + (R() - 0.5) * 0.04);
+          if (kind === 0) {
+            const bw = 0.12 + R() * 0.08, bh = 0.18 + R() * 0.14;
+            items.push(tint(new BoxGeometry(bw, bh, 0.2).translate(px + bw / 2, ly + 0.013 + bh / 2, zc), col));
+            px += bw + 0.015;
+          } else if (kind === 1) {
+            const bh = 0.24 + R() * 0.06;
+            const body = new CylinderGeometry(0.038, 0.04, bh * 0.72, lo ? 6 : 10).translate(px + 0.04, ly + 0.013 + bh * 0.36, zc);
+            const neck = new CylinderGeometry(0.014, 0.034, bh * 0.28, lo ? 5 : 8).translate(px + 0.04, ly + 0.013 + bh * 0.86, zc);
+            items.push(tint(body, col), tint(neck, col.clone().multiplyScalar(0.7)));
+            px += 0.095;
+          } else {
+            for (let k = 0; k < 2; k++) {
+              const can = new CylinderGeometry(0.033, 0.033, 0.115, lo ? 6 : 10).translate(px + 0.035, ly + 0.013 + 0.058 + k * 0.118, zc);
+              items.push(tint(can, col));
+            }
+            px += 0.078;
+          }
+        }
+      }
+    if (items.length) {
+      const pm = new Mesh(mergeGeometries(items), this.wareMat || (this.wareMat = lam("#ffffff", { vertexColors: true, roughness: 0.55 })));
+      pm.receiveShadow = this.shadows;
+      g.add(pm);
+    }
+    this.group.add(g);
+    const swp = Math.abs(Math.sin(rot)) > 0.5;
+    const hw = (swp ? D : w) / 2, hd = (swp ? w : D) / 2;
+    this.colliders.push({ minX: x - hw, maxX: x + hw, minZ: z - hd, maxZ: z + hd });
   }
   bed(x, z, rot = 0, color = "#5c7fb0", wide = 1.4) {
     this.box(wide, 0.4, 2.1, "#7a5a3a", x, 0.2, z, { collide: true, rot });
@@ -611,12 +697,35 @@ function shop(r, ctx, kind) {
   r.sign(isMarkt ? "DISCOUNTER KESSELBACH" : "KESSEL-QUELLE GETRÄNKE", 0, 3.0, 6);
   for (let i = 0; i < 3; i++) r.shelf(-5 + i * 4.2, -2.2, 3.6, 0, i + (isMarkt ? 3 : 9));
   r.shelf(-r.w / 2 + 0.3, 0, 5, Math.PI / 2, 21);
-  r.box(2.2, 0.9, 0.8, "#cfd3d6", 4, 0.45, 4, { collide: true });
+  // Kassentisch: Unterbau, Förderband mit Rollen, Warentrenner, Kassenlade, Kartenterminal
+  r.box(2.2, 0.86, 0.8, "#cfd3d6", 4, 0.43, 4, { collide: true });
+  r.box(2.24, 0.04, 0.84, "#9aa1a8", 4, 0.88, 4, { cast: false, mat: metal("#b7bec5", { roughness: 0.35, metalness: 0.6 }) });
+  if (r.detail) {
+    r.box(1.45, 0.025, 0.42, "#1d1f22", 3.45, 0.915, 4.12, { cast: false, mat: lam("#1d1f22", { roughness: 0.85 }) });
+    for (const ex of [2.72, 4.18]) r.cyl(0.03, 0.44, "#7d858c", ex, 0.91, 4.12).rotation.x = Math.PI / 2;
+    r.box(0.38, 0.03, 0.05, "#d0261d", 3.2, 0.95, 4.12, { cast: false });
+    r.box(0.42, 0.14, 0.36, "#2b2f35", 4.75, 0.97, 3.95, { cast: false });
+    r.box(0.08, 0.13, 0.05, "#2b2f35", 4.98, 0.97, 4.25, { cast: false });
+    r.plane(screenTexture(["", "Karte"], { size: 30, bg: "#0e2a3a", fg: "#9fe0ff" }), 0.06, 0.05, 4.98, 1.0, 4.276, 0);
+  }
   r.monitor(4, 3.8);
   r.person({ id: kind + "kasse", name: "Kasse", rank: 1, look: lookFor(kind + "k"), x: 4, z: 3.1, ry: 0, info: isMarkt ? "„Haben Sie eine Payback-Karte?“" : "„Leergut bitte am Automaten.“" });
   if (isMarkt) {
     r.box(2.4, 0.85, 1, "#8a6a4a", -5, 0.43, 4.3, { collide: true });
-    for (let i = 0; i < 4; i++) r.box(0.5, 0.3, 0.4, ["#c0392b", "#27ae60", "#f39c12", "#2980b9"][i], -5.9 + i * 0.6, 1.0, 4.3, { cast: false });
+    // Tafel-Ausgabe: Holzkisten mit Obst und Gemüse (Kugeln statt bunter Klötze)
+    const fruit = [["#c0392b", 0.055], ["#f39c12", 0.05], ["#27ae60", 0.06], ["#e8c34a", 0.045]];
+    for (let i = 0; i < 4; i++) {
+      const cx = -5.9 + i * 0.6;
+      r.box(0.52, 0.04, 0.42, "#a4794d", cx, 0.87, 4.3, { cast: false });
+      for (const [bw, bd, bx, bz] of [[0.52, 0.03, 0, -0.195], [0.52, 0.03, 0, 0.195], [0.03, 0.42, -0.245, 0], [0.03, 0.42, 0.245, 0]]) r.box(bw, 0.16, bd, "#b08456", cx + bx, 0.95, 4.3 + bz, { cast: false });
+      const [fc, fr] = fruit[i];
+      const fm = lam(fc, { roughness: 0.6 });
+      for (let k = 0; k < (r.detail ? 9 : 4); k++) {
+        const ball = new Mesh(new SphereGeometry(fr, r.detail ? 10 : 6, r.detail ? 8 : 5), fm);
+        ball.position.set(cx - 0.16 + (k % 3) * 0.16, 0.94 + Math.floor(k / 3) * 0.02 + (k % 2) * 0.03, 4.3 - 0.12 + Math.floor(k / 3) * 0.12);
+        r.group.add(ball);
+      }
+    }
     r.plane(textTexture("TAFEL · DI + FR", { size: 50, bg: "#3e8f5a" }), 2.2, 0.55, -5, 2.4, r.d / 2 - 0.05, Math.PI);
     // Wocheneinkauf vor Ort: an den Regalen in den Einkaufswagen, vorn an der Kasse bezahlen
     const shelfNav = (cats, title) => ({ label: "Ins Regal greifen", shop: { kind: "markt", mode: "regal", cats, title } });

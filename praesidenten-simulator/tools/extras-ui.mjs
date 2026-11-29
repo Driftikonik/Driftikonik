@@ -116,7 +116,8 @@ try {
   await page.waitForTimeout(400);
   if (!(await vis("#wanted-stars"))) errors.push("Fahndungssterne fehlen");
   await page.click("#surrender");
-  await page.waitForTimeout(500);
+  // der Spielstand wird verzögert gespeichert: unter Last darauf warten
+  await page.waitForFunction(() => !JSON.parse(localStorage.getItem("praesim-save-v3")).player.wanted, null, { timeout: 10000 }).catch(() => {});
   if ((await save()).player.wanted) errors.push("Stellen setzt Fahndung nicht zurück");
   await shot("x3-action");
   await closePhone();
