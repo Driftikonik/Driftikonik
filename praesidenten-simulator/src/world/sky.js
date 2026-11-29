@@ -66,32 +66,68 @@ export class Sky {
   }
   // Wolken: weiche Sprites, ziehen langsam mit dem Wind über die Stadt
   buildClouds(scene) {
-    const c = document.createElement("canvas");
-    c.width = 256;
-    c.height = 128;
-    const x = c.getContext("2d");
     const R = rng(31);
-    for (let i = 0; i < 26; i++) {
-      const cx = 40 + R() * 176, cy = 52 + R() * 40, r = 18 + R() * 34;
-      const gr = x.createRadialGradient(cx, cy, 0, cx, cy, r);
-      gr.addColorStop(0, "rgba(255,255,255,0.9)");
-      gr.addColorStop(0.55, "rgba(255,255,255,0.55)");
-      gr.addColorStop(1, "rgba(255,255,255,0)");
-      x.fillStyle = gr;
-      x.beginPath();
-      x.arc(cx, cy, r, 0, Math.PI * 2);
-      x.fill();
-    }
-    const tex = new CanvasTexture(c);
-    tex.colorSpace = SRGBColorSpace;
-    this.cloudMat = new SpriteMaterial({ map: tex, transparent: true, depthWrite: false, fog: false, opacity: 0.92 });
+    // Haufenwolken (Cumulus): flache Unterseite, aufgetürmte Quellungen, oben sonnenhell,
+    // unten bläulich-grau verschattet – drei Varianten statt einer weißen Ellipse
+    const cloudTex = (seed) => {
+      const Rc = rng(seed);
+      const c = document.createElement("canvas");
+      c.width = 512;
+      c.height = 256;
+      const x = c.getContext("2d");
+      const base = 178;
+      const puffs = [];
+      const n = 9 + Math.floor(Rc() * 5);
+      for (let i = 0; i < n; i++) {
+        const t = (i + 0.5) / n;
+        const cx = 70 + t * 372 + (Rc() - 0.5) * 30;
+        const mid = 1 - Math.abs(t - 0.5) * 1.7; // in der Mitte höher
+        const r = 34 + mid * 46 + Rc() * 20;
+        puffs.push([cx, base - r * (0.35 + mid * 0.45), r]);
+      }
+      // kleinere Quellungen obenauf
+      for (let i = 0; i < 7; i++) {
+        const p = puffs[1 + Math.floor(Rc() * (puffs.length - 2))];
+        puffs.push([p[0] + (Rc() - 0.5) * p[2], p[1] - p[2] * (0.45 + Rc() * 0.3), p[2] * (0.4 + Rc() * 0.25)]);
+      }
+      for (const [cx, cy, r] of puffs) {
+        const gr = x.createRadialGradient(cx - r * 0.25, cy - r * 0.3, r * 0.1, cx, cy, r);
+        gr.addColorStop(0, "rgba(255,255,255,1)");
+        gr.addColorStop(0.7, "rgba(250,251,253,0.92)");
+        gr.addColorStop(1, "rgba(245,247,250,0)");
+        x.fillStyle = gr;
+        x.beginPath();
+        x.arc(cx, cy, r, 0, Math.PI * 2);
+        x.fill();
+      }
+      // Eigenschatten: nach unten grau-blau
+      x.globalCompositeOperation = "source-atop";
+      const sh = x.createLinearGradient(0, 40, 0, base + 10);
+      sh.addColorStop(0, "rgba(255,255,255,0)");
+      sh.addColorStop(0.55, "rgba(196,205,220,0.35)");
+      sh.addColorStop(1, "rgba(128,140,162,0.75)");
+      x.fillStyle = sh;
+      x.fillRect(0, 0, 512, 256);
+      // flache, weich auslaufende Unterseite
+      x.globalCompositeOperation = "destination-out";
+      const cut = x.createLinearGradient(0, base - 6, 0, base + 22);
+      cut.addColorStop(0, "rgba(0,0,0,0)");
+      cut.addColorStop(1, "rgba(0,0,0,1)");
+      x.fillStyle = cut;
+      x.fillRect(0, base - 6, 512, 256 - base + 6);
+      const tex = new CanvasTexture(c);
+      tex.colorSpace = SRGBColorSpace;
+      return tex;
+    };
+    this.cloudMats = [11, 47, 83].map((seed) => new SpriteMaterial({ map: cloudTex(seed), transparent: true, depthWrite: false, fog: false, opacity: 0.95 }));
+    this.cloudMat = this.cloudMats[0];
     this.clouds = new Group();
     this.cloudData = [];
     for (let i = 0; i < 22; i++) {
-      const sp = new Sprite(this.cloudMat);
+      const sp = new Sprite(this.cloudMats[i % 3]);
       const a = R() * Math.PI * 2, d = 40 + R() * 220;
-      const base = { x: Math.cos(a) * d, z: Math.sin(a) * d, y: 70 + R() * 50, s: 60 + R() * 90 };
-      sp.scale.set(base.s, base.s * (0.38 + R() * 0.2), 1);
+      const base = { x: Math.cos(a) * d, z: Math.sin(a) * d, y: 70 + R() * 50, s: 70 + R() * 90 };
+      sp.scale.set(base.s, base.s * (0.46 + R() * 0.12), 1);
       sp.position.set(base.x, base.y, base.z);
       sp.renderOrder = -0.5;
       this.clouds.add(sp);
@@ -129,8 +165,12 @@ export class Sky {
     this.starsMat.opacity = Math.max(0, night - 0.3) * 1.2;
     if (this.cloudMat) {
       // tagsüber weiß, abends rosa-orange, nachts dunkelblau und durchscheinender
-      this.cloudMat.color.copy(this.white).lerp(this.bottom, 0.35 + night * 0.4).multiplyScalar(0.45 + Math.min(1, hemi / 2.2) * 0.6);
-      this.cloudMat.opacity = 0.92 - night * 0.45;
+      this.cloudMat.color.copy(this.white).lerp(this.bottom, 0.25 + night * 0.45).multiplyScalar(0.45 + Math.min(1, hemi / 2.2) * 0.6);
+      this.cloudMat.opacity = 0.95 - night * 0.45;
+      for (const m of this.cloudMats || []) if (m !== this.cloudMat) {
+        m.color.copy(this.cloudMat.color);
+        m.opacity = this.cloudMat.opacity;
+      }
       this.moveClouds();
     }
     if (camPos) {
