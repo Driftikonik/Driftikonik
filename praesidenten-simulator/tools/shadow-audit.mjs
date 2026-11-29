@@ -66,7 +66,7 @@ try {
   console.log(`Schatten an: ${r.shadowsOn} · ${r.casting}/${r.total} größere Objekte werfen Schatten · übersprungen: ${JSON.stringify(r.skip)}`);
   if (!r.shadowsOn) errors.push("Schatten sind auf Stufe hoch aus");
   for (const m of r.missing) console.log("  ohne Schatten: " + m);
-  if (r.total && r.casting / r.total < 0.9) errors.push(`Nur ${Math.round((r.casting / r.total) * 100)} % der größeren Objekte werfen Schatten`);
+  if (r.total && r.casting / r.total < 0.98) errors.push(`Nur ${Math.round((r.casting / r.total) * 100)} % der größeren Objekte werfen Schatten`);
 } catch (e) {
   errors.push("Abbruch: " + e.message.split("\n")[0]);
 }

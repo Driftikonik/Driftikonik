@@ -113,7 +113,7 @@ export class Traffic {
         this.meshes.push(m);
         return m;
       };
-      const set = { P, n, parts: [mk(P.paint, this.paintMat, true), mk(P.dark, M.dark, true), mk(P.metal, M.metal, false), mk(P.glass, M.glass, false), mk(P.heads, M.head, false), mk(P.tails, M.tail, false), mk(P.plates, M.plate, false), mk(P.shadow, M.shadow, false)].filter(Boolean) };
+      const set = { P, n, parts: [mk(P.paint, this.paintMat, true), mk(P.dark, M.dark, true), mk(P.metal, M.metal, shadows && lod === "hi"), mk(P.glass, M.glass, false), mk(P.heads, M.head, false), mk(P.tails, M.tail, false), mk(P.plates, M.plate, false), mk(P.shadow, M.shadow, false)].filter(Boolean) };
       set.paint = set.parts[0];
       set.beams = mk(P.beam, null, false);
       moving.forEach((car, i) => {

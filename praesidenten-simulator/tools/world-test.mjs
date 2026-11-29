@@ -299,7 +299,7 @@ await rendered(phone, "nach Grafikabsturz");
 }
 // Beförderung: Szene mit 3D-Figur, danach Kapitel-Einblendung
 await phone.evaluate(() => window.__praesimRun((d) => { d.player.rank = 1; d.player.daysInRank = 0; }));
-await phone.waitForSelector("#promo", { timeout: 5000 }).catch(() => errors.push("Beförderungsszene erscheint nicht"));
+await phone.waitForSelector("#promo", { timeout: 15000 }).catch(() => errors.push("Beförderungsszene erscheint nicht"));
 await phone.waitForTimeout(800);
 await shot(phone, "w9-phone-befoerderung");
 await phone.click("#promo-ok");

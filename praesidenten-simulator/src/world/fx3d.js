@@ -167,6 +167,7 @@ export class CityFX {
     }
     // überquellende Mülleimer-Säcke
     const bags = new InstancedMesh(new SphereGeometry(0.3, 7, 5), lam("#1f2226"), Math.ceil(n / 12));
+    bags.castShadow = true;
     for (let i = 0; i < bags.count; i++) {
       o.position.set((R() * 2 - 1) * 70, 0.22, L.ROADS_Z[i % 3] + (i % 2 ? 1 : -1) * (off + 0.2));
       o.rotation.set(0, 0, 0);

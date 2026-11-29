@@ -424,11 +424,11 @@ export function makeBusVehicle(shadows = true) {
   const winMat = glass("#16212b", { opacity: 0.96, transparent: false, emissive: "#ffe2a8", emissiveIntensity: 0 });
   add(B.glass, winMat, true);
   add(B.posts, lam("#1a1c20"), true);
-  add(B.doors, glass("#22313c", { opacity: 0.95, transparent: false, emissive: "#ffe2a8", emissiveIntensity: 0 }));
+  add(B.doors, glass("#22313c", { opacity: 0.95, transparent: false, emissive: "#ffe2a8", emissiveIntensity: 0 }), true);
   add(B.dark, lam("#2b2e33", { roughness: 0.8 }), true);
   add(B.roof, metal("#d9dde2", { roughness: 0.5 }), true);
-  add(B.heads, new MeshStandardMaterial({ color: "#fffaf0", emissive: "#fff4d6", emissiveIntensity: 0.6 }));
-  add(B.tails, new MeshStandardMaterial({ color: "#7a0c0c", emissive: "#ff2a1a", emissiveIntensity: 0.4 }));
+  add(B.heads, new MeshStandardMaterial({ color: "#fffaf0", emissive: "#fff4d6", emissiveIntensity: 0.6 }), true);
+  add(B.tails, new MeshStandardMaterial({ color: "#7a0c0c", emissive: "#ff2a1a", emissiveIntensity: 0.4 }), true);
   add(B.sign, new MeshBasicMaterial({ map: B.tex, toneMapped: false }));
   for (const z of [2.95, -2.9])
     for (const sx of [-1, 1]) {
