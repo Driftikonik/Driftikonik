@@ -72,6 +72,8 @@ const views = [
   { n: "kneipe", x: 58, z: -4, ry: Math.PI, yaw: 0, pitch: 0.2, dist: 6, cam: { pos: [65, 3.2, 0], at: [58, 4, -11] } },
   // Kiosk am Park mit Dachschild und Verkaufsfenster
   { n: "kiosk", x: 22, z: 44, ry: Math.PI, yaw: 0, pitch: 0.2, dist: 6, cam: { pos: [25.5, 2.6, 43.2], at: [21.5, 2.6, 48.5] } },
+  // Discounter mit Werbetafel am Mast
+  { n: "discounter", x: 58, z: 2, ry: 0, yaw: Math.PI, pitch: 0.2, dist: 6, cam: { pos: [60, 4.2, -6], at: [62, 4.6, 5] } },
   // moderne Glasbauten
   { n: "jobcenter", x: -18, z: 3, ry: 0, yaw: Math.PI, pitch: 0.2, dist: 6, cam: { pos: [-8, 3.2, -1], at: [-18, 4.5, 11] } },
   { n: "autohaus", x: 58, z: 49, ry: 0, yaw: Math.PI, pitch: 0.2, dist: 6, cam: { pos: [68, 3.2, 45], at: [58, 3.5, 57] } },
@@ -94,6 +96,12 @@ for (const hour of HOURS) {
     await W("w._shotT = w.time;");
     await page.waitForFunction(() => window.__praesimWorld.time > window.__praesimWorld._shotT + 0.1, null, { timeout: 120000 }).catch(() => {});
     await page.waitForTimeout(600);
+    // das Spiel kann die Uhr aus dem Spielstand zurücksetzen: vor dem Foto prüfen und notfalls erneut stellen
+    for (let k = 0; k < 3 && !(await W("return Math.abs(w.hours - a) < 0.3;", hour)); k++) {
+      await W("w.setClock(a); w._shotT = w.time;", hour);
+      await page.waitForFunction(() => window.__praesimWorld.time > window.__praesimWorld._shotT + 0.1, null, { timeout: 120000 }).catch(() => {});
+      await page.waitForTimeout(500);
+    }
     const s = await W("const i = w.frameInfo || w.renderer.info.render; return { calls: i.calls, tris: i.triangles };");
     stats.push({ view: v.n, hour, ...s });
     await page.screenshot({ path: path.join(OUT, `${PHONE ? "phone-" : ""}${Q}-${v.n}-${process.env.HOURS ? "h" + hour : hour < 18 ? "tag" : "nacht"}${process.env.WEATHER ? "-" + process.env.WEATHER : ""}.png`) });
@@ -113,6 +121,11 @@ if (process.env.GEBAEUDE) {
       await W("w._shotT = w.time;");
       await page.waitForFunction(() => window.__praesimWorld.time > window.__praesimWorld._shotT + 0.1, null, { timeout: 120000 }).catch(() => {});
       await page.waitForTimeout(500);
+      for (let k = 0; k < 3 && !(await W("return Math.abs(w.hours - a) < 0.3;", hour)); k++) {
+        await W("w.setClock(a); w._shotT = w.time;", hour);
+        await page.waitForFunction(() => window.__praesimWorld.time > window.__praesimWorld._shotT + 0.1, null, { timeout: 120000 }).catch(() => {});
+        await page.waitForTimeout(500);
+      }
       await page.screenshot({ path: path.join(OUT, `${PHONE ? "phone-" : ""}${Q}-bau-${b.id}-${hour < 18 ? "tag" : "nacht"}.png`) });
     }
 }

@@ -748,9 +748,39 @@ export class City {
       // Werbeschild am Mast
       const pole = new Mesh(new CylinderGeometry(0.12, 0.12, 7, 8), lam("#7b7f86"));
       pole.position.set(w / 2 + 2, 3.5, f * (d / 2 + 2));
-      const board = new Mesh(new BoxGeometry(2.6, 1.6, 0.3), lam(b.id === "markt" ? "#77b673" : "#e3b24f", { emissive: "#ffffff", emissiveIntensity: 0 }));
+      // Werbetafel mit Angebotsplakat auf beiden Seiten (nachts hinterleuchtet)
+      const markt = b.id === "markt";
+      const c = document.createElement("canvas");
+      c.width = 260;
+      c.height = 160;
+      const x = c.getContext("2d");
+      x.fillStyle = markt ? "#2f8f46" : "#e3a92f";
+      x.fillRect(0, 0, 260, 160);
+      x.fillStyle = "#ffffff";
+      x.fillRect(8, 8, 244, 40);
+      x.fillStyle = markt ? "#2f8f46" : "#b0741a";
+      x.font = "700 30px 'Barlow Condensed', 'Arial Narrow', Arial, sans-serif";
+      x.textAlign = "center";
+      x.fillText(markt ? "DISCOUNTER" : "KESSEL-QUELLE", 130, 39);
+      x.fillStyle = "#ffffff";
+      x.font = "700 24px 'Barlow Condensed', 'Arial Narrow', Arial, sans-serif";
+      x.fillText(markt ? "Angebote der Woche" : "Kasten Wasser", 130, 80);
+      // Preis-Störer
+      x.fillStyle = "#d0261d";
+      x.beginPath();
+      x.arc(130, 122, 30, 0, Math.PI * 2);
+      x.fill();
+      x.fillStyle = "#ffffff";
+      x.font = "700 24px 'Barlow Condensed', 'Arial Narrow', Arial, sans-serif";
+      x.fillText(markt ? "−30 %" : "3,99", 130, 131);
+      const tex = new CanvasTexture(c);
+      tex.colorSpace = SRGBColorSpace;
+      const face = lam("#ffffff", { map: tex, emissive: "#ffffff", emissiveMap: tex, emissiveIntensity: 0 });
+      this.nightMats.push(face);
+      const edge = metal("#3a3f47", { roughness: 0.5 });
+      const board = new Mesh(new BoxGeometry(2.6, 1.6, 0.3), [edge, edge, edge, edge, face, face]);
       board.position.set(w / 2 + 2, 7.4, f * (d / 2 + 2));
-      this.nightMats.push(board.material);
+      board.castShadow = this.q.shadows;
       grp.add(pole, board);
     }
   }
