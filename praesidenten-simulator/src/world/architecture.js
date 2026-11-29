@@ -13,7 +13,8 @@
 // =====================================================================
 import { Group, Mesh, InstancedMesh, Object3D, BoxGeometry, PlaneGeometry, CylinderGeometry, Shape, ExtrudeGeometry, MeshBasicMaterial, Color, CanvasTexture, SRGBColorSpace, DoubleSide } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { surface, metal, glass } from "./materials.js";
+import { surface, metal, glass, paint, materialTier } from "./materials.js";
+import { carParts } from "./carmodel.js";
 import { pbrSet, pbrRepeat } from "./pbr.js";
 import { rng } from "./textures.js";
 
@@ -315,24 +316,78 @@ function shopLit(mat) {
 // Vorgebautes Schaufenster mit Regalen und Waren (lokal, Front bei z = +d/2 · f)
 const PRODUCT = ["#e0685c", "#e6c14f", "#56b97a", "#6f95e8", "#f2f2f0", "#a97ee0", "#e3913b", "#3fbcac"];
 export function shopWindow(grp, { w, d, f }, kind, shadows) {
-  const depth = 0.85, sw = Math.min(w - 4.4, 9), sh = 2.2, y0 = 0.9;
+  // Autohaus: tiefer Showroom, in dem je ein Ausstellungswagen steht
+  const depth = kind === "autohaus" ? 2.2 : 0.85, sw = Math.min(w - 4.4, 9), sh = 2.2, y0 = 0.9;
   const z0 = f * (d / 2), z1 = f * (d / 2 + depth);
   const R = rng(kind.length * 31 + Math.round(w * 10));
   for (const side of [-1, 1]) {
     const cx = side * (sw / 4 + 1.15);
     const ww = sw / 2 - 0.3;
     const zc = (z0 + z1) / 2;
-    // Rahmen (Sockel, Sturz, Seiten) in Metall
-    const frame = merge([box(ww + 0.16, 0.55, depth, cx, y0 + 0.275 - 0.55, zc), box(ww + 0.16, 0.22, depth, cx, y0 + sh + 0.11, zc), box(0.08, sh, depth, cx - ww / 2 - 0.04, y0 + sh / 2, zc), box(0.08, sh, depth, cx + ww / 2 + 0.04, y0 + sh / 2, zc)]);
-    const fm = new Mesh(frame, metal("#2c3138", { roughness: 0.4, metalness: 0.75 }));
-    fm.castShadow = shadows;
-    grp.add(fm);
+    if (kind === "autohaus") {
+      // Showroom-Kubus: rundum verglast, schlanke Pfosten und Kanten, heller Betonsockel, Glasdach-Kante
+      const zf = z1, zb = z0;
+      const posts = [];
+      for (const px of [cx - ww / 2 - 0.04, cx + ww / 2 + 0.04]) for (const pz of [zf, zb + f * 0.04]) posts.push(box(0.08, sh, 0.08, px, y0 + sh / 2, pz));
+      posts.push(box(ww + 0.16, 0.12, depth, cx, y0 + sh + 0.06, zc));
+      const fm = new Mesh(merge(posts), metal("#2c3138", { roughness: 0.4, metalness: 0.75 }));
+      fm.castShadow = shadows;
+      const plinth = new Mesh(box(ww + 0.16, 0.9, depth, cx, y0 - 0.45, zc), surface("#c9c7c0", { roughness: 0.8 }));
+      plinth.receiveShadow = shadows;
+      grp.add(fm, plinth);
+      for (const px of [cx - ww / 2 - 0.04, cx + ww / 2 + 0.04]) {
+        const sideG = new Mesh(new PlaneGeometry(depth, sh), glass("#cfe2ec", { opacity: 0.2, roughness: 0.02, side: DoubleSide }));
+        sideG.rotation.y = Math.PI / 2;
+        sideG.position.set(px, y0 + sh / 2, zc);
+        grp.add(sideG);
+      }
+    } else {
+      // Rahmen (Sockel, Sturz, Seiten) in Metall
+      const frame = merge([box(ww + 0.16, 0.55, depth, cx, y0 + 0.275 - 0.55, zc), box(ww + 0.16, 0.22, depth, cx, y0 + sh + 0.11, zc), box(0.08, sh, depth, cx - ww / 2 - 0.04, y0 + sh / 2, zc), box(0.08, sh, depth, cx + ww / 2 + 0.04, y0 + sh / 2, zc)]);
+      const fm = new Mesh(frame, metal("#2c3138", { roughness: 0.4, metalness: 0.75 }));
+      fm.castShadow = shadows;
+      grp.add(fm);
+    }
     // Rückwand hell (beleuchteter Laden) und Boden
     const back = new Mesh(new PlaneGeometry(ww, sh), new MeshBasicMaterial({ color: "#f3ead8" }));
     back.position.set(cx, y0 + sh / 2, z0 + f * 0.01);
     back.rotation.y = f > 0 ? 0 : Math.PI;
     back.userData.shopLight = true;
     grp.add(back);
+    if (kind === "autohaus") {
+      // Showroom: heller Fliesenboden, Ausstellungswagen quer zur Scheibe, Spots unter der Decke
+      back.material.color.set("#f4f4f1");
+      const floor = new Mesh(new PlaneGeometry(ww, depth), shopLit(surface("#d9dcdf", { roughness: 0.25, metalness: 0.1 })));
+      floor.rotation.x = -Math.PI / 2;
+      floor.position.set(cx, y0 + 0.005, (z0 + z1) / 2);
+      grp.add(floor);
+      const style = side < 0 ? "sport" : "suv";
+      const P = carParts(style, materialTier() === "hoch" ? "hi" : materialTier() === "mittel" ? "mid" : "lo");
+      const car = new Group();
+      const parts = [[P.paint, paint(side < 0 ? "#b0121b" : "#1e3f72")], [P.glass, glass("#5f7586", { opacity: 0.56, metalness: 0.88 })], [P.dark, surface("#17191d", { roughness: 0.82 })], [P.metal, metal("#c9ced6", { roughness: 0.28 })], [P.heads, surface("#fffaf0", { roughness: 0.1 })], [P.tails, surface("#7a0c0c", { roughness: 0.2 })], [P.plates, surface("#f2f2ec", { roughness: 0.5 })]];
+      for (const [g, m] of parts) if (g) {
+        const mesh = new Mesh(g, m);
+        mesh.castShadow = shadows;
+        mesh.userData.sharedGeo = true;
+        car.add(mesh);
+      }
+      const sc = Math.min(0.92, (ww - 0.3) / P.dims.L);
+      car.scale.setScalar(sc);
+      car.rotation.y = side * Math.PI / 2 + 0.25 * side; // leicht schräg ausgestellt
+      car.position.set(cx, y0 + 0.01, (z0 + z1) / 2 + f * 0.05);
+      grp.add(car);
+      for (const sx of [-ww / 3, 0, ww / 3]) {
+        const spot = new Mesh(new CylinderGeometry(0.06, 0.08, 0.06, 10), new MeshBasicMaterial({ color: "#fff6e0" }));
+        spot.position.set(cx + sx, y0 + sh - 0.04, (z0 + z1) / 2);
+        spot.userData.shopLight = true;
+        grp.add(spot);
+      }
+      const gl = new Mesh(new PlaneGeometry(ww, sh), glass("#cfe2ec", { opacity: 0.2, roughness: 0.02 }));
+      gl.position.set(cx, y0 + sh / 2, z1);
+      gl.rotation.y = f > 0 ? 0 : Math.PI;
+      grp.add(gl);
+      continue;
+    }
     if (kind === "kneipe") {
       // Gaststube: Holzvertäfelung, Tische mit Stühlen, warme Hängelampen
       back.material.color.set("#e8c89a");
