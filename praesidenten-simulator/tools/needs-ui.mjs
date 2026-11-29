@@ -59,6 +59,8 @@ try {
   await page.click("#w-prolog");
   await page.waitForTimeout(800);
   if (await W("return !!w.fly")) errors.push("Prolog lässt sich nicht überspringen");
+  // der Spielstand wird verzögert gespeichert: unter Last darauf warten
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem("praesim-save-v3") || "{}").prolog === true, null, { timeout: 10000 }).catch(() => {});
   const s0 = await save();
   if (s0.prolog !== true) errors.push("Prolog nicht als gesehen gespeichert");
   if (await vis("#tut-skip")) await page.click("#tut-skip");
