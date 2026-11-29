@@ -407,9 +407,13 @@ export function makeHumanoid({ id, name, look, rank = 0, accent = "#e7c463", tag
   }
   // ---------- Becken, Rumpf, Hals ----------
   add(S.pelvis, W.bottom, BONE.body, { scale: female ? [1.08, 1, 0.7] : [1, 1, 0.68], cloth: 0.6, blend: (vx, vy) => [vx < 0 ? BONE.legL : BONE.legR, ramp(HIP_Y - vy, 0, 0.09) * 0.4] });
-  add(W.suit ? S.jacket : S.torso, top, BONE.chest, { scale: female ? [0.93, 1, 0.66] : [1, 1, 0.64], cloth: 1, tint: clothTint, blend: (vx, vy) => [BONE.body, ramp(1.1 - vy, 0, 0.12) * 0.7] });
-  // Frauen: Brust unter der Kleidung
-  if (female && age >= 13) for (const sd of [-1, 1]) add(S.bust, top, BONE.chest, { pos: [sd * 0.058, 1.3, 0.088], scale: [1, 0.85, 0.58], cloth: 0.6 });
+  // Frauen: Brust als weiche Wölbung des Rumpfes selbst (getrennte Kugeln wirkten wie aufgeklebte Knöpfe)
+  const bustShape = female && age >= 13 ? (v) => {
+    if (v.z <= 0) return;
+    const w = Math.exp(-(((Math.abs(v.x) - 0.068) / 0.06) ** 2) - (((v.y - 1.3) / 0.07) ** 2));
+    v.z += 0.055 * w * Math.min(1, v.z / 0.12);
+  } : null;
+  add(W.suit ? S.jacket : S.torso, top, BONE.chest, { scale: female ? [0.93, 1, 0.66] : [1, 1, 0.64], cloth: 1, tint: clothTint, shape: bustShape, blend: (vx, vy) => [BONE.body, ramp(1.1 - vy, 0, 0.12) * 0.7] });
   add(S.neck, L.skin, BONE.head, { scale: female || age < 13 ? [0.86, 1, 0.84] : [1, 1, 0.92], blend: (vx, vy) => [BONE.chest, ramp(1.55 - vy, 0, 0.05)] });
   // Schulterschräge (Trapezmuskel) vom Hals zum Arm – keine Kugelschultern
   // flach und tief angesetzt, damit kein Wulst über der Schulter entsteht (Daunenjacken-Effekt)
@@ -700,8 +704,10 @@ export function animateHumanoid(m, mode, dt) {
   u.kneeL.rotation.x = (Math.max(0, c) * u.amp * 1.25 + 0.04) * G.knee + G.hunch * 0.3;
   u.kneeR.rotation.x = (Math.max(0, -c) * u.amp * 1.25 + 0.04) * G.knee + G.hunch * 0.3;
   // Arme gegengleich, Ellbogen leicht gebeugt (beim Rennen stärker)
-  u.armL.rotation.x = -s * G.arm;
-  u.armR.rotation.x = s * G.arm;
+  // im Stand: Arme hängen locker leicht vor dem Körper und schwingen mit dem Atem minimal mit
+  const idleA = 1 - Math.min(1, u.amp * 3);
+  u.armL.rotation.x = -s * G.arm + idleA * (-0.05 + Math.sin(u.t * 1.7 + 0.6) * 0.022);
+  u.armR.rotation.x = s * G.arm + idleA * (-0.05 + Math.sin(u.t * 1.7 + 1.9) * 0.022);
   u.armL.rotation.z += (-(0.07 + G.armOut) - u.armL.rotation.z) * Math.min(1, dt * 8);
   const eb = mode === 2 ? -1.1 : -0.14 - u.amp * 0.35;
   u.elbowL.rotation.x += (eb - Math.max(0, s) * 0.3 - u.elbowL.rotation.x) * k;
