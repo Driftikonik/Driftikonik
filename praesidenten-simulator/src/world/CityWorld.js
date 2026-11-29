@@ -134,8 +134,8 @@ export class CityWorld {
     }
     this.scene.add(this.hemi, this.sun, this.sun.target);
     // Aufhelllicht für die eigene Figur: nachts weich von der Kameraseite (wie die Augen-
-    // anpassung), tagsüber aus. Auf Handys nur bei „hoch“ (jedes Punktlicht kostet Leistung)
-    if (!this.q.touch || this.q.name === "hoch") {
+    // anpassung), tagsüber aus. Nicht auf „niedrig“ (dort zählt jede Lichtquelle)
+    if (this.q.name !== "niedrig") {
       this.fill = new PointLight("#ffe7cc", 0, 6.5, 1.4);
       this.scene.add(this.fill);
     }
