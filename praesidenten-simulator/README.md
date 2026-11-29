@@ -59,6 +59,13 @@ Der Spielstand wird automatisch im Gerät gespeichert (localStorage).
 | **Pausemenü** | Fortsetzen, Handy, Speichern, Einstellungen, Steuerung, Info & Credits, Admin-Konsole, Hauptmenü. |
 | **Szenen** | Ladebildschirm mit Tipps, Kapitel-Einblendung, Beförderungsszene mit deiner 3D-Figur im neuen Outfit. |
 
+### Neu in Version 1.6.2 – Grafik-Politur, zweite Runde
+
+- **See:** echte Spiegelung von Ufer, Bäumen und Häusern (Stufe hoch am Desktop), dunkleres, realistisches Wasser auf allen Stufen.
+- **Himmel und Natur:** Haufenwolken mit verschatteter Unterseite; Baumkronen und Büsche ohne glatte grüne Kugeln.
+- **Gebäude:** Gasthaus „Goldener Hirsch“ als Fachwerkhaus mit Gaststube; Autohaus mit verglastem Showroom und Ausstellungswagen; Sparkasse mit Geldautomaten; Redaktion mit Titelseiten im Schaufenster; Wohnhäuser mit Hausschild und rundem Giebelfenster.
+- **Figuren:** Finger schließen lückenlos an die Hand an, lockere Arme im Stand, natürliche Brustform; nachts ein weiches Aufhelllicht für die eigene Figur (nicht auf Stufe niedrig).
+
 ### Neu in Version 1.6.1 – Grafik-Politur
 
 - **Autos:** moderne Karosserie (runde Nase und Heck, gewölbte Haube und Dach, eingezogene Kabine), sichtbare LED-Scheinwerfer mit Tagfahrlicht, Grill mit Chromrahmen, Kennzeichen, Rücklichtleiste, Türfugen, Chrom-Fensterleiste; schwarze Wagen spiegeln nachts und bleiben lesbar.
