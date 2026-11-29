@@ -89,6 +89,8 @@ function disposeTree(root) {
 }
 
 const cNightSky = new Color("#6f84c9"), cLampBounce = new Color("#8a6a3e");
+// Innenräume: Fensterglas und Raumlicht bei Tag und Nacht
+const cWinDay = new Color("#ffffff"), cWinNight = new Color("#1c2644"), cRoomDay = new Color("#fff6e6"), cRoomNight = new Color("#ffe2bd"), cKeyDay = new Color("#fff0d8"), cKeyNight = new Color("#ffd9a8");
 export class CityWorld {
   constructor(canvas, opts = {}) {
     this.canvas = canvas;
@@ -1015,6 +1017,7 @@ export class CityWorld {
     for (const n of this.npcs.values()) if (n.mesh.visible) peds.push(n.mesh.position);
     for (const n of this.crowd) if (n.mesh.visible) peds.push(n.mesh.position);
     this.light = this.applyLight();
+    if (inside) this.roomDaylight(this.light.night);
     this.traffic.update(dt, peds, this.light.night, this.time);
     this.city.update(dt, this.time, this.light.night, this.sky);
     if (this.fx && !inside) this.fx.update(dt, this.time, this.camera, this.light.night);
@@ -1405,9 +1408,15 @@ export class CityWorld {
     this.player.rotation.y = pos.ry;
     this.placeWaypoint();
   }
+  // Innenraum nach Tageszeit: Fensterglas Himmel/Nacht, Raumlicht nachts wärmer (Lampen)
+  roomDaylight(night) {
+    if (this.room?.winMat) this.room.winMat.color.lerpColors(cWinDay, cWinNight, night);
+    if (this.iHemi) this.iHemi.color.lerpColors(cRoomDay, cRoomNight, night);
+    if (this.iKey) this.iKey.color.lerpColors(cKeyDay, cKeyNight, night);
+  }
   applyRoomLight() {
     const dim = this.room?.dim ?? 1;
-    if (this.iHemi) this.iHemi.intensity = 2.3 * dim;
+    if (this.iHemi) this.iHemi.intensity = 2.05 * dim;
     if (this.iKey) this.iKey.intensity = 1.35 * dim;
   }
   waveCitizen(i) {
@@ -1457,7 +1466,7 @@ export class CityWorld {
     const info = this.renderer.info;
     info.autoReset = false;
     info.reset();
-    if (this.post) this.post.render(sc, this.camera, this.mode === "interior" ? 0.3 : this.light?.night || 0);
+    if (this.post) this.post.render(sc, this.camera, this.mode === "interior" ? 0 : this.light?.night || 0, undefined, this.mode === "interior");
     else this.renderer.render(sc, this.camera);
     this.frameInfo = { calls: info.render.calls, triangles: info.render.triangles };
   }

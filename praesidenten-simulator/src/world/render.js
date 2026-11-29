@@ -115,15 +115,17 @@ export class PostFX {
     this.composer.setSize(w, h);
   }
   // Nachts stärker (Laternen, Fenster, Scheinwerfer), tagsüber nur ein Hauch
-  render(scene, camera, night = 0, dt = 0.016) {
+  // Innenräume (interior): helle Böden und Wände unter Raumlicht liegen über 1 – dort nur
+  // wirklich leuchtende Dinge (Bildschirme, Lampen) aufblühen lassen, sonst wird alles milchig
+  render(scene, camera, night = 0, dt = 0.016, interior = false) {
     this.renderPass.scene = scene;
     this.renderPass.camera = camera;
     if (this.ao) {
       this.ao.scene = scene;
       this.ao.camera = camera;
     }
-    this.bloom.strength = 0.16 + night * 0.38;
-    this.bloom.threshold = 0.92 - night * 0.12;
+    this.bloom.strength = interior ? 0.14 : 0.16 + night * 0.38;
+    this.bloom.threshold = interior ? 1.7 : 0.92 - night * 0.12;
     this.composer.render(dt);
   }
   dispose() {

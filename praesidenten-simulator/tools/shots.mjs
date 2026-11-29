@@ -78,6 +78,29 @@ for (const hour of HOURS) {
     await page.screenshot({ path: path.join(OUT, `${PHONE ? "phone-" : ""}${Q}-${v.n}-${process.env.HOURS ? "h" + hour : hour < 18 ? "tag" : "nacht"}${process.env.WEATHER ? "-" + process.env.WEATHER : ""}.png`) });
   }
 }
+// ROOMS=home,rathaus,…: Innenräume (über die Tür betreten, Kamera wie im Spiel)
+const LAY = await import("../src/world/layout.js");
+for (const id of (process.env.ROOMS || "").split(",").filter(Boolean)) {
+  const b = LAY.byId[id];
+  if (!b) continue;
+  const d0 = LAY.door(b);
+  const dp = id === "home" ? [-18, 35.5] : [d0.x, d0.z + (b.face || 0) * 0.4];
+  for (const hour of HOURS) {
+    await W("w.debugCam = null; w.manualCam = 0; w.setClock(a.h); w.teleport(a.x, a.z, Math.PI); w.snapCamera();", { x: dp[0], z: dp[1], h: hour });
+    // warten, bis das Panel dieses Gebäude zeigt (sonst gilt noch das vorige)
+    await page.waitForFunction((n) => (document.querySelector("#w-panel-building")?.textContent || "").includes(n), b.name, { timeout: 15000 }).catch(() => {});
+    await page.evaluate(() => document.querySelector("#w-enter")?.click());
+    const ok = await page.waitForFunction(() => window.__praesimWorld.mode === "interior", null, { timeout: 15000 }).then(() => true).catch(() => false);
+    if (!ok) { console.log("Raum nicht betreten:", id); continue; }
+    await W("w.pitch = 0.55; w.dist = 5.5; w.camDist = 5.5; w.snapCamera();");
+    await W("w._shotT = w.time;");
+    await page.waitForFunction(() => window.__praesimWorld.time > window.__praesimWorld._shotT + 0.1, null, { timeout: 120000 }).catch(() => {});
+    await page.waitForTimeout(800);
+    await page.screenshot({ path: path.join(OUT, `${PHONE ? "phone-" : ""}${Q}-raum-${id}-${hour < 18 ? "tag" : "nacht"}.png`) });
+    await page.evaluate(() => document.querySelector("#w-exit")?.click());
+    await page.waitForFunction(() => window.__praesimWorld.mode === "city", null, { timeout: 15000 }).catch(() => {});
+  }
+}
 console.log(JSON.stringify(stats));
 if (errs.length) console.log("FEHLER:", [...new Set(errs)].join(" | "));
 await browser.close();

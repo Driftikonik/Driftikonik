@@ -10,7 +10,7 @@ import { textTexture, screenTexture, woodFloorTexture, tileFloorTexture, carpetT
 import { makeHumanoid, lookFor } from "./characters.js";
 import { PARTIES, HOUSING } from "../data.js";
 import { WALL_COLORS, RENO_TASKS, missingForMoveIn } from "../renovation.js";
-import { Color, CanvasTexture } from "three";
+import { Color, CanvasTexture, SRGBColorSpace } from "three";
 import { pbrSet, pbrRepeat } from "./pbr.js";
 import { JOB } from "../jobs.js";
 
@@ -50,6 +50,41 @@ function petAtHome(r, p, x, z) {
 }
 
 const lam = (c, x = {}) => surface(c, x);
+
+// Ausblick durchs Fenster: Himmelsverlauf, Dächer und Baumkronen der Nachbarschaft
+let VIEW = null;
+function windowView() {
+  if (VIEW) return VIEW;
+  const c = document.createElement("canvas");
+  c.width = 128;
+  c.height = 128;
+  const x = c.getContext("2d");
+  const g = x.createLinearGradient(0, 0, 0, 128);
+  g.addColorStop(0, "#8fbde6");
+  g.addColorStop(0.65, "#dcebf6");
+  g.addColorStop(1, "#eef3f6");
+  x.fillStyle = g;
+  x.fillRect(0, 0, 128, 128);
+  const R = rng(4711);
+  // Dächer gegenüber
+  x.fillStyle = "#9aa6b0";
+  for (let px = -10; px < 128; ) {
+    const bw = 22 + R() * 30, bh = 18 + R() * 26;
+    x.fillRect(px, 128 - bh, bw, bh);
+    x.fillStyle = R() > 0.5 ? "#a6b0b8" : "#8f9ba6";
+    px += bw + 2;
+  }
+  // Baumkronen davor
+  x.fillStyle = "#7f9a86";
+  for (let i = 0; i < 7; i++) {
+    x.beginPath();
+    x.arc(R() * 128, 128 - R() * 10, 10 + R() * 12, 0, Math.PI * 2);
+    x.fill();
+  }
+  VIEW = new CanvasTexture(c);
+  VIEW.colorSpace = SRGBColorSpace;
+  return VIEW;
+}
 
 class Room {
   constructor({ w, d, h = 3.6, floorTex, wall = "#e9e5dc", name, shadows, detail = true }) {
@@ -124,7 +159,30 @@ class Room {
     mk(w + t * 2, t, 0, d / 2 + t / 2, 0, -1);
     mk(t, d, -w / 2 - t / 2, 0, 1, 0);
     mk(t, d, w / 2 + t / 2, 0, -1, 0);
-    // Deckenleuchten als helle Paneele über dem Raum (nur Optik)
+    // Fenster in der Rückwand: Rahmen, Sprosse, Fensterbank; das Glas zeigt tagsüber
+    // hellen Himmel, nachts tiefes Blau (Farbe stellt CityWorld nach der Uhrzeit ein)
+    if (detail && h >= 3.2) {
+      this.winMat = new MeshBasicMaterial({ color: "#ffffff", map: windowView() });
+      const frameM = lam("#f4f2ee", { roughness: 0.5 });
+      const sillM = lam("#cfc8bb", { roughness: 0.6 });
+      const n = Math.max(1, Math.floor((w - 1.5) / 3.4));
+      const ww = 1.25, wh = 1.35, wy = h >= 4.5 ? 2.6 : 2.05, z0 = -d / 2;
+      for (let i = 0; i < n; i++) {
+        const x = -w / 2 + ((i + 0.5) * w) / n;
+        const pane = new Mesh(new PlaneGeometry(ww, wh), this.winMat);
+        pane.position.set(x, wy, z0 + 0.012);
+        this.group.add(pane);
+        for (const [bw, bh, bx, by] of [[ww + 0.12, 0.07, 0, wh / 2 + 0.03], [ww + 0.12, 0.07, 0, -wh / 2 - 0.03], [0.07, wh, -ww / 2 - 0.03, 0], [0.07, wh, ww / 2 + 0.03, 0], [0.045, wh, 0, 0], [ww, 0.045, 0, wh * 0.18]]) {
+          const f = new Mesh(new BoxGeometry(bw, bh, 0.06), frameM);
+          f.position.set(x + bx, wy + by, z0 + 0.03);
+          this.group.add(f);
+        }
+        const sill = new Mesh(new BoxGeometry(ww + 0.3, 0.05, 0.2), sillM);
+        sill.position.set(x, wy - wh / 2 - 0.085, z0 + 0.1);
+        sill.castShadow = shadows;
+        this.group.add(sill);
+      }
+    }
     // Ausgang in der Südwand
     const door = new Mesh(new BoxGeometry(2, 2.6, 0.12), lam("#3b4a5c", { emissive: "#9fc7ff", emissiveIntensity: 0.25 }));
     door.position.set(0, 1.3, d / 2 - 0.02);
@@ -321,6 +379,10 @@ function home(r, ctx) {
       r.bed(x, -r.d / 2 + 1.4, 0, "#6d7a6a", 1);
       r.box(1, 0.08, 2, "#6b6b6b", x, 1.6, -r.d / 2 + 1.4, { cast: false });
       r.box(0.9, 0.16, 1.9, "#7c8a77", x, 1.72, -r.d / 2 + 1.4, { cast: false });
+      // Stahlrohr-Gestell: vier Eckpfosten, Absturzsicherung oben, Leiter am Fußende
+      for (const [px, pz] of [[-0.48, -1.0], [0.48, -1.0], [-0.48, 1.0], [0.48, 1.0]]) r.box(0.05, 1.95, 0.05, "#5d6066", x + px, 0.975, -r.d / 2 + 1.4 + pz, { cast: false });
+      r.box(0.04, 0.04, 1.3, "#5d6066", x + 0.48, 2.0, -r.d / 2 + 1.1, { cast: false });
+      for (let k = 0; k < 4; k++) r.box(0.36, 0.03, 0.03, "#5d6066", x + 0.2, 0.55 + k * 0.34, -r.d / 2 + 2.42, { cast: false });
     }
     for (let i = 0; i < 4; i++) r.box(0.6, 1.9, 0.5, "#8b97a3", r.w / 2 - 0.5, 0.95, -2 + i * 0.65, { collide: true });
     r.person({ id: "bewohner1", name: "Mitbewohner", x: 2, z: 0.5, ry: -1, info: "„Pass auf deine Sachen auf.“" });
