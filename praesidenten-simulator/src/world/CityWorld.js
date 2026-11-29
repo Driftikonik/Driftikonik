@@ -1454,7 +1454,19 @@ export class CityWorld {
         }
       });
     }
-    return { mode: "city", near: car ? null : near, npc, point: null, guest: null, room: null, car, citizen, stop, zone: L.zoneName(p.x, p.z) };
+    // Stationen auf der Straße (Geldautomat, Briefkasten, Mülleimer, Parkbank)
+    let spot = null;
+    if (!(near && nd < 2.2) && !car && stop == null) {
+      let sd = L.SPOT_RADIUS;
+      for (const sp of L.STREET_SPOTS) {
+        const d = Math.hypot(sp.x - p.x, sp.z - p.z);
+        if (d < sd) {
+          sd = d;
+          spot = sp.id;
+        }
+      }
+    }
+    return { mode: "city", near: car ? null : near, npc, point: null, guest: null, room: null, car, citizen: spot ? null : citizen, stop, spot, zone: L.zoneName(p.x, p.z) };
   }
   roomPoint(id) {
     return this.room?.points.find((x) => x.id === id) || null;

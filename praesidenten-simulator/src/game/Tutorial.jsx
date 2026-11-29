@@ -7,18 +7,18 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Icon, Btn } from "../ui.jsx";
 import { worldClock, worldStatus } from "./status.js";
-import { say, stopSpeech } from "../speech.js";
+import { say, stopSpeech, germanVoiceStatus, openVoiceInstall } from "../speech.js";
 
 const isTouch = () => (window.matchMedia && window.matchMedia("(pointer: coarse)").matches) || "ontouchstart" in window;
 
 // Ausführliche Erklär-Schritte (werden vorgelesen)
 const GUIDE = [
-  { id: "needs", target: "#hud-player", title: "Deine Bedürfnisse", text: "Energie sinkt bei jeder Aktion und füllt sich im Schlaf. Die Sättigung sinkt jeden Tag: Iss zu Hause, kauf im Supermarkt ein oder hol dir unterwegs ein Brötchen an der Bäckerei, einen Snack am Kiosk oder aus dem Automaten an der Haltestelle. Ein Nickerchen auf einer Parkbank gibt Energie zurück. Achte auch auf Gesundheit und Stress: Arzt, Sport und Freunde helfen. Bist du über 75 Prozent motiviert, kosten Aktionen weniger Energie." },
+  { id: "needs", target: "#hud-player", title: "Deine Bedürfnisse", text: "Energie sinkt bei jeder Aktion und füllt sich im Schlaf. Die Sättigung sinkt jeden Tag: Den Wocheneinkauf machst du selbst im Discounter – an den Regalen in den Einkaufswagen legen und vorn an der Kasse bezahlen. Gekocht wird zu Hause in der Küche. Unterwegs gibt es Brötchen an der Bäckerei, Snacks am Kiosk oder aus dem Automaten an der Haltestelle. Ein Nickerchen auf einer Parkbank gibt Energie zurück. Achte auch auf Gesundheit und Stress: Arzt, Sport und Freunde helfen. Bist du über 75 Prozent motiviert, kosten Aktionen weniger Energie." },
   { id: "age", target: "#btn-age", title: "Älter werden", text: "Jedes Lebensjahr hat Aufgaben, oben in der Mitte siehst du, was noch offen ist: als Kleinkind laufen und sprechen lernen, dann Kita, Schule und Prüfungen, später Führerschein, Beruf und Familie. Sind alle Aufgaben erledigt, tippst du auf „+1 Jahr älter werden“. So lebst du von 0 bis 150 Jahre." },
   { id: "jobs", title: "Arbeit oder Bürgergeld", text: "Ab 16 findest du in der Jobbörse, am Laptop, im Jobcenter oder direkt an den Gebäuden, 50 Berufe vom Praktikum bis zur Chefin. Arbeite regelmäßig, steig in fünf Stufen auf und verdiene mehr. Oder du beantragst beim Jobcenter Bürgergeld: Formular ausfüllen, Nachweise einreichen, Termine wahrnehmen. Beides ist erlaubt, du entscheidest." },
   { id: "house", title: "Wohnen und Renovieren", text: "Im Handy unter „Wohnen“ mietest oder kaufst du Wohnungen und Häuser. Das Sanierungsobjekt Lindenweg 7 renovierst du selbst mit kleinen Minispielen: Elektrik, Heizung, Wände und Boden. Oder du beauftragst Handwerker. Mit Handwerker-Talenten wird es günstiger, Luxus wie Sauna oder Pool kommt später dazu." },
   { id: "president", target: "#hud-quest", title: "Bis ins Präsidialamt", text: "Deine Karriere führt über Minijob, Praktikum und Rathaus in den Stadtrat, zum Bürgermeisteramt, in den Bundestag, ins Kabinett und am Ende zur Wahl als Präsidentin oder Präsident. Halte Reden auf dem Marktplatz, gewinne Wahlen, pflege dein Netzwerk und hüte dich vor Skandalen." },
-  { id: "more", target: ".w-mini-wrap", title: "Noch mehr entdecken", text: "Fahrschule am Autohaus, Supermarkt und Kiosk, Haustiere, Kleidung, Firmen, Tresor, Zeitung und Radio: Alles findest du im Handy. Tippe auf die Minikarte, um mit Bus oder Taxi schnell überall hinzukommen." },
+  { id: "more", target: ".w-mini-wrap", title: "Selbst hingehen", text: "Vieles erledigst du vor Ort in der Stadt: einkaufen, kochen, zum Arzt, in die Schule, Kredit in der Sparkasse, Rechnungen am Geldautomaten, Briefe am gelben Briefkasten, Pfand aus dem Mülleimer, Pause auf der Parkbank. Steht im Handy „Nur vor Ort“, tippe auf „Weg zeigen“: Die goldene Lichtsäule führt dich hin. Tippe auf die Minikarte, um mit Bus oder Taxi schnell überall hinzukommen." },
 ];
 
 export function tutorialSteps(touch, password = "Kesselbach2026", kid = false) {
@@ -34,8 +34,8 @@ export function tutorialSteps(touch, password = "Kesselbach2026", kid = false) {
     { id: "home", title: "Geh nach Hause", text: "Dein Zuhause ist direkt hier. Stell dich auf den goldenen Ring vor der Tür und tippe „Hineingehen“ (am PC: E).", wait: "inHome", banner: true },
     { id: "laptop", title: "Laptop entsperren", text: "Geh zum Laptop (goldener Ring, der Pfeil zeigt hin) und tippe „Laptop öffnen“. Gib dann dein Passwort ein:", code: password, wait: "laptopUnlocked", banner: true },
     { id: "desktop", title: "Dein Laptop", text: "Geschafft! Hier hast du Posteingang, Online-Banking, das Jobcenter-Portal mit dem Bürgergeld-Antrag, die Jobbörse und dein Klipp Studio. Schau dich um und klapp den Laptop dann zu (× unten rechts).", wait: "laptopClosed", banner: true },
-    { id: "phone", target: "#btn-phone", title: "Dein Handy", text: "Fast alles erledigst du über dein Handy: Bank, Post, Karriere, Staat und mehr. Öffne es jetzt!", wait: "phoneOpen" },
-    { id: "apps", target: ".app-grid", title: "Apps", text: "Jede App ist ein Bereich des Spiels. „Missionen“ zeigt dein Kapitel, „Bank“ deine Rechnungen, die Karriere-App wechselt mit deinem Rang (Jobcenter, Schichtplan, Rathaus …)." },
+    { id: "phone", target: "#btn-phone", title: "Dein Handy", text: "Im Handy liest du Post und Nachrichten, prüfst dein Konto und behältst den Überblick. Einkaufen, Arzt, Schule und vieles mehr machst du aber selbst vor Ort in der Stadt. Öffne das Handy jetzt!", wait: "phoneOpen" },
+    { id: "apps", target: ".app-grid", title: "Apps", text: "Jede App ist ein Bereich des Spiels. „Missionen“ zeigt dein Kapitel, „Bank“ deine Rechnungen, die Karriere-App wechselt mit deinem Rang. Steht bei einer Aktion „Nur vor Ort“, führt dich „Weg zeigen“ direkt dorthin." },
     { id: "klipp", target: "#app-klipp", title: "Klipp – Kurzvideos", text: "Mit Klipp drehst du eigene Kurzvideos: Thema, Einstieg und Länge wählen, Trends nutzen, Follower sammeln. Ab 1.000 Followern kannst du live gehen, ab 10.000 verdienst du im Creator-Programm Geld. Achtung: Einnahmen musst du versteuern und beim Jobcenter melden." },
     { id: "close", target: "#phone-close", title: "Zurück in die Stadt", text: "Schließ das Handy wieder (oder tippe unten auf „Stadt“).", wait: "phoneClosed" },
     { id: "time", target: "#w-clock", title: "Die Uhr läuft", text: "Ein Tag beginnt um 7 Uhr. Laufen kostet Zeit, jede Aktion auch (eine Schicht z. B. 6 Stunden). Gebäude haben Öffnungszeiten – das Jobcenter etwa Mo–Fr 7:30–16 Uhr. Nach 23 Uhr solltest du schlafen gehen." },
@@ -76,12 +76,19 @@ export function Tutorial({ step, onStep, onSkip, onDone, password, kid = false }
     const t = setInterval(() => setFlying(!!document.querySelector("#w-prolog")), 250);
     return () => clearInterval(t);
   }, []);
-  // Jeden Schritt ausführlich vorlesen (klare deutsche Sprecherstimme)
+  // Jeden Schritt ausführlich vorlesen (klare deutsche Sprecherstimme). Kurz warten, damit
+  // die Einführung des Kameraflugs sauber endet und die Sprach-Engine frei ist (App)
   useEffect(() => {
     if (!s || flying) return;
-    say(spokenStep(s), "sprecher");
+    const t = setTimeout(() => say(spokenStep(s), "sprecher"), step === 0 ? 500 : 120);
+    return () => clearTimeout(t);
   }, [step, flying]);
   useEffect(() => () => stopSpeech(), []);
+  // keine deutsche Stimme auf dem Gerät: deutlicher Hinweis statt stummem Tutorial
+  const [noVoice, setNoVoice] = useState(false);
+  useEffect(() => {
+    germanVoiceStatus().then((ok) => setNoVoice(ok === false));
+  }, []);
 
   // Ziel-Element verfolgen und Warte-Bedingungen prüfen
   useEffect(() => {
@@ -148,6 +155,14 @@ export function Tutorial({ step, onStep, onSkip, onDone, password, kid = false }
             </button>
           )}
         </div>
+        {noVoice && step === 0 && (
+          <p className="tut-novoice" id="tut-novoice">
+            Auf diesem Gerät ist keine deutsche Stimme installiert, daher liest das Tutorial nicht vor.{" "}
+            <button className="tut-later" onClick={openVoiceInstall}>
+              Stimme installieren
+            </button>
+          </p>
+        )}
         <p className="tut-text">{s.text}</p>
         {s.code && (
           <p className="tut-code num" id="tut-password">

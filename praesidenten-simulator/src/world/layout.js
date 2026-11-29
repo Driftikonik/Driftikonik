@@ -121,3 +121,17 @@ export const BUS_STOPS = [
 ];
 // Snack- und Kaffeeautomat neben jeder Haltestelle (lokale x-Verschiebung)
 export const STOP_RADIUS = 3.2;
+// Stationen auf der Straße: direkt in der Stadt bedienen statt am Handy
+// kind: atm (Geldautomat), post (gelber Briefkasten), pfand (Mülleimer), bank (Parkbank)
+export const STREET_SPOTS = [
+  // Positionen: Geldautomat links neben der Tür (Fassade), Briefkasten wie in details.js
+  { id: "atm-sparkasse", kind: "atm", x: -23.2, z: -5.4, name: "Geldautomat Sparkasse", face: 1 },
+  { id: "atm-rathaus", kind: "atm", x: 10.4, z: 5.4, name: "Geldautomat am Rathaus", face: -1 },
+  { id: "post-rathaus", kind: "post", x: 18 + 18 * 0.33, z: 5 - 0.5, name: "Briefkasten am Rathaus" },
+  { id: "post-sparkasse", kind: "post", x: -18 + 12 * 0.33, z: -5 + 0.5, name: "Briefkasten an der Sparkasse" },
+  { id: "pfand-park", kind: "pfand", x: 6, z: 45.6, name: "Mülleimer am Bürgerpark" },
+  { id: "pfand-markt", kind: "pfand", x: -54, z: 46, name: "Mülleimer am Marktplatz" },
+  // vor einer der Ufer-Bänke (Bank 8 bei x = 5, z = 47,6), nicht auf dem Park-Eingangsring
+  { id: "bank-see", kind: "bank", x: 13.1, z: 53.5, name: "Parkbank am Kesselsee" },
+];
+export const SPOT_RADIUS = 1.8;

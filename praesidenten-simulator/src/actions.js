@@ -14,7 +14,7 @@ import { rnd, rint, chance, pick, clamp, round2, uid, fmtEUR, fmtDay, fmtDate, w
 import {
   fx, log, addMail, addNews, pushPending, person, fullName, plainName, lawActive, crisisActive, diff, dispo, rentParts, reqsMet,
   setRank, electionFor, tierForRank, TIER_MULT, TIER_LABEL, startVote, reformAlign, applyReform, applyBudget, passLaw, voteForecast,
-  resolveCrisis, crisisDecider, moveTo, bgDuration, bewerbungChance, widerspruchChance, issueBill, payBill, portfolioValue,
+  resolveCrisis, crisisDecider, moveTo, bgDuration, bewerbungChance, widerspruchChance, issueBill, payBill, portfolioValue, openBills, billTotal,
   refillTops, rankTitle, anrechnung, bgCalc, wealth, freibetrag, makeAZ,
 } from "./engine.js";
 
@@ -1069,6 +1069,71 @@ def("pause", {
     if (P.perDay) g.today.naps = (g.today.naps || 0) + 1;
     fx(p, P.eff, out, g);
     return { msg: id === "nickerchen" ? "Augen zu, zwanzig Minuten durchatmen. Frisch geht es weiter." : `${P.name}. Das tut gut!`, tone: "good" };
+  },
+});
+// ---------- Stationen auf der Straße ----------
+// Geldautomat: Kontoauszug drucken und offene Rechnungen direkt am Automaten überweisen
+def("atm_auszug", {
+  label: "Kontoauszug drucken", cat: "finanzen", free: true,
+  desc: (g, p) => `Kontostand ${fmtEUR(p.money)} · ${openBills(g).length} offene Rechnung(en).`,
+  req: () => true,
+  run: (g, p) => ({ msg: `Kontostand: ${fmtEUR(p.money)}. Offene Rechnungen: ${openBills(g).length}${p.kredit ? `, Kredit-Rest ${fmtEUR(p.kredit.rest)}` : ""}.`, tone: "neutral", nolog: true }),
+});
+def("atm_ueberweisen", {
+  // payBill bucht selbst ab – daher kein „geld“-Feld (sonst doppelt), Summe steht in der Beschreibung
+  label: "Alle offenen Rechnungen überweisen", cat: "finanzen", free: true,
+  desc: (g) => `${openBills(g).length} Rechnung(en), zusammen ${fmtEUR(round2(openBills(g).reduce((s, b) => s + billTotal(b), 0)), true)} – spart Mahngebühren.`,
+  req: (g, p) => {
+    const list = openBills(g);
+    if (!list.length) return "Keine offenen Rechnungen";
+    const sum = list.reduce((s, b) => s + billTotal(b), 0);
+    return p.money < sum ? "Nicht genug Guthaben für alle" : true;
+  },
+  run: (g, p, _, out) => {
+    let n = 0;
+    for (const b of openBills(g)) {
+      const r = payBill(g, b.id);
+      if (!r.error) {
+        n++;
+        out.push(...r.deltas);
+      }
+    }
+    return { msg: `${n} Rechnung(en) überwiesen.`, tone: "good", sfx: "coin" };
+  },
+});
+// Briefkasten: Bewerbungsmappe oder Widerspruch per Post (wirkt wie am Laptop, nur ohne Porto-Freiheit)
+def("post_einwerfen", {
+  label: "Brief einwerfen (Bewerbung per Post)", cat: "karriere", energie: 4, geld: 0.95,
+  desc: () => "Eine Bewerbungsmappe per Post – manche Arbeitgeber mögen das. 0,95 € Porto.",
+  req: (g, p) => ((p.alter ?? 30) < 15 ? "Bewerben ab 15 Jahren" : today(g, "post") ? "Heute schon einen Brief eingeworfen" : true),
+  run: (g, p, _, out) => {
+    mark(g, "post");
+    fx(p, { erfahrung: 1, stress: -1 }, out, g);
+    p.flags.bewerbungsBonus = Math.min(15, (p.flags.bewerbungsBonus || 0) + 5);
+    return { msg: "Brief eingeworfen. Deine nächste Bewerbung hat etwas bessere Chancen.", tone: "good" };
+  },
+});
+// Mülleimer: Pfand sammeln (kurz, wenig Geld, kostet etwas Ansehen)
+def("pfand_sammeln", {
+  label: "Pfandflaschen aus dem Mülleimer holen", cat: "arbeit", energie: 6,
+  desc: () => "Ein paar Flaschen, 0,25 € pro Stück. Nicht jeder findet das gut.",
+  req: (g, p) => ((g.today.pfand || 0) >= 3 ? "Hier ist heute nichts mehr zu holen" : true),
+  run: (g, p, _, out) => {
+    g.today.pfand = (g.today.pfand || 0) + 1;
+    const n = rint(1, 6);
+    fx(p, { geld: n * 0.25, ansehen: -0.3 }, out, g);
+    return { msg: `${n} Pfandflasche${n > 1 ? "n" : ""} gefunden: ${(n * 0.25).toFixed(2).replace(".", ",")} €.`, tone: "neutral", sfx: "coin" };
+  },
+});
+// Parkbank: hinsetzen, die Enten beobachten
+def("bank_sitzen", {
+  label: "Auf die Bank setzen und durchatmen", cat: "leben",
+  desc: () => "Stress −4, Psyche +2. Eine Viertelstunde Ruhe am See.",
+  req: (g, p) => ((g.today.bank || 0) >= 2 ? "Genug gesessen für heute" : true),
+  run: (g, p, _, out) => {
+    g.today.bank = (g.today.bank || 0) + 1;
+    fx(p, { stress: -4, psyche: 2 }, out, g);
+    return { msg: "Die Enten ziehen ihre Kreise. Das tut gut.", tone: "good", sit: true };
   },
 });
 // Schnellreise: Bus ab der Haltestelle oder Taxi; arg = { mode, to, from }

@@ -25,7 +25,7 @@ import { CLASSES as FS_CLASSES } from "../fahrschule.js";
 import { citizenOf } from "../dialogs.js";
 import { TravelMap } from "../game/Travel.jsx";
 import { outfitLook, inJail } from "../extras.js";
-import { say } from "../speech.js";
+import { say, stopSpeech } from "../speech.js";
 import { engineSound } from "../sound.js";
 import { renoProgress } from "../renovation.js";
 import * as net from "../online/net.js";
@@ -142,6 +142,14 @@ function npcFlags(g) {
   const S = g.server || {};
   return { hidden: [...Object.keys(S.banned || {}), ...Object.entries(S.kicked || {}).filter(([, d]) => d === g.day).map(([id]) => id)].filter((id) => id !== "p"), frozen: Object.keys(S.frozen || {}).filter((id) => id !== "p") };
 }
+
+// Stationen auf der Straße: was man dort direkt tun kann (statt am Handy)
+const SPOT_UI = {
+  atm: { icon: "wallet", sub: "Kontoauszug, Rechnungen überweisen", actions: [["atm_auszug"], ["atm_ueberweisen"]] },
+  post: { icon: "mail", sub: "Briefe und Bewerbungen per Post", actions: [["post_einwerfen"]] },
+  pfand: { icon: "refresh", sub: "Mülleimer mit Pfandflaschen", actions: [["pfand_sammeln"]] },
+  bank: { icon: "smile", sub: "Hinsetzen, die Enten beobachten", actions: [["bank_sitzen"], ["pause", "nickerchen"]] },
+};
 
 export function World3D({ active = true, objective = null, onReady, topButtons = null, ghost = false, spectate = null }) {
   const ctx = useGame();
@@ -440,7 +448,7 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
       if (hudT > 0.15) {
         hudT = 0;
         const n = { ...world.nearby(), clock: fmtClock(world.hours) };
-        setHud((prev) => (prev.mode === n.mode && prev.near === n.near && prev.npc === n.npc && prev.point === n.point && prev.guest === n.guest && prev.zone === n.zone && prev.clock === n.clock && prev.car === n.car && prev.citizen === n.citizen && prev.speed === n.speed && prev.nearHome === n.nearHome && prev.stop === n.stop ? prev : n));
+        setHud((prev) => (prev.mode === n.mode && prev.near === n.near && prev.npc === n.npc && prev.point === n.point && prev.guest === n.guest && prev.zone === n.zone && prev.clock === n.clock && prev.car === n.car && prev.citizen === n.citizen && prev.speed === n.speed && prev.nearHome === n.nearHome && prev.stop === n.stop && prev.spot === n.spot ? prev : n));
         worldClock.hours = world.hours;
         worldClock.pos = world.mode === "city" ? { x: world.player.position.x, z: world.player.position.z } : worldClock.pos;
         ctxRef.current.checkNight?.(world.hours);
@@ -462,11 +470,14 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
             const P = gRef.current.player;
             const kid = (P.alter ?? 30) < 14;
             say(kid ? `Willkommen in Kesselbach, ${P.vorname}! Hier wächst du auf: Kita, Schule, der Bürgerpark am See und ganz viele neue Freunde. Der goldene Pfeil über deinem Kopf zeigt dir immer, wohin es als Nächstes geht.` : `Willkommen in Kesselbach, ${P.vorname}! Jobcenter, Rathaus, Schule, Kiosk, Autohaus und der Bürgerpark am See: Hier beginnt dein Leben. Der goldene Pfeil über deinem Kopf zeigt dir immer dein nächstes Ziel, und mit dem Bus kommst du schnell überall hin.`, "sprecher");
-            const skip = () => world.skipFlyover();
-            window.addEventListener("pointerdown", skip, { once: true });
-            window.addEventListener("keydown", skip, { once: true });
+            // Überspringen nur über den Hinweis „Tippen zum Überspringen“ (oder Leertaste/Esc) –
+            // nicht bei jeder Berührung, sonst bricht schon der Tipp auf „Spiel starten“ die
+            // gesprochene Einführung sofort ab
+            const skip = (e) => {
+              if (e.key === " " || e.key === "Escape" || e.key === "Enter") world.skipFlyover();
+            };
+            window.addEventListener("keydown", skip);
             world.onFlyEnd = () => {
-              window.removeEventListener("pointerdown", skip);
               window.removeEventListener("keydown", skip);
               setFlying(false);
               run((d) => {
@@ -695,6 +706,7 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
   const myCar = activeCar(p);
   const citizen = !inside && hud.citizen != null ? citizenOf(g, hud.citizen) : null;
   const stop = !inside && !driving && hud.stop != null ? L.BUS_STOPS[hud.stop] : null;
+  const spot = !inside && !driving && hud.spot ? L.STREET_SPOTS.find((x) => x.id === hud.spot) : null;
   const B = !inside && hud.near ? L.byId[hud.near] : null;
   const bot = hud.npc ? person(g, hud.npc) : null;
   const pt = inside && hud.point ? worldRef.current?.roomPoint(hud.point) : null;
@@ -767,7 +779,7 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
       )}
       {inJail(g) && <div className="jail-banner" id="jail-banner">JVA Kesselbach · bis Tag {p.jail.until} · Kaution im Handy unter „Action“</div>}
       {flying && (
-        <button className="w-prolog" id="w-prolog" onClick={() => worldRef.current?.skipFlyover()}>
+        <button className="w-prolog" id="w-prolog" onClick={() => (stopSpeech(), worldRef.current?.skipFlyover())}>
           Willkommen in Kesselbach · Tippen zum Überspringen
         </button>
       )}
@@ -906,6 +918,23 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
             <Btn small onClick={() => openTravel("bus")} id="w-bus">
               <Icon name="forward" size={14} /> Bus fahren {!touch && <span className="w-key">E</span>}
             </Btn>
+          </div>
+        </div>
+      ) : spot && !B ? (
+        <div className="w-panel" id="w-panel-spot" data-kind={spot.kind}>
+          <div className="w-panel-h">
+            <span className="w-panel-ico">
+              <Icon name={SPOT_UI[spot.kind].icon} size={18} />
+            </span>
+            <div className="min-w-0">
+              <b className="block truncate">{spot.name}</b>
+              <span className="block text-[12px] text-mute truncate">{SPOT_UI[spot.kind].sub}</span>
+            </div>
+          </div>
+          <div className="grid gap-1.5">
+            {SPOT_UI[spot.kind].actions.map(([id, arg]) => (
+              <ActionBtn key={id + (arg ?? "")} id={id} arg={arg} compact icon={SPOT_UI[spot.kind].icon} />
+            ))}
           </div>
         </div>
       ) : citizen ? (

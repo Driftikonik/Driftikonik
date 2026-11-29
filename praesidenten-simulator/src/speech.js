@@ -202,3 +202,26 @@ export function stopSpeech() {
   else synth?.cancel();
 }
 export const speechAvailable = () => native() || !!synth;
+// Gibt es überhaupt eine deutsche Stimme? (App: Sprach-Engine des Geräts fragen)
+// Ergebnis: true / false / null (unbekannt)
+export async function germanVoiceStatus() {
+  try {
+    if (native()) {
+      const r = await TextToSpeech.isLanguageSupported({ lang: "de-DE" });
+      return !!r?.supported;
+    }
+    if (!synth) return false;
+    loadVoices();
+    if (voices.length) return true;
+    // Chrome lädt die Stimmen verzögert
+    await new Promise((res) => setTimeout(res, 800));
+    loadVoices();
+    return voices.length ? true : synth.getVoices().length ? false : null;
+  } catch {
+    return null;
+  }
+}
+// App: Einstellungen der Sprach-Engine öffnen, um eine deutsche Stimme zu laden
+export function openVoiceInstall() {
+  if (native()) TextToSpeech.openInstall?.().catch(() => {});
+}

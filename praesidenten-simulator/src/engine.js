@@ -2704,7 +2704,7 @@ export function resolvePending(g, id, key) {
 // Bewerbungen
 // ---------------------------------------------------------------------
 export function bewerbungChance(g, p) {
-  return clamp(8 + p.bildung * 0.5 + p.ansehen * 0.4 + p.netzwerk * 0.2 + (p.quals.includes("bewerbung") ? 18 : 0) + (p.flags.zeugnis ? 20 : 0) - (p.health < 40 ? 10 : 0), 5, 88);
+  return clamp(8 + p.bildung * 0.5 + p.ansehen * 0.4 + p.netzwerk * 0.2 + (p.quals.includes("bewerbung") ? 18 : 0) + (p.flags.zeugnis ? 20 : 0) + (p.flags.bewerbungsBonus || 0) - (p.health < 40 ? 10 : 0), 5, 88);
 }
 function bewerbungTick(g) {
   const p = g.player;

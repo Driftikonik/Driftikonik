@@ -135,6 +135,34 @@ try {
     if (!/Einkaufswagen abgestellt/.test(toast)) errors.push("Kein Hinweis „Einkaufswagen abgestellt“");
     if ((await save()).player.money !== m0) errors.push("Beim Verlassen wurde Geld abgebucht");
   }
+
+  step("Straße: Geldautomat an der Sparkasse – Rechnungen direkt überweisen");
+  await run("d.player.money = 500; d.bills.push({ id: 'testbill', from: 'Stadtwerke', title: 'Test-Rechnung', amount: 12.5, issued: d.day, due: d.day + 10, stage: 0, fees: 0, paid: false, key: null });");
+  await W("w.teleport(-23.2, -4.6, Math.PI); w.snapCamera();");
+  await must('#w-panel-spot[data-kind="atm"]', "Geldautomat-Panel");
+  await shot("o4-geldautomat");
+  const btn = page.locator("#w-panel-spot button.action-main", { hasText: "überweisen" }).first();
+  if (await btn.count()) {
+    await btn.evaluate((b) => b.click());
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem("praesim-save-v3")).bills.find((b) => b.id === "testbill")?.paid, null, { timeout: 8000 }).catch(() => errors.push("Rechnung am Geldautomaten nicht bezahlt"));
+  } else errors.push("Knopf „Rechnungen überweisen“ fehlt am Geldautomaten");
+
+  step("Straße: Parkbank am See und Mülleimer");
+  await W("w.teleport(12.4, 52.8, Math.PI); w.snapCamera();");
+  await must('#w-panel-spot[data-kind="bank"]', "Parkbank-Panel");
+  await W("w.teleport(6, 44.8, Math.PI); w.snapCamera();");
+  await must('#w-panel-spot[data-kind="pfand"]', "Mülleimer-Panel");
+
+  step("Kochen geht zu Hause");
+  await run("d.player.vorrat = 3; d.player.hunger = 40;");
+  await W("w.teleport(-18, 35.5, Math.PI); w.snapCamera();");
+  await page.waitForTimeout(800);
+  await tap("#btn-phone");
+  await must("#phone", "Handy zu Hause");
+  await tap("#app-essen");
+  await page.waitForTimeout(500);
+  if (await has('.action-away[data-onsite="home"]')) errors.push("Kochen gilt vor der eigenen Haustür nicht als „zu Hause“");
+  await tap("#phone-close");
 } catch (e) {
   errors.push("Abbruch: " + e.message.split("\n").slice(0, 3).join(" / "));
 }

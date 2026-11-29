@@ -106,6 +106,26 @@ export function buildStreetDetails(group, q, { isFree, lampPts = [] }) {
   }
   placeInst(group, box, paint("#f2c230"), mail, { cast });
 
+  // --- Geldautomaten (Stationen auf der Straße): Säule mit Bildschirm, Tastenfeld, rotem Kopf ---
+  for (const sp of L.STREET_SPOTS.filter((x) => x.kind === "atm")) {
+    const g = new Group();
+    const body = new Mesh(new BoxGeometry(0.7, 1.55, 0.42), metal("#4a5058", { roughness: 0.35, metalness: 0.7 }));
+    body.position.y = 0.775;
+    body.castShadow = cast;
+    const head = new Mesh(new BoxGeometry(0.72, 0.18, 0.44), surface("#d0261d", { roughness: 0.5 }));
+    head.position.y = 1.64;
+    const scr = new Mesh(new PlaneGeometry(0.4, 0.3), new MeshBasicMaterial({ color: "#bcdcff" }));
+    scr.position.set(0, 1.25, 0.215);
+    const pad = new Mesh(new BoxGeometry(0.34, 0.05, 0.16), metal("#2a2e33"));
+    pad.position.set(0, 0.98, 0.27);
+    const logo = new Mesh(new PlaneGeometry(0.6, 0.12), surface("#ffffff", { map: textTexture("GELDAUTOMAT", { w: 256, h: 52, size: 30, bg: "#d0261d", radius: 4 }) }));
+    logo.position.set(0, 1.64, 0.225);
+    g.add(body, head, scr, pad, logo);
+    g.position.set(sp.x, 0.12, sp.z - (sp.face || 1) * 0.3);
+    g.rotation.y = (sp.face || 1) > 0 ? 0 : Math.PI;
+    group.add(g);
+  }
+
   // --- Fahrräder an Bügeln ---
   const wheel = new TorusGeometry(0.33, 0.028, 6, 22).rotateY(Math.PI / 2);
   const bikeWheels = merge([wheel.clone().translate(0, 0.36, 0.52), wheel.clone().translate(0, 0.36, -0.52), new CylinderGeometry(0.012, 0.012, 0.62, 4).rotateX(Math.PI / 2).translate(0, 0.36, 0.52), new CylinderGeometry(0.012, 0.012, 0.62, 4).rotateX(Math.PI / 2).translate(0, 0.36, -0.52)]);

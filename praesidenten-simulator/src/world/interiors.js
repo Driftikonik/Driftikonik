@@ -453,7 +453,7 @@ function climbCorner(r) {
   const slide = r.box(0.46, 0.05, 1.0, C[3], x + 0.62, 0.3, z + 0.05, {});
   slide.rotation.x = -0.52;
   r.box(0.5, 0.56, 0.5, C[0], x + 0.62, 0.28, z - 0.62);
-  r.point("klettern", "Kletter-Parcours", "Laufen und klettern üben – Schritt für Schritt", x, z + D / 2 + 0.45, [A("laufen_lernen"), A("sprechen_lernen")]);
+  r.point("klettern", "Kletter-Parcours", "Laufen und klettern üben – Schritt für Schritt", x, z + D / 2 + 0.45, [A("laufen_lernen"), A("sprechen_lernen"), A("spielen")]);
 }
 function home(r, ctx) {
   const { g } = ctx;
