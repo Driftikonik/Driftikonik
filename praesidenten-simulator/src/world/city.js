@@ -400,7 +400,8 @@ export class City {
     // Leuchtschild als 3D-Kasten (nachts beleuchtet)
     const signText = homeStyle?.sign ?? b.sign;
     const gov = !homeStyle && GOV.has(b.id);
-    if (signText && gov && b.id !== "rathaus") {
+    // Bauten mit Säulenhalle tragen die Inschrift im Gebälk (siehe extras)
+    if (signText && gov && !["rathaus", "bundestag", "praesidialamt"].includes(b.id)) {
       // Regierungsbau: vergoldete Antiqua-Lettern auf einer Natursteintafel statt Leuchtkasten
       const sw = Math.min(w - 1.2, 8.5), sh = 1.0;
       const plaque = new Mesh(new BoxGeometry(sw + 0.4, sh + 0.24, 0.12), lam("#ece4d2", { roughness: 0.75 }));
@@ -513,15 +514,29 @@ export class City {
       const n = b.id === "bundestag" ? 8 : 6;
       const ch = Math.min(h - 1, 8);
       for (let i = 0; i < n; i++) {
-        const col = new Mesh(new CylinderGeometry(0.36, 0.42, ch, 12), lam("#f5f2ea"));
-        col.position.set(-w / 2 + 2 + (i * (w - 4)) / (n - 1), 0.9 + ch / 2, f * (d / 2 + 1.4));
+        const cm = this.colMat || (this.colMat = lam("#f5f2ea"));
+        const col = new Mesh(new CylinderGeometry(0.36, 0.42, ch, this.q.name === "niedrig" ? 12 : 20), cm);
+        const cx = -w / 2 + 2 + (i * (w - 4)) / (n - 1);
+        col.position.set(cx, 0.9 + ch / 2, f * (d / 2 + 1.4));
         col.castShadow = cast;
-        grp.add(col);
+        // Basis und Kapitell
+        const foot = new Mesh(new BoxGeometry(1.0, 0.26, 1.0), cm);
+        foot.position.set(cx, 0.9 + 0.13, f * (d / 2 + 1.4));
+        const cap = new Mesh(new BoxGeometry(0.98, 0.22, 0.98), cm);
+        cap.position.set(cx, 0.9 + ch - 0.11, f * (d / 2 + 1.4));
+        foot.castShadow = cap.castShadow = cast;
+        grp.add(col, foot, cap);
       }
       const arch = new Mesh(new BoxGeometry(w - 2, 0.6, 2.2), lam("#ebe6da"));
       arch.position.set(0, 0.9 + ch + 0.3, f * (d / 2 + 1.1));
       arch.castShadow = cast;
       grp.add(arch);
+      // Inschrift im Gebälk über den Säulen
+      const lw = Math.min(w - 6, 9.5);
+      const letters = new Mesh(new PlaneGeometry(lw, 0.5), this.goldLetters(b.sign, lw, 0.5));
+      letters.position.set(0, arch.position.y, f * (d / 2 + 2.21));
+      letters.rotation.y = f > 0 ? 0 : Math.PI;
+      grp.add(letters);
       this.flagPole(grp, w / 2 - 1, h, b.id === "bundestag" ? "#e7c463" : "#3f63a8");
     }
     if (b.id === "rathaus" || b.id === "ministerien") this.flagPole(grp, -w / 2 + 1, h, "#e7c463");

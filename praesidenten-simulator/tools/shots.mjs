@@ -58,6 +58,9 @@ const views = [
   { n: "figur", x: -46, z: 34.6, ry: Math.PI * 0.85, yaw: Math.PI * 0.85, pitch: 0.12, dist: 2.6 },
   { n: "gesicht", x: -46, z: 34.6, ry: Math.PI, yaw: Math.PI, pitch: 0.05, dist: 2, cam: { pos: [-45.75, 1.72, 33.72], at: [-46, 1.62, 34.6] } },
   { n: "laden", x: 58, z: 0.5, ry: 0, yaw: Math.PI, pitch: 0.2, dist: 10 },
+  // Regierungsviertel (Kamera direkt gesetzt)
+  { n: "bundestag", x: 0, z: -44, ry: Math.PI, yaw: 0, pitch: 0.2, dist: 6, cam: { pos: [6, 4.5, -30], at: [0, 5, -49] } },
+  { n: "praesidialamt", x: 58, z: -44, ry: Math.PI, yaw: 0, pitch: 0.2, dist: 6, cam: { pos: [64, 3.5, -34], at: [58, 4, -51] } },
 ];
 const stats = [];
 const HOURS = (process.env.HOURS || "13,21.5").split(",").map(Number);
