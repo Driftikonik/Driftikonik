@@ -391,6 +391,33 @@ export function glowTexture() {
 }
 // Lichtkegel: oben hell, nach unten auslaufend
 let _beam = null;
+// Lichtkegel eines Bodenstrahlers auf einer Fassade: unten hell und schmal, nach oben breiter und verblassend
+let _wash = null;
+export function washTexture() {
+  if (_wash) return _wash;
+  const c = document.createElement("canvas");
+  c.width = 64;
+  c.height = 128;
+  const x = c.getContext("2d");
+  const img = x.createImageData(64, 128);
+  for (let py = 0; py < 128; py++) {
+    const v = 1 - py / 127; // 1 = unten
+    const up = 1 - v;
+    const half = 0.18 + up * 0.32; // Kegel wird nach oben breiter
+    for (let px = 0; px < 64; px++) {
+      const u = Math.abs(px / 63 - 0.5);
+      const side = Math.max(0, 1 - u / half);
+      const a = Math.pow(side, 1.6) * Math.pow(v, 0.7) * (0.35 + 0.65 * Math.min(1, v * 6));
+      const i = (py * 64 + px) * 4;
+      img.data[i] = img.data[i + 1] = img.data[i + 2] = 255;
+      img.data[i + 3] = Math.round(255 * Math.min(1, a));
+    }
+  }
+  x.putImageData(img, 0, 0);
+  _wash = new CanvasTexture(c);
+  _wash.colorSpace = SRGBColorSpace;
+  return _wash;
+}
 export function beamTexture() {
   if (_beam) return _beam;
   const c = document.createElement("canvas");

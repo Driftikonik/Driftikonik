@@ -11,7 +11,7 @@ import { surface, metal, paint, glass } from "./materials.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { Reflector } from "three/addons/objects/Reflector.js";
 import * as L from "./layout.js";
-import { facade, textTexture, posterTexture, rng, hash, glowTexture, beamTexture } from "./textures.js";
+import { facade, textTexture, posterTexture, rng, hash, glowTexture, beamTexture, washTexture } from "./textures.js";
 import { makeWaterMaterial, updateWater, makeWaterPBR, updateWaterPBR } from "./water.js";
 import { pbrSet, pbrRepeat } from "./pbr.js";
 import { wind, buildForest, buildBushField, buildGrass, buildShore, makeDuck, buildTreeline } from "./nature.js";
@@ -573,6 +573,8 @@ export class City {
     }
     if (b.id === "rathaus" || b.id === "ministerien") this.flagPole(grp, -w / 2 + 1, h, "#e7c463");
     if (b.id === "kneipe") this.fachwerk(grp, { w, h, d, f });
+    // Regierungsbauten werden nachts angestrahlt: Bodenstrahler mit warmem Lichtkegel auf der Fassade
+    if (GOV.has(b.id) && this.q.name !== "niedrig") this.floodlights(grp, { w, h, d, f });
     if (b.id === "markt" || b.id === "getraenke") {
       // Werbeschild am Mast
       const pole = new Mesh(new CylinderGeometry(0.12, 0.12, 7, 8), lam("#7b7f86"));
@@ -640,6 +642,24 @@ export class City {
     m.castShadow = this.q.shadows;
     m.receiveShadow = this.q.shadows;
     grp.add(m);
+  }
+  floodlights(grp, { w, h, d, f }) {
+    if (!this.washMat) this.washMat = new MeshBasicMaterial({ color: "#ffd9a0", map: washTexture(), transparent: true, opacity: 0, depthWrite: false, blending: AdditiveBlending, fog: false, side: DoubleSide });
+    const n = Math.max(2, Math.round(w / 5));
+    const fixture = this.floodGeo || (this.floodGeo = new BoxGeometry(0.34, 0.16, 0.26));
+    const fm = this.floodFixMat || (this.floodFixMat = metal("#2b2f35", { roughness: 0.5, metalness: 0.7 }));
+    for (let i = 0; i < n; i++) {
+      const x = -w / 2 + ((i + 0.5) * w) / n;
+      const fx = new Mesh(fixture, fm);
+      fx.position.set(x, 0.98, f * (d / 2 + 0.35));
+      fx.rotation.x = f * 0.5;
+      fx.userData.sharedGeo = true;
+      const wash = new Mesh(new PlaneGeometry(Math.min(5.5, (w / n) * 1.25), h - 0.6), this.washMat);
+      wash.position.set(x, 0.9 + (h - 0.6) / 2, f * (d / 2 + 0.04));
+      wash.rotation.y = f > 0 ? 0 : Math.PI;
+      wash.renderOrder = 2;
+      grp.add(fx, wash);
+    }
   }
   flagPole(grp, x, h, color) {
     const pole = new Mesh(new CylinderGeometry(0.07, 0.07, 8, 8), lam("#d9d9d9"));
@@ -1334,6 +1354,7 @@ export class City {
       m.opacity = 0.5 + lit * 0.5;
     }
     this.poolMat.opacity = (this.blackout ? 0 : night) * 0.36;
+    if (this.washMat) this.washMat.opacity = (this.blackout ? 0 : Math.max(0, night - 0.15)) * 0.62;
     for (const m of this.markers) m.material.opacity = 0.42 + Math.sin(t * 3) * 0.24;
     for (const f of this.flags) {
       const p = f.geometry.attributes.position;
