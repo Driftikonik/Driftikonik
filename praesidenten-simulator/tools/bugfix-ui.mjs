@@ -68,6 +68,20 @@ try {
   const pr = await W("return w.renderer.getPixelRatio()");
   if (pr > 1.25 + 1e-6) errors.push(`Pixeldichte ${pr} statt ≤ 1,25`);
 
+  step("Figur im Stand: atmet (Brustkorb) und bewegt die Arme leicht");
+  {
+    const samples = [];
+    for (let i = 0; i < 8; i++) {
+      samples.push(await W("const u = w.player.userData; return [u.chest.scale.y, u.chest.scale.z, u.armL.rotation.x, w.moving ? 1 : 0];"));
+      await page.waitForTimeout(220);
+    }
+    const span = (k) => Math.max(...samples.map((x) => x[k])) - Math.min(...samples.map((x) => x[k]));
+    if (samples.some((x) => x[3])) errors.push("Figur läuft während der Atem-Prüfung");
+    if (span(1) < 0.004) errors.push(`Kein sichtbares Atmen im Stand (Brustkorb ändert sich nur um ${span(1).toFixed(4)})`);
+    if (span(2) < 0.005) errors.push(`Arme im Stand völlig starr (${span(2).toFixed(4)} rad)`);
+    console.log(`  Atmen: Brustkorb ±${(span(1) * 50).toFixed(1)} %, Arme ±${((span(2) * 90) / Math.PI).toFixed(1)}°`);
+  }
+
   step("Kleinkind: ins Kinderzimmer, nicht feststecken, Kletter-Parcours erreichen");
   const s0 = await save();
   if (s0.player.alter !== 0) errors.push(`Start nicht bei 0 Jahren (${s0.player.alter})`);

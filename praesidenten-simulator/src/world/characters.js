@@ -706,8 +706,8 @@ export function animateHumanoid(m, mode, dt) {
   // Arme gegengleich, Ellbogen leicht gebeugt (beim Rennen stärker)
   // im Stand: Arme hängen locker leicht vor dem Körper und schwingen mit dem Atem minimal mit
   const idleA = 1 - Math.min(1, u.amp * 3);
-  u.armL.rotation.x = -s * G.arm + idleA * (-0.05 + Math.sin(u.t * 1.7 + 0.6) * 0.022);
-  u.armR.rotation.x = s * G.arm + idleA * (-0.05 + Math.sin(u.t * 1.7 + 1.9) * 0.022);
+  u.armL.rotation.x = -s * G.arm + idleA * (-0.05 + Math.sin(u.t * 1.7 + 0.6) * 0.04);
+  u.armR.rotation.x = s * G.arm + idleA * (-0.05 + Math.sin(u.t * 1.7 + 1.9) * 0.04);
   u.armL.rotation.z += (-(0.07 + G.armOut) - u.armL.rotation.z) * Math.min(1, dt * 8);
   const eb = mode === 2 ? -1.1 : -0.14 - u.amp * 0.35;
   u.elbowL.rotation.x += (eb - Math.max(0, s) * 0.3 - u.elbowL.rotation.x) * k;
