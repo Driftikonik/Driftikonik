@@ -4,6 +4,7 @@
 // =====================================================================
 import {
   Group, Mesh, BoxGeometry, CylinderGeometry, SphereGeometry, PlaneGeometry, CircleGeometry, RingGeometry, IcosahedronGeometry, ConeGeometry,
+  CapsuleGeometry, TubeGeometry, QuadraticBezierCurve3, Vector3,
   MeshLambertMaterial, MeshBasicMaterial, InstancedMesh, Object3D, Color, DoubleSide, AdditiveBlending,
 } from "three";
 import { surface, metal, paint, glass } from "./materials.js";
@@ -702,29 +703,51 @@ export class City {
         }
     this.lampPts = pts;
     const n = pts.length;
-    const poles = new InstancedMesh(new CylinderGeometry(0.07, 0.11, 4.6, 7), lam("#3a3f47"), n);
-    const arms = new InstancedMesh(new BoxGeometry(0.08, 0.08, 1), lam("#3a3f47"), n);
+    // moderne LED-Mastleuchte: Mastfuß, konischer Mast, gebogener Ausleger, flache Leuchte
+    // (ein Modell, Ausleger zeigt in +z; je Laterne zur Straße gedreht)
+    const seg = this.q.name === "niedrig" ? 7 : 12;
+    const parts = [];
+    const foot = new CylinderGeometry(0.15, 0.18, 0.5, seg);
+    foot.translate(0, 0.25, 0);
+    const shaft = new CylinderGeometry(0.06, 0.1, 4.45, seg);
+    shaft.translate(0, 2.25, 0);
+    parts.push(foot, shaft);
+    if (this.q.name !== "niedrig") {
+      const curve = new QuadraticBezierCurve3(new Vector3(0, 4.3, 0), new Vector3(0, 4.78, 0.02), new Vector3(0, 4.72, 0.78));
+      parts.push(new TubeGeometry(curve, 10, 0.045, 8));
+    } else {
+      const arm = new BoxGeometry(0.08, 0.08, 0.8);
+      arm.translate(0, 4.6, 0.4);
+      parts.push(arm);
+    }
+    const housing = new CapsuleGeometry(0.17, 0.36, 4, 12);
+    housing.rotateX(Math.PI / 2);
+    housing.scale(1, 0.32, 1);
+    housing.rotateX(-0.06);
+    housing.translate(0, 4.7, 1.0);
+    parts.push(housing);
+    const postGeo = mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)));
+    const poles = new InstancedMesh(postGeo, metal("#3a3f47", { roughness: 0.55, metalness: 0.6 }), n);
     this.lampMat = lam("#f6edd2", { emissive: "#ffd98c", emissiveIntensity: 0 });
-    const heads = new InstancedMesh(new BoxGeometry(0.34, 0.14, 0.5), this.lampMat, n);
+    // nur die Lichtfläche unter dem Gehäuse leuchtet
+    const panel = new PlaneGeometry(0.26, 0.54);
+    panel.rotateX(Math.PI / 2);
+    panel.rotateX(-0.06);
+    panel.translate(0, 4.643, 1.0);
+    const heads = new InstancedMesh(panel, this.lampMat, n);
     // weicher Lichtkreis auf dem Gehweg (Verlauf statt harter Scheibe)
     this.poolMat = new MeshBasicMaterial({ color: "#ffcf73", map: glowTexture(), transparent: true, opacity: 0, depthWrite: false, blending: AdditiveBlending, fog: false });
     const pools = new InstancedMesh(new CircleGeometry(3.2, 20), this.poolMat, n);
     const o = new Object3D();
     pts.forEach(([x, z, rot, axis], i) => {
-      // Arm zeigt zur Straße
+      // Ausleger zeigt zur Straße
       const dx = axis === "x" ? (rot < 0 ? -1 : 1) : 0;
       const dz = axis === "z" ? (rot === 0 ? 1 : -1) : 0;
-      o.rotation.set(0, 0, 0);
       o.scale.set(1, 1, 1);
-      o.position.set(x, 2.3, z);
+      o.rotation.set(0, Math.atan2(dx, dz), 0);
+      o.position.set(x, 0, z);
       o.updateMatrix();
       poles.setMatrixAt(i, o.matrix);
-      o.position.set(x + dx * 0.5, 4.55, z + dz * 0.5);
-      o.rotation.set(0, axis === "x" ? Math.PI / 2 : 0, 0);
-      o.updateMatrix();
-      arms.setMatrixAt(i, o.matrix);
-      o.position.set(x + dx * 1.0, 4.45, z + dz * 1.0);
-      o.updateMatrix();
       heads.setMatrixAt(i, o.matrix);
       o.rotation.set(-Math.PI / 2, 0, 0);
       o.position.set(x + dx * 1.4, 0.135, z + dz * 1.4);
@@ -732,7 +755,7 @@ export class City {
       pools.setMatrixAt(i, o.matrix);
     });
     poles.castShadow = this.q.shadows;
-    this.group.add(poles, arms, heads, pools);
+    this.group.add(poles, heads, pools);
     // Lichtkegel der Laternen (nur nachts, nicht auf der niedrigsten Grafikstufe)
     if (this.q.name !== "niedrig") {
       const cg = new ConeGeometry(2.2, 4.3, 18, 1, true);
@@ -743,7 +766,7 @@ export class City {
         const dx = axis === "x" ? (rot < 0 ? -1 : 1) : 0;
         const dz = axis === "z" ? (rot === 0 ? 1 : -1) : 0;
         o.rotation.set(0, 0, 0);
-        o.position.set(x + dx * 1.0, 4.4, z + dz * 1.0);
+        o.position.set(x + dx * 1.0, 4.62, z + dz * 1.0);
         o.updateMatrix();
         this.cones.setMatrixAt(i, o.matrix);
       });
