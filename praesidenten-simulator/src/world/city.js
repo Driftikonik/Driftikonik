@@ -418,7 +418,17 @@ export class City {
     const signText = homeStyle?.sign ?? b.sign;
     const gov = !homeStyle && GOV.has(b.id);
     // Bauten mit Säulenhalle tragen die Inschrift im Gebälk (siehe extras)
-    if (signText && b.id === "arzt" && !homeStyle) {
+    if (signText && (b.id === "vhs" || b.id === "partei") && !homeStyle) {
+      // Edelstahl-Lettern direkt auf der Fassade statt Leuchtkasten
+      const sw = Math.min(w - 4, 7.4), sh = 0.95, y = Math.min(h - 1.4, 5.3);
+      const back = new Mesh(new BoxGeometry(sw + 0.5, sh + 0.3, 0.05), lam(b.id === "partei" ? "#2c3a5e" : "#e8e4f2", { roughness: 0.7 }));
+      back.position.set(0, y, f * (d / 2 + 0.03));
+      const let_ = new Mesh(new PlaneGeometry(sw, sh), this.letters(signText, sw, sh, b.id === "partei" ? { fg: "#ffffff", shadow: "rgba(0,0,0,0.6)" } : { fg: "#3d3a52", shadow: "rgba(255,255,255,0.4)", glow: "#fff4dc" }));
+      let_.position.set(0, y, f * (d / 2 + 0.06));
+      let_.rotation.y = f > 0 ? 0 : Math.PI;
+      grp.add(back, let_);
+      if (b.id === "vhs") this.facadeClock(grp, sw / 2 + 0.95, y, f * (d / 2), f);
+    } else if (signText && b.id === "arzt" && !homeStyle) {
       // Ärztehaus: weißer Leuchtkasten mit blauer Schrift und grünem Kreuz statt schwarzem Kasten
       const sw = Math.min(w - 1.2, 7.2), sh = 1.1;
       const th = Math.round((1024 * sh) / sw);
@@ -543,11 +553,74 @@ export class City {
   }
   // vergoldete Lettern (Antiqua mit Schlagschatten); nachts von Strahlern angeleuchtet
   goldLetters(text, sw, sh) {
+    return this.letters(text, sw, sh, { fg: "#e0bb62", shadow: "rgba(48,32,10,0.55)", font: "Georgia, 'Times New Roman', serif", glow: "#ffd48a" });
+  }
+  // Einzelbuchstaben auf der Fassade (Metall mit Schlagschatten), nachts hinterleuchtet
+  letters(text, sw, sh, { fg = "#e9edf2", shadow = "rgba(0,0,0,0.5)", font = "Barlow Condensed", glow = "#ffffff" } = {}) {
     const th = Math.max(96, Math.round((1024 * sh) / sw));
-    const tex = textTexture(text, { w: 1024, h: th, size: Math.round(th * 0.66), bg: null, fg: "#e0bb62", shadow: "rgba(48,32,10,0.55)", font: "Georgia, 'Times New Roman', serif" });
-    const m = metal("#ffffff", { map: tex, transparent: true, alphaTest: 0.3, roughness: 0.32, metalness: 0.8, emissive: "#ffd48a", emissiveMap: tex, emissiveIntensity: 0, depthWrite: false });
+    const tex = textTexture(text, { w: 1024, h: th, size: Math.round(th * 0.7), bg: null, fg, shadow, font });
+    const m = metal("#ffffff", { map: tex, transparent: true, alphaTest: 0.3, roughness: 0.3, metalness: 0.75, emissive: glow, emissiveMap: tex, emissiveIntensity: 0, depthWrite: false });
     this.nightMats.push(m);
     return m;
+  }
+  // Fassadenuhr: weißes Zifferblatt mit Stundenstrichen, Stunden- und Minutenzeiger (Spielzeit)
+  facadeClock(grp, x, y, z, f, r = 0.55) {
+    const c = document.createElement("canvas");
+    c.width = c.height = 256;
+    const g = c.getContext("2d");
+    g.fillStyle = "#f7f5ef";
+    g.beginPath();
+    g.arc(128, 128, 124, 0, Math.PI * 2);
+    g.fill();
+    g.strokeStyle = "#1d1f22";
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      g.lineWidth = i % 3 ? 5 : 11;
+      g.beginPath();
+      g.moveTo(128 + Math.sin(a) * 92, 128 - Math.cos(a) * 92);
+      g.lineTo(128 + Math.sin(a) * 114, 128 - Math.cos(a) * 114);
+      g.stroke();
+    }
+    const tex = new CanvasTexture(c);
+    tex.colorSpace = SRGBColorSpace;
+    const face = new Mesh(new CircleGeometry(r, 32), lam("#ffffff", { map: tex, emissive: "#fff6dc", emissiveMap: tex, emissiveIntensity: 0, roughness: 0.4 }));
+    this.nightMats.push(face.material);
+    face.position.set(x, y, z + f * 0.06);
+    face.rotation.y = f > 0 ? 0 : Math.PI;
+    const rim = new Mesh(new TorusGeometry(r, 0.045, 8, 32), metal("#2b2f35", { roughness: 0.4 }));
+    rim.position.set(x, y, z + f * 0.06);
+    const handM = lam("#141518");
+    const mk = (len, wid) => {
+      const geo = new BoxGeometry(wid, len, 0.02).translate(0, len / 2 - 0.04, 0);
+      const m = new Mesh(geo, handM);
+      m.position.set(x, y, z + f * 0.08);
+      m.rotation.y = f > 0 ? 0 : Math.PI;
+      return m;
+    };
+    const hh = mk(r * 0.55, 0.05), mm = mk(r * 0.82, 0.035);
+    grp.add(face, rim, hh, mm);
+    (this.clocks ||= []).push({ hh, mm, f });
+  }
+  // Fahnenmast am Boden (vor dem Eingang) mit wehender Fahne
+  groundFlag(grp, x, z, color, stripe = null) {
+    const pole = new Mesh(new CylinderGeometry(0.05, 0.07, 7, 10), metal("#d9dde2", { roughness: 0.3 }));
+    pole.position.set(x, 3.5, z);
+    pole.castShadow = this.q.shadows;
+    const knob = new Mesh(new SphereGeometry(0.09, 10, 8), metal("#d8b84f", { roughness: 0.3 }));
+    knob.position.set(x, 7.05, z);
+    const flag = new Mesh(new PlaneGeometry(1.8, 1.1, 6, 1), lam(color, { side: DoubleSide }));
+    flag.position.set(x + 0.92, 6.4, z);
+    flag.userData.base = flag.geometry.attributes.position.array.slice();
+    grp.add(pole, knob, flag);
+    this.flags.push(flag);
+    if (stripe) {
+      const st = new Mesh(new PlaneGeometry(1.8, 0.28, 6, 1), lam(stripe, { side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 }));
+      st.position.copy(flag.position);
+      st.position.z += 0.002;
+      st.userData.base = st.geometry.attributes.position.array.slice();
+      grp.add(st);
+      this.flags.push(st);
+    }
   }
   extras(b, grp, { w, h, d, f, color, roofC }) {
     const cast = this.q.shadows;
@@ -642,6 +715,33 @@ export class City {
     if (b.id === "rathaus" || b.id === "ministerien") this.flagPole(grp, -w / 2 + 1, h, "#e7c463");
     if (b.id === "kneipe") this.fachwerk(grp, { w, h, d, f });
     if (b.id === "kiosk") this.kioskFront(grp, { w, h, d, f });
+    if (b.id === "partei") {
+      // drei Fahnen vor dem Eingang, senkrechtes Banner an der Fassade
+      this.groundFlag(grp, -w / 2 + 0.9, f * (d / 2 + 1.6), "#c8352b");
+      this.groundFlag(grp, -w / 2 + 2.3, f * (d / 2 + 1.6), "#f2f2f0", "#2c5aa0");
+      this.groundFlag(grp, w / 2 - 2.0, f * (d / 2 + 1.6), "#2c5aa0");
+      const c = document.createElement("canvas");
+      c.width = 128;
+      c.height = 512;
+      const x = c.getContext("2d");
+      x.fillStyle = "#c8352b";
+      x.fillRect(0, 0, 128, 512);
+      x.fillStyle = "#ffffff";
+      x.font = "700 52px 'Barlow Condensed', 'Arial Narrow', Arial, sans-serif";
+      x.textAlign = "center";
+      x.save();
+      x.translate(64, 256);
+      x.rotate(-Math.PI / 2);
+      x.fillText("ZUKUNFT KESSELBACH", 0, 18, 480);
+      x.restore();
+      const bannerTex = new CanvasTexture(c);
+      bannerTex.colorSpace = SRGBColorSpace;
+      // zwischen äußerem Fenster und Hauskante (Fenster bei ±(w−1,4)/2·¾)
+      const banner = new Mesh(new PlaneGeometry(0.55, 3.2), lam("#ffffff", { map: bannerTex, roughness: 0.8, side: DoubleSide }));
+      banner.position.set(w / 2 - 0.36, h - 2.6, f * (d / 2 + 0.05));
+      banner.rotation.y = f > 0 ? 0 : Math.PI;
+      grp.add(banner);
+    }
     // Regierungsbauten werden nachts angestrahlt: Bodenstrahler mit warmem Lichtkegel auf der Fassade
     if (GOV.has(b.id) && this.q.name !== "niedrig") this.floodlights(grp, { w, h, d, f });
     if (b.id === "markt" || b.id === "getraenke") {
@@ -1498,5 +1598,12 @@ export class City {
     }
     for (const j of this.jets || []) j.scale.y = 1 + Math.sin(t * 6) * 0.06;
     if (this.clockHand) this.clockHand.rotation.z = -t * 0.05;
+    if (this.clocks) {
+      const hrs = Number.isFinite(this.hours) ? this.hours : 12;
+      for (const c of this.clocks) {
+        c.hh.rotation.z = -c.f * ((hrs % 12) / 12) * Math.PI * 2;
+        c.mm.rotation.z = -c.f * (hrs % 1) * Math.PI * 2;
+      }
+    }
   }
 }

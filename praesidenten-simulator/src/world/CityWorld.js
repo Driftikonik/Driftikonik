@@ -1026,6 +1026,7 @@ export class CityWorld {
     this.light = this.applyLight();
     if (inside) this.roomDaylight(this.light.night);
     this.traffic.update(dt, peds, this.light.night, this.time);
+    this.city.hours = this.hours; // Fassadenuhren zeigen die Spielzeit
     this.city.update(dt, this.time, this.light.night, this.sky);
     if (this.fx && !inside) this.fx.update(dt, this.time, this.camera, this.light.night);
     if (this.car) for (const e of this.car.escort) flashLights(e.mesh, this.time, this.light.night);
