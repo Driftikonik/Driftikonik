@@ -418,7 +418,58 @@ export class City {
     const signText = homeStyle?.sign ?? b.sign;
     const gov = !homeStyle && GOV.has(b.id);
     // Bauten mit Säulenhalle tragen die Inschrift im Gebälk (siehe extras)
-    if (signText && b.id === "kiosk" && !homeStyle) {
+    if (signText && b.id === "arzt" && !homeStyle) {
+      // Ärztehaus: weißer Leuchtkasten mit blauer Schrift und grünem Kreuz statt schwarzem Kasten
+      const sw = Math.min(w - 1.2, 7.2), sh = 1.1;
+      const th = Math.round((1024 * sh) / sw);
+      const c = document.createElement("canvas");
+      c.width = 1024;
+      c.height = th;
+      const x = c.getContext("2d");
+      x.fillStyle = "#f7f9fb";
+      x.fillRect(0, 0, 1024, th);
+      x.fillStyle = "#1f8f4e";
+      const cs = th * 0.62, cx0 = th * 0.55, cy0 = th / 2;
+      x.fillRect(cx0 - cs / 2, cy0 - cs / 6, cs, cs / 3);
+      x.fillRect(cx0 - cs / 6, cy0 - cs / 2, cs / 3, cs);
+      x.fillStyle = "#1f4f9c";
+      x.font = `700 ${Math.round(th * 0.5)}px "Barlow Condensed", "Arial Narrow", Arial, sans-serif`;
+      x.textBaseline = "middle";
+      x.fillText(signText, th * 1.1, th / 2 + 3, 1024 - th * 1.3);
+      const tex = new CanvasTexture(c);
+      tex.colorSpace = SRGBColorSpace;
+      const face = lam("#ffffff", { map: tex, emissive: "#ffffff", emissiveMap: tex, emissiveIntensity: 0.15, roughness: 0.35 });
+      this.nightMats.push(face);
+      const edge = metal("#c9ced6", { roughness: 0.35 });
+      const sign = new Mesh(new BoxGeometry(sw, sh, 0.16), [edge, edge, edge, edge, f > 0 ? face : edge, f > 0 ? edge : face]);
+      sign.position.set(0, Math.min(h - 1.4, 5.3), f * (d / 2 + 0.24));
+      grp.add(sign);
+      // Praxisschilder neben der Tür (Messing/Acryl)
+      const plates = [["Dr. med. A. Keller", "Allgemeinmedizin"], ["Dr. S. Brandt", "Zahnmedizin"], ["Praxis Wolff", "Psychotherapie"]];
+      plates.forEach(([n1, n2], i) => {
+        const pc = document.createElement("canvas");
+        pc.width = 256;
+        pc.height = 96;
+        const px = pc.getContext("2d");
+        const gr = px.createLinearGradient(0, 0, 256, 96);
+        gr.addColorStop(0, "#e8d08a");
+        gr.addColorStop(1, "#b8963f");
+        px.fillStyle = gr;
+        px.fillRect(0, 0, 256, 96);
+        px.fillStyle = "#2a2418";
+        px.textAlign = "center";
+        px.font = "700 30px Georgia, serif";
+        px.fillText(n1, 128, 40, 236);
+        px.font = "22px Georgia, serif";
+        px.fillText(n2, 128, 74, 236);
+        const pt = new CanvasTexture(pc);
+        pt.colorSpace = SRGBColorSpace;
+        const plate = new Mesh(new BoxGeometry(0.56, 0.21, 0.02), [metal("#b8963f"), metal("#b8963f"), metal("#b8963f"), metal("#b8963f"), metal("#ffffff", { map: pt, roughness: 0.3, metalness: 0.7 }), metal("#ffffff", { map: pt, roughness: 0.3, metalness: 0.7 })]);
+        plate.position.set(1.57, 2.25 - i * 0.27, f * (d / 2 + 0.02));
+        plate.rotation.y = f > 0 ? 0 : Math.PI;
+        grp.add(plate);
+      });
+    } else if (signText && b.id === "kiosk" && !homeStyle) {
       // Kiosk: Leuchtbuchstaben-Kasten auf dem Dach statt Schild vor der Tür
       const sw = w * 0.78, sh = 0.62;
       const tex = textTexture(signText, { w: 512, h: Math.round((512 * sh) / sw), size: 46, radius: 8, bg: "#1f4f9c" });
