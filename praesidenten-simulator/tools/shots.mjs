@@ -94,6 +94,21 @@ for (const hour of HOURS) {
     await page.screenshot({ path: path.join(OUT, `${PHONE ? "phone-" : ""}${Q}-${v.n}-${process.env.HOURS ? "h" + hour : hour < 18 ? "tag" : "nacht"}${process.env.WEATHER ? "-" + process.env.WEATHER : ""}.png`) });
   }
 }
+// GEBAEUDE=1: jedes Gebäude schräg von vorn (Fassade, Schild, Schaufenster), je Uhrzeit
+if (process.env.GEBAEUDE) {
+  const LAY0 = await import("../src/world/layout.js");
+  for (const hour of HOURS)
+    for (const b of LAY0.BUILDINGS) {
+      if (b.spot) continue;
+      const f = b.face || 1, dist = Math.max(9, b.w * 0.9);
+      const cam = { pos: [b.x + b.w * 0.35, Math.min(b.h * 0.45, 6) + 1.2, b.z + f * (b.d / 2 + dist)], at: [b.x, Math.min(b.h * 0.45, 5), b.z + f * (b.d / 2)] };
+      await W("w.setClock(a.h); w.teleport(a.x, a.z, 0); w.manualCam = 99; w.debugCam = a.cam;", { h: hour, x: b.x + b.w * 0.6, z: b.z + f * (b.d / 2 + 3), cam });
+      await W("w._shotT = w.time;");
+      await page.waitForFunction(() => window.__praesimWorld.time > window.__praesimWorld._shotT + 0.1, null, { timeout: 120000 }).catch(() => {});
+      await page.waitForTimeout(500);
+      await page.screenshot({ path: path.join(OUT, `${Q}-bau-${b.id}-${hour < 18 ? "tag" : "nacht"}.png`) });
+    }
+}
 // ROOMS=home,rathaus,…: Innenräume (über die Tür betreten, Kamera wie im Spiel)
 const LAY = await import("../src/world/layout.js");
 for (const id of (process.env.ROOMS || "").split(",").filter(Boolean)) {
