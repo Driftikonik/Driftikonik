@@ -72,10 +72,10 @@ export function Tutorial({ step, onStep, onSkip, onDone, password, kid = false }
   // Während des Prolog-Kameraflugs wartet das Tutorial (sonst reden zwei Stimmen gleichzeitig)
   const [flying, setFlying] = useState(() => !!document.querySelector("#w-prolog"));
   useEffect(() => {
-    if (!flying) return;
-    const t = setInterval(() => setFlying(!!document.querySelector("#w-prolog")), 300);
+    // der Flug startet erst, wenn die Stadt gezeichnet ist – daher laufend prüfen
+    const t = setInterval(() => setFlying(!!document.querySelector("#w-prolog")), 250);
     return () => clearInterval(t);
-  }, [flying]);
+  }, []);
   // Jeden Schritt ausführlich vorlesen (klare deutsche Sprecherstimme)
   useEffect(() => {
     if (!s || flying) return;

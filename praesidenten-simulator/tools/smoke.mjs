@@ -24,6 +24,7 @@ async function dismiss(max = 15) {
     if (await vis("#alert-ok")) { await page.click("#alert-ok"); continue; }
     if (await vis("#pending-ok")) { await page.click("#pending-ok"); continue; }
     if (await vis("#promo-ok")) { await page.click("#promo-ok"); continue; }
+    if (await vis("#w-prolog")) { await page.click("#w-prolog"); await page.waitForTimeout(600); continue; }
     if (await vis("#tut-skip")) { await page.click("#tut-skip"); continue; }
     if (await vis("#dynasty-stay")) { await page.click("#dynasty-stay"); continue; }
     if (await vis(".choice")) { await page.locator(".choice").first().click(); continue; }
@@ -89,6 +90,10 @@ await shot("02-create");
 await page.click("#btn-start");
 await page.waitForSelector("#btn-phone");
 await page.waitForSelector("#loading", { state: "detached", timeout: 30000 }).catch(() => errors.push("Ladebildschirm verschwindet nicht"));
+// Prolog-Kameraflug (Spiel ohne Testmodus): erscheint kurz nach dem Laden, dann überspringen
+await page.waitForSelector("#w-prolog", { timeout: 15000 }).catch(() => errors.push("Prolog-Kameraflug startet nicht"));
+await dismiss();
+await page.waitForSelector("#tut-skip", { timeout: 8000 }).catch(() => {});
 await dismiss();
 for (const sel of ["#hud-player", "#hud-quest", "#btn-phone", "#fab-next", "#btn-menu"]) if (!(await vis(sel))) errors.push("HUD-Element fehlt: " + sel);
 // Startansicht ist die 3D-Stadt

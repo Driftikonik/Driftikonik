@@ -1176,3 +1176,9 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
   .pause-save span:last-child { display: none; }
   .pause-save b { font-size: 14px; }
 }
+/* Touch-Optimierung (iPhone/Android): kein Doppeltipp-Zoom, kein Gummiband-Scrollen der Seite, kein Markieren */
+html, body { overscroll-behavior: none; -webkit-text-size-adjust: 100%; }
+button, .btn, a, [role="tab"], .chip-btn { touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+@media (display-mode: standalone) { body { -webkit-user-select: none; user-select: none; } input, textarea { -webkit-user-select: text; user-select: text; } }
+/* Prolog-Kameraflug: nur das Bild und der Überspringen-Knopf */
+body.prolog-flight .hud, body.prolog-flight .w-panel, body.prolog-flight .w-thumbs, body.prolog-flight .w-joy, body.prolog-flight .w-tr, body.prolog-flight .hud-dock, body.prolog-flight .w-help { opacity: 0 !important; pointer-events: none !important; transition: opacity 0.4s; }

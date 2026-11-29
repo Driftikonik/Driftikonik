@@ -186,6 +186,11 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
   const [open, setOpen] = useState(false);
   const [travel, setTravel] = useState(null);
   const [flying, setFlying] = useState(false);
+  // Prolog-Flug: Bedienelemente ausblenden (Kinobild)
+  useEffect(() => {
+    document.body.classList.toggle("prolog-flight", flying);
+    return () => document.body.classList.remove("prolog-flight");
+  }, [flying]);
   const [fade, setFade] = useState(false);
   const [sleep, setSleep] = useState(false);
   const touch = useMemo(isTouch, []);

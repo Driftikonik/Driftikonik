@@ -59,6 +59,16 @@ Der Spielstand wird automatisch im Gerät gespeichert (localStorage).
 | **Pausemenü** | Fortsetzen, Handy, Speichern, Einstellungen, Steuerung, Info & Credits, Admin-Konsole, Hauptmenü. |
 | **Szenen** | Ladebildschirm mit Tipps, Kapitel-Einblendung, Beförderungsszene mit deiner 3D-Figur im neuen Outfit. |
 
+### Neu in Version 1.6
+
+- **Nie mehr feststecken:** Startpunkt in Zimmern immer frei, schlankere Figur (Radius 0,35), Sicherheitsnetz gegen Hängenbleiben, Joystick wird beim Raumwechsel zurückgesetzt; Kletter-Parcours mit leuchtendem Zielkreis im Kinderzimmer.
+- **Pausemenü:** „Neues Leben starten (Zurücksetzen)“; Admin-Konsole (Passwort `nidirab23`) per Knopf oder 5× Tippen auf „Spieleentwickler: Niyatim“.
+- **Flüssiger auf Handys:** Pixeldichte höchstens 1,25, leichtere Schatten, ohne SSAO.
+- **Echte Gaming-Sounds:** Schritte, Klicks, Motor, Hupe, Handy-Pling, Münzen und Kasse, dezente Hintergrundmusik; Ton- und Sprachfreigabe beim ersten Tippen (iOS-tauglich).
+- **Sprechendes Tutorial:** Eine deutsche Stimme liest alles vor – Laufen, Bedürfnisse, Älterwerden, Jobs oder Bürgergeld, Renovieren, Weg ins Präsidialamt (eigene Fassung für den Start als Baby).
+- **Neue 3D-Menschen:** natürlich geformter Kopf mit Kinn und Kiefer, Augen mit Pupille und Glanzpunkt, Brauen, Nase, freundlicher Mund, echte 3D-Frisuren; Gangbild je Kleinkind, Kind, Erwachsene, Senioren sowie männlich/weiblich.
+- **iPhone-PWA:** Apple-Tags, Apple-Touch-Icon, Touch-Optimierung, `_redirects` für Netlify; eigene `dist.zip` mit `index.html` auf oberster Ebene.
+
 ### Neu in Version 1.5 – vom Baby bis 150
 
 - **Charakter-Editor:** Mann oder Frau (3D-Körper, Kleidung, Frisur, Porträt, Stimme), Biografie-Schnellstart oder eigener Text (z. B. „Lea Koch, 29 Jahre alt, war auf der Hochschule, hat Psychologie-Abschluss“) – oder klassisch bei 0 Jahren starten.
@@ -203,11 +213,23 @@ cd android && ./gradlew assembleDebug        # → android/app/build/outputs/apk
 
 ### Weg A: Web-App auf den Home-Bildschirm (kostenlos)
 
+**Am schnellsten mit Netlify Drop (ohne Konto-Einrichtung, ohne 404):**
+
+1. Die Datei `praesidenten-simulator-dist.zip` entpacken – darin liegt `index.html` direkt auf der obersten Ebene (dazu `manifest.webmanifest`, `sw.js`, `_redirects`, `icons/`, `assets/`).
+2. <https://app.netlify.com/drop> öffnen und den **entpackten Ordner** (oder die ZIP-Datei) in das Feld ziehen.
+3. Netlify zeigt nach wenigen Sekunden einen Link wie `https://….netlify.app` – diesen Link aufs iPhone schicken.
+4. Auf dem iPhone in **Safari** öffnen → **Teilen** → **Zum Home-Bildschirm** → Hinzufügen.
+5. Das Spiel startet als App im Vollbild; das Handy einfach quer halten (hochkant erscheint ein Hinweis zum Drehen).
+
+Die Datei `_redirects` sorgt dafür, dass jede Adresse das Spiel ausliefert – es gibt keine 404-Seite.
+
+**Oder mit einer eigenen HTTPS-Adresse:**
+
 1. Die HTTPS-Adresse (siehe oben) in **Safari** öffnen.
 2. **Teilen**-Symbol → **Zum Home-Bildschirm** → Hinzufügen.
 3. Das Spiel startet im Vollbild ohne Browserleiste.
 
-Hinweise für iOS: Töne starten erst nach der ersten Berührung, Vibration wird von iOS nicht unterstützt. Der Spielstand der Home-Bildschirm-App ist getrennt vom Safari-Spielstand.
+Hinweise für iOS: Ton und Stimme werden beim ersten Tippen (z. B. auf „Neues Spiel“) eingeschaltet und kommen auch bei aktivem Lautlos-Schalter aus dem Lautsprecher (iOS 17+); bei älteren iOS-Versionen bitte den Lautlos-Schalter ausschalten. Vibration wird von iOS nicht unterstützt. iOS erlaubt Web-Apps keine echte Drehsperre – das Spiel zeigt hochkant einen Hinweis zum Drehen. Der Spielstand der Home-Bildschirm-App ist getrennt vom Safari-Spielstand.
 
 ### Weg B: Echte iOS-App mit Xcode
 
