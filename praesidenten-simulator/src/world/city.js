@@ -26,7 +26,7 @@ const darker = (c, k) => "#" + new Color(c).multiplyScalar(k).getHexString();
 const SHOPS = new Set(["getraenke", "markt", "kneipe", "autohaus", "sparkasse", "presse"]);
 export const BUILDING_STYLE = {
   jobcenter: "glass", rathaus: "old", getraenke: "shop", markt: "shop", sparkasse: "glass", vhs: "classic", partei: "classic",
-  kneipe: "old", arzt: "classic", kiosk: "shop", presse: "glass", bundestag: "classic", ministerien: "glass", praesidialamt: "old", autohaus: "glass",
+  kneipe: "classic", arzt: "classic", kiosk: "shop", presse: "glass", bundestag: "classic", ministerien: "glass", praesidialamt: "old", autohaus: "glass",
 };
 const PITCHED = new Set(["kneipe", "home:eltern", "home:altbau", "home:villa", "home:zweizimmer", "home:sanierung", "home:eigenheim"]);
 
@@ -309,7 +309,7 @@ export class City {
     const batch = homeStyle ? new WindowBatch(this.q) : this.windows;
     const at = homeStyle ? { x: 0, z: 0, face: f } : { x: b.x, z: b.z, face: f };
     const signText0 = homeStyle?.sign ?? b.sign;
-    placeWindows(batch, at, { w, h, d }, style, { shopFront: shop, residential: !!homeStyle && !["notunterkunft", "penthouse", "etw"].includes(homeStyle.key), sign: signText0 ? { y: Math.min(h - 1.4, 5.3), w: Math.min(w - 1.2, 9) } : null });
+    placeWindows(batch, at, { w, h, d }, style, { shopFront: shop, residential: !!homeStyle && !["notunterkunft", "penthouse", "etw"].includes(homeStyle.key), sign: signText0 ? (b.id === "kneipe" ? { y: 3.86, w: 4.2 } : { y: Math.min(h - 1.4, 5.3), w: Math.min(w - 1.2, 9) }) : null });
     // Geschossgesims (Altbau) bzw. Traufgesims
     const cornice = new Mesh(new BoxGeometry(w + 0.6, 0.34, d + 0.6), lam(darker(color, 0.86), { roughness: 0.8 }));
     cornice.position.y = h + 0.1;
@@ -401,7 +401,15 @@ export class City {
     const signText = homeStyle?.sign ?? b.sign;
     const gov = !homeStyle && GOV.has(b.id);
     // Bauten mit Säulenhalle tragen die Inschrift im Gebälk (siehe extras)
-    if (signText && gov && !["rathaus", "bundestag", "praesidialamt"].includes(b.id)) {
+    if (signText && b.id === "kneipe" && !homeStyle) {
+      // Wirtshausschild: dunkles Holzbrett mit vergoldeter Schrift über der Gaststube
+      const board = new Mesh(new BoxGeometry(4.4, 0.72, 0.08), lam("#3a2616", { roughness: 0.75 }));
+      board.position.set(0, 3.86, f * (d / 2 + 0.1));
+      const letters = new Mesh(new PlaneGeometry(4.0, 0.56), this.goldLetters(signText, 4.0, 0.56));
+      letters.position.set(0, 3.86, f * (d / 2 + 0.145));
+      letters.rotation.y = f > 0 ? 0 : Math.PI;
+      grp.add(board, letters);
+    } else if (signText && gov && !["rathaus", "bundestag", "praesidialamt"].includes(b.id)) {
       // Regierungsbau: vergoldete Antiqua-Lettern auf einer Natursteintafel statt Leuchtkasten
       const sw = Math.min(w - 1.2, 8.5), sh = 1.0;
       const plaque = new Mesh(new BoxGeometry(sw + 0.4, sh + 0.24, 0.12), lam("#ece4d2", { roughness: 0.75 }));
@@ -540,6 +548,7 @@ export class City {
       this.flagPole(grp, w / 2 - 1, h, b.id === "bundestag" ? "#e7c463" : "#3f63a8");
     }
     if (b.id === "rathaus" || b.id === "ministerien") this.flagPole(grp, -w / 2 + 1, h, "#e7c463");
+    if (b.id === "kneipe") this.fachwerk(grp, { w, h, d, f });
     if (b.id === "markt" || b.id === "getraenke") {
       // Werbeschild am Mast
       const pole = new Mesh(new CylinderGeometry(0.12, 0.12, 7, 8), lam("#7b7f86"));
@@ -549,6 +558,64 @@ export class City {
       this.nightMats.push(board.material);
       grp.add(pole, board);
     }
+  }
+  // Fachwerk am Gasthaus: Obergeschoss und Giebel mit dunklen Eichenbalken (Schwelle, Rähm,
+  // Pfosten, Riegel, Streben, Andreaskreuze), Erdgeschoss verputzt auf Natursteinsockel
+  fachwerk(grp, { w, h, d, f }) {
+    const parts = [];
+    const T = 0.16, dep = 0.07;
+    const beam = (x0, y0, x1, y1, side) => {
+      // side: "front" (Ebene z = f·d/2) oder ±1 (Seitenwand x = ±w/2); x0/x1 laufen entlang der Wand
+      const len = Math.hypot(x1 - x0, y1 - y0);
+      const g = new BoxGeometry(len + T * 0.5, T, dep);
+      g.rotateZ(Math.atan2(y1 - y0, x1 - x0));
+      if (side === "front") g.translate((x0 + x1) / 2, (y0 + y1) / 2, f * (d / 2 + dep / 2));
+      else {
+        g.rotateY(Math.PI / 2);
+        g.translate(side * (w / 2 + dep / 2), (y0 + y1) / 2, (x0 + x1) / 2);
+      }
+      parts.push(g);
+    };
+    const y0 = 3.4, yR = h - 0.04, yS = 5.62;
+    // Vorderseite Obergeschoss (Fenster bei x = ±2,3 … ±3,45)
+    const W2 = w / 2 - 0.08;
+    beam(-W2, y0, W2, y0, "front");
+    beam(-W2, yR, W2, yR, "front");
+    beam(-W2, yS, -3.65, yS, "front");
+    beam(3.65, yS, W2, yS, "front");
+    beam(-2.1, yS, 2.1, yS, "front");
+    for (const x of [-W2, -3.65, -2.1, 0, 2.1, 3.65, W2]) beam(x, y0, x, yR, "front");
+    for (const sd of [-1, 1]) {
+      beam(sd * 3.65, y0, sd * W2, yR, "front"); // Strebe im Eckfeld („Mann“)
+      beam(sd * 2.1, yS, sd * 3.65, yR, "front");
+      beam(0, 4.3, sd * 2.1, yS, "front"); // Andreaskreuz über dem Schild
+      beam(0, yS, sd * 2.1, 4.3, "front");
+      beam(sd * 2.1, 2.3 + 2.0, sd * 3.65, 2.3 + 2.0, "front");
+    }
+    // Giebeldreieck
+    const rh = Math.min(4.2, Math.max(1.6, Math.min(w, d) * 0.42));
+    const gy = h + 0.05, cy = gy + rh * 0.48, cw = (w / 2) * (1 - 0.48);
+    beam(-cw, cy, cw, cy, "front");
+    beam(0, gy, 0, gy + rh - 0.12, "front");
+    for (const sd of [-1, 1]) {
+      beam(sd * (w / 2 - 0.3), gy, sd * cw * 0.55, cy, "front");
+      beam(sd * cw * 0.95, gy, sd * cw * 0.95, cy, "front");
+    }
+    // Seitenwände Obergeschoss (Fenster bei z = ±1,08 … ±2,23)
+    const D2 = d / 2 - 0.08;
+    for (const sd of [-1, 1]) {
+      beam(-D2, y0, D2, y0, sd);
+      beam(-D2, yR, D2, yR, sd);
+      for (const z of [-D2, -2.45, -0.85, 0.85, 2.45, D2]) beam(z, y0, z, yR, sd);
+      beam(-0.85, y0, 0.85, yR, sd);
+      beam(-0.85, yR, 0.85, y0, sd);
+      beam(-D2, y0, -2.45, yR, sd);
+      beam(D2, y0, 2.45, yR, sd);
+    }
+    const m = new Mesh(mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g))), lam("#3b2717", { roughness: 0.82 }));
+    m.castShadow = this.q.shadows;
+    m.receiveShadow = this.q.shadows;
+    grp.add(m);
   }
   flagPole(grp, x, h, color) {
     const pole = new Mesh(new CylinderGeometry(0.07, 0.07, 8, 8), lam("#d9d9d9"));

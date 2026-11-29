@@ -333,6 +333,31 @@ export function shopWindow(grp, { w, d, f }, kind, shadows) {
     back.rotation.y = f > 0 ? 0 : Math.PI;
     back.userData.shopLight = true;
     grp.add(back);
+    if (kind === "kneipe") {
+      // Gaststube: Holzvertäfelung, Tische mit Stühlen, warme Hängelampen
+      back.material.color.set("#e8c89a");
+      const wood = [], lamps = [];
+      wood.push(box(ww, 0.85, 0.03, cx, y0 + 0.425, z0 + f * 0.03));
+      for (const tx of [-ww / 4, ww / 4]) {
+        const tz = z0 + f * depth * 0.45;
+        wood.push(box(0.62, 0.05, 0.42, cx + tx, y0 + 0.74, tz), box(0.06, 0.72, 0.06, cx + tx, y0 + 0.36, tz));
+        for (const sdx of [-1, 1]) wood.push(box(0.3, 0.04, 0.3, cx + tx + sdx * 0.45, y0 + 0.45, tz), box(0.04, 0.45, 0.3, cx + tx + sdx * 0.6, y0 + 0.66, tz));
+        lamps.push(box(0.012, 0.55, 0.012, cx + tx, y0 + sh - 0.28, tz));
+        const shade = new Mesh(new CylinderGeometry(0.08, 0.17, 0.14, 12, 1, true), new MeshBasicMaterial({ color: "#ffd59a", side: DoubleSide }));
+        shade.position.set(cx + tx, y0 + sh - 0.6, tz);
+        shade.userData.shopLight = true;
+        grp.add(shade);
+      }
+      grp.add(new Mesh(merge(wood), shopLit(surface("#6b4528", { roughness: 0.7 }))), new Mesh(merge(lamps), surface("#222222")));
+      const gl = new Mesh(new PlaneGeometry(ww, sh), glass("#e7d6bd", { opacity: 0.22, roughness: 0.02 }));
+      gl.position.set(cx, y0 + sh / 2, z1);
+      gl.rotation.y = f > 0 ? 0 : Math.PI;
+      grp.add(gl);
+      // Sprossen wie im Altbau
+      const bars = merge([box(0.05, sh, 0.05, cx, y0 + sh / 2, z1), box(ww, 0.05, 0.05, cx, y0 + sh * 0.68, z1)]);
+      grp.add(new Mesh(bars, metal("#2c3138", { roughness: 0.5 })));
+      continue;
+    }
     // Regalböden mit Waren
     const items = [];
     for (let s = 0; s < 3; s++) {
