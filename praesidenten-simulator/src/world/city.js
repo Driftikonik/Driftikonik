@@ -1759,7 +1759,7 @@ export class City {
     this.windows.setNight(lit);
     this.home?.grp.userData.batch?.setNight(lit);
     for (const m of this.shopLights) m.material.color.setScalar(0.82 + lit * (this.q.post ? 0.32 : 0.3));
-    if (this.shopPoolMat) this.shopPoolMat.opacity = lit * 0.5;
+    if (this.shopPoolMat) this.shopPoolMat.opacity = lit * 0.38;
     shopGlow.value = lit * 0.75;
     for (const m of this.neonMats) {
       m.color.setScalar(0.55 + lit * (this.q.post ? 1.9 : 0.6));

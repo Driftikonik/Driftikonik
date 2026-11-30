@@ -11,7 +11,7 @@
 //  Alle Fenster einer Stadt sind wenige InstancedMeshes (schnell).
 //  Spieleentwickler: Niyatim
 // =====================================================================
-import { Group, Mesh, InstancedMesh, Object3D, BoxGeometry, PlaneGeometry, CylinderGeometry, Shape, ExtrudeGeometry, MeshBasicMaterial, Color, CanvasTexture, SRGBColorSpace, DoubleSide } from "three";
+import { Group, Mesh, InstancedMesh, Object3D, BoxGeometry, PlaneGeometry, CylinderGeometry, LatheGeometry, Vector2, Shape, ExtrudeGeometry, MeshBasicMaterial, Color, CanvasTexture, SRGBColorSpace, DoubleSide } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { surface, metal, glass, paint, materialTier } from "./materials.js";
 import { carParts } from "./carmodel.js";
@@ -320,6 +320,98 @@ function shopLit(mat) {
 }
 // Vorgebautes Schaufenster mit Regalen und Waren (lokal, Front bei z = +d/2 · f)
 const PRODUCT = ["#e0685c", "#e6c14f", "#56b97a", "#6f95e8", "#f2f2f0", "#a97ee0", "#e3913b", "#3fbcac"];
+// Ware im Schaufenster: Flasche (Hals, Etikett), Dose (Silberdeckel), Packung (hellere Oberseite).
+// Jede Form bekommt Vertexfarben; alles wird zu einem Teil zusammengeführt.
+const BOTTLE_GLASS = ["#2f5a2c", "#5a3a1e", "#b9d3dc", "#2f5a2c", "#7a4a22"];
+let BOTTLE = null, CAN = null;
+function bottleGeo() {
+  if (BOTTLE) return BOTTLE;
+  const P = [[0, 0], [0.034, 0], [0.036, 0.008], [0.036, 0.06], [0.036, 0.062], [0.036, 0.13], [0.036, 0.132], [0.036, 0.16], [0.029, 0.19], [0.013, 0.215], [0.012, 0.255], [0.014, 0.26], [0, 0.262]];
+  BOTTLE = ni(new LatheGeometry(P.map(([r, y]) => new Vector2(r, y)), 8));
+  BOTTLE.deleteAttribute("uv");
+  return BOTTLE;
+}
+function canGeo() {
+  if (CAN) return CAN;
+  CAN = ni(new CylinderGeometry(0.033, 0.033, 0.122, 10));
+  CAN.translate(0, 0.061, 0);
+  CAN.deleteAttribute("uv");
+  return CAN;
+}
+function colored(g, fn) {
+  const c = g.clone();
+  const p = c.attributes.position, arr = new Float32Array(p.count * 3), col = new Color();
+  for (let i = 0; i < p.count; i++) {
+    fn(col, p.getX(i), p.getY(i), p.getZ(i), i);
+    arr[i * 3] = col.r;
+    arr[i * 3 + 1] = col.g;
+    arr[i * 3 + 2] = col.b;
+  }
+  c.setAttribute("color", new (p.constructor)(arr, 3));
+  return c;
+}
+function product(kind, R, x, y, z) {
+  const roll = R();
+  const label = new Color(PRODUCT[(R() * PRODUCT.length) | 0]);
+  const drinks = kind === "getraenke";
+  if (roll < (drinks ? 0.6 : 0.2)) {
+    const glassC = new Color(BOTTLE_GLASS[(R() * BOTTLE_GLASS.length) | 0]);
+    const k = 0.9 + R() * 0.25;
+    const g = colored(bottleGeo(), (c, vx, vy) => {
+      if (vy > 0.061 && vy < 0.131) c.copy(label);
+      else if (vy > 0.25) c.set("#c9a227");
+      else c.copy(glassC);
+    });
+    g.scale(k, k, k);
+    g.translate(x, y, z);
+    return g;
+  }
+  if (roll < (drinks ? 0.85 : 0.4)) {
+    const g = colored(canGeo(), (c, vx, vy) => (vy > 0.118 || vy < 0.004 ? c.set("#c7ccd2") : c.copy(label)));
+    g.translate(x, y, z);
+    return g;
+  }
+  // Packung (Müsli, Nudeln, Kekse): Oberseite heller, Seiten etwas dunkler
+  const ph = 0.16 + R() * 0.2, pw = 0.1 + R() * 0.07;
+  const g = colored(ni(new BoxGeometry(pw, ph, 0.12)), (c, vx, vy, vz, i) => {
+    const face = (i / 6) | 0; // 0/1 Seiten, 2 oben, 3 unten, 4/5 vorn/hinten
+    c.copy(label).multiplyScalar(face === 2 ? 1.18 : face < 2 ? 0.82 : 1);
+  });
+  g.deleteAttribute("uv");
+  g.translate(x, y + ph / 2, z);
+  return g;
+}
+// Rückwand eines beleuchteten Ladens: tiefer liegende Regalreihen, Lichtband unter der Decke
+let _storeBack = null;
+function storeBackTexture() {
+  if (_storeBack) return _storeBack;
+  const c = document.createElement("canvas");
+  c.width = 256;
+  c.height = 128;
+  const x = c.getContext("2d");
+  const g = x.createLinearGradient(0, 0, 0, 128);
+  g.addColorStop(0, "#fffaf0");
+  g.addColorStop(0.12, "#f3ead8");
+  g.addColorStop(1, "#d9cdb6");
+  x.fillStyle = g;
+  x.fillRect(0, 0, 256, 128);
+  const R = rng(77);
+  for (let row = 0; row < 3; row++) {
+    const y = 34 + row * 30;
+    x.fillStyle = "rgba(120,100,80,0.35)";
+    x.fillRect(0, y + 14, 256, 2);
+    for (let px = 2; px < 256; px += 5 + R() * 4) {
+      x.fillStyle = PRODUCT[(R() * PRODUCT.length) | 0];
+      x.globalAlpha = 0.28;
+      const h = 6 + R() * 8;
+      x.fillRect(px, y + 14 - h, 3 + R() * 2, h);
+    }
+    x.globalAlpha = 1;
+  }
+  _storeBack = new CanvasTexture(c);
+  _storeBack.colorSpace = SRGBColorSpace;
+  return _storeBack;
+}
 // kleine Leinwand-Textur für Schaufenster-Inhalte (Zeitungsseiten, Plakate)
 function canvasTex(wd, ht, draw) {
   const c = document.createElement("canvas");
@@ -527,7 +619,19 @@ export function shopWindow(grp, { w, d, f }, kind, shadows) {
     grp.add(shelf);
     const prods = [];
     const cols = [];
-    for (let s = 0; s < 3; s++)
+    const fancy = materialTier() !== "niedrig";
+    if (fancy) {
+      // Flaschen, Dosen und Packungen in Reihen (Getränkemarkt: vor allem Flaschen)
+      for (let s = 0; s < 3; s++)
+        for (let k = 0; k < Math.floor(ww / 0.11); k++) {
+          if (R() < 0.12) continue; // Lücken im Regal
+          const px = cx - ww / 2 + 0.08 + k * 0.11 + (R() - 0.5) * 0.02;
+          prods.push(product(kind, R, px, y0 + 0.27 + s * 0.62, z0 + f * (depth * 0.25 + R() * 0.25)));
+        }
+      back.material.map = storeBackTexture();
+      back.material.needsUpdate = true;
+    }
+    for (let s = 0; s < 3 && !fancy; s++)
       for (let k = 0; k < Math.floor(ww / 0.22); k++) {
         const ph = 0.16 + R() * 0.22, pw = 0.1 + R() * 0.08;
         const px = cx - ww / 2 + 0.12 + k * 0.22;
@@ -535,7 +639,7 @@ export function shopWindow(grp, { w, d, f }, kind, shadows) {
         cols.push(PRODUCT[(R() * PRODUCT.length) | 0]);
       }
     // Waren mit Farben (Vertex-Farben)
-    const geos = prods.map((g, i) => {
+    const geos = fancy ? prods : prods.map((g, i) => {
       const c = ni(g);
       const col = new Color(cols[i]);
       const arr = new Float32Array(c.attributes.position.count * 3);
