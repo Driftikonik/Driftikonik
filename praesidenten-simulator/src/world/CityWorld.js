@@ -5,7 +5,7 @@
 //  Für Multiplayer vorbereitet: upsertRemote / remoteState / removeRemote.
 //  Spieleentwickler: Niyatim
 // =====================================================================
-import { Scene, PerspectiveCamera, WebGLRenderer, Color, FogExp2, HemisphereLight, DirectionalLight, PointLight, PCFSoftShadowMap, PCFShadowMap, SRGBColorSpace, ACESFilmicToneMapping, Vector3, Group, Mesh, CylinderGeometry, ConeGeometry, MeshBasicMaterial, AdditiveBlending, DoubleSide, RingGeometry, MeshStandardMaterial, Shape, ExtrudeGeometry } from "three";
+import { Scene, PerspectiveCamera, WebGLRenderer, Color, FogExp2, HemisphereLight, DirectionalLight, PointLight, SpotLight, PCFSoftShadowMap, PCFShadowMap, SRGBColorSpace, ACESFilmicToneMapping, Vector3, Group, Mesh, CylinderGeometry, ConeGeometry, MeshBasicMaterial, AdditiveBlending, DoubleSide, RingGeometry, MeshStandardMaterial, Shape, ExtrudeGeometry } from "three";
 import { setMaterialTier, paintReflections } from "./materials.js";
 import { SkyEnvironment, PostFX, roomEnvironment } from "./render.js";
 import * as L from "./layout.js";
@@ -20,9 +20,10 @@ import { CityFX } from "./fx3d.js";
 import { makeCar, makeBike, flashLights, makeSchoolVehicle, makeDog } from "./vehicles.js";
 import { CLASSES, ROUTES, instruction } from "../fahrschule.js";
 
+const _lampDir = new Vector3(), _lampWhite = new Color(1, 1, 1), _lampFade = new Color();
 export const QUALITY = {
-  hoch: { pr: 2, shadows: true, shadowSize: 4096, cars: 14, trees: 160, crowd: 14, aa: true, tex: 512, post: true, env: true, ao: true },
-  mittel: { pr: 1.5, shadows: true, shadowSize: 2048, cars: 10, trees: 120, crowd: 8, aa: true, tex: 256, env: true },
+  hoch: { pr: 2, shadows: true, shadowSize: 4096, cars: 14, trees: 160, crowd: 14, aa: true, tex: 512, post: true, env: true, ao: true, lampLights: 8 },
+  mittel: { pr: 1.5, shadows: true, shadowSize: 2048, cars: 10, trees: 120, crowd: 8, aa: true, tex: 256, env: true, lampLights: 4 },
   niedrig: { pr: 1, shadows: false, shadowSize: 0, cars: 6, trees: 80, crowd: 4, aa: false, tex: 192 },
 };
 export const QUALITY_LABEL = { auto: "Automatisch", hoch: "Hoch", mittel: "Mittel", niedrig: "Niedrig (Akku sparen)" };
@@ -36,6 +37,7 @@ export function resolveQuality(name, touch) {
     q.cars = Math.min(q.cars, n === "hoch" ? 10 : 8);
     q.trees = Math.min(q.trees, n === "hoch" ? 130 : 100);
     q.ao = false; // Umgebungsverdeckung (SSAO) ist auf Handys der teuerste Effekt
+    q.lampLights = Math.min(q.lampLights || 0, n === "hoch" ? 6 : 3);
   }
   return q;
 }
@@ -67,7 +69,7 @@ const angleLerp = (a, b, t) => {
   if (d < -Math.PI) d += Math.PI * 2;
   return a + d * t;
 };
-const cWarm = new Color("#ffb27a"), cDay = new Color("#fff3dc"), cMoon = new Color("#9fb4ff"), cGrey = new Color("#8d949c");
+const cWarm = new Color("#ffb27a"), cDay = new Color("#fff3dc"), cMoon = new Color("#b2bfe6"), cGrey = new Color("#8d949c");
 
 // Rekursiv aufräumen, aber geteilte Figuren-Geometrien nicht anfassen
 function disposeTree(root) {
@@ -89,7 +91,7 @@ function disposeTree(root) {
   walk(root);
 }
 
-const cNightSky = new Color("#6f84c9"), cLampBounce = new Color("#8a6a3e");
+const cNightSky = new Color("#7d8ab4"), cLampBounce = new Color("#8a6a3e");
 // Innenräume: Fensterglas und Raumlicht bei Tag und Nacht
 const cWinDay = new Color("#ffffff"), cWinNight = new Color("#1c2644"), cRoomDay = new Color("#fff6e6"), cRoomNight = new Color("#ffe2bd"), cKeyDay = new Color("#fff0d8"), cKeyNight = new Color("#ffd9a8");
 export class CityWorld {
@@ -139,6 +141,17 @@ export class CityWorld {
     if (this.q.name !== "niedrig") {
       this.fill = new PointLight("#ffe7cc", 0, 6.5, 1.4);
       this.scene.add(this.fill);
+    }
+    // Echte Laternenlichter (Hoch/Mittel): Die Laternen um den Blickpunkt beleuchten Asphalt,
+    // Zebrastreifen, Fassaden, Figuren und Autos physikalisch (Licht × Materialfarbe, Abfall mit
+    // dem Abstand) statt eines aufgeklebten Lichtkreises. Feste Anzahl, damit kein Shader neu
+    // übersetzt wird; ein- und ausgeschaltet nur zusammen mit dem Aufhelllicht (Dämmerung).
+    this.lampLights = [];
+    for (let i = 0; i < (this.q.lampLights || 0); i++) {
+      const s = new SpotLight("#ffd29a", 0, 18, 1.18, 0.9, 2);
+      s.visible = false;
+      this.scene.add(s, s.target);
+      this.lampLights.push(s);
     }
     this.sky = new Sky(this.scene);
     // Umgebungs-Spiegelungen (Glas, Lack, Metall, Wasser) aus dem aktuellen Himmel
@@ -1376,7 +1389,50 @@ export class CityWorld {
       this.fill.intensity = res.night * 2.6;
       this.fill.visible = res.night > 0.02;
     }
+    if (this.lampLights.length) this.updateLampLights(res.night);
     return res;
+  }
+  // Die K nächsten Laternen (vor der Kamera) bekommen ein echtes Spotlicht. Gewicht je Laterne
+  // w = (Abstand der ersten nicht gewählten − eigener Abstand) / Band: Wechselt eine Laterne in
+  // die Auswahl oder heraus, steht ihr Gewicht gerade bei 0 – kein Aufpoppen. Der aufgemalte
+  // Lichtkreis derselben Laterne blendet gegenläufig (1 − w) über die Instanzfarbe aus.
+  updateLampLights(night) {
+    const c = this.city, heads = c.lampHeads, pools = c.lampPools;
+    if (!heads || !pools) return;
+    const on = night > 0.02;
+    const lit = this.mode === "city" && !c.blackout ? night : 0;
+    for (const s of this.lampLights) s.visible = on;
+    const K = this.lampLights.length;
+    const cam = this.camera.position;
+    this.camera.getWorldDirection(_lampDir);
+    const fl = Math.hypot(_lampDir.x, _lampDir.z) || 1;
+    const fx = cam.x + (_lampDir.x / fl) * 8, fz = cam.z + (_lampDir.z / fl) * 8;
+    const d = this._lampD || (this._lampD = new Float32Array(heads.length));
+    const idx = this._lampIdx || (this._lampIdx = heads.map((_, i) => i));
+    for (let i = 0; i < heads.length; i++) d[i] = Math.hypot(heads[i][0] - fx, heads[i][1] - fz);
+    idx.sort((a, b) => d[a] - d[b]);
+    const cut = d[idx[Math.min(K, idx.length - 1)]];
+    // Kreise der zuletzt gewählten Laternen wieder voll zeigen
+    const prev = this._lampSel || [];
+    for (const i of prev) pools.setColorAt(i, _lampWhite);
+    const sel = [];
+    for (let k = 0; k < K; k++) {
+      const s = this.lampLights[k], i = idx[k];
+      if (i == null) {
+        s.intensity = 0;
+        continue;
+      }
+      const w = Math.min(1, Math.max(0, (cut - d[i]) / 5));
+      const [hx, hz, dx, dz] = heads[i];
+      s.position.set(hx, 4.6, hz);
+      s.target.position.set(hx + dx * 0.7, 0, hz + dz * 0.7);
+      s.target.updateMatrixWorld();
+      s.intensity = lit * w * 105;
+      pools.setColorAt(i, _lampFade.setScalar(1 - w));
+      sel.push(i);
+    }
+    this._lampSel = sel;
+    pools.instanceColor.needsUpdate = true;
   }
 
   // ---------------- Abfragen ----------------

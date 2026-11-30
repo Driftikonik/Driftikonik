@@ -7,7 +7,7 @@ import { InstancedMesh, BoxGeometry, CylinderGeometry, MeshLambertMaterial, Mesh
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import * as L from "./layout.js";
 import { lightState } from "./layout.js";
-import { rng, glowTexture } from "./textures.js";
+import { rng, headBeamTexture } from "./textures.js";
 import { carParts } from "./carmodel.js";
 import { carMats, makeBusVehicle } from "./vehicles.js";
 import { paint, materialTier } from "./materials.js";
@@ -145,7 +145,7 @@ export class Traffic {
       return { lane, pos: lane.from + 20 + i * 60, speed: 5, max: 8, bus: true, mesh, wait: 0, lastStop: null };
     });
     this.cars.push(...this.buses);
-    this.beamMat = new MeshBasicMaterial({ color: "#ffe9b0", map: glowTexture(), transparent: true, opacity: 0, depthWrite: false, blending: AdditiveBlending });
+    this.beamMat = new MeshBasicMaterial({ color: "#ffe9b0", map: headBeamTexture(), transparent: true, opacity: 0, depthWrite: false, blending: AdditiveBlending });
     for (const st of Object.values(this.sets)) if (st.beams) st.beams.material = this.beamMat;
     this.parked = parked;
     this.t = 0;

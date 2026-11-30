@@ -25,6 +25,8 @@ function lerpColor(out, a, b, k) {
   return out.copy(cA).lerp(cB, k);
 }
 
+// warmer Widerschein der Stadtbeleuchtung an der Wolkenunterseite
+const cSkyglow = new Color("#4a3c3a");
 export class Sky {
   constructor(scene) {
     this.top = new Color();
@@ -165,8 +167,11 @@ export class Sky {
     this.starsMat.opacity = Math.max(0, night - 0.3) * 1.2;
     if (this.cloudMat) {
       // tagsüber weiß, abends rosa-orange, nachts dunkelblau und durchscheinender
-      this.cloudMat.color.copy(this.white).lerp(this.bottom, 0.25 + night * 0.45).multiplyScalar(0.45 + Math.min(1, hemi / 2.2) * 0.6);
-      this.cloudMat.opacity = 0.95 - night * 0.45;
+      // (nachts kaum heller als der Himmel – nur ein Hauch Stadtschein von unten, sonst leuchten
+      // sie wie graue Watte vor dem Sternenhimmel)
+      this.cloudMat.color.copy(this.white).lerp(this.bottom, 0.25 + night * 0.6).multiplyScalar((0.45 + Math.min(1, hemi / 2.2) * 0.6) * (1 - night * 0.5));
+      if (night > 0) this.cloudMat.color.lerp(cSkyglow, night * 0.18);
+      this.cloudMat.opacity = 0.95 - night * 0.5;
       for (const m of this.cloudMats || []) if (m !== this.cloudMat) {
         m.color.copy(this.cloudMat.color);
         m.opacity = this.cloudMat.opacity;

@@ -607,60 +607,119 @@ export function makeDuck(male, q) {
 // Waldrand am Horizont: zwei Ringbänder, deren Oberkante die Kronen-Silhouette
 // als Geometrie formt (undurchsichtig, kein Alpha-Test – günstig für Handys).
 // Das äußere Band ist heller und bläulicher (Luftperspektive), Nebel tut den Rest.
+// Waldrand am Horizont: einzelne Laubkronen (aus vielen Laubballen, Licht von oben links) und
+// vereinzelte Nadelbäume als ausgeschnittene Silhouette (alphaTest) statt einer gezackten
+// Pappkante. Ferne Reihe heller und bläulicher (Luftperspektive). Nahtlos wiederholbar.
 function treelineTexture(seed, far) {
+  const W = 1024, H = 256;
   const c = document.createElement("canvas");
-  c.width = 512;
-  c.height = 128;
+  c.width = W;
+  c.height = H;
   const x = c.getContext("2d");
   const R = rng(seed);
-  const greens = far ? ["#6f8a72", "#7a947a", "#67836b", "#839c82"] : ["#3f6436", "#4a7040", "#365a30", "#557a46", "#2f5232"];
-  const g = x.createLinearGradient(0, 0, 0, 128);
-  g.addColorStop(0, greens[3 % greens.length]);
-  g.addColorStop(1, greens[2]);
-  x.fillStyle = g;
-  x.fillRect(0, 0, 512, 128);
-  // Laubballen als Struktur (nahtlos wiederholbar)
-  for (let i = 0; i < 900; i++) {
-    const px = R() * 512, py = R() * 128, r = 3 + R() * 7;
-    x.fillStyle = greens[(R() * greens.length) | 0];
-    x.globalAlpha = 0.4;
-    for (const off of [-512, 0, 512]) {
+  const pal = far
+    ? { dark: [92, 116, 104], mid: [118, 142, 124], lite: [150, 170, 148], fir: [84, 108, 100] }
+    : { dark: [38, 64, 36], mid: [62, 96, 52], lite: [104, 138, 80], fir: [34, 58, 40] };
+  const col = (a, k, j = 0) => `rgb(${a.map((v) => Math.max(0, Math.min(255, Math.round(v * k + j)))).join(",")})`;
+  // wrap: Formen an der Naht doppelt zeichnen
+  const blob = (cx, cy, rx, ry, fill) => {
+    x.fillStyle = fill;
+    for (const off of [-W, 0, W]) {
       x.beginPath();
-      x.arc(px + off, py, r, 0, Math.PI * 2);
+      x.ellipse(cx + off, cy, rx, ry, 0, 0, Math.PI * 2);
       x.fill();
     }
-    x.globalAlpha = 0.045;
-    x.fillStyle = "#fffbe0";
-    x.beginPath();
-    x.arc(px - r * 0.3, py - r * 0.35, r * 0.45, 0, Math.PI * 2);
-    x.fill();
+  };
+  // Unterholz/Stammzone als dunkler Sockel
+  x.fillStyle = col(pal.dark, 0.62);
+  x.fillRect(0, H * 0.62, W, H);
+  // Bäume von hinten (klein, hoch) nach vorn
+  const trees = [];
+  for (let px = 0; px < W; px += 14 + R() * 26) trees.push({ px, fir: R() < 0.16, top: 0.08 + R() * 0.4, k: 0.85 + R() * 0.3 });
+  trees.sort((a, b) => a.top - b.top);
+  for (const t of trees) {
+    const top = t.top * H;
+    if (t.fir) {
+      // Nadelbaum: schlanke, gestufte Spitze
+      const w = 22 + R() * 14;
+      x.fillStyle = col(pal.fir, t.k);
+      for (const off of [-W, 0, W]) {
+        x.beginPath();
+        x.moveTo(t.px + off, top);
+        for (let s = 1; s <= 6; s++) {
+          const y = top + (s / 6) * (H * 0.7 - top);
+          const hw = (s / 6) * w;
+          x.lineTo(t.px + off + hw, y);
+          x.lineTo(t.px + off + hw * 0.55, y);
+        }
+        for (let s = 6; s >= 1; s--) {
+          const y = top + (s / 6) * (H * 0.7 - top);
+          const hw = (s / 6) * w;
+          x.lineTo(t.px + off - hw * 0.55, y);
+          x.lineTo(t.px + off - hw, y);
+        }
+        x.closePath();
+        x.fill();
+      }
+      continue;
+    }
+    // Laubkrone: Grundform + Laubballen am Rand (gewellte Kontur), danach Licht und Schatten
+    const rw = 26 + R() * 30, rh = Math.max(30, (H * 0.66 - top) * 0.62);
+    const cx = t.px, cy = top + rh;
+    blob(cx, cy, rw, rh, col(pal.mid, t.k * 0.86));
+    for (const off of [-W, 0, W]) x.fillRect(cx + off - rw * 0.9, cy, rw * 1.8, H - cy);
+    for (let i = 0; i < 16; i++) {
+      const a = Math.PI * (1.05 + R() * 0.9);
+      const rr = rw * (0.22 + R() * 0.22);
+      blob(cx + Math.cos(a) * rw * 0.82, cy + Math.sin(a) * rh * 0.86, rr, rr * 0.9, col(pal.mid, t.k * (0.8 + R() * 0.15)));
+    }
+    // Licht von oben links, Eigenschatten unten rechts
+    for (let i = 0; i < 26; i++) {
+      const a = Math.PI * (1.0 + R() * 0.75);
+      const d = R() * 0.75;
+      const rr = rw * (0.12 + R() * 0.16);
+      blob(cx + Math.cos(a) * rw * d, cy + Math.sin(a) * rh * d, rr, rr * 0.85, col(pal.lite, t.k * (0.9 + R() * 0.2)));
+    }
+    for (let i = 0; i < 14; i++) {
+      const rr = rw * (0.14 + R() * 0.16);
+      blob(cx + (R() * 0.9 - 0.1) * rw, cy + (0.15 + R() * 0.7) * rh, rr, rr * 0.8, col(pal.dark, t.k * (0.85 + R() * 0.2)));
+    }
   }
-  // unten dunkler (Stämme, Schatten im Unterholz)
-  x.globalAlpha = 1;
-  const sh = x.createLinearGradient(0, 128, 0, 60);
-  sh.addColorStop(0, "rgba(10,20,10,0.45)");
-  sh.addColorStop(1, "rgba(10,20,10,0)");
+  // feine Blattstruktur (Sprenkel), nur wo schon Laub ist
+  x.globalCompositeOperation = "source-atop";
+  for (let i = 0; i < 5000; i++) {
+    const v = R();
+    x.fillStyle = v < 0.5 ? "rgba(10,25,10,0.18)" : "rgba(255,250,215,0.10)";
+    const px = R() * W, py = R() * H;
+    x.fillRect(px, py, 2 + R() * 2, 2);
+  }
+  // unten dunkler (Stämme, Schatten im Unterholz); ferne Reihe zusätzlich im Dunst
+  const sh = x.createLinearGradient(0, H, 0, H * 0.45);
+  sh.addColorStop(0, "rgba(8,16,8,0.55)");
+  sh.addColorStop(1, "rgba(8,16,8,0)");
   x.fillStyle = sh;
-  x.fillRect(0, 60, 512, 68);
+  x.fillRect(0, H * 0.45, W, H * 0.55);
+  if (far) {
+    x.fillStyle = "rgba(170,190,200,0.18)";
+    x.fillRect(0, 0, W, H);
+  }
+  x.globalCompositeOperation = "source-over";
   const t = new CanvasTexture(c);
   t.colorSpace = SRGBColorSpace;
   t.wrapS = RepeatWrapping;
+  t.anisotropy = 4;
   return t;
 }
-function treelineGeometry(r, h, seg, seed) {
-  const R = rng(seed);
-  const ph = [R() * 6, R() * 6, R() * 6, R() * 6];
+// gerader Ring in voller Höhe – die Kronenkontur kommt aus der Textur (ausgeschnitten)
+function treelineGeometry(r, h, seg) {
   const pos = [], uv = [], idx = [];
+  // Wiederholungen so, dass Kronen rund bleiben (Pixel je Meter waagrecht ≈ senkrecht)
+  const rep = Math.max(4, Math.round((2 * Math.PI * r) / (h * 4)));
   for (let i = 0; i <= seg; i++) {
     const a = (i / seg) * Math.PI * 2;
-    // Kronen in Baumgröße (≈5–11 m breit), sanfte Wellen, vereinzelt schmale Nadelbaumspitzen
-    let k = 0.66 + 0.1 * Math.sqrt(Math.abs(Math.sin(a * 70 + ph[0]))) + 0.08 * Math.sqrt(Math.abs(Math.sin(a * 150 + ph[1]))) + 0.06 * Math.sin(a * 9 + ph[2]);
-    const sp = Math.sin(a * 110 + ph[3]);
-    if (sp > 0.94) k += (sp - 0.94) * 3.2;
-    if (i === seg) k = pos[1] / h; // Naht schließen
     const cx = Math.cos(a) * r, cz = Math.sin(a) * r;
-    pos.push(cx, -0.3, cz, cx, k * h - 0.3, cz);
-    uv.push((i / seg) * 9, 0, (i / seg) * 9, k);
+    pos.push(cx, -0.3, cz, cx, h - 0.3, cz);
+    uv.push((i / seg) * rep, 0, (i / seg) * rep, 1);
   }
   for (let i = 0; i < seg; i++) {
     const a = i * 2, b = a + 1, c2 = a + 2, d = a + 3;
@@ -675,8 +734,8 @@ function treelineGeometry(r, h, seg, seed) {
 }
 export function buildTreeline(group, { radius = 112, height = 13 } = {}) {
   for (const [r, h, far] of [[radius + 9, height * 1.12, true], [radius, height, false]]) {
-    const geo = treelineGeometry(r, h, 1600, far ? 31 : 17);
-    const m = new Mesh(geo, surface("#ffffff", { map: treelineTexture(far ? 31 : 17, far), side: DoubleSide, roughness: 0.95 }));
+    const geo = treelineGeometry(r, h * 1.25, 240);
+    const m = new Mesh(geo, surface("#ffffff", { map: treelineTexture(far ? 31 : 17, far), side: DoubleSide, roughness: 0.95, alphaTest: 0.5 }));
     group.add(m);
   }
 }

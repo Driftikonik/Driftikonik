@@ -11,7 +11,7 @@ import { surface, metal, paint, glass } from "./materials.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { Reflector } from "three/addons/objects/Reflector.js";
 import * as L from "./layout.js";
-import { facade, textTexture, posterTexture, rng, hash, glowTexture, beamTexture, washTexture } from "./textures.js";
+import { facade, textTexture, posterTexture, rng, hash, glowTexture, beamTexture, washTexture, lampPoolTexture, lobbyTexture } from "./textures.js";
 import { makeWaterMaterial, updateWater, makeWaterPBR, updateWaterPBR } from "./water.js";
 import { pbrSet, pbrRepeat } from "./pbr.js";
 import { wind, buildForest, buildBushField, buildGrass, buildShore, makeDuck, buildTreeline } from "./nature.js";
@@ -22,6 +22,7 @@ const lam = (c, x = {}) => surface(c, x);
 // Regierungsbauten: Goldschrift auf Naturstein statt Leuchtkasten
 const GOV = new Set(["bundestag", "praesidialamt", "rathaus", "ministerien"]);
 const darker = (c, k) => "#" + new Color(c).multiplyScalar(k).getHexString();
+const cWhite = new Color(1, 1, 1);
 
 // Ladenlokale mit Schaufenstern im Erdgeschoss
 const SHOPS = new Set(["getraenke", "markt", "kneipe", "autohaus", "sparkasse", "presse"]);
@@ -379,7 +380,8 @@ export class City {
     doorFrame.position.set(0, 0.9 + 1.5 - 0.6, f * (d / 2 + 0.06));
     grp.add(doorFrame);
     // Glas-Doppeltür: spiegelt tagsüber den Himmel, nachts von innen beleuchtet
-    const door = new Mesh(new BoxGeometry(2.1, 2.7, 0.08), lam("#5a6b7a", { emissive: "#ffd28a", emissiveIntensity: 0, roughness: 0.06, metalness: 0.85, envMapIntensity: 1.4 }));
+    // (nachts sieht man den erleuchteten Eingangsbereich dahinter statt einer flachen Lichtfläche)
+    const door = new Mesh(new BoxGeometry(2.1, 2.7, 0.08), lam("#5a6b7a", { emissive: "#ffffff", emissiveMap: lobbyTexture(), emissiveIntensity: 0, roughness: 0.06, metalness: 0.85, envMapIntensity: 1.4 }));
     door.position.set(0, 0.9 + 1.35 - 0.6, f * (d / 2 + 0.17));
     this.nightMats.push(door.material);
     grp.add(door);
@@ -1277,9 +1279,14 @@ export class City {
     panel.rotateX(-0.06);
     panel.translate(0, 4.643, 1.0);
     const heads = new InstancedMesh(panel, this.lampMat, n);
-    // weicher Lichtkreis auf dem Gehweg (Verlauf statt harter Scheibe)
-    this.poolMat = new MeshBasicMaterial({ color: "#ffcf73", map: glowTexture(), transparent: true, opacity: 0, depthWrite: false, blending: AdditiveBlending, fog: false });
-    const pools = new InstancedMesh(new CircleGeometry(3.2, 20), this.poolMat, n);
+    // weicher Lichtkreis (Lichtabfall einer Punktlichtquelle, entlang der Straße gestreckt).
+    // Auf Hoch/Mittel ersetzen echte Spotlichter den Kreis bei den nahen Laternen
+    // (CityWorld blendet je Laterne über die Instanzfarbe aus); fern bleibt der Kreis.
+    this.poolMat = new MeshBasicMaterial({ color: "#ffcf73", map: lampPoolTexture(), transparent: true, opacity: 0, depthWrite: false, blending: AdditiveBlending, fog: false });
+    const pools = new InstancedMesh(new CircleGeometry(4.2, 24), this.poolMat, n);
+    this.lampPools = pools;
+    // Leuchtenkopf (Lichtaustritt) und Fußpunkt je Laterne – für die echten Laternenlichter
+    this.lampHeads = [];
     const o = new Object3D();
     pts.forEach(([x, z, rot, axis], i) => {
       // Ausleger zeigt zur Straße
@@ -1293,8 +1300,12 @@ export class City {
       heads.setMatrixAt(i, o.matrix);
       o.rotation.set(-Math.PI / 2, 0, 0);
       o.position.set(x + dx * 1.4, 0.135, z + dz * 1.4);
+      // LED-Straßenleuchten werfen breit entlang der Fahrbahn, schmal quer dazu
+      o.scale.set(axis === "z" ? 1.3 : 0.8, axis === "z" ? 0.8 : 1.3, 1);
       o.updateMatrix();
       pools.setMatrixAt(i, o.matrix);
+      pools.setColorAt(i, cWhite);
+      this.lampHeads.push([x + dx * 1.0, z + dz * 1.0, dx, dz]);
     });
     poles.castShadow = this.q.shadows;
     this.group.add(poles, heads, pools);
@@ -1753,7 +1764,8 @@ export class City {
       m.color.setScalar(0.55 + lit * (this.q.post ? 1.9 : 0.6));
       m.opacity = 0.5 + lit * 0.5;
     }
-    this.poolMat.opacity = (this.blackout ? 0 : night) * 0.36;
+    // mit echten Laternenlichtern (Hoch/Mittel) sind nur noch die fernen Kreise sichtbar – dezenter
+    this.poolMat.opacity = (this.blackout ? 0 : night) * (this.q.name === "niedrig" ? 0.36 : 0.24);
     if (this.washMat) this.washMat.opacity = (this.blackout ? 0 : Math.max(0, night - 0.15)) * 0.62;
     for (const m of this.markers) m.material.opacity = 0.42 + Math.sin(t * 3) * 0.24;
     for (const f of this.flags) {

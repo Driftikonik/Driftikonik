@@ -139,6 +139,8 @@ export class WindowBatch {
       this.instanced(k, geom, mats[k], list, parent, shadows && ["frame", "sill", "balcony", "band"].includes(k), shadows && k !== "lit");
     }
     this.litMat = mats.lit;
+    this.glassMat = G;
+    this.glassBase = G.opacity;
     this.parent = parent;
     return this;
   }
@@ -167,8 +169,11 @@ export class WindowBatch {
   setNight(lit) {
     if (!this.litMat) return;
     // tagsüber schwach sichtbare Räume hinter der Scheibe, nachts hell erleuchtet
-    const k = 0.14 + lit * (this.q.post ? 1.46 : 0.96);
+    // Glas spiegelt nur ~8 %: tagsüber überstrahlt der helle Himmel den Raum dahinter, nachts
+    // spiegelt die dunkle Straße kaum – erleuchtete Zimmer sind dann klar durch die Scheibe zu sehen
+    const k = 0.14 + lit * (this.q.post ? 1.12 : 0.9);
     this.litMat.color.setRGB(k, k, k);
+    if (this.glassMat) this.glassMat.opacity = this.glassBase * (1 - lit * 0.55);
   }
 }
 

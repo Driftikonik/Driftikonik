@@ -389,6 +389,113 @@ export function glowTexture() {
   _glow.colorSpace = SRGBColorSpace;
   return _glow;
 }
+// Lichtkreis einer Straßenlaterne: Bestrahlungsstärke einer Punktlichtquelle in 4,6 m Höhe
+// (E ∝ (1 + (r/h)²)^-1,5) mit weich auslaufendem Rand – kein sichtbarer Scheibenrand
+let _lampPool = null;
+export function lampPoolTexture() {
+  if (_lampPool) return _lampPool;
+  const N = 128, c = document.createElement("canvas");
+  c.width = c.height = N;
+  const x = c.getContext("2d");
+  const img = x.createImageData(N, N);
+  for (let j = 0; j < N; j++)
+    for (let i = 0; i < N; i++) {
+      const r = Math.hypot(i + 0.5 - N / 2, j + 0.5 - N / 2) / (N / 2);
+      const e = Math.pow(1 + (r * 1.9) ** 2, -1.5);
+      const t = Math.min(1, Math.max(0, (1 - r) / 0.45));
+      const v = r >= 1 ? 0 : e * t * t * (3 - 2 * t);
+      const k = (j * N + i) * 4;
+      img.data[k] = img.data[k + 1] = img.data[k + 2] = 255;
+      img.data[k + 3] = Math.round(v * 255);
+    }
+  x.putImageData(img, 0, 0);
+  _lampPool = new CanvasTexture(c);
+  _lampPool.colorSpace = SRGBColorSpace;
+  return _lampPool;
+}
+// Scheinwerferkegel eines Autos auf der Fahrbahn (oben im Bild = am Auto): fächert sich
+// nach vorn auf, hell kurz vor dem Wagen, läuft weich aus – keine Ellipse mit Kante
+let _head = null;
+export function headBeamTexture() {
+  if (_head) return _head;
+  const W = 64, H = 128, c = document.createElement("canvas");
+  c.width = W;
+  c.height = H;
+  const x = c.getContext("2d");
+  const img = x.createImageData(W, H);
+  const sm = (a, b, t) => {
+    const k = Math.min(1, Math.max(0, (t - a) / (b - a)));
+    return k * k * (3 - 2 * k);
+  };
+  for (let j = 0; j < H; j++)
+    for (let i = 0; i < W; i++) {
+      const v = (j + 0.5) / H; // 0 = am Auto, 1 = fern
+      const u = ((i + 0.5) / W) * 2 - 1;
+      const half = 0.28 + 0.62 * v; // Kegel wird breiter
+      const across = Math.exp(-((u / half) ** 2) * 2.2);
+      const along = sm(0, 0.14, v) * Math.pow(1 - v, 1.4) * (1.25 - 0.5 * v);
+      const k = (j * W + i) * 4;
+      img.data[k] = img.data[k + 1] = img.data[k + 2] = 255;
+      img.data[k + 3] = Math.round(Math.min(1, across * along * 1.35) * 255);
+    }
+  x.putImageData(img, 0, 0);
+  _head = new CanvasTexture(c);
+  _head.colorSpace = SRGBColorSpace;
+  return _head;
+}
+// Erleuchteter Eingangsbereich hinter einer Glastür (nachts als Leuchtbild): Deckenspots,
+// Rückwand mit Lichtverlauf, Empfangstresen als Silhouette, glänzender Boden, Pflanze am Rand
+let _lobby = null;
+export function lobbyTexture() {
+  if (_lobby) return _lobby;
+  const W = 128, H = 160, c = document.createElement("canvas");
+  c.width = W;
+  c.height = H;
+  const x = c.getContext("2d");
+  // Rückwand: oben unter der Decke hell, nach unten wärmer und dunkler
+  let g = x.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, "#fff4dc");
+  g.addColorStop(0.18, "#f3d6a6");
+  g.addColorStop(0.62, "#a77d50");
+  g.addColorStop(0.64, "#6c5138");
+  g.addColorStop(1, "#3c2e22");
+  x.fillStyle = g;
+  x.fillRect(0, 0, W, H);
+  // Lichtkegel der Deckenspots auf der Wand
+  for (const sx of [22, 64, 106]) {
+    const r = x.createRadialGradient(sx, 6, 2, sx, 30, 46);
+    r.addColorStop(0, "rgba(255,250,235,0.9)");
+    r.addColorStop(1, "rgba(255,240,210,0)");
+    x.fillStyle = r;
+    x.fillRect(sx - 50, 0, 100, 100);
+  }
+  // Deckenkante
+  x.fillStyle = "rgba(60,45,30,0.55)";
+  x.fillRect(0, 0, W, 5);
+  // Empfangstresen (Silhouette mit heller Oberkante)
+  x.fillStyle = "#2a211a";
+  x.fillRect(30, 96, 72, 34);
+  x.fillStyle = "#e9cfa0";
+  x.fillRect(28, 94, 76, 3);
+  // Pflanze rechts
+  x.fillStyle = "#2c3324";
+  for (let i = 0; i < 9; i++) {
+    x.beginPath();
+    x.ellipse(112 + Math.sin(i * 2.1) * 7, 92 + i * 3, 7, 3, Math.sin(i) * 0.8, 0, Math.PI * 2);
+    x.fill();
+  }
+  x.fillStyle = "#3a2c22";
+  x.fillRect(106, 118, 13, 14);
+  // Boden mit Spiegelung der Wand
+  g = x.createLinearGradient(0, 130, 0, H);
+  g.addColorStop(0, "rgba(255,226,180,0.35)");
+  g.addColorStop(1, "rgba(0,0,0,0.25)");
+  x.fillStyle = g;
+  x.fillRect(0, 130, W, H - 130);
+  _lobby = new CanvasTexture(c);
+  _lobby.colorSpace = SRGBColorSpace;
+  return _lobby;
+}
 // Lichtkegel: oben hell, nach unten auslaufend
 let _beam = null;
 // Lichtkegel eines Bodenstrahlers auf einer Fassade: unten hell und schmal, nach oben breiter und verblassend
