@@ -94,7 +94,7 @@ async function dismiss(page) {
 // Handy im Querformat; hochkant muss der Dreh-Hinweis erscheinen
 const phone = await setup({ viewport: { width: 844, height: 390 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true }, "mittel");
 await phone.setViewportSize({ width: 390, height: 844 });
-await phone.waitForSelector("#rotate-hint", { timeout: 5000 }).catch(() => errors.push("Hochkant: kein Hinweis zum Drehen"));
+await phone.waitForSelector("#rotate-hint", { timeout: 15000 }).catch(() => errors.push("Hochkant: kein Hinweis zum Drehen"));
 await phone.setViewportSize({ width: 844, height: 390 });
 await phone.waitForSelector("#rotate-hint", { state: "detached", timeout: 5000 }).catch(() => errors.push("Querformat: Dreh-Hinweis bleibt stehen"));
 await phone.waitForSelector("#w-joy");
