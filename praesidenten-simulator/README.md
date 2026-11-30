@@ -59,6 +59,14 @@ Der Spielstand wird automatisch im Gerät gespeichert (localStorage).
 | **Pausemenü** | Fortsetzen, Handy, Speichern, Einstellungen, Steuerung, Info & Credits, Admin-Konsole, Hauptmenü. |
 | **Szenen** | Ladebildschirm mit Tipps, Kapitel-Einblendung, Beförderungsszene mit deiner 3D-Figur im neuen Outfit. |
 
+### Neu in Version 1.7.2 – Schatten, Bus und Fassaden
+
+- **Schatten überall:** Auf Stufe hoch werfen alle größeren Objekte Schatten (311 von 311, geprüft mit `tools/shadow-audit.mjs`): Schilder, Türrahmen, Vordächer, Stadtmöbel, Autos samt Felgen, Bus.
+- **Autos:** bündige schwarze Fensterrahmen statt abstehender Säulen.
+- **Linienbus:** echter Stadtbus mit Fensterband, Türen, Zielanzeige, nachts innen beleuchtet.
+- **Haltestelle:** Werbevitrine nachts nicht mehr überstrahlt, Snackautomat mit Glasfront.
+- **Gebäude:** Schule mit Fassadenuhr (Spielzeit), Parteihaus mit Fahnen und Banner, Jobcenter mit Öffnungszeiten-Tafel und Infostele, Angebotsplakate an den Werbetafeln.
+
 ### Neu in Version 1.7.1 – Läden und Stadt aufgehübscht
 
 - **Discounter und Getränkemarkt:** echte Ladenregale mit Böden, Preisleisten und gemischter Ware; Kasse mit Förderband, Warentrenner und Kartenterminal; Obstkisten an der Tafel; Pfandautomat mit Flascheneinwurf.

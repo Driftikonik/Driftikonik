@@ -135,7 +135,11 @@ try {
   await page.waitForTimeout(400);
   await page.locator("#seg-imperium button", { hasText: "Handwerk" }).click();
   await page.click("#learn-maler");
-  await page.waitForTimeout(400);
+  // gespeichert wird verzögert – auf den Spielstand warten, statt fest zu schlafen
+  await page.waitForFunction(() => {
+    const p = JSON.parse(localStorage.getItem("praesim-save-v3")).player;
+    return (p.firms || []).length && p.safe?.gold >= 50 && p.skills?.maler >= 1;
+  }, null, { timeout: 10000 }).catch(() => {});
   const s1 = await save();
   if (!(s1.player.firms || []).length) errors.push("Firma nicht gekauft");
   if (!(s1.player.safe?.gold >= 50)) errors.push("Gold nicht im Tresor");
