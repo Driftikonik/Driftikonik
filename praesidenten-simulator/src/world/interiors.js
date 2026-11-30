@@ -121,7 +121,7 @@ function artTexture(seed) {
 }
 
 class Room {
-  constructor({ w, d, h = 3.6, floorTex, wall = "#e9e5dc", name, shadows, detail = true, curtains = null }) {
+  constructor({ w, d, h = 3.6, floorTex, wall = "#e9e5dc", name, shadows, detail = true, curtains = null, wainscot = null }) {
     this.detail = detail;
     this.w = w;
     this.d = d;
@@ -179,6 +179,42 @@ class Room {
       b.position.set(x + nx * 0.02, 0.07, z + nz * 0.02);
       this.group.add(b);
       this.walls[this.walls.length - 1].trim = b;
+      // Wandgliederung (nicht auf Niedrig): Lambris mit Füllungsrahmen bis 1 m, Abschlussleiste,
+      // Deckenstuck – je Wand zu einem Teil zusammengefasst, wird mit der Wand ausgeblendet
+      if (detail) {
+        const len = nz !== 0 ? ww - 2 * t : dd;
+        const face = nz !== 0 ? z + nz * (dd / 2) : x + nx * (ww / 2);
+        const along = (u, y, off, bw, bh, bd) => {
+          const g = new BoxGeometry(nz !== 0 ? bw : bd, bh, nz !== 0 ? bd : bw);
+          g.translate(nz !== 0 ? x + u : face + nx * off, y, nz !== 0 ? face + nz * off : z + u);
+          return g;
+        };
+        const spans = nz === -1 ? [[-len / 2, -1.1], [1.1, len / 2]] : [[-len / 2, len / 2]];
+        const panel = [], rails = [];
+        for (const [a, b2] of spans) {
+          const sl = b2 - a;
+          if (sl < 0.3) continue;
+          const c = (a + b2) / 2;
+          panel.push(along(c, 0.5, 0.012, sl, 0.86, 0.024));
+          rails.push(along(c, 0.95, 0.03, sl, 0.06, 0.05), along(c, h - 0.07, 0.04, sl, 0.14, 0.08), along(c, h - 0.16, 0.022, sl, 0.04, 0.044));
+          // Füllungen: Rahmenleisten je ≈1,1 m
+          const n = Math.max(1, Math.round(sl / 1.1));
+          for (let k = 0; k < n; k++) {
+            const u0 = a + (sl * k) / n + 0.08, u1 = a + (sl * (k + 1)) / n - 0.08, uc = (u0 + u1) / 2, uw = u1 - u0;
+            if (uw < 0.25) continue;
+            panel.push(along(uc, 0.78, 0.03, uw, 0.03, 0.016), along(uc, 0.24, 0.03, uw, 0.03, 0.016), along(u0, 0.51, 0.03, 0.03, 0.57, 0.016), along(u1, 0.51, 0.03, 0.03, 0.57, 0.016));
+          }
+        }
+        if (panel.length) {
+          const dec = new Group();
+          const pm = new Mesh(mergeGeometries(panel), this.wainMat || (this.wainMat = lam(wainscot || new Color(wall).multiplyScalar(0.86).getStyle(), { roughness: wainscot ? 0.6 : 0.8 })));
+          const rm = new Mesh(mergeGeometries(rails), this.railMat || (this.railMat = lam(wainscot ? new Color(wainscot).multiplyScalar(0.85).getStyle() : new Color(wall).lerp(new Color("#ffffff"), 0.5).getStyle(), { roughness: 0.55 })));
+          pm.receiveShadow = rm.receiveShadow = shadows;
+          dec.add(pm, rm);
+          this.group.add(dec);
+          this.walls[this.walls.length - 1].deco = dec;
+        }
+      }
     };
     // weiche Verschattung am Übergang Boden/Wand (Ambient Occlusion)
     const ao = new MeshBasicMaterial({ color: "#000000", map: aoTexture(), transparent: true, depthWrite: false, opacity: 0.8 });
@@ -260,6 +296,66 @@ class Room {
       this.colliders.push({ minX: x - hw, maxX: x + hw, minZ: z - hd, maxZ: z + hd });
     }
     return m;
+  }
+  // Möbelkorpus statt Kiste: überstehende Platte, zurückgesetzter Sockel, Füllungen auf der
+  // Vorderseite (lokal −z; mit rot drehen). Ein Teil mit Vertexfarben (ein Draw-Call).
+  counter(w, h, d, color, x, z, { rot = 0, top = null, panels = true, plinth = true } = {}) {
+    if (!this.detail) return this.box(w, h, d, color, x, h / 2, z, { collide: true, rot });
+    const parts = [];
+    const C = new Color(color), T = new Color(top || color), P = C.clone().multiplyScalar(0.32), F = C.clone().multiplyScalar(1.08);
+    const part = (bw, bh, bd, px, py, pz, col) => {
+      const g = new BoxGeometry(bw, bh, bd).toNonIndexed();
+      g.translate(px, py, pz);
+      g.deleteAttribute("uv");
+      const n = g.attributes.position.count, ca = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) ca.set([col.r, col.g, col.b], i * 3);
+      g.setAttribute("color", new Float32BufferAttribute(ca, 3));
+      parts.push(g);
+    };
+    const tp = 0.045, pl = plinth ? 0.08 : 0;
+    part(w + 0.06, tp, d + 0.06, 0, h - tp / 2, 0, T);
+    part(w, h - tp - pl, d - 0.04, 0, pl + (h - tp - pl) / 2, 0, C);
+    if (plinth) part(w - 0.08, pl, d - 0.14, 0, pl / 2, 0, P);
+    if (panels) {
+      const n = Math.max(1, Math.round(w / 0.9)), bh = (h - tp - pl) * 0.62, gap = 0.07;
+      const pw = (w - gap * (n + 1)) / n;
+      for (let k = 0; k < n; k++) part(pw, bh, 0.014, -w / 2 + gap + pw / 2 + k * (pw + gap), pl + (h - tp - pl) / 2, -(d - 0.04) / 2 - 0.007, F);
+    }
+    const m = new Mesh(mergeGeometries(parts), this.furnMat || (this.furnMat = lam("#ffffff", { vertexColors: true, roughness: 0.6 })));
+    m.position.set(x, 0, z);
+    m.rotation.y = rot;
+    m.castShadow = m.receiveShadow = this.shadows;
+    this.group.add(m);
+    const sw = Math.abs(Math.sin(rot)) > 0.5;
+    const hw = (sw ? d : w) / 2, hd = (sw ? w : d) / 2;
+    this.colliders.push({ minX: x - hw, maxX: x + hw, minZ: z - hd, maxZ: z + hd });
+    return m;
+  }
+  // Trennwand: Aluminiumrahmen, unten geschlossen, oben Milchglas
+  partition(len, h, x, z, { rot = 0, color = "#dfe6e8" } = {}) {
+    if (!this.detail) return this.box(0.12, h, len, color, x, h / 2, z, { collide: true, rot });
+    const grp = new Group();
+    const fm = this.alu || (this.alu = metal("#b9c0c6", { roughness: 0.35, metalness: 0.8 }));
+    const add = (m, px, py, pz) => {
+      m.position.set(px, py, pz);
+      m.castShadow = m.receiveShadow = this.shadows;
+      grp.add(m);
+    };
+    add(new Mesh(new BoxGeometry(0.1, 1.0, len), lam(color, { roughness: 0.7 })), 0, 0.5, 0);
+    const gm = this.frost || (this.frost = glass("#eef4f6", { opacity: 0.55, roughness: 0.35, metalness: 0.1, envMapIntensity: 0.6 }));
+    const pane = new Mesh(new BoxGeometry(0.02, h - 1.06, len - 0.08), gm);
+    pane.position.set(0, 1.0 + (h - 1.06) / 2, 0);
+    grp.add(pane);
+    for (const py of [1.0, h - 0.03]) add(new Mesh(new BoxGeometry(0.08, 0.06, len), fm), 0, py, 0);
+    const posts = Math.max(2, Math.round(len / 1.3) + 1);
+    for (let k = 0; k < posts; k++) add(new Mesh(new BoxGeometry(0.08, h, 0.06), fm), 0, h / 2, -len / 2 + 0.03 + ((len - 0.06) * k) / (posts - 1));
+    grp.position.set(x, 0, z);
+    grp.rotation.y = rot;
+    this.group.add(grp);
+    const sw = Math.abs(Math.sin(rot)) > 0.5;
+    const hw = (sw ? len : 0.12) / 2, hd = (sw ? 0.12 : len) / 2;
+    this.colliders.push({ minX: x - hw, maxX: x + hw, minZ: z - hd, maxZ: z + hd });
+    return grp;
   }
   cyl(r, h, color, x, y, z, { collide = false, seg = 14 } = {}) {
     const m = new Mesh(new CylinderGeometry(r, r, h, seg), lam(color));
@@ -479,7 +575,7 @@ function jobcenter(r, ctx) {
   // Schalter
   for (let i = 0; i < 3; i++) {
     const x = 1 + i * 4;
-    r.box(3, 1.1, 0.7, "#d8dde3", x, 0.55, -4, { collide: true });
+    r.counter(3, 1.1, 0.7, "#d8dde3", x, -4, { top: "#9aa4ad", rot: Math.PI });
     r.box(3, 0.6, 0.06, "#bcd6ea", x, 1.45, -4.3, { mat: lam("#bcd6ea", { transparent: true, opacity: 0.45 }) });
     r.monitor(x, -4.25, 0);
     r.chair(x, -5.2, 0, "#555555");
@@ -623,15 +719,15 @@ function rathaus(r, ctx) {
   r.sign("RATSSAAL DER STADT KESSELBACH", 0, 3.0, 7);
   // Hufeisen-Tische
   for (let i = -3; i <= 3; i++) {
-    r.box(1.4, 0.75, 0.7, "#8a6a4a", i * 1.5, 0.38, 0, { collide: true });
+    r.counter(1.4, 0.75, 0.7, "#8a6a4a", i * 1.5, 0, { top: "#5e4128" });
     r.chair(i * 1.5, 0.9, Math.PI, "#7a2e2e");
   }
   for (const s of [-1, 1]) for (let i = 0; i < 3; i++) {
-    r.box(0.7, 0.75, 1.4, "#8a6a4a", s * 6, 0.38, -2 - i * 1.5, { collide: true });
+    r.counter(1.4, 0.75, 0.7, "#8a6a4a", s * 6, -2 - i * 1.5, { top: "#5e4128", rot: s * Math.PI / 2 });
     r.chair(s * 6.9, -2 - i * 1.5, s > 0 ? -Math.PI / 2 : Math.PI / 2, "#7a2e2e");
   }
   // Pult des Stadtoberhaupts
-  r.box(3.2, 1, 0.8, "#6b4e33", 0, 0.5, -r.d / 2 + 1.6, { collide: true });
+  r.counter(3.2, 1, 0.8, "#6b4e33", 0, -r.d / 2 + 1.6, { top: "#4a3220", rot: Math.PI });
   r.box(0.06, 2.4, 0.06, "#d9d9d9", -2.4, 1.2, -r.d / 2 + 1);
   r.plane(textTexture("Kesselbach", { size: 40, bg: "#e7c463", fg: "#171204" }), 0.9, 0.55, -2.0, 2.1, -r.d / 2 + 1, 0, true);
   const bmId = g.nation.buergermeisterId;
@@ -681,7 +777,7 @@ function plenum(r, ctx) {
   }
   r.colliders.push({ minX: -10.6, maxX: 10.6, minZ: -1.8, maxZ: 4.8 });
   // Präsidium und Rednerpult
-  r.box(6, 1.3, 1, "#6b4e33", 0, 0.65, -r.d / 2 + 1.4, { collide: true });
+  r.counter(6, 1.3, 1, "#6b4e33", 0, -r.d / 2 + 1.4, { top: "#4a3220", rot: Math.PI });
   r.box(1.1, 1.2, 0.7, "#4b3a2a", 0, 0.6, -r.d / 2 + 3.2, { collide: true });
   r.plane(textTexture("Bundestag", { size: 44, bg: "#1d2a44" }), 1, 0.3, 0, 1.1, -r.d / 2 + 3.56);
   r.box(0.1, 4, 6, "#e7c463", -r.w / 2 + 0.25, 2, -4, { cast: false });
@@ -759,7 +855,7 @@ function shop(r, ctx, kind) {
 // Kiosk: Tresen, Zeitschriftenwand, Getränkekühlschrank, Tabakregal hinter der Kasse
 function kiosk(r) {
   r.sign("KIOSK AM PARK", 0, 2.7, 4);
-  r.box(3.2, 1.05, 0.7, "#8a6a4a", 0, 0.53, -0.6, { collide: true });
+  r.counter(3.2, 1.05, 0.7, "#8a6a4a", 0, -0.6, { top: "#5e4128", rot: Math.PI });
   r.shelf(-r.w / 2 + 0.3, 0.4, 3.2, Math.PI / 2, 7);
   r.shelf(0, -r.d / 2 + 0.35, 3.4, 0, 15);
   r.box(1, 1.9, 0.7, "#dfe8ee", r.w / 2 - 0.6, 0.95, 0.6, { collide: true });
@@ -784,7 +880,7 @@ function classroom(r) {
 function bank(r) {
   r.sign("SPARKASSE KESSELBACH", 0, 3.0, 5);
   for (let i = 0; i < 2; i++) {
-    r.box(3, 1.1, 0.8, "#d0645a", -2 + i * 4.5, 0.55, -3, { collide: true });
+    r.counter(3, 1.1, 0.8, "#d0645a", -2 + i * 4.5, -3, { top: "#e9e4dc", rot: Math.PI });
     r.monitor(-2 + i * 4.5, -3.25);
     r.person({ id: "bank" + i, name: i ? "Kreditberatung" : "Service", rank: 4, x: -2 + i * 4.5, z: -4.2, ry: 0, info: i ? "„Ihre Schufa entscheidet über die Konditionen.“" : "„Was kann ich für Sie tun?“" });
   }
@@ -803,7 +899,7 @@ function bank(r) {
 
 function bar(r, ctx) {
   r.sign("GASTHAUS GOLDENER HIRSCH", 0, 2.9, 5);
-  r.box(5, 1.1, 0.7, "#6b3f22", -1, 0.55, -r.d / 2 + 1.6, { collide: true });
+  r.counter(5, 1.1, 0.7, "#6b3f22", -1, -r.d / 2 + 1.6, { top: "#3e2414", rot: Math.PI });
   r.box(5, 2.2, 0.4, "#4e2d18", -1, 1.6, -r.d / 2 + 0.2, { cast: false });
   for (let i = 0; i < 6; i++) r.box(0.12, 0.3, 0.12, ["#2e7d32", "#c62828", "#f9a825"][i % 3], -3 + i * 0.8, 1.35, -r.d / 2 + 0.45, { cast: false });
   for (let i = 0; i < 4; i++) r.cyl(0.2, 0.75, "#3b2a1a", -3 + i * 1.3, 0.38, -r.d / 2 + 2.4, { collide: false });
@@ -820,12 +916,12 @@ function bar(r, ctx) {
 
 function clinic(r) {
   r.sign("ÄRZTEHAUS AM PARK · PRAXIS", 0, 3.0, 6);
-  r.box(3, 1.1, 0.8, "#e9eef2", -3, 0.55, -2, { collide: true });
+  r.counter(3, 1.1, 0.8, "#e9eef2", -3, -2, { top: "#c9a77e", rot: Math.PI });
   r.monitor(-3, -2.25);
   r.person({ id: "empfang", name: "Empfang", rank: 2, x: -3, z: -3, ry: 0, info: "„Haben Sie Ihre Versichertenkarte dabei?“" });
   for (let i = 0; i < 5; i++) r.chair(-5 + i * 1.1, 3, Math.PI, "#4f8f8a");
-  r.box(0.2, 2.6, 4, "#cfd8dc", 3, 1.3, -1, { collide: true });
-  r.box(2, 0.7, 0.8, "#f2f2f2", 5.2, 0.35, -2.5, { collide: true });
+  r.partition(4, 2.6, 3, -1, { color: "#c7d6d9" });
+  r.counter(2, 0.75, 0.8, "#eef0f0", 5.2, -2.5, { top: "#d6d2ca", rot: Math.PI, plinth: false });
   r.plane(textTexture("PSYCHOTHERAPIE", { size: 46 }), 2.2, 0.5, 5.2, 2.6, -r.d / 2 + 0.03);
   r.person({ id: "aerztin", name: "Praxis Dr. Hahn", rank: 4, x: 5.2, z: -1.2, ry: Math.PI, info: "„Wo drückt der Schuh?“" });
   r.point("anmeldung", "Anmeldung", "Hausarzt und Krankschreibung", -3, -0.6, [A("akt", "arzt")]);
@@ -1013,7 +1109,7 @@ export function buildInterior(id, ctx) {
     vhs: woodFloorTexture([w / 3, d / 3], "#b8946a"),
     sparkasse: tileFloorTexture([w / 2, d / 2], "#e9e4de", "#d6d0c8"),
     kneipe: woodFloorTexture([w / 3, d / 3], "#6e4a2c"),
-    arzt: tileFloorTexture([w / 2, d / 2], "#eef3f5", "#e1e8eb"),
+    arzt: tileFloorTexture([w / 2, d / 2], "#dfe6e8", "#d2dbde"),
     home: hid === "notunterkunft" ? tileFloorTexture([w / 2, d / 2], "#b8b8b0", "#a9a9a0") : hid === "sanierung" ? tileFloorTexture([w / 1.5, d / 1.5], "#8d8b86", "#83817b") : woodFloorTexture([w / 3, d / 3], hid === "eigenheim" ? "#b98a5a" : ["penthouse", "villa"].includes(hid) ? "#c9a57a" : "#a77b52"),
   };
   const reno = ctx.g.player.reno;
@@ -1021,7 +1117,9 @@ export function buildInterior(id, ctx) {
   const renoWall = reno ? "#" + new Color("#9c9284").lerp(new Color(WALL_COLORS[reno.farbe]?.[1] || "#efe3cc"), hid === "eigenheim" ? 1 : Math.min(1, (reno.waende || 0) / 100)).getHexString() : null;
   const walls = { bundestag: "#e9e6de", kneipe: "#c9a77c", home: hid === "notunterkunft" ? "#d7d8d2" : renoWall && (hid === "sanierung" || hid === "eigenheim") ? renoWall : "#efe8dc", praesidialamt: "#f2ecdf", rathaus: "#efe6d3" };
   const curtains = id === "home" && hid !== "notunterkunft" ? (["penthouse", "villa"].includes(hid) ? "#c8b89a" : "#8f6f62") : id === "kneipe" ? "#6b2f2f" : null;
-  const r = new Room({ detail: ctx.detail !== false, w, d, h: id === "bundestag" ? 5 : 3.6, floorTex: floors[id] || woodFloorTexture([w / 3, d / 3]), wall: walls[id] || "#ebe7de", shadows, curtains });
+  // Lambris (untere Wandverkleidung): Holz in Amtsräumen und Gasthaus, abwaschbar hell in Praxis und Behörde
+  const wainscots = { rathaus: "#6e4b30", kneipe: "#4f331f", praesidialamt: "#d8cdb8", bundestag: "#5d4129", ministerien: "#6a4a32", arzt: "#c7d6d9", jobcenter: "#c3cacf", vhs: "#a98a62", sparkasse: "#cfc5b6", partei: "#6e4b30" };
+  const r = new Room({ detail: ctx.detail !== false, w, d, h: id === "bundestag" ? 5 : 3.6, floorTex: floors[id] || woodFloorTexture([w / 3, d / 3]), wall: walls[id] || "#e4dfd5", shadows, curtains, wainscot: id === "home" ? null : wainscots[id] || null });
   const helpers = {
     ...ctx,
     waiting: ctx.g.bots.filter((b) => b.rank <= 1 && ["eingereicht", "pruefung", "nachforderung"].includes(b.bg.status)).concat(ctx.g.bots.filter((b) => b.rank === 0)).filter((b, i, a) => a.indexOf(b) === i),

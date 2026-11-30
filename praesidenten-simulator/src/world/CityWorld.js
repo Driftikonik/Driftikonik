@@ -510,9 +510,11 @@ export class CityWorld {
     const room = buildInterior(id, { ...ctx, shadows: this.q.shadows, detail: this.q.name !== "niedrig" });
     const sc = new Scene();
     sc.background = new Color("#0d1118");
-    const hemi = new HemisphereLight("#fff6e6", "#5d5248", 2.3);
+    // weniger gleichmäßiges Grundlicht, dafür ein Hauptlicht schräg von links (wie durch eine
+    // Fensterfront): Möbel und Figuren bekommen Licht- und Schattenseiten statt flacher Ausleuchtung
+    const hemi = new HemisphereLight("#fff6e6", "#4a4038", 2.3);
     const key = new DirectionalLight("#fff0d8", 1.35);
-    key.position.set(room.w * 0.25, 14, room.d * 0.35);
+    key.position.set(-room.w * 0.42, 11, room.d * 0.22);
     if (this.q.shadows) {
       key.castShadow = true;
       key.shadow.mapSize.set(1024, 1024);
@@ -1318,6 +1320,7 @@ export class CityWorld {
         w.mesh.visible = !outside;
         if (w.trim) w.trim.visible = !outside;
         if (w.extra) w.extra.visible = !outside;
+        if (w.deco) w.deco.visible = !outside;
       }
     }
   }
@@ -1574,8 +1577,8 @@ export class CityWorld {
   }
   applyRoomLight() {
     const dim = this.room?.dim ?? 1;
-    if (this.iHemi) this.iHemi.intensity = 2.05 * dim;
-    if (this.iKey) this.iKey.intensity = 1.35 * dim;
+    if (this.iHemi) this.iHemi.intensity = 1.5 * dim;
+    if (this.iKey) this.iKey.intensity = 2.0 * dim;
   }
   waveCitizen(i) {
     const n = this.crowd[i];
