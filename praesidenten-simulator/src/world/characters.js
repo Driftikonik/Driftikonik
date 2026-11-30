@@ -10,7 +10,7 @@
 //  11 Knochen). Auf „Niedrig“ gröbere Geometrie ohne Finger und Lider.
 //  Die Animation (gehen, rennen, sitzen, winken, atmen) bewegt die Knochen.
 // =====================================================================
-import { Shape, ExtrudeGeometry, Group, LOD, Mesh, Bone, Skeleton, SkinnedMesh, BoxGeometry, SphereGeometry, CylinderGeometry, CapsuleGeometry, PlaneGeometry, TorusGeometry, LatheGeometry, MeshBasicMaterial, Sprite, SpriteMaterial, Matrix4, Euler, Quaternion, Vector3, Vector2, Color, Float32BufferAttribute, Uint16BufferAttribute } from "three";
+import { Shape, ExtrudeGeometry, BufferGeometry, Group, LOD, Mesh, Bone, Skeleton, SkinnedMesh, BoxGeometry, SphereGeometry, CylinderGeometry, CapsuleGeometry, PlaneGeometry, TorusGeometry, LatheGeometry, MeshBasicMaterial, Sprite, SpriteMaterial, Matrix4, Euler, Quaternion, Vector3, Vector2, Color, Float32BufferAttribute, Uint16BufferAttribute } from "three";
 import { surface, materialTier } from "./materials.js";
 import { mergeGeometries, mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import { textTexture, hash, blobTexture } from "./textures.js";
@@ -99,7 +99,7 @@ const blobGeo = new PlaneGeometry(0.9, 0.9).rotateX(-Math.PI / 2);
 // ---------------- Teile vorbereiten ----------------
 const _m = new Matrix4(), _q = new Quaternion(), _e = new Euler(), _s = new Vector3(), _p = new Vector3(), _c = new Color(), _v = new Vector3(), _hi = new Color();
 // g: Grundform · color · bone · weight(fn(x,y,z) → [bone2, w2]) · cloth 0–1
-function piece(g, color, bone, { pos = [0, 0, 0], rot = [0, 0, 0], scale = [1, 1, 1], blend = null, cloth = 0, shape = null, tint = null } = {}) {
+function piece(g, color, bone, { pos = [0, 0, 0], rot = [0, 0, 0], scale = [1, 1, 1], blend = null, cloth = 0, shape = null, tint = null, post = null } = {}) {
   const c = g.clone();
   for (const k of Object.keys(c.attributes)) if (!["position", "normal"].includes(k)) c.deleteAttribute(k);
   if (shape) {
@@ -115,6 +115,17 @@ function piece(g, color, bone, { pos = [0, 0, 0], rot = [0, 0, 0], scale = [1, 1
   _q.setFromEuler(_e.set(rot[0], rot[1], rot[2]));
   _m.compose(_p.set(pos[0], pos[1], pos[2]), _q, _s.set(scale[0], scale[1], scale[2]));
   c.applyMatrix4(_m);
+  // post: Teil nach dem Platzieren an eine Fläche anschmiegen (z. B. Krawatte aufs Hemd);
+  // bekommt die Position im Körperraum und die ursprüngliche lokale Position
+  if (post) {
+    const a = c.attributes.position, src = g.attributes.position;
+    for (let i = 0; i < a.count; i++) {
+      _v.fromBufferAttribute(a, i);
+      post(_v, src.getX(i), src.getY(i), src.getZ(i));
+      a.setXYZ(i, _v.x, _v.y, _v.z);
+    }
+    c.computeVertexNormals();
+  }
   const n = c.attributes.position.count;
   const col = new Float32Array(n * 3), si = new Uint16Array(n * 4), sw = new Float32Array(n * 4), cl = new Float32Array(n);
   _c.set(color);
@@ -171,6 +182,86 @@ function limb(rTop, rMid, rBot, len, radial, rings = 8) {
 }
 const lathe = (pts, seg) => new LatheGeometry(pts.map(([r, y]) => new Vector2(r, y)), seg);
 
+// Sakko-Profil (Radius, Höhe) – auch für das Anschmiegen von Krawatte und Knöpfen
+const JACKET = [[0, 0.9], [0.17, 0.905], [0.168, 0.98], [0.164, 1.07], [0.17, 1.15], [0.188, 1.24], [0.205, 1.33], [0.21, 1.4], [0.205, 1.445], [0.178, 1.478], [0.13, 1.505], [0.085, 1.535], [0, 1.548]];
+function profileR(P, y) {
+  if (y <= P[0][1]) return P[0][0];
+  for (let i = 1; i < P.length; i++)
+    if (y <= P[i][1]) {
+      const [r0, y0] = P[i - 1], [r1, y1] = P[i];
+      return r0 + ((r1 - r0) * (y - y0)) / (y1 - y0 || 1);
+    }
+  return 0;
+}
+// Sakko ohne Naht: vorn (Revers, Hemd-V) fein unterteilt, hinten grob; Ringe im Brustbereich dicht.
+// Je Ring liegen feste Spalten genau auf der V-Kante und der Revers-Außenkante, damit die Kanten
+// als gerade Linien verlaufen statt als Treppe über das Raster (vb: Höhe der V-Spitze).
+const SUIT = {};
+function suitJacket(lod, vb) {
+  const key = lod + vb;
+  if (SUIT[key]) return SUIT[key];
+  const hi = lod === "hi";
+  const ys = [];
+  for (let i = 0; i < JACKET.length; i++) {
+    const [r0, y0] = JACKET[i];
+    ys.push([r0, y0]);
+    const nx = JACKET[i + 1];
+    if (!nx) break;
+    const step = y0 >= 1.18 && y0 < 1.56 ? (hi ? 0.008 : 0.016) : 0.05;
+    const n = Math.floor(Math.abs(nx[1] - y0) / step);
+    for (let k = 1; k < n; k++) ys.push([r0 + ((nx[0] - r0) * k) / n, y0 + ((nx[1] - y0) * k) / n]);
+  }
+  // Spalten je Seite: 0 = Mitte, kA = knapp innerhalb der V-Kante, kE = V-Kante, kL = Revers-Außenkante
+  const [K, kA, kE, kL] = hi ? [34, 3, 4, 12] : [16, 1, 2, 6];
+  const bs = hi ? 0.2 : 0.3;
+  const backL = [], backR = [];
+  for (let a = -Math.PI; a < -1.05 - 1e-6; a += bs) backL.push(a);
+  for (let a = 1.05 + bs; a < Math.PI - bs * 0.5; a += bs) backR.push(a);
+  const frontPhis = (r, y) => {
+    const e = vEdge(y, vb), w = lapelW(y, vb);
+    const xmax = r * Math.sin(0.95);
+    const xA = Math.min(Math.max(0, e - 0.003), xmax), xE = Math.min(e, xmax), xL = Math.min(e + w, xmax);
+    const as = (x) => (r > 1e-4 ? Math.asin(Math.min(1, x / r)) : 0);
+    const phL = as(xL), out = [];
+    for (let k = 0; k <= K; k++) {
+      let x;
+      if (k <= kA) x = xA * (k / kA);
+      else if (k <= kE) x = xA + (xE - xA) * ((k - kA) / (kE - kA));
+      else if (k <= kL) x = xE + (xL - xE) * ((k - kE) / (kL - kE));
+      out.push(k <= kL ? as(x) : phL + (1.05 - phL) * ((k - kL) / (K - kL)));
+    }
+    return out;
+  };
+  const pos = [], idx = [];
+  let N = 0;
+  for (const [r, y] of ys) {
+    const f = frontPhis(r, y);
+    const ring = [...backL, ...f.slice(1).reverse().map((a) => -a), 0, ...f.slice(1), ...backR];
+    N = ring.length;
+    for (const a of ring) pos.push(Math.sin(a) * r, y, Math.cos(a) * r);
+  }
+  for (let j = 0; j < ys.length - 1; j++)
+    for (let i = 0; i < N; i++) {
+      // Umlaufsinn nach außen (sonst sieht man von vorn die Innenseite des Rückens)
+      const a = j * N + i, b = j * N + ((i + 1) % N), c = a + N, d = b + N;
+      idx.push(a, b, c, b, d, c);
+    }
+  const g = new BufferGeometry();
+  g.setAttribute("position", new Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return (SUIT[key] = g);
+}
+// Revers und Hemd-V auf dem Sakko (lokale Sakko-Koordinaten, vorn = +z)
+const V_TOP = 1.5, V_HALF = 0.064;
+const vEdge = (y, vb) => V_HALF * Math.min(1, Math.max(0, (y - vb) / (V_TOP - vb)));
+// Reversbreite: unten spitz, an der Kerbe (≈1,43 m) am breitesten, zum Kragen schmaler
+const lapelW = (y, vb) => (y < vb ? 0 : y < 1.43 ? 0.008 + 0.04 * ((y - vb) / (1.43 - vb)) : Math.max(0.018, 0.048 - (y - 1.43) * 0.42));
+const smooth = (a, b, t) => {
+  const k = Math.min(1, Math.max(0, (t - a) / (b - a)));
+  return k * k * (3 - 2 * k);
+};
+
 // Grundformen je Detailstufe (geteilt, werden pro Figur kopiert)
 const CACHE = {};
 // Frisur als Kugel, deren Teil unterhalb des Haaransatzes in den Kopf gezogen wird:
@@ -198,18 +289,6 @@ function hairCap(seg, rings, level) {
   g.computeVertexNormals();
   return g;
 }
-function lapelGeo(sd) {
-  const P = [[-0.026, 0.1], [0.022, 0.1], [0.03, 0.072], [0.036, 0.064], [0.03, 0.03], [0.006, -0.1], [-0.008, -0.1], [-0.026, 0.05]];
-  const sh = new Shape();
-  P.forEach(([x, y], i) => (i ? sh.lineTo(sd * x, y) : sh.moveTo(sd * x, y)));
-  sh.closePath();
-  const g = new ExtrudeGeometry(sh, { depth: 0.005, bevelEnabled: true, bevelThickness: 0.003, bevelSize: 0.0028, bevelSegments: 1, curveSegments: 1 });
-  g.translate(0, 0, -0.0025);
-  g.deleteAttribute("uv");
-  const m = mergeVertices(g);
-  m.computeVertexNormals();
-  return m;
-}
 function shapes(lod) {
   if (CACHE[lod]) return CACHE[lod];
   const R = lod === "hi" ? 18 : lod === "mid" ? 14 : 8; // Segmente rundherum
@@ -223,10 +302,10 @@ function shapes(lod) {
     // Becken, Rumpf (Taille, Brust, Schultern), Hals
     pelvis: lathe([[0, 0.84], [0.12, 0.845], [0.152, 0.87], [0.162, 0.93], [0.158, 0.99], [0.152, 1.02], [0, 1.03]], R),
     torso: lathe([[0, 0.98], [0.158, 0.985], [0.152, 1.06], [0.158, 1.14], [0.178, 1.24], [0.196, 1.33], [0.2, 1.4], [0.195, 1.44], [0.17, 1.47], [0.125, 1.495], [0.08, 1.522], [0, 1.535]], R),
-    jacket: lathe([[0, 0.9], [0.17, 0.905], [0.168, 0.98], [0.164, 1.07], [0.17, 1.15], [0.188, 1.24], [0.205, 1.33], [0.21, 1.4], [0.205, 1.445], [0.178, 1.478], [0.13, 1.505], [0.085, 1.535], [0, 1.548]], R),
+    jacket: lathe(JACKET, R),
     vest: lathe([[0, 1.0], [0.168, 1.005], [0.165, 1.12], [0.19, 1.25], [0.208, 1.35], [0.21, 1.42], [0, 1.43]], R),
     // Hals mit breiterem Ansatz (Kopfnicker- und Trapezmuskel), oben etwas schmaler
-    neck: lathe([[0, 1.49], [0.068, 1.49], [0.06, 1.52], [0.055, 1.56], [0.053, 1.62], [0, 1.63]], Math.max(8, R - 4)),
+    neck: lathe(lo ? [[0, 1.49], [0.068, 1.49], [0.06, 1.52], [0.055, 1.56], [0.053, 1.62], [0, 1.63]] : [[0, 1.49], [0.068, 1.49], [0.06, 1.52], [0.058, 1.53], [0.0565, 1.54], [0.0558, 1.55], [0.0553, 1.56], [0.0545, 1.575], [0.053, 1.62], [0, 1.63]], Math.max(8, R - 4)),
     deltoid: new SphereGeometry(0.054, R, lo ? 4 : Math.max(6, R >> 1)),
     head: new SphereGeometry(0.112, lod === "hi" ? 32 : lod === "mid" ? 22 : 11, lod === "hi" ? 24 : lod === "mid" ? 16 : 8),
     ear: new SphereGeometry(0.028, lo ? 5 : 8, lo ? 4 : 6),
@@ -263,9 +342,6 @@ function shapes(lod) {
     sole: new BoxGeometry(0.098, 0.022, 0.27),
     collar: new TorusGeometry(0.062, 0.014, lo ? 4 : 6, lo ? 8 : R + 4, Math.PI * 1.5),
     lapel: new BoxGeometry(0.06, 0.2, 0.012),
-    // geformte Revers mit Kerbe (links/rechts gespiegelt), weich abgeschrägt
-    lapelL: lapelGeo(-1),
-    lapelR: lapelGeo(1),
     shirtV: lathe([[0, -0.11], [0.034, 0.08], [0.034, 0.09], [0, 0.091]], 3),
     tie: lathe([[0, -0.2], [0.022, -0.175], [0.018, -0.02], [0.011, 0.0], [0, 0.012]], 4),
     belt: new TorusGeometry(0.164, 0.012, 5, R + 6),
@@ -406,14 +482,62 @@ export function makeHumanoid({ id, name, look, rank = 0, accent = "#e7c463", tag
     add(S.sole, soleC, knee, { pos: [x, 0.012, 0.035] });
   }
   // ---------- Becken, Rumpf, Hals ----------
-  add(S.pelvis, W.bottom, BONE.body, { scale: female ? [1.08, 1, 0.7] : [1, 1, 0.68], cloth: 0.6, blend: (vx, vy) => [vx < 0 ? BONE.legL : BONE.legR, ramp(HIP_Y - vy, 0, 0.09) * 0.4] });
+  // unter dem Sakko etwas schmaler, sonst drückt die Hüfte vorn wie eine Gürteltasche durch
+  const pk = W.suit ? 0.9 : 1;
+  add(S.pelvis, W.bottom, BONE.body, { scale: female ? [1.08 * (W.suit ? 0.96 : 1), 1, 0.7 * pk] : [W.suit ? 0.96 : 1, 1, 0.68 * pk], cloth: 0.6, blend: (vx, vy) => [vx < 0 ? BONE.legL : BONE.legR, ramp(HIP_Y - vy, 0, 0.09) * 0.4] });
   // Frauen: Brust als weiche Wölbung des Rumpfes selbst (getrennte Kugeln wirkten wie aufgeklebte Knöpfe)
   const bustShape = female && age >= 13 ? (v) => {
     if (v.z <= 0) return;
     const w = Math.exp(-(((Math.abs(v.x) - 0.068) / 0.06) ** 2) - (((v.y - 1.3) / 0.07) ** 2));
     v.z += 0.055 * w * Math.min(1, v.z / 0.12);
   } : null;
-  add(W.suit ? S.jacket : S.torso, top, BONE.chest, { scale: female ? [0.93, 1, 0.66] : [1, 1, 0.64], cloth: 1, tint: clothTint, shape: bustShape, blend: (vx, vy) => [BONE.body, ramp(1.1 - vy, 0, 0.12) * 0.7] });
+  // Sakko (nah): Revers und Hemd-V sind Teil der Sakko-Oberfläche – das Hemd liegt etwas tiefer,
+  // die Revers stehen leicht vor und haben eine dunklere Außenkante. Nichts schwebt davor.
+  const fine = lod !== "lo";
+  const jsx = female ? 0.93 : 1, jsz = female ? 0.66 : 0.64, vb = female ? 1.25 : 1.27;
+  const lapC = new Color(top).getHSL({}).l < 0.25 ? new Color(top).lerp(new Color("#ffffff"), 0.05).getStyle() : new Color(top).multiplyScalar(0.88).getStyle();
+  const suitShape = (v) => {
+    bustShape?.(v);
+    const r = Math.hypot(v.x, v.z) || 1;
+    if (v.z <= 0 || v.z / r < 0.35) return;
+    const a = Math.abs(v.x), e = vEdge(v.y, vb);
+    // (Toleranz: die Kantenspalte liegt genau auf e und gehört zum Revers)
+    if (v.y > vb && a < e - 1e-4) v.z -= 0.008 * smooth(0, 0.003, e - a);
+    else {
+      const w = lapelW(v.y, vb), d = a - e;
+      if (w > 0 && d < w) v.z += 0.0042 * (1 - smooth(w * 0.75, w, d));
+    }
+  };
+  const _shirt = new Color("#f2f2f0"), _lap = new Color(lapC);
+  const suitTint = (x, y, z, c) => {
+    clothTint(x, y, z, c);
+    const r = Math.hypot(x, z) || 1;
+    if (z <= 0 || z / r < 0.35) return;
+    const a = Math.abs(x), e = vEdge(y, vb);
+    if (y > vb && a < e - 1e-4) {
+      // Hemd, am Reversrand im Schatten
+      c.copy(_shirt).multiplyScalar(0.78 + 0.22 * smooth(0, 0.016, e - a));
+      return;
+    }
+    const w = lapelW(y, vb), d = a - e;
+    if (w > 0 && d < w) {
+      // Revers: Rollkante innen heller, Außenkante dunkel abgesetzt
+      c.copy(_lap).multiplyScalar((0.94 + 0.06 * (z / r)) * (1.06 - 0.06 * smooth(0, 0.01, d)) * (1 - 0.3 * smooth(w * 0.78, w, d)));
+    } else if (y < vb && a < 0.004) c.multiplyScalar(0.8); // Knopfleiste
+  };
+  const suitFine = W.suit && fine;
+  add(W.suit ? (suitFine ? suitJacket(lod, vb) : S.jacket) : S.torso, top, BONE.chest, { scale: [jsx, 1, jsz], cloth: 1, tint: suitFine ? suitTint : clothTint, shape: suitFine ? suitShape : bustShape, blend: (vx, vy) => [BONE.body, ramp(1.1 - vy, 0, 0.12) * 0.7] });
+  // Vorderfläche des Sakkos im Körperraum (für Krawatte, Knöpfe, Anstecker)
+  const frontZ = (x, y) => {
+    const r = profileR(JACKET, y), xl = x / jsx;
+    let zl = Math.sqrt(Math.max(0, r * r - xl * xl));
+    if (bustShape) zl += 0.055 * Math.exp(-(((Math.abs(xl) - 0.068) / 0.06) ** 2) - (((y - 1.3) / 0.07) ** 2)) * Math.min(1, zl / 0.12);
+    return jsz * zl;
+  };
+  const shirtZ = (x, y) => frontZ(x, y) - jsz * 0.008;
+  const onto = (surf, off, zc) => (v) => {
+    v.z = surf(v.x, v.y) + off + (v.z - zc);
+  };
   add(S.neck, L.skin, BONE.head, { scale: female || age < 13 ? [0.86, 1, 0.84] : [1, 1, 0.92], blend: (vx, vy) => [BONE.chest, ramp(1.55 - vy, 0, 0.05)] });
   // Schulterschräge (Trapezmuskel) vom Hals zum Arm – keine Kugelschultern
   // flach und tief angesetzt, damit kein Wulst über der Schulter entsteht (Daunenjacken-Effekt)
@@ -471,7 +595,8 @@ export function makeHumanoid({ id, name, look, rank = 0, accent = "#e7c463", tag
     },
   });
   for (const sd of [-1, 1]) {
-    add(S.ear, L.skin, hb, { pos: [HC[0] + sd * 0.094, HC[1] - 0.004, HC[2] - 0.006], scale: [0.38, 1, 0.75], rot: [0, sd * 0.25, 0] });
+    // lange Haare fallen über die Ohren (sonst stechen sie als helle Zipfel durch die Strähnen)
+    if (style !== 2) add(S.ear, L.skin, hb, { pos: [HC[0] + sd * 0.094, HC[1] - 0.004, HC[2] - 0.006], scale: [0.38, 1, 0.75], rot: [0, sd * 0.25, 0] });
     if (lod !== "lo") {
       add(S.eye, "#e4ddd4", hb, { pos: [sd * 0.0365, HC[1] + 0.0135, HC[2] + 0.0845], scale: [1.12, 0.66, 0.7] });
       add(S.iris, eyeC, hb, { pos: [sd * 0.0365, HC[1] + 0.0128, HC[2] + 0.0928], scale: [0.98, 0.98, 0.42] });
@@ -548,15 +673,30 @@ export function makeHumanoid({ id, name, look, rank = 0, accent = "#e7c463", tag
 
   // ---------- Kleidung je Rang ----------
   const chestZ = 0.128;
-  if (W.suit) {
-    // Hemd-V, Krawatte, Revers, Knöpfe
+  if (W.suit && !fine) {
+    // Fernstufe: Hemd-V und Revers als einfache Teile
     add(S.shirtV, "#f2f2f0", BONE.chest, { pos: [0, 1.405, chestZ - 0.002], rot: [0, Math.PI / 6, 0], scale: [1, 1, 0.25] });
     if (W.tie) add(S.tie, accent, BONE.chest, { pos: [0, 1.48, chestZ + 0.008], scale: [1, 1, 0.35] });
-    const lapC = new Color(top).getHSL({}).l < 0.25 ? new Color(top).lerp(new Color("#ffffff"), 0.05).getStyle() : new Color(top).multiplyScalar(0.88).getStyle();
-    for (const sd of [-1, 1]) add(lod === "lo" ? S.lapel : sd < 0 ? S.lapelL : S.lapelR, lapC, BONE.chest, lod === "lo" ? { pos: [sd * 0.045, 1.395, chestZ + 0.004], rot: [0, sd * -0.3, sd * 0.36], scale: [0.8, 1, 1] } : { pos: [sd * 0.04, 1.4, chestZ + 0.006], rot: [0.06, sd * -0.28, sd * 0.3], scale: [1, 1, 1] });
-    if (lod !== "lo") for (const by of [1.2, 1.12]) add(S.button, "#1a1a1a", BONE.chest, { pos: [0.012, by, chestZ + 0.006], rot: [Math.PI / 2, 0, 0] });
+    for (const sd of [-1, 1]) add(S.lapel, lapC, BONE.chest, { pos: [sd * 0.045, 1.395, chestZ + 0.004], rot: [0, sd * -0.3, sd * 0.36], scale: [0.8, 1, 1] });
+  } else if (W.suit) {
+    // Krawatte liegt auf dem Hemd im V, Knöpfe sitzen auf dem Stoff
+    if (W.tie) add(S.tie, accent, BONE.chest, { pos: [0, 1.48, chestZ + 0.008], scale: [1, 1, 0.35], post: onto(shirtZ, 0.0085, chestZ + 0.008) });
+    for (const by of [1.2, 1.12]) add(S.button, "#1a1a1a", BONE.chest, { pos: [0.012, by, chestZ + 0.006], rot: [Math.PI / 2, 0, 0], post: onto(frontZ, 0.0032, chestZ + 0.006) });
   }
-  if (W.collar || W.suit) add(S.collar, W.suit ? "#f2f2f0" : "#ffffff", BONE.chest, { pos: [0, 1.53, 0.01], rot: [Math.PI / 2 + 0.25, 0, Math.PI * 0.75], scale: [1, 1.05, 1] });
+  if ((W.collar || W.suit) && !fine) add(S.collar, W.suit ? "#f2f2f0" : "#ffffff", BONE.chest, { pos: [0, 1.53, 0.01], rot: [Math.PI / 2 + 0.25, 0, Math.PI * 0.75], scale: [1, 1.05, 1] });
+  else if (W.collar || W.suit) {
+    // Hemdkragen als Band eng um den Hals: hinten höher, vorn tiefer (Naht hinten)
+    const cg = new LatheGeometry([[0.0625, 1.49], [0.062, 1.52], [0.0612, 1.545], [0.0606, 1.572]].map(([r, y]) => new Vector2(r, y)), Math.max(12, (lod === "hi" ? 18 : 14) + 6), Math.PI, Math.PI * 2);
+    const collarTop = (x, z) => 1.572 - 0.032 * ((1 + Math.cos(Math.atan2(x, z))) / 2);
+    add(cg, W.suit ? "#f2f2f0" : "#ffffff", BONE.chest, {
+      scale: female || age < 13 ? [0.86, 1, 0.84] : [1, 1, 0.92],
+      shape: (v) => {
+        v.y = Math.min(v.y, collarTop(v.x, v.z));
+      },
+      // Kragenspitzen vorn etwas heller, Unterkante im Schatten
+      tint: (x, y, z, c) => c.multiplyScalar(0.86 + 0.14 * smooth(1.5, 1.54, y)),
+    });
+  }
   if (!W.suit && lod !== "lo") {
     add(S.belt, "#2a1e16", BONE.body, { pos: [0, 0.995, 0], rot: [Math.PI / 2, 0, 0], scale: [1, 0.7, 1] });
     add(S.buckle, "#b8b2a2", BONE.body, { pos: [0, 0.995, 0.118] });
@@ -573,11 +713,11 @@ export function makeHumanoid({ id, name, look, rank = 0, accent = "#e7c463", tag
   }
   if (W.chain) {
     add(S.chain, "#e2b33c", BONE.chest, { pos: [0, 1.47, 0.05], rot: [Math.PI / 2 + 0.42, 0, Math.PI] });
-    add(S.medal, "#e2b33c", BONE.chest, { pos: [0, 1.3, chestZ + 0.012], rot: [Math.PI / 2, 0, 0] });
+    add(S.medal, "#e2b33c", BONE.chest, { pos: [0, 1.3, chestZ + 0.012], rot: [Math.PI / 2, 0, 0], post: W.suit && fine ? onto(shirtZ, 0.016, chestZ + 0.012) : null });
   }
   // Schärpe als Band schräg um den Oberkörper
   if (W.sash) add(S.sash, "#c9a23a", BONE.chest, { pos: [0, 1.27, 0.004], rot: [0, 0, -0.72], scale: [1.02, 1, 0.7], cloth: 0.5 });
-  if (W.pin) add(S.pin, "#e2b33c", BONE.chest, { pos: [-0.1, 1.41, chestZ + 0.01] });
+  if (W.pin) add(S.pin, "#e2b33c", BONE.chest, { pos: [-0.1, 1.41, chestZ + 0.01], post: W.suit && fine ? onto(frontZ, 0.009, chestZ + 0.01) : null });
 
   const g = mergeGeometries(P, false);
   for (const p of P) p.dispose();
