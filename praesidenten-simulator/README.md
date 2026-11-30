@@ -59,6 +59,12 @@ Der Spielstand wird automatisch im Gerät gespeichert (localStorage).
 | **Pausemenü** | Fortsetzen, Handy, Speichern, Einstellungen, Steuerung, Info & Credits, Admin-Konsole, Hauptmenü. |
 | **Szenen** | Ladebildschirm mit Tipps, Kapitel-Einblendung, Beförderungsszene mit deiner 3D-Figur im neuen Outfit. |
 
+### Neu in Version 1.7.4 – Anzug und Innenräume
+
+- **Anzug:** echtes Revers mit dunkler Außenkante und weißem Hemd im V (Teil der Sakko-Oberfläche, gerade Kanten), Krawatte, Knöpfe und Anstecker liegen auf dem Stoff, Hemdkragen als Band um den Hals; keine schwebenden Reversplatten und keine „Gürteltasche“ mehr.
+- **Haare:** lange Haare verdecken die Ohren.
+- **Innenräume:** Lambris mit Füllungen, Abschlussleiste und Deckenstuck (Holz in Rathaus, Gasthaus, Ministerien; hell in Praxis und Jobcenter); Tische und Tresen mit überstehender Platte, Sockel und Füllungen; Alu-Trennwand mit Milchglas in der Praxis; Licht schräg durch die „Fenster“ mit Licht- und Schattenseiten.
+
 ### Neu in Version 1.7.3 – Licht bei Nacht
 
 - **Echtes Laternenlicht (Stufen hoch und mittel):** Die Laternen um den Blickpunkt beleuchten Asphalt, Gehweg, Zebrastreifen, Fassaden, Figuren und Autos physikalisch – mit Abstandsabfall statt aufgeklebtem Lichtkreis. Ferne Laternen behalten einen weichen Lichtkreis, der Wechsel blendet ohne Aufpoppen über (hoch 8, mittel 4, am Handy 6 bzw. 3 Lichter).
