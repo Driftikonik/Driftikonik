@@ -619,7 +619,7 @@ function treelineTexture(seed, far) {
   const R = rng(seed);
   const pal = far
     ? { dark: [92, 116, 104], mid: [118, 142, 124], lite: [150, 170, 148], fir: [84, 108, 100] }
-    : { dark: [38, 64, 36], mid: [62, 96, 52], lite: [104, 138, 80], fir: [34, 58, 40] };
+    : { dark: [40, 64, 38], mid: [62, 94, 52], lite: [92, 124, 72], fir: [34, 58, 40] };
   const col = (a, k, j = 0) => `rgb(${a.map((v) => Math.max(0, Math.min(255, Math.round(v * k + j)))).join(",")})`;
   // wrap: Formen an der Naht doppelt zeichnen
   const blob = (cx, cy, rx, ry, fill) => {
@@ -673,17 +673,20 @@ function treelineTexture(seed, far) {
       const rr = rw * (0.22 + R() * 0.22);
       blob(cx + Math.cos(a) * rw * 0.82, cy + Math.sin(a) * rh * 0.86, rr, rr * 0.9, col(pal.mid, t.k * (0.8 + R() * 0.15)));
     }
-    // Licht von oben links, Eigenschatten unten rechts
-    for (let i = 0; i < 26; i++) {
+    // Licht von oben links, Eigenschatten unten rechts – viele kleine, halbdurchsichtige
+    // Laubbüschel, damit ein weicher Verlauf entsteht statt einzelner Flecken
+    x.globalAlpha = 0.3;
+    for (let i = 0; i < 70; i++) {
       const a = Math.PI * (1.0 + R() * 0.75);
-      const d = R() * 0.75;
-      const rr = rw * (0.12 + R() * 0.16);
-      blob(cx + Math.cos(a) * rw * d, cy + Math.sin(a) * rh * d, rr, rr * 0.85, col(pal.lite, t.k * (0.9 + R() * 0.2)));
+      const d = Math.sqrt(R()) * 0.85;
+      const rr = rw * (0.06 + R() * 0.09);
+      blob(cx + Math.cos(a) * rw * d, cy + Math.sin(a) * rh * d, rr, rr * 0.85, col(pal.lite, t.k * (0.88 + R() * 0.16)));
     }
-    for (let i = 0; i < 14; i++) {
-      const rr = rw * (0.14 + R() * 0.16);
-      blob(cx + (R() * 0.9 - 0.1) * rw, cy + (0.15 + R() * 0.7) * rh, rr, rr * 0.8, col(pal.dark, t.k * (0.85 + R() * 0.2)));
+    for (let i = 0; i < 40; i++) {
+      const rr = rw * (0.07 + R() * 0.1);
+      blob(cx + (R() * 1.1 - 0.2) * rw, cy + (0.1 + R() * 0.8) * rh, rr, rr * 0.8, col(pal.dark, t.k * (0.85 + R() * 0.2)));
     }
+    x.globalAlpha = 1;
   }
   // feine Blattstruktur (Sprenkel), nur wo schon Laub ist
   x.globalCompositeOperation = "source-atop";
@@ -734,7 +737,7 @@ function treelineGeometry(r, h, seg) {
 }
 export function buildTreeline(group, { radius = 112, height = 13 } = {}) {
   for (const [r, h, far] of [[radius + 9, height * 1.12, true], [radius, height, false]]) {
-    const geo = treelineGeometry(r, h * 1.25, 240);
+    const geo = treelineGeometry(r, h * 1.12, 240);
     const m = new Mesh(geo, surface("#ffffff", { map: treelineTexture(far ? 31 : 17, far), side: DoubleSide, roughness: 0.95, alphaTest: 0.5 }));
     group.add(m);
   }

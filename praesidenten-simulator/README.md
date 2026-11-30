@@ -59,6 +59,14 @@ Der Spielstand wird automatisch im Gerät gespeichert (localStorage).
 | **Pausemenü** | Fortsetzen, Handy, Speichern, Einstellungen, Steuerung, Info & Credits, Admin-Konsole, Hauptmenü. |
 | **Szenen** | Ladebildschirm mit Tipps, Kapitel-Einblendung, Beförderungsszene mit deiner 3D-Figur im neuen Outfit. |
 
+### Neu in Version 1.7.3 – Licht bei Nacht
+
+- **Echtes Laternenlicht (Stufen hoch und mittel):** Die Laternen um den Blickpunkt beleuchten Asphalt, Gehweg, Zebrastreifen, Fassaden, Figuren und Autos physikalisch – mit Abstandsabfall statt aufgeklebtem Lichtkreis. Ferne Laternen behalten einen weichen Lichtkreis, der Wechsel blendet ohne Aufpoppen über (hoch 8, mittel 4, am Handy 6 bzw. 3 Lichter).
+- **Scheinwerfer:** Der Lichtkegel der Autos fächert sich auf der Fahrbahn auf und läuft weich aus.
+- **Nachtfarben:** Mondlicht weniger blau (Fassaden behalten ihre Farbe), Wolken nachts dunkler mit leichtem Stadtschein.
+- **Fenster und Türen:** Erleuchtete Zimmer nachts klar durch die Scheibe sichtbar (auch auf mittel), Glastüren zeigen einen erleuchteten Eingangsbereich mit Tresen statt einer weißen Fläche; weicher Lichtschein vor Schaufenstern.
+- **Waldrand am Horizont:** einzelne Laubkronen und Nadelbäume mit Licht- und Schattenseite, ferne Reihe im Dunst – statt gezackter Pappkante.
+
 ### Neu in Version 1.7.2 – Schatten, Bus und Fassaden
 
 - **Schatten überall:** Auf Stufe hoch werfen alle größeren Objekte Schatten (311 von 311, geprüft mit `tools/shadow-audit.mjs`): Schilder, Türrahmen, Vordächer, Stadtmöbel, Autos samt Felgen, Bus.

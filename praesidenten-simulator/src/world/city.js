@@ -425,9 +425,10 @@ export class City {
       }
       grp.traverse((o) => o.userData.shopLight && this.shopLights.push(o));
       // Lichtschein der Schaufenster auf dem Gehweg (nachts)
-      if (!this.shopPoolMat) this.shopPoolMat = new MeshBasicMaterial({ color: "#ffdcaa", map: glowTexture(), transparent: true, opacity: 0, depthWrite: false, blending: AdditiveBlending });
+      if (!this.shopPoolMat) this.shopPoolMat = new MeshBasicMaterial({ color: "#ffdcaa", map: lampPoolTexture(), transparent: true, opacity: 0, depthWrite: false, blending: AdditiveBlending });
       for (const side of [-1, 1]) {
-        const pool = new Mesh(new PlaneGeometry(sw.sw / 2 + 1.6, 3.0), this.shopPoolMat);
+        // weicher Lichtabfall vor dem Schaufenster (etwas größer, da der Rand ganz ausläuft)
+        const pool = new Mesh(new PlaneGeometry(sw.sw / 2 + 2.6, 4.2), this.shopPoolMat);
         pool.rotation.x = -Math.PI / 2;
         pool.position.set(side * (sw.sw / 4 + 1.15), 0.14, f * (d / 2 + sw.depth + 1.2));
         pool.renderOrder = 2;
@@ -1758,7 +1759,7 @@ export class City {
     this.windows.setNight(lit);
     this.home?.grp.userData.batch?.setNight(lit);
     for (const m of this.shopLights) m.material.color.setScalar(0.82 + lit * (this.q.post ? 0.32 : 0.3));
-    if (this.shopPoolMat) this.shopPoolMat.opacity = lit * 0.42;
+    if (this.shopPoolMat) this.shopPoolMat.opacity = lit * 0.5;
     shopGlow.value = lit * 0.75;
     for (const m of this.neonMats) {
       m.color.setScalar(0.55 + lit * (this.q.post ? 1.9 : 0.6));
