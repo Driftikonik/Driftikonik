@@ -234,10 +234,11 @@ export function AlertOverlay({ alert }) {
         <div className="alert-kicker">SYSTEMWARNUNG · PRIORITÄT ROT</div>
         <h2 className="alert-title">ADMIN-WARNUNG</h2>
         <p className="alert-text">{alert.text}</p>
+        {/* nur echte Folgen zeigen – „Ansehen −0“ wirkte wie ein Fehler */}
         <div className="alert-cons">
-          <span>Stress +{alert.stress}</span>
-          <span>Ansehen −{alert.ansehen}</span>
-          <span>Psyche −{Math.round(alert.stress / 4)}</span>
+          {alert.stress > 0 && <span>Stress +{alert.stress}</span>}
+          {alert.ansehen > 0 && <span>Ansehen −{alert.ansehen}</span>}
+          {Math.round(alert.stress / 4) > 0 && <span>Psyche −{Math.round(alert.stress / 4)}</span>}
         </div>
         <p className="alert-meta">
           Empfänger: {fullName(g.player)} · Tag {alert.day}

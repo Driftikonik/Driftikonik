@@ -1263,3 +1263,16 @@ body.prolog-flight .hud, body.prolog-flight .w-panel, body.prolog-flight .w-thum
   .world-game.world-touch .w-btnrow > .btn { flex-shrink: 0; }
 }
 body:has(.w-panel) .hud-credit { opacity: 0; pointer-events: none; }
+/* Beförderung quer: vorher lagen Beschreibung, Kapitel und „Weiter“ unter dem Bildschirmrand.
+   Jetzt Figur links, Text und Knopf rechts – alles auf einen Blick. */
+@media (orientation: landscape) and (max-height: 560px) {
+  .promo-in { width: min(780px, 100%); display: grid; grid-template-columns: 220px minmax(0, 1fr); grid-template-areas: "ava eye" "ava title" "ava sub" "ava desc" "ava chap" "ava btn"; column-gap: 26px; row-gap: 6px; text-align: left; justify-items: start; align-content: center; }
+  .promo-eyebrow { grid-area: eye; }
+  .promo-title { grid-area: title; font-size: clamp(30px, 6vw, 46px); }
+  .promo-sub { grid-area: sub; }
+  .promo-ava { grid-area: ava; align-self: center; }
+  .promo-ava.avatar-3d { width: 220px; height: min(300px, calc(100vh - 40px)); }
+  .promo-desc { grid-area: desc; }
+  .promo-chapter { grid-area: chap; text-align: left; }
+  .promo-in > #promo-ok { grid-area: btn; }
+}

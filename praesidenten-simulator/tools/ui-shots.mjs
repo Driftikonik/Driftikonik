@@ -11,10 +11,12 @@ const OUT = process.env.OUT || "/tmp/ui";
 const PHONE = !!process.env.PHONE;
 fs.mkdirSync(OUT, { recursive: true });
 const browser = await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
-const page = await browser.newPage(PHONE ? { viewport: { width: 844, height: 390 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true } : { viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
+// VIEW=1024x768: eigene Größe (mit TOUCH=1 als Tablet)
+const [VW, VH] = (process.env.VIEW || "").split("x").map(Number);
+const page = await browser.newPage(VW ? { viewport: { width: VW, height: VH }, deviceScaleFactor: 1, hasTouch: !!process.env.TOUCH, isMobile: !!process.env.TOUCH } : PHONE ? { viewport: { width: 844, height: 390 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true } : { viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
 const errs = [];
 page.on("pageerror", (e) => errs.push(e.message));
-const pre = PHONE ? "phone" : "pc";
+const pre = VW ? `v${VW}x${VH}` : PHONE ? "phone" : "pc";
 const shot = (n) => page.screenshot({ path: path.join(OUT, `${pre}-${n}.png`) });
 const tap = (sel) => page.evaluate((s) => document.querySelector(s)?.click(), sel);
 const W = (src, a) => page.evaluate(([s, x]) => new Function("w", "a", s)(window.__praesimWorld, x), [src, a]);
@@ -96,6 +98,15 @@ if (process.env.EXTRA) {
   await page.evaluate(() => window.__praesimRun((d) => { d.player.rank = 1; d.promo = { rank: 1, day: d.day }; }));
   await page.waitForTimeout(1500);
   await shot("11-befoerderung");
+  await page.evaluate(() => document.querySelector("#promo-ok")?.click());
+  await page.waitForTimeout(600);
+  // Entscheidung (Ereigniskarte) und rote Systemwarnung
+  await page.evaluate(() => window.__praesimRun((d) => { d.pending.push({ id: "t1", day: d.day, type: "choice", ev: "netz_gefallen", title: "Dr. Weber bittet um einen Gefallen", text: "„Sie erinnern sich an meine Unterstützung? Ich bitte Sie, bei der Ausschreibung ein gutes Wort einzulegen.“", options: [{ key: "ja", label: "Gefallen erweisen" }, { key: "nein", label: "Ablehnen" }], data: {} }); }));
+  await page.waitForTimeout(1200);
+  await shot("12-entscheidung");
+  await page.evaluate(() => window.__praesimRun((d) => { d.pending = []; d.alerts.push({ id: "a1", text: "Ihr Konto ist überzogen. Die Bank sperrt Ihre Karte.", stress: 10, ansehen: 0, day: d.day }); }));
+  await page.waitForTimeout(1200);
+  await shot("13-warnung");
 }
 console.log(JSON.stringify({ errs }));
 await browser.close();

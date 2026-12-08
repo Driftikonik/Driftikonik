@@ -493,7 +493,17 @@ class Room {
     const sm = new Mesh(mergeGeometries(strips), this.shelfStrip || (this.shelfStrip = lam("#f4d33a", { roughness: 0.5 })));
     g.add(fm, sm);
     // Ware: Reihen je Boden, mit Lücken; Farben aus einer Ladenpalette
-    const pal = ["#c0392b", "#e74c3c", "#f1c40f", "#27ae60", "#2ecc71", "#2980b9", "#3498db", "#e67e22", "#8e44ad", "#ecf0f1", "#d35400", "#16a085", "#f5e6c8", "#34495e"];
+    // gedämpfte Verpackungsfarben (vorher grelle UI-Farben: wirkte wie Farbrauschen)
+    const pal = ["#b5483d", "#c9a23a", "#4f8a5b", "#3f6f9e", "#d9cfbd", "#8a5a3c", "#c47a3a", "#6b4f7a", "#e3ddd0", "#3e5266", "#9a3b3b", "#5f7d4a", "#c9b48a", "#7d8f99"];
+    // Kartons: Oberseite heller, Seiten dunkler (liest sich als Körper statt Farbfleck)
+    const shadeBox = (geo) => {
+      const c = geo.attributes.color;
+      for (let i = 0; i < c.count; i++) {
+        const f = (i / 6) | 0, k = f === 2 ? 1.18 : f < 2 ? 0.78 : f === 3 ? 0.6 : 1;
+        c.setXYZ(i, Math.min(1, c.getX(i) * k), Math.min(1, c.getY(i) * k), Math.min(1, c.getZ(i) * k));
+      }
+      return geo;
+    };
     const items = [];
     const col = new Color();
     const tint = (geo, c) => {
@@ -519,11 +529,11 @@ class Room {
             px += 0.14; // Lücke (schon verkauft)
             continue;
           }
-          col.set(R() < 0.7 ? base : pal[Math.floor(R() * pal.length)]).multiplyScalar(0.85 + R() * 0.25);
+          col.set(R() < 0.7 ? base : pal[Math.floor(R() * pal.length)]).multiplyScalar(0.82 + R() * 0.18);
           const zc = sd * (0.17 + (R() - 0.5) * 0.04);
           if (kind === 0) {
             const bw = 0.12 + R() * 0.08, bh = 0.18 + R() * 0.14;
-            items.push(tint(new BoxGeometry(bw, bh, 0.2).translate(px + bw / 2, ly + 0.013 + bh / 2, zc), col));
+            items.push(shadeBox(tint(new BoxGeometry(bw, bh, 0.2).translate(px + bw / 2, ly + 0.013 + bh / 2, zc), col)));
             px += bw + 0.015;
           } else if (kind === 1) {
             const bh = 0.24 + R() * 0.06;
