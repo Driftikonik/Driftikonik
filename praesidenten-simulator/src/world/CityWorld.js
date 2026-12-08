@@ -1104,7 +1104,13 @@ export class CityWorld {
     if (Math.hypot(p.x - x, p.z - z) > 1.35) return false;
     S.working = true;
     S.prog = 0;
-    this.player.rotation.y = Math.atan2(x - p.x, z - p.z) || this.player.rotation.y;
+    const t = S.tasks[S.i];
+    if (t.sit && !S.stage) {
+      // Platz nehmen: genau auf den Stuhl, Blick zur Tafel bzw. nach vorn
+      p.set(x, 0, z);
+      this.player.rotation.y = t.ry ?? this.player.rotation.y;
+      this.player.userData.sit = true;
+    } else this.player.rotation.y = t.ry ?? (Math.atan2(x - p.x, z - p.z) || this.player.rotation.y);
     this.shiftReport(true);
     return true;
   }
@@ -1113,7 +1119,10 @@ export class CityWorld {
     this.shift = null;
     this.shiftMark?.removeFromParent();
     this.setShiftCarry(false);
-    if (this.player) this.player.userData.work = false;
+    if (this.player) {
+      this.player.userData.work = false;
+      this.player.userData.sit = false;
+    }
   }
   // Kiste vor der Brust (Trage-Aufgaben)
   setShiftCarry(on) {
@@ -1141,6 +1150,7 @@ export class CityWorld {
       if (this.moving || !S.near) {
         S.working = false;
         S.prog = 0;
+        this.player.userData.sit = false;
       } else {
         S.prog += dt / (S.stage ? 1.2 : t.hold || 2);
         if (S.prog >= 1) {
@@ -1154,6 +1164,9 @@ export class CityWorld {
           }
           S.prog = 0;
           S.working = false;
+          // sitzen bleiben, wenn die nächste Aufgabe am selben Platz ist (mitschreiben, Prüfung)
+          const nx = S.tasks[S.i];
+          if (!(nx && nx.sit && t.sit && nx.a[0] === t.a[0] && nx.a[1] === t.a[1])) this.player.userData.sit = false;
           this.onEvent?.("coin");
           if (S.i >= S.tasks.length) {
             const cb = S.cb;
@@ -1165,7 +1178,7 @@ export class CityWorld {
         }
       }
     }
-    this.player.userData.work = S.working;
+    this.player.userData.work = S.working && !this.player.userData.sit;
     const [mx2, mz2] = this.shiftTarget();
     this.shiftMark.position.set(mx2, 0, mz2);
     const pulse = 1 + Math.sin(this.time * 4) * 0.08;

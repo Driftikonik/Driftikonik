@@ -279,10 +279,12 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
     if (!w || w.mode !== "interior") return;
     // Wer während der Schicht geht, bricht sie ab (kein Lohn)
     if (w.shift || shiftStore.get()) {
+      shiftStore.lastKind = shiftStore.get()?.kind;
       w.cancelShift();
       shiftStore.finish(false);
       sfx?.("fail");
-      toast({ title: "Schicht abgebrochen", msg: "Du hast den Arbeitsplatz verlassen – für heute gibt es keinen Lohn.", tone: "bad" });
+      const k = shiftStore.lastKind;
+      toast(k === "unterricht" ? { title: "Unterricht verpasst", msg: "Du bist vor dem Ende gegangen – der Termin zählt nicht.", tone: "bad" } : k === "termin" ? { title: "Termin abgebrochen", msg: "Du bist gegangen, bevor du dran warst.", tone: "bad" } : { title: "Schicht abgebrochen", msg: "Du hast den Arbeitsplatz verlassen – für heute gibt es keinen Lohn.", tone: "bad" });
     }
     transition(() => w.exit());
   };
@@ -844,7 +846,7 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
       {shift && (
         <div className="w-shift" id="w-shift" role="status">
           <div className="w-shift-top">
-            <Icon name="briefcase" size={14} />
+            <Icon name={shift.kind === "unterricht" ? "grad" : shift.kind === "termin" ? "heart" : "briefcase"} size={14} />
             <b className="truncate">{shift.title}</b>
             <span className="num w-shift-step">
               {Math.min((shift.i || 0) + 1, shift.n || 1)}/{shift.n || 1}
@@ -856,14 +858,14 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
           <div className="w-shift-bar" aria-hidden="true">
             <span style={{ width: `${Math.round((shift.prog || 0) * 100)}%` }} />
           </div>
-          <div className="w-shift-hint">{shift.working ? "Bei der Arbeit … stehen bleiben" : shift.near ? (touch ? "Jetzt „Aktion“ drücken" : "Jetzt E drücken") : "Geh zum grünen Ring"}</div>
+          <div className="w-shift-hint">{shift.working ? (shift.kind === "arbeit" ? "Bei der Arbeit … stehen bleiben" : "Einen Moment … nicht weglaufen") : shift.near ? (touch ? "Jetzt „Aktion“ drücken" : "Jetzt E drücken") : "Geh zum grünen Ring"}</div>
           <button
             className="w-shift-x"
             id="w-shift-cancel"
             onClick={() => {
               worldRef.current?.cancelShift();
               shiftStore.finish(false);
-              toast({ title: "Schicht abgebrochen", msg: "Ohne fertige Schicht gibt es keinen Lohn.", tone: "neutral" });
+              toast({ title: shift.kind === "arbeit" ? "Schicht abgebrochen" : "Abgebrochen", msg: shift.kind === "arbeit" ? "Ohne fertige Schicht gibt es keinen Lohn." : "Das zählt heute nicht.", tone: "neutral" });
             }}
           >
             Abbrechen

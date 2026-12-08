@@ -113,6 +113,54 @@ try {
   if (await has("#w-shift")) errors.push("Schicht-Karte bleibt nach dem Verlassen");
   if ((await save()).player.money !== m1) errors.push("Abgebrochene Schicht wurde bezahlt");
 
+  step("Kurstermin an der VHS: Platz nehmen, mitschreiben, Tafel, abgeben");
+  await run("d.player.rank = 1; d.player.course = { id: 'bewerbung', done: 0 }; delete d.today.kurs; d.player.energie = 100; d.clock = 10;");
+  // Unterricht über die Schul-Tür starten (Aktion an der VHS)
+  await W("w.teleport(18, -4.4, Math.PI); w.snapCamera();");
+  await page.waitForFunction(() => (document.querySelector("#w-panel-building")?.textContent || "").includes("Schule"), null, { timeout: 15000 }).catch(() => errors.push("Schul-Panel erscheint nicht"));
+  const startedLesson = await page.evaluate(() => {
+    const b = document.querySelector('[data-act="schultag"], [data-act="kurs_besuchen"]');
+    if (b && !b.disabled) {
+      b.click();
+      return b.dataset.act;
+    }
+    return null;
+  });
+  if (!startedLesson) {
+    // Knöpfe stecken evtl. unter „Aktionen“
+    await tap("#w-more");
+    await page.waitForTimeout(400);
+  }
+  const act2 = startedLesson || (await page.evaluate(() => {
+    const b = [...document.querySelectorAll('[data-act="schultag"], [data-act="kurs_besuchen"]')].find((x) => !x.disabled);
+    if (b) {
+      b.click();
+      return b.dataset.act;
+    }
+    return null;
+  }));
+  if (!act2) console.log("  (kein Unterricht heute verfügbar – übersprungen)");
+  else {
+    await page.waitForFunction(() => window.__praesimWorld.mode === "interior" && window.__praesimWorld.roomId === "vhs" && !!window.__praesimWorld.shift, null, { timeout: 15000 }).catch(() => errors.push("Unterricht startet nicht im Kursraum"));
+    let g2 = 0, sat = false;
+    while ((await W("return !!w.shift")) && g2++ < 12) {
+      const tgt = await W("const S = w.shift; const t = S.tasks[S.i]; return { xy: S.stage ? t.b : t.a, sit: !!t.sit && !S.stage };");
+      await W("w.player.position.set(a[0], 0, a[1]);", tgt.xy);
+      await page.waitForTimeout(250);
+      await page.keyboard.press("e");
+      await page.waitForTimeout(500);
+      if (tgt.sit && (await W("return !!w.player.userData.sit"))) {
+        if (!sat) await shot("s5-unterricht-sitzen");
+        sat = true;
+      }
+      await page.waitForFunction(() => { const S = window.__praesimWorld.shift; return !S || !S.working; }, null, { timeout: 15000 }).catch(() => errors.push("Unterrichtsaufgabe wird nicht fertig"));
+    }
+    if (!sat) errors.push("Figur setzt sich im Unterricht nicht hin");
+    if (await W("return !!w.shift")) errors.push("Unterricht endet nicht");
+    await page.waitForTimeout(800);
+    await shot("s6-unterricht-fertig");
+  }
+
   step("Beruf: „Arbeiten“ nur am Arbeitsort");
   await run("d.player.rank = 2; d.player.job = { id: 'verwaltung', level: 2, perf: 50, days: 0, levelDays: 0, monthDays: 0, team: [{ vorname: 'Eva', nachname: 'Kern', rel: 10 }, { vorname: 'Tim', nachname: 'Lau', rel: 5 }] };");
   await page.waitForTimeout(400);

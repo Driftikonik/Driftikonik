@@ -79,6 +79,37 @@ const PLACES = {
     ],
   },
 };
+// Unterricht (Schule & VHS, Raum 16 × 12 m): Plätze an den Tischen, Tafel vorn, Kursleitung.
+// sit: an diesem Platz sitzt die Figur (Blickrichtung ry) statt anzupacken.
+const SEAT = (row, col) => [-4 + col * 4, -0.2 + row * 2.2];
+const LESSON = (exam) => ({
+  kind: "unterricht",
+  title: exam ? "Prüfung in der Schule" : "Unterricht",
+  tasks: exam
+    ? [
+        { label: "Am Prüfungsplatz setzen", at: SEAT(1, 1), hold: 1.5, sit: true, ry: Math.PI },
+        { label: "Aufgaben lösen – ruhig sitzen bleiben", at: SEAT(1, 1), hold: 7, sit: true, ry: Math.PI },
+        { label: "Prüfungsbogen holen", at: SEAT(1, 1), hold: 1, carry: "Prüfung bei der Lehrkraft abgeben", to: [2.6, -4.4] },
+      ]
+    : [
+        { label: "An deinen Platz setzen", at: SEAT(0, 0), hold: 1.5, sit: true, ry: Math.PI },
+        { label: "Zuhören und mitschreiben", at: SEAT(0, 0), hold: 5, sit: true, ry: Math.PI },
+        { label: "An der Tafel eine Aufgabe vorrechnen", at: [-0.8, -4.9], hold: 3.5, ry: Math.PI },
+        { label: "Arbeitsblatt am Platz holen", at: SEAT(0, 0), hold: 1, carry: "Arbeitsblatt bei der Lehrkraft abgeben", to: [2.6, -4.4] },
+      ],
+});
+// Arztbesuch: Anmeldung, Wartezimmer, Behandlung
+const DOCTOR = {
+  kind: "termin",
+  title: "Arzttermin",
+  tasks: [
+    { label: "An der Anmeldung melden und Karte vorzeigen", pt: "anmeldung", hold: 2.5 },
+    { label: "Im Wartezimmer Platz nehmen", at: [-2.8, 3], hold: 4, sit: true, ry: Math.PI },
+    { label: "Ins Behandlungszimmer zur Untersuchung", pt: "therapie", hold: 4 },
+  ],
+};
+const LESSON_IDS = new Set(["kurs_besuchen", "schultag", "kita_tag", "ausbildung_tag", "studium_tag", "klassenarbeit", "abschlusspruefung"]);
+
 // Welche Aktion an welchem Ort als Schicht läuft (Beruf: Arbeitsort des Jobs)
 const ACTION_PLACE = { schicht: "getraenke", extraschicht: "getraenke", mj_kellnern: "kneipe", sb_beratung: "jobcenter", sb_ueberstunden: "jobcenter" };
 // Orte ohne eigene Liste, aber mit Innenraum: Aufgaben an den Plätzen des Raums
@@ -97,15 +128,20 @@ function pickTasks(list, seed, n = 4) {
 }
 
 // Plan für eine Arbeitsaktion – oder null (dann läuft die Aktion wie bisher)
-export function shiftPlan(g, id) {
+export function shiftPlan(g, id, arg) {
   if (!g) return null;
+  if (LESSON_IDS.has(id)) {
+    const L = LESSON(id === "klassenarbeit" || id === "abschlusspruefung");
+    return { id, place: "vhs", ...L, title: id === "kurs_besuchen" ? "Kurstermin an der VHS" : id === "kita_tag" ? "Kita-Tag" : L.title, tasks: L.tasks.map((t) => ({ ...t })) };
+  }
+  if ((id === "akt" && arg === "arzt") || id === "arztcheck") return { id, place: "arzt", ...DOCTOR, tasks: DOCTOR.tasks.map((t) => ({ ...t })) };
   let place = ACTION_PLACE[id];
   if (id === "job_arbeiten") place = currentJob(g.player)?.place;
   if (!place) return null;
   const P = PLACES[place];
   if (!P && !GENERIC.has(place)) return null;
   const tasks = P ? pickTasks(P.tasks, g.day + id.length) : [];
-  return { id, place, title: P?.title || "Arbeitstag", tasks, generic: !P };
+  return { id, place, kind: "arbeit", title: P?.title || "Arbeitstag", tasks, generic: !P };
 }
 
 // ---------------- Zustand (für HUD und Welt) ----------------

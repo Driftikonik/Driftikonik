@@ -239,10 +239,10 @@ export default function App({ initial }) {
       const plan = miniScore === undefined && gref.current && canDo(gref.current, id, arg) === true ? shiftPlan(gref.current, id, arg) : null;
       if (plan && worldStatus.get().mode && !shiftStore.get()) {
         setPhone((ph) => ({ ...ph, open: false }));
-        toast({ title: plan.title, msg: "Erledige die Aufgaben an den grünen Ringen. Wer vorher geht, bekommt keinen Lohn.", tone: "neutral", ms: 4200 });
+        toast({ title: plan.title, msg: plan.kind === "arbeit" ? "Erledige die Aufgaben an den grünen Ringen. Wer vorher geht, bekommt keinen Lohn." : plan.kind === "termin" ? "Geh die Stationen an den grünen Ringen durch." : "Geh zu den grünen Ringen – Platz nehmen, mitarbeiten, abgeben.", tone: "neutral", ms: 4200 });
         shiftStore.start(plan).then((res) => {
           if (!res) return;
-          shiftDone.current = true;
+          shiftDone.current = plan.kind || "arbeit";
           actRef.current(id, arg, res.score);
         });
         return { pending: true };
@@ -260,7 +260,7 @@ export default function App({ initial }) {
         if (!res.error) res.trophies = checkAchievements(d);
         // Jede Aktion kostet Zeit; Ausgangspunkt ist die aktuelle Uhrzeit in der Stadt
         if (!res.error) d.clock = round1(Math.max(clockOf(d), worldClock.hours || 0) + actionHours(id, arg));
-        if (!res.error && miniScore != null) {
+        if (!res.error && miniScore != null && shiftDone.current !== "unterricht" && shiftDone.current !== "termin") {
           const extra = miniBonus(d, id, miniScore);
           res.deltas = [...(res.deltas || []), ...extra];
           res.msg = `${res.msg || ""} ${shiftDone.current ? "Schichtleistung" : "Minispiel"}: ${miniScore} Punkte.`.trim();
