@@ -1365,6 +1365,10 @@ export class CityWorld {
       this.scene.fog.density = 1.55 / m.fogFar;
       if (m.sun < 1) this.scene.fog.color.lerp(cGrey, (1 - m.sun) * 0.7);
     }
+    // Dunst ist für Augenhöhe abgestimmt. Von oben (Prolog-Anflug, Übersicht) blickt die Kamera
+    // 100–150 m weit – dort verschluckte er 40–65 % des Bildes („Milchglas“). Mit der Höhe
+    // nimmt die Dichte daher ab; auf Straßenniveau (bis 8 m) bleibt alles wie bisher.
+    if (this.mode === "city") this.scene.fog.density /= 1 + Math.max(0, this.camera.position.y - 8) / 18;
     // Umgebungs-Map regelmäßig an Himmel und Wetter anpassen
     if (this.envGen && (Math.abs(this.hours - this.envAt) > 0.15 || this.envWeather !== this.fx?.weather)) {
       this.envAt = this.hours;

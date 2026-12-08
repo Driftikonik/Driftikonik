@@ -201,8 +201,8 @@ export function HudActions({ onPhone, onNext, onSkip, choiceOpen, badge }) {
   return (
     <div className="hud-actions">
       <button className="hud-round hud-skip" onClick={onSkip} disabled={choiceOpen} id="btn-skip7" aria-label="Sieben Tage vorspulen" title="7 Tage vorspulen">
-        <Icon name="forward" size={15} />
-        <span className="num">7</span>
+        <Icon name="calendar" size={14} />
+        <span className="num">+7</span>
       </button>
       <button className="hud-round hud-next" onClick={onNext} disabled={choiceOpen} id="fab-next" aria-label="Tag beenden">
         <Icon name="moon" size={18} />

@@ -260,6 +260,8 @@ export function Phone({ open, app, onApp, onHome, onClose, mission, dailies, foc
         <span className="phone-date" key={"d" + g.day}>
           <Icon name="calendar" size={14} />
           <span className="num truncate dock-pulse">{fmtDay(g.day)}</span>
+          {/* im Querformat entfällt die Statuszeile: Uhrzeit hier */}
+          <span className="phone-day-clock num">{ws.clock || "07:00"}</span>
           {flash && Math.abs(flash.dm) >= 1 && Date.now() - flash.id < 2500 && (
             <span key={flash.id} className={`dock-flash num ${flash.dm < 0 ? "bad" : "good"}`}>
               {flash.dm > 0 ? "+" : "−"}
@@ -268,7 +270,7 @@ export function Phone({ open, app, onApp, onHome, onClose, mission, dailies, foc
           )}
         </span>
         <button className="dock-skip" onClick={onSkip} disabled={choiceOpen} id="btn-skip7" aria-label="Sieben Tage vorspulen">
-          <Icon name="forward" size={14} /> 7
+          <Icon name="calendar" size={14} /> +7
         </button>
         <button className="dock-next" onClick={onNext} disabled={choiceOpen} id="fab-next">
           <Icon name="moon" size={16} /> Tag beenden

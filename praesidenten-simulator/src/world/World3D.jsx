@@ -809,7 +809,8 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
           {topButtons}
           {fsOk && (
             <button className="w-btn" onClick={() => (document.fullscreenElement ? document.exitFullscreen?.() : document.documentElement.requestFullscreen?.().catch(() => {}))} aria-label={fs ? "Vollbild verlassen" : "Vollbild"} id="w-full">
-              <Icon name={fs ? "x" : "forward"} size={16} />
+              {/* eigenes Vollbild-Symbol (vorher Vorspul-Pfeile – sah aus wie ein zweiter Vorspul-Knopf) */}
+              <Icon name={fs ? "minimize" : "maximize"} size={16} />
             </button>
           )}
           <button className="w-btn" onClick={() => setHelp((h) => !h)} aria-label="Steuerung anzeigen" id="w-help">
@@ -866,7 +867,7 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
               <span className="block text-[12px] text-mute truncate">{touch ? "Joystick: hoch = Gas, runter = Bremse/Rückwärts, seitlich = lenken" : "W/S: Gas/Bremse · A/D: lenken"}{myCar && CARS[myCar.model].escort ? " · Eskorte folgt" : ""}</span>
             </div>
           </div>
-          <div className="flex gap-1.5 flex-wrap">
+          <div className="flex gap-1.5 flex-wrap w-btnrow">
             <Btn small onClick={() => worldRef.current?.exitCar()} id="w-car-exit">
               {lessonCls ? "Fahrt abbrechen" : "Aussteigen"} {!touch && <span className="w-key">E</span>}
             </Btn>
@@ -914,7 +915,7 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
               ))}
             </div>
           )}
-          <div className="flex gap-1.5 flex-wrap">
+          <div className="flex gap-1.5 flex-wrap w-btnrow">
             <Btn small onClick={() => openTravel("bus")} id="w-bus">
               <Icon name="forward" size={14} /> Bus fahren {!touch && <span className="w-key">E</span>}
             </Btn>
@@ -1037,7 +1038,7 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
             </div>
           )}
           {!pt.nav && !pt.exit && pt.kind !== "ticket" && visibleActions(pt.actions).length === 0 && <p className="text-[12.5px] text-mute mb-1">Hier gibt es für dich gerade nichts zu tun.</p>}
-          <div className="flex gap-1.5 flex-wrap">
+          <div className="flex gap-1.5 flex-wrap w-btnrow">
             {pt.exit && (
               <Btn small onClick={leave} id="w-point-nav">
                 Hinausgehen {!touch && <span className="w-key">E</span>}
@@ -1089,7 +1090,7 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
               ))}
             </div>
           )}
-          <div className="flex gap-1.5 flex-wrap">
+          <div className="flex gap-1.5 flex-wrap w-btnrow">
             {canEnter ? (
               <Btn small onClick={() => enterBuilding(B.id)} id="w-enter">
                 <Icon name="building" size={14} /> Hineingehen {!touch && <span className="w-key">E</span>}
