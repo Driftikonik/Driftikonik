@@ -202,7 +202,12 @@ if (!pt) errors.push("Kein Sicherungskasten im Innenraum");
 else {
   await W("w.player.position.set(a.x, 0, a.z); w.snapCamera();", pt);
   await must("#w-point-nav", "Sicherungskasten-Knopf");
+  // unter Last kann das Panel noch wechseln, während geklickt wird: einmal nachfassen
+  await page.waitForTimeout(400);
   await page.click("#w-point-nav");
+  if (!(await page.waitForSelector("#reno-diy-strom", { timeout: 8000 }).then(() => true).catch(() => false))) {
+    await page.click("#w-point-nav").catch(() => {});
+  }
   await must("#reno-diy-strom", "Selbst-machen-Knopf");
   await page.click("#reno-diy-strom");
   await must("#mini-start", "Minispiel Kabel");

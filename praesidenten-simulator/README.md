@@ -59,6 +59,16 @@ Der Spielstand wird automatisch im Gerät gespeichert (localStorage).
 | **Pausemenü** | Fortsetzen, Handy, Speichern, Einstellungen, Steuerung, Info & Credits, Admin-Konsole, Hauptmenü. |
 | **Szenen** | Ladebildschirm mit Tipps, Kapitel-Einblendung, Beförderungsszene mit deiner 3D-Figur im neuen Outfit. |
 
+### Neu in Version 1.7.5 – Oberfläche im Querformat
+
+- **Startbildschirm:** im Querformat zweispaltig, alle Knöpfe ohne Scrollen sichtbar.
+- **Handy:** App-Leiste links, kompakter Kopf, Uhrzeit in der Datumsleiste – deutlich mehr Platz für Apps und Inhalte.
+- **HUD:** Vollbild-Knopf mit eigenem Symbol (sah aus wie ein zweiter Vorspul-Knopf), „+7 Tage“ mit Kalender, „Tag beenden“ einzeilig (Handy und Tablet), Credit-Zeile verschwindet bei offenem Panel, Panel-Knöpfe in einer wischbaren Reihe.
+- **Beförderung:** im Querformat Figur links, Text und „Weiter“ rechts (der Knopf lag vorher außerhalb des Bildschirms).
+- **Charaktererstellung:** kompakter, zentrierter Start-Knopf.
+- **Warnung:** zeigt nur echte Folgen (kein „Ansehen −0“).
+- **Grafik:** kein Milchnebel mehr beim Anflug (Dunst nimmt mit der Kamerahöhe ab); Ladenregale innen in ruhigen Verpackungsfarben.
+
 ### Neu in Version 1.7.4 – Anzug und Innenräume
 
 - **Anzug:** echtes Revers mit dunkler Außenkante und weißem Hemd im V (Teil der Sakko-Oberfläche, gerade Kanten), Krawatte, Knöpfe und Anstecker liegen auf dem Stoff, Hemdkragen als Band um den Hals; keine schwebenden Reversplatten und keine „Gürteltasche“ mehr.

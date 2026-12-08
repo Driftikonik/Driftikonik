@@ -1249,10 +1249,13 @@ body.prolog-flight .hud, body.prolog-flight .w-panel, body.prolog-flight .w-thum
    „Tag beenden“ brach im 52-px-Kreis in zwei Zeilen um → einzeilige Pille über Sprint/Aktion.
    Credit-Zeile verschwindet, solange ein Panel offen ist (sie lief sonst unter dessen Kante).
    Gebäude-/Raum-Panel etwas kompakter, damit mehr von der Stadt sichtbar bleibt. */
-@media (pointer: coarse) and (orientation: landscape) and (max-height: 560px) {
+/* gilt für alle Touch-Geräte (Handy und Tablet) */
+@media (pointer: coarse) {
   .hud-actions .hud-next { right: 72px; bottom: 82px; width: auto; height: 34px; padding: 0 12px 0 10px; border-radius: 99px; flex-direction: row; gap: 6px; }
   .hud-actions .hud-next .hud-round-label { font-size: 11.5px; max-width: none; white-space: nowrap; }
   .hud-actions .hud-skip { font-size: 10.5px; gap: 0; }
+}
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 560px) {
   .world-game.world-touch .w-panel { padding: 8px 9px; }
   .world-game.world-touch .w-panel-h { margin-bottom: 6px; gap: 8px; }
   .world-game.world-touch .w-panel-ico { width: 30px; height: 30px; border-radius: 9px; }
