@@ -879,6 +879,25 @@ export function animateHumanoid(m, mode, dt) {
     u.armR.rotation.z = 0.12;
     u.elbowL.rotation.x = u.elbowR.rotation.x = -0.35;
   }
+  // Schicht: Kiste vor der Brust tragen (Unterarme waagerecht unter der Kiste)
+  if (u.carry) {
+    u.armL.rotation.x = u.armR.rotation.x = -0.55;
+    u.armL.rotation.z = -0.2;
+    u.armR.rotation.z = 0.2;
+    u.elbowL.rotation.x = u.elbowR.rotation.x = -1.05;
+  }
+  // Schicht: anpacken – leicht vorgebeugt, Hände arbeiten abwechselnd, Blick nach unten
+  if (u.work && !mode) {
+    const w1 = Math.sin(u.t * 6.5), w2 = Math.sin(u.t * 6.5 + 2.2);
+    u.armL.rotation.x = -0.85 + w1 * 0.18;
+    u.armR.rotation.x = -0.85 + w2 * 0.18;
+    u.armL.rotation.z = -0.15;
+    u.armR.rotation.z = 0.15;
+    u.elbowL.rotation.x = -0.75 + w2 * 0.25;
+    u.elbowR.rotation.x = -0.75 + w1 * 0.25;
+    u.body.rotation.x = 0.14;
+    u.head.rotation.x = 0.3;
+  }
   // Senioren schauen beim Gehen etwas mehr nach vorn (Kopf gleicht die Beugung aus)
   if (G.hunch) u.head.rotation.x -= G.hunch * 0.7;
 }

@@ -16,6 +16,7 @@ import { JOBS } from "../jobs.js";
 import { lookFor } from "./characters.js";
 import * as L from "./layout.js";
 import { shopCart } from "../game/cart.js";
+import { shiftStore, useShift } from "../game/shift.js";
 import { worldStatus, worldClock, worldBus } from "../game/status.js";
 import { isOpen } from "../time.js";
 import { cityEffects, effectsKey } from "../effects.js";
@@ -276,6 +277,13 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
   const leave = () => {
     const w = worldRef.current;
     if (!w || w.mode !== "interior") return;
+    // Wer während der Schicht geht, bricht sie ab (kein Lohn)
+    if (w.shift || shiftStore.get()) {
+      w.cancelShift();
+      shiftStore.finish(false);
+      sfx?.("fail");
+      toast({ title: "Schicht abgebrochen", msg: "Du hast den Arbeitsplatz verlassen – für heute gibt es keinen Lohn.", tone: "bad" });
+    }
     transition(() => w.exit());
   };
   const usePoint = (id) => {
@@ -305,6 +313,11 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
       else if (h.npc) ctx.openTalk?.({ kind: "bot", id: h.npc });
       else if (h.stop != null) openTravel("bus");
       else if (manual) toast({ msg: "Hier ist nichts zum Benutzen. Geh zu einer Tür, einer Person oder einem Auto.", tone: "neutral", ms: 2600 });
+    } else if (w?.shift) {
+      // Schicht: am grünen Ring anpacken; sonst nur der Ausgang
+      if (w.shiftAction()) sfx?.("tap");
+      else if (h.point && w.roomPoint(h.point)?.exit) usePoint(h.point);
+      else if (manual) toast({ msg: "Geh zum grünen Ring – dort ist deine nächste Aufgabe.", tone: "neutral", ms: 2400 });
     } else if (h.point) usePoint(h.point);
     else if (manual && h.mode === "interior") toast({ msg: "Geh zu einem leuchtenden Ring, um etwas zu tun.", tone: "neutral", ms: 2400 });
   };
@@ -659,6 +672,27 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
     else if (r) toast({ title: "Auf Klipp gepostet", msg: `+${r.gain} Follower für dein Selfie aus Kesselbach.`, tone: "good" });
     endSelfie();
   };
+  // Neuer Tag: Man wacht zu Hause auf – nicht dort auf der Straße, wo man „Tag beenden“
+  // gedrückt hat. (Drinnen in einem anderen Gebäude ebenso; im Auto/Fahrstunde nicht.)
+  const lastDay = useRef(g.day);
+  useEffect(() => {
+    const w = worldRef.current;
+    const prev = lastDay.current;
+    lastDay.current = g.day;
+    if (!w || !w.player || g.day <= prev || w.driving || w.lesson || inJail(gRef.current)) return;
+    const ws = worldStatus.get();
+    if (ws.room === "home" || ws.near === "home") return;
+    if (w.shift) {
+      w.cancelShift();
+      shiftStore.finish(false);
+    }
+    const d = L.door(L.byId.home);
+    const f = L.byId.home.face || 1;
+    if (w.mode === "interior") w.exit();
+    w.teleport(d.x, d.z + f * 2.2, f > 0 ? 0 : Math.PI);
+    w.snapCamera();
+    toast({ title: "Guten Morgen", msg: "Du bist zu Hause aufgewacht.", tone: "neutral", ms: 2600 });
+  }, [g.day]);
   // Uhrzeit aus dem Spielstand übernehmen (neuer Tag = 7 Uhr, Aktionen kosten Zeit)
   useEffect(() => {
     const w = worldRef.current;
@@ -672,6 +706,36 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
   }, [objective?.target, objective?.point]);
   // Einkaufswagen im Laden: 3D-Wagen vor der Figur, mit sichtbarer Ware
   useEffect(() => shopCart.sub(() => worldRef.current?.setCartItems(shopCart.count())), []);
+  // Schicht vor Ort: neue Schicht → ins Gebäude (falls nötig) und Aufgaben in der Welt starten
+  useEffect(
+    () =>
+      shiftStore.sub(() => {
+        const S = shiftStore.get();
+        const w = worldRef.current;
+        if (!S || S.running || !w) return;
+        shiftStore.update({ running: true });
+        const begin = () => {
+          const ok = w.startShift(S, (e) => {
+            if (e.done) {
+              sfx?.("success");
+              shiftStore.finish(true);
+            } else shiftStore.update({ i: e.i, n: e.n, label: e.label, prog: e.prog, working: e.working, near: e.near, carrying: e.carrying });
+          });
+          if (!ok) shiftStore.finish(false);
+        };
+        if (w.mode === "interior" && w.roomId === S.place) begin();
+        else {
+          if (w.mode === "interior") w.exit();
+          if (!w.canEnter(S.place)) return shiftStore.finish(false);
+          transition(() => {
+            w.enter(S.place, { g: gRef.current, seats: seats(gRef.current) });
+            setTimeout(begin, 120);
+          });
+        }
+      }),
+    []
+  );
+  const shift = useShift();
   // Ohne WebGL gilt die Welt sofort als bereit (Ladebildschirm schließen)
   useEffect(() => {
     if (err) {
@@ -709,7 +773,7 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
   const spot = !inside && !driving && hud.spot ? L.STREET_SPOTS.find((x) => x.id === hud.spot) : null;
   const B = !inside && hud.near ? L.byId[hud.near] : null;
   const bot = hud.npc ? person(g, hud.npc) : null;
-  const pt = inside && hud.point ? worldRef.current?.roomPoint(hud.point) : null;
+  const pt = inside && hud.point && !shiftStore.get() ? worldRef.current?.roomPoint(hud.point) : null;
   const guest = inside && hud.guest != null ? worldRef.current?.roomGuest(hud.guest) : null;
   const visibleActions = (list) =>
     (list || []).filter(([id, arg]) => {
@@ -775,6 +839,35 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
               </Btn>
             </div>
           </div>
+        </div>
+      )}
+      {shift && (
+        <div className="w-shift" id="w-shift" role="status">
+          <div className="w-shift-top">
+            <Icon name="briefcase" size={14} />
+            <b className="truncate">{shift.title}</b>
+            <span className="num w-shift-step">
+              {Math.min((shift.i || 0) + 1, shift.n || 1)}/{shift.n || 1}
+            </span>
+          </div>
+          <div className="w-shift-task">
+            {shift.carrying && <Icon name="package" size={14} />} {shift.label}
+          </div>
+          <div className="w-shift-bar" aria-hidden="true">
+            <span style={{ width: `${Math.round((shift.prog || 0) * 100)}%` }} />
+          </div>
+          <div className="w-shift-hint">{shift.working ? "Bei der Arbeit … stehen bleiben" : shift.near ? (touch ? "Jetzt „Aktion“ drücken" : "Jetzt E drücken") : "Geh zum grünen Ring"}</div>
+          <button
+            className="w-shift-x"
+            id="w-shift-cancel"
+            onClick={() => {
+              worldRef.current?.cancelShift();
+              shiftStore.finish(false);
+              toast({ title: "Schicht abgebrochen", msg: "Ohne fertige Schicht gibt es keinen Lohn.", tone: "neutral" });
+            }}
+          >
+            Abbrechen
+          </button>
         </div>
       )}
       {inJail(g) && <div className="jail-banner" id="jail-banner">JVA Kesselbach · bis Tag {p.jail.until} · Kaution im Handy unter „Action“</div>}

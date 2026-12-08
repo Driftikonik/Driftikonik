@@ -260,20 +260,24 @@ await tp(-18, 37.5, Math.PI);
 await page.waitForTimeout(500);
 await shot("f9c-eigenheim-aussen");
 
-step("Nebenjob mit Minispiel (Schicht im Getränkemarkt)");
-await run("d.player.rank = 1; d.nation.praesidentId = 'b0'; d.player.flags.schichten = [0,1,2,3,4,5,6]; d.player.energie = 100; d.clock = 10;");
+// Die Schicht im Getränkemarkt läuft jetzt vor Ort (tools/shift-ui.mjs); das Minispiel
+// gibt es weiter beim Lagerjob von LogiTrans (kein Gebäude in der Stadt)
+step("Nebenjob mit Minispiel (Lagerhilfe bei LogiTrans)");
+await run("d.player.rank = 1; d.nation.praesidentId = 'b0'; d.player.flags.schichten = []; d.player.energie = 100; d.clock = 10; d.today.mj = 0;");
 await page.waitForTimeout(400);
-await tp(-58, 3.4, 0);
-await must("#w-panel-building", "Getränkemarkt");
-if (await vis("#w-more")) await page.click("#w-more");
-await page.locator("button.action-main", { hasText: "Schicht im Getränkemarkt" }).first().click().catch(() => errors.push("Schicht-Knopf fehlt"));
+await page.click("#btn-phone");
+await page.waitForTimeout(400);
+await page.click("#nav-amt").catch(() => {});
+await page.waitForTimeout(600);
+await page.locator("button.action-main", { hasText: "Lagerhilfe" }).first().click().catch(() => errors.push("Lagerjob-Knopf fehlt"));
 await must("#mini-start", "Minispiel Pakete");
 await page.click("#mini-start");
 await page.waitForTimeout(600);
 await shot("f10-minispiel-pakete");
 await page.evaluate(() => window.__praesimMini.finish(90));
 await page.click("#mini-ok");
-await saved("s.player.flags.miniCount >= 1 && s.today.schicht", "Schicht nach Minispiel nicht erledigt");
+await saved("s.player.flags.miniCount >= 1 && s.today.mj >= 1", "Lagerjob nach Minispiel nicht erledigt");
+await page.click("#phone-close").catch(() => {});
 
 step("Live-Admin: Login und zehn Werkzeuge");
 await page.click("#btn-menu");

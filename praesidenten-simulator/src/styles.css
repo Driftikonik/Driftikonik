@@ -1279,3 +1279,16 @@ body:has(.w-panel) .hud-credit { opacity: 0; pointer-events: none; }
   .promo-chapter { grid-area: chap; text-align: left; }
   .promo-in > #promo-ok { grid-area: btn; }
 }
+
+/* Schicht vor Ort: Karte mit aktueller Aufgabe, Fortschritt und Abbruch (unten Mitte, wie die Panels) */
+.w-shift { position: absolute; z-index: 3; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); width: min(420px, calc(100% - 24px)); padding: 10px 12px 10px; border-radius: 14px; background: rgba(12, 16, 26, 0.94); border: 1px solid rgba(124, 240, 176, 0.5); color: var(--c-fg); box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45); pointer-events: auto; animation: up 0.18s ease-out; }
+.w-shift-top { display: flex; align-items: center; gap: 7px; font-size: 12px; color: #7cf0b0; font-weight: 800; letter-spacing: 0.02em; }
+.w-shift-top b { flex: 1; min-width: 0; }
+.w-shift-step { padding: 1px 8px; border-radius: 99px; background: rgba(124, 240, 176, 0.14); }
+.w-shift-task { margin: 5px 0 7px; font-size: 15px; font-weight: 700; line-height: 1.25; display: flex; align-items: center; gap: 6px; }
+.w-shift-bar { height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
+.w-shift-bar span { display: block; height: 100%; background: linear-gradient(90deg, #4cc38a, #7cf0b0); transition: width 0.12s linear; }
+.w-shift-hint { margin-top: 6px; font-size: 12px; color: var(--c-mute); padding-right: 88px; }
+.w-shift-x { position: absolute; right: 10px; bottom: 8px; height: 28px; padding: 0 10px; border-radius: 9px; font-size: 12px; font-weight: 700; color: var(--c-fg); border: 1px solid var(--c-line); background: var(--c-s2); }
+.world-game.world-touch .w-shift { left: calc(max(10px, env(safe-area-inset-left, 0px)) + 148px); right: calc(max(12px, env(safe-area-inset-right, 0px)) + 196px); width: auto; transform: none; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); }
+@media (orientation: landscape) and (max-height: 560px) { .w-shift { padding: 8px 10px; } .w-shift-task { font-size: 13.5px; margin: 4px 0 6px; } }

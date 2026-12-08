@@ -6,6 +6,8 @@
 //  Spieleentwickler: Niyatim
 // =====================================================================
 
+import { currentJob } from "./jobs.js";
+
 // Schlüssel: Aktions-ID oder „ID:Argument“ → erlaubte Orte (Gebäude-IDs, „home“ = eigene Wohnung)
 export const ONSITE = {
   // Essen
@@ -34,6 +36,8 @@ export const ONSITE = {
   hausaufgaben: ["home"],
   // Behörde, Arbeit vor Ort
   jc_termin: ["jobcenter"],
+  sb_beratung: ["jobcenter"],
+  sb_ueberstunden: ["jobcenter"],
   mj_kellnern: ["kneipe"],
   schicht: ["getraenke"],
   extraschicht: ["getraenke"],
@@ -71,10 +75,17 @@ export const PLACE = {
   getraenke: "im Getränkemarkt",
   park: "im Bürgerpark",
   partei: "im Parteihaus",
+  autohaus: "im Autohaus",
+  presse: "in der Redaktion",
 };
 
 // erlaubte Orte einer Aktion (oder null = überall, auch am Handy)
-export function onsite(id, arg) {
+// g (optional): Beruf „Arbeiten“ geht nur am eigenen Arbeitsort
+export function onsite(id, arg, g) {
+  if (id === "job_arbeiten" && g?.player?.job) {
+    const place = currentJob(g.player)?.place;
+    return place ? [place] : null;
+  }
   const key = arg != null && typeof arg !== "object" ? `${id}:${arg}` : null;
   return (key && ONSITE[key]) || ONSITE[id] || null;
 }

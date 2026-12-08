@@ -35,6 +35,7 @@ import { showInstall } from "./game/install.js";
 import { worldStatus, worldClock, useWorldStatus } from "./game/status.js";
 import { onsite, isHere, placeText } from "./places.js";
 import { shopCart } from "./game/cart.js";
+import { shiftPlan, shiftStore } from "./game/shift.js";
 import { actionHours, clockOf, COLLAPSE, LATE } from "./time.js";
 const round1 = (v) => Math.round(v * 100) / 100;
 import { mainMission, dailyGoals, focusObjective, openGoal } from "./missions.js";
@@ -223,13 +224,28 @@ export default function App({ initial }) {
     setPhone((ph) => ({ ...ph, open: false }));
     toast({ title: "Auf zum Ort", msg: `Folge der goldenen Lichtsäule: ${placeText([target])}.`, tone: "neutral" });
   }, [toast]);
+  // gesetzt, solange die Aktion nach einer fertigen Schicht vor Ort ausgeführt wird
+  const shiftDone = useRef(false);
   const act = useCallback(
     (id, arg, miniScore) => {
       // Vor-Ort-Aktionen gehen nicht übers Handy: hinführen statt ausführen
-      const places = onsite(id, arg);
+      const places = onsite(id, arg, gref.current);
       if (places && !isHere(places, worldStatus.get())) {
         guideTo(places, actionInfo(gref.current, id, arg)?.label);
         return { error: `Nur vor Ort – ${placeText(places)}`, onsite: true };
+      }
+      // Schicht vor Ort: Arbeit wird im Gebäude erledigt (Aufgaben an echten Plätzen);
+      // erst danach gibt es Lohn – mit Leistungsprämie nach Tempo statt Minispiel
+      const plan = miniScore === undefined && gref.current && canDo(gref.current, id, arg) === true ? shiftPlan(gref.current, id, arg) : null;
+      if (plan && worldStatus.get().mode && !shiftStore.get()) {
+        setPhone((ph) => ({ ...ph, open: false }));
+        toast({ title: plan.title, msg: "Erledige die Aufgaben an den grünen Ringen. Wer vorher geht, bekommt keinen Lohn.", tone: "neutral", ms: 4200 });
+        shiftStore.start(plan).then((res) => {
+          if (!res) return;
+          shiftDone.current = true;
+          actRef.current(id, arg, res.score);
+        });
+        return { pending: true };
       }
       // Nebenjobs: zuerst das 10-Sekunden-Minispiel, dann die eigentliche Aktion mit Bonus
       const M = MINI_ACTIONS[id];
@@ -247,10 +263,13 @@ export default function App({ initial }) {
         if (!res.error && miniScore != null) {
           const extra = miniBonus(d, id, miniScore);
           res.deltas = [...(res.deltas || []), ...extra];
-          res.msg = `${res.msg || ""} Minispiel: ${miniScore} Punkte.`.trim();
+          res.msg = `${res.msg || ""} ${shiftDone.current ? "Schichtleistung" : "Minispiel"}: ${miniScore} Punkte.`.trim();
+          // Beruf: gute Schicht hebt die Leistung im Job
+          if (shiftDone.current && id === "job_arbeiten" && d.player.job) d.player.job.perf = Math.min(100, d.player.job.perf + Math.round((miniScore - 60) / 15));
         }
         return res;
       });
+      shiftDone.current = false;
       if (!r) return r;
       if (r.error) {
         toast({ msg: r.error, tone: "bad" });

@@ -5,7 +5,7 @@
 //  Für Multiplayer vorbereitet: upsertRemote / remoteState / removeRemote.
 //  Spieleentwickler: Niyatim
 // =====================================================================
-import { Scene, PerspectiveCamera, WebGLRenderer, Color, FogExp2, HemisphereLight, DirectionalLight, PointLight, SpotLight, PCFSoftShadowMap, PCFShadowMap, SRGBColorSpace, ACESFilmicToneMapping, Vector3, Group, Mesh, CylinderGeometry, ConeGeometry, MeshBasicMaterial, AdditiveBlending, DoubleSide, RingGeometry, MeshStandardMaterial, Shape, ExtrudeGeometry } from "three";
+import { Scene, PerspectiveCamera, WebGLRenderer, Color, FogExp2, HemisphereLight, DirectionalLight, PointLight, SpotLight, PCFSoftShadowMap, PCFShadowMap, SRGBColorSpace, ACESFilmicToneMapping, Vector3, Group, Mesh, CylinderGeometry, ConeGeometry, MeshBasicMaterial, AdditiveBlending, DoubleSide, RingGeometry, MeshStandardMaterial, Shape, ExtrudeGeometry, BoxGeometry } from "three";
 import { setMaterialTier, paintReflections } from "./materials.js";
 import { SkyEnvironment, PostFX, roomEnvironment } from "./render.js";
 import * as L from "./layout.js";
@@ -1048,9 +1048,137 @@ export class CityWorld {
     if (this.car) for (const e of this.car.escort) flashLights(e.mesh, this.time, this.light.night);
 
     if (inside) this.updateRoom(dt);
+    if (this.shift) this.updateShift(dt);
     this.updateCompanions(dt);
     this.animateWaypoint();
     this.updateCamera(dt);
+  }
+  // ---------------- Schicht vor Ort ----------------
+  // Aufgaben an echten Plätzen im Raum: hinlaufen, Aktion drücken, kurz anpacken (die Figur
+  // arbeitet sichtbar), bei Trage-Aufgaben eine Kiste vor der Brust zum Ziel bringen.
+  // Bewegt man sich während der Arbeit, beginnt die Aufgabe von vorn.
+  startShift(plan, cb) {
+    if (this.mode !== "interior" || !this.room || !this.player) return false;
+    const pts = this.room.points;
+    const ptPos = (id) => {
+      const q = pts.find((x) => x.id === id);
+      return q ? [q.x, q.z] : null;
+    };
+    let tasks = plan.tasks.map((t) => ({ ...t }));
+    if (!tasks.length) {
+      const verbs = ["Arbeitsplatz vorbereiten", "Unterlagen sortieren", "Besprechung", "Aufgabe erledigen"];
+      tasks = pts.filter((q) => !q.exit && q.kind !== "ticket").slice(0, 4).map((q, k) => ({ label: `${verbs[k % 4]} · ${q.label}`, pt: q.id, hold: 3 }));
+    }
+    const blocked = (x, z) => this.collideRoom(x, z);
+    const spot = (pt, at) => {
+      const raw = (pt && ptPos(pt)) || at || [0, 0];
+      return this.freeSpot(raw[0], raw[1], blocked) || raw;
+    };
+    this.shift = { tasks: tasks.map((t) => ({ ...t, a: spot(t.pt, t.at), b: t.carry ? spot(t.toPt, t.to) : null })), i: 0, stage: 0, prog: 0, working: false, near: false, cb, tick: 0 };
+    if (!this.shiftMark) {
+      const g = new Group();
+      const ring = new Mesh(new RingGeometry(0.42, 0.56, 40), new MeshBasicMaterial({ color: "#7cf0b0", transparent: true, opacity: 0.85, depthWrite: false, side: DoubleSide }));
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.02;
+      const beam = new Mesh(new CylinderGeometry(0.05, 0.05, 1.6, 10, 1, true), new MeshBasicMaterial({ color: "#7cf0b0", transparent: true, opacity: 0.35, depthWrite: false, blending: AdditiveBlending }));
+      beam.position.y = 0.8;
+      g.add(ring, beam);
+      g.userData.ring = ring;
+      this.shiftMark = g;
+    }
+    (this.iscene || this.scene).add(this.shiftMark);
+    this.shiftReport(true);
+    return true;
+  }
+  shiftTarget() {
+    const S = this.shift;
+    const t = S.tasks[S.i];
+    return S.stage ? t.b : t.a;
+  }
+  // Aktion-Knopf während der Schicht: am Ziel anpacken
+  shiftAction() {
+    const S = this.shift;
+    if (!S || S.working) return !!S;
+    const [x, z] = this.shiftTarget();
+    const p = this.player.position;
+    if (Math.hypot(p.x - x, p.z - z) > 1.35) return false;
+    S.working = true;
+    S.prog = 0;
+    this.player.rotation.y = Math.atan2(x - p.x, z - p.z) || this.player.rotation.y;
+    this.shiftReport(true);
+    return true;
+  }
+  cancelShift() {
+    if (!this.shift) return;
+    this.shift = null;
+    this.shiftMark?.removeFromParent();
+    this.setShiftCarry(false);
+    if (this.player) this.player.userData.work = false;
+  }
+  // Kiste vor der Brust (Trage-Aufgaben)
+  setShiftCarry(on) {
+    const u = this.player?.userData;
+    if (!u) return;
+    u.carry = on;
+    if (on && !this.carryBox) {
+      const box = new Mesh(new BoxGeometry(0.42, 0.26, 0.3), new MeshStandardMaterial({ color: "#b38a5a", roughness: 0.85 }));
+      box.castShadow = this.q.shadows;
+      this.carryBox = box;
+    }
+    if (on) {
+      this.carryBox.position.set(0, 1.02, 0.32);
+      this.player.add(this.carryBox);
+    } else this.carryBox?.removeFromParent();
+  }
+  updateShift(dt) {
+    const S = this.shift;
+    if (this.mode !== "interior") return;
+    const t = S.tasks[S.i];
+    const [x, z] = this.shiftTarget();
+    const p = this.player.position;
+    S.near = Math.hypot(p.x - x, p.z - z) < 1.35;
+    if (S.working) {
+      if (this.moving || !S.near) {
+        S.working = false;
+        S.prog = 0;
+      } else {
+        S.prog += dt / (S.stage ? 1.2 : t.hold || 2);
+        if (S.prog >= 1) {
+          if (t.carry && S.stage === 0) {
+            S.stage = 1;
+            this.setShiftCarry(true);
+          } else {
+            if (S.stage === 1) this.setShiftCarry(false);
+            S.stage = 0;
+            S.i++;
+          }
+          S.prog = 0;
+          S.working = false;
+          this.onEvent?.("coin");
+          if (S.i >= S.tasks.length) {
+            const cb = S.cb;
+            this.cancelShift();
+            cb?.({ done: true });
+            return;
+          }
+          this.shiftReport(true);
+        }
+      }
+    }
+    this.player.userData.work = S.working;
+    const [mx2, mz2] = this.shiftTarget();
+    this.shiftMark.position.set(mx2, 0, mz2);
+    const pulse = 1 + Math.sin(this.time * 4) * 0.08;
+    this.shiftMark.userData.ring.scale.setScalar(S.near ? 1.15 : pulse);
+    S.tick += dt;
+    if (S.tick > 0.12) this.shiftReport();
+  }
+  shiftReport(force) {
+    const S = this.shift;
+    if (!S) return;
+    S.tick = 0;
+    const t = S.tasks[S.i];
+    S.cb?.({ i: S.i, n: S.tasks.length, label: S.stage ? t.carry : t.label, stage: S.stage, prog: S.prog, working: S.working, near: S.near, carrying: S.stage === 1, force });
   }
   // ---------------- Begleiter: Hund und Leibwächter folgen der Figur ----------------
   // Einkaufswagen vor der Figur (im Laden, solange Ware darin liegt); n = Anzahl Artikel

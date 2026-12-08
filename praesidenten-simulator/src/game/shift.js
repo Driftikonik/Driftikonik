@@ -1,0 +1,149 @@
+// =====================================================================
+//  Schicht vor Ort: Arbeit ist kein Knopfdruck mehr. Wer eine Schicht
+//  beginnt, erledigt im Gebäude echte Aufgaben – hinlaufen, anpacken,
+//  Ware tragen. Die Uhr läuft weiter; wer vorher geht, bricht ab und
+//  bekommt keinen Lohn. Das Tempo bestimmt die Leistungsprämie.
+//  Spieleentwickler: Niyatim
+// =====================================================================
+import { useSyncExternalStore } from "react";
+import { currentJob } from "../jobs.js";
+
+// Aufgaben je Arbeitsort. pt = Punkt im Raum (Kasse, Theke …) oder at = [x, z] im Raum.
+// carry: erst anpacken, dann zum Ziel (toPt / to) tragen. hold = Sekunden Arbeit.
+const SHELVES = { a: [-5, -1.25], b: [-0.8, -1.25], c: [3.4, -1.25] };
+const PLACES = {
+  getraenke: {
+    title: "Schicht im Getränkemarkt",
+    tasks: [
+      { label: "Leergut am Pfandautomaten einsammeln", pt: "pfand", hold: 1.6, carry: "Leergutkisten ins Lager bringen (hinten rechts)", to: [6.2, -4.6] },
+      { label: "Wasserkästen ins Regal räumen", at: SHELVES.a, hold: 3 },
+      { label: "Saftregal auffüllen", at: SHELVES.b, hold: 3 },
+      { label: "Kunden an der Kasse abkassieren", at: [2.3, 3.2], hold: 4 },
+      { label: "Palette mit Bierkästen holen", at: SHELVES.c, hold: 1.6, carry: "Palette im Lager abstellen", to: [6.2, -4.6] },
+    ],
+  },
+  markt: {
+    title: "Schicht im Discounter",
+    tasks: [
+      { label: "Obst und Gemüse im Frischeregal auffüllen", at: SHELVES.a, hold: 3 },
+      { label: "Snacks und Getränke einräumen", at: SHELVES.b, hold: 3 },
+      { label: "Kunden an der Kasse abkassieren", at: [2.3, 3.2], hold: 4 },
+      { label: "Leere Kartons einsammeln", at: SHELVES.c, hold: 1.6, carry: "Kartons in die Presse bringen (hinten rechts)", to: [7.2, -4.8] },
+      { label: "Tafel-Kisten vorbereiten", pt: "tafel", hold: 3 },
+    ],
+  },
+  kneipe: {
+    title: "Spätschicht im Goldenen Hirsch",
+    tasks: [
+      { label: "Bestellung am Stammtisch aufnehmen", pt: "stammtisch", hold: 2 },
+      { label: "Bier an der Theke zapfen", pt: "theke", hold: 3, carry: "Bier zum Stammtisch bringen", toPt: "stammtisch" },
+      { label: "Leere Gläser vom Tisch abräumen", at: [3, 1.4], hold: 1.6, carry: "Gläser zur Theke bringen", toPt: "theke" },
+      { label: "Gläser spülen", pt: "theke", hold: 3 },
+    ],
+  },
+  jobcenter: {
+    title: "Arbeitstag im Jobcenter",
+    tasks: [
+      { label: "Akten am Schreibtisch bearbeiten", pt: "schreibtisch", hold: 4 },
+      { label: "Akte am Schreibtisch holen", pt: "schreibtisch", hold: 1.4, carry: "Akte zur Antragsannahme bringen", toPt: "schalter1" },
+      { label: "Kunden an Schalter 2 beraten", pt: "schalter2", hold: 3 },
+      { label: "Stellenaushang aktualisieren", pt: "aushang", hold: 2.5 },
+      { label: "Wartenummern-Automat nachfüllen", pt: "nummer", hold: 2 },
+    ],
+  },
+  rathaus: {
+    title: "Arbeitstag im Rathaus",
+    tasks: [
+      { label: "Unterlagen im Büro des Stadtoberhaupts holen", pt: "buero", hold: 1.6, carry: "Unterlagen in den Ratssaal bringen", toPt: "rat" },
+      { label: "Ratssaal für die Sitzung vorbereiten", pt: "rat", hold: 3 },
+      { label: "Protokoll am Arbeitsplatz schreiben", pt: "praktikum", hold: 4 },
+      { label: "Post im Büro abgeben", pt: "praktikum", hold: 1.4, carry: "Post ins Büro bringen", toPt: "buero" },
+    ],
+  },
+  sparkasse: {
+    title: "Arbeitstag in der Sparkasse",
+    tasks: [
+      { label: "Kunden am Service-Schalter beraten", pt: "service", hold: 3 },
+      { label: "Geldkassette im Tresorraum holen", at: [0, -4.3], hold: 1.6, carry: "Geldautomat befüllen", toPt: "automat" },
+      { label: "Kreditgespräch führen", pt: "kredit", hold: 4 },
+      { label: "Kurse am Börsenterminal prüfen", pt: "boerse", hold: 2 },
+    ],
+  },
+  arzt: {
+    title: "Arbeitstag in der Praxis",
+    tasks: [
+      { label: "Patientin an der Anmeldung aufnehmen", pt: "anmeldung", hold: 3 },
+      { label: "Patientenakte holen", pt: "anmeldung", hold: 1.4, carry: "Akte ins Behandlungszimmer bringen", toPt: "therapie" },
+      { label: "Untersuchung durchführen", pt: "therapie", hold: 4 },
+      { label: "Wartezimmer aufräumen", at: [-2.8, 2.2], hold: 2 },
+    ],
+  },
+};
+// Welche Aktion an welchem Ort als Schicht läuft (Beruf: Arbeitsort des Jobs)
+const ACTION_PLACE = { schicht: "getraenke", extraschicht: "getraenke", mj_kellnern: "kneipe", sb_beratung: "jobcenter", sb_ueberstunden: "jobcenter" };
+// Orte ohne eigene Liste, aber mit Innenraum: Aufgaben an den Plätzen des Raums
+const GENERIC = new Set(["vhs", "presse", "ministerien", "praesidialamt", "bundestag", "partei", "kiosk"]);
+
+// Tagesabhängig 4 Aufgaben (Reihenfolge wechselt, damit nicht jeder Tag gleich ist)
+function pickTasks(list, seed, n = 4) {
+  const a = list.slice();
+  let s = seed * 9301 + 49297;
+  for (let i = a.length - 1; i > 0; i--) {
+    s = (s * 9301 + 49297) % 233280;
+    const j = Math.floor((s / 233280) * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a.slice(0, Math.min(n, a.length));
+}
+
+// Plan für eine Arbeitsaktion – oder null (dann läuft die Aktion wie bisher)
+export function shiftPlan(g, id) {
+  if (!g) return null;
+  let place = ACTION_PLACE[id];
+  if (id === "job_arbeiten") place = currentJob(g.player)?.place;
+  if (!place) return null;
+  const P = PLACES[place];
+  if (!P && !GENERIC.has(place)) return null;
+  const tasks = P ? pickTasks(P.tasks, g.day + id.length) : [];
+  return { id, place, title: P?.title || "Arbeitstag", tasks, generic: !P };
+}
+
+// ---------------- Zustand (für HUD und Welt) ----------------
+let state = null;
+let resolveFn = null;
+const subs = new Set();
+const emit = () => subs.forEach((f) => f());
+export const shiftStore = {
+  get: () => state,
+  sub(f) {
+    subs.add(f);
+    return () => subs.delete(f);
+  },
+  // Schicht beginnen; das Versprechen liefert { score } oder null (abgebrochen)
+  start(plan) {
+    if (state) return Promise.resolve(null);
+    state = { ...plan, i: 0, n: plan.tasks.length || 4, prog: 0, carrying: false, label: plan.tasks[0]?.label || "", t0: Date.now(), state: "go" };
+    emit();
+    return new Promise((r) => (resolveFn = r));
+  },
+  update(patch) {
+    if (!state) return;
+    state = { ...state, ...patch };
+    emit();
+  },
+  finish(ok) {
+    if (!state) return;
+    const s = state;
+    state = null;
+    emit();
+    const r = resolveFn;
+    resolveFn = null;
+    if (!r) return;
+    if (!ok) return r(null);
+    // Tempo: pro Aufgabe ~9 s Laufweg + Arbeitszeit sind „Soll“; schneller = mehr Punkte
+    const par = (s.tasks.reduce((a, t) => a + (t.hold || 2) + (t.carry ? 7 : 0), 0) || 10) + s.n * 9;
+    const sec = (Date.now() - s.t0) / 1000;
+    r({ score: Math.round(Math.max(45, Math.min(100, 100 - Math.max(0, sec - par) * 1.5))) });
+  },
+};
+export const useShift = () => useSyncExternalStore(shiftStore.sub, shiftStore.get, shiftStore.get);
