@@ -59,6 +59,12 @@ Der Spielstand wird automatisch im Gerät gespeichert (localStorage).
 | **Pausemenü** | Fortsetzen, Handy, Speichern, Einstellungen, Steuerung, Info & Credits, Admin-Konsole, Hauptmenü. |
 | **Szenen** | Ladebildschirm mit Tipps, Kapitel-Einblendung, Beförderungsszene mit deiner 3D-Figur im neuen Outfit. |
 
+### Neu in Version 1.7.6 – Arbeiten vor Ort
+
+- **Schicht vor Ort:** Schicht und Zusatzschicht im Getränkemarkt, Kellnern im Gasthaus, Sachbearbeitung im Jobcenter und „Arbeiten“ im Beruf laufen nicht mehr per Knopfdruck. Im Gebäude erscheinen Aufgaben an grünen Ringen: hinlaufen, „Aktion“ drücken, die Figur packt sichtbar an oder trägt Kisten zum Ziel. Lohn gibt es erst am Ende, mit Leistungsprämie nach Tempo. Wer vorher geht oder abbricht, bekommt nichts.
+- **Arbeiten nur am Arbeitsort:** Der Beruf geht nur noch im eigenen Gebäude; das Handy führt hin.
+- **Aufwachen zu Hause:** Nach „Tag beenden“ wachst du vor deiner Wohnung auf statt irgendwo auf der Straße.
+
 ### Neu in Version 1.7.5 – Oberfläche im Querformat
 
 - **Startbildschirm:** im Querformat zweispaltig, alle Knöpfe ohne Scrollen sichtbar.
