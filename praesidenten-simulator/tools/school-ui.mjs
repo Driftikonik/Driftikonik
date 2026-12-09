@@ -56,7 +56,10 @@ async function solveQuiz(name, falsch = [], shotAt = -1) {
     const fb = await page.evaluate(() => document.querySelector("#quiz-fb").className);
     if (wrong && !/bad/.test(fb)) errors.push(`${name}: falsche Antwort wird als richtig gewertet`);
     if (!wrong && !/ok/.test(fb)) errors.push(`${name}: richtige Antwort wird als falsch gewertet (${q.q} → ${q.answer})`);
-    if (wrong && i === falsch[0]) await shot(name + "-korrektur");
+    if (wrong && i === falsch[0]) {
+      if (SHOTS) await page.waitForTimeout(350); // Einblenden der Korrektur abwarten
+      await shot(name + "-korrektur");
+    }
     await page.click("#quiz-next");
   }
   await page.waitForSelector("#quiz-done", { timeout: 4000 });
