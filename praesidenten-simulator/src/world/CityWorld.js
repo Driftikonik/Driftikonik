@@ -1154,6 +1154,7 @@ export class CityWorld {
       } else {
         S.prog += dt / (S.stage ? 1.2 : t.hold || 2);
         if (S.prog >= 1) {
+          if (t.doneMsg && !(t.carry && S.stage === 0)) S.cb?.({ msg: t.doneMsg });
           if (t.carry && S.stage === 0) {
             S.stage = 1;
             this.setShiftCarry(true);

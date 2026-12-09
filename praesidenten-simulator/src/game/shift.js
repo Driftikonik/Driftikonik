@@ -108,6 +108,23 @@ const DOCTOR = {
     { label: "Ins Behandlungszimmer zur Untersuchung", pt: "therapie", hold: 4 },
   ],
 };
+// Behördengang im Jobcenter: Nummer ziehen, warten bis zum Aufruf, an den richtigen Schalter
+const OFFICE_DESK = { jc_termin: ["zimmer", "Zimmer 1.08"], bg_nachreichen: ["schalter1", "Schalter 1"], jc_wba_nachreichen: ["schalter1", "Schalter 1"], jc_vm: ["schalter1", "Schalter 1"], jc_wba: ["schalter2", "Schalter 2"], jc_widerspruch: ["schalter2", "Schalter 2"], jc_rundfunk: ["schalter2", "Schalter 2"] };
+function officePlan(g, id) {
+  const [pt, name] = OFFICE_DESK[id];
+  const nr = 100 + ((g.day * 7 + 11 + id.length * 13) % 80);
+  return {
+    id,
+    place: "jobcenter",
+    kind: "termin",
+    title: id === "jc_termin" ? "Termin im Jobcenter" : "Behördengang im Jobcenter",
+    tasks: [
+      { label: "Wartenummer am Automaten ziehen", pt: "nummer", hold: 1.2, doneMsg: `Deine Nummer: ${nr}. Bitte im Wartebereich Platz nehmen.` },
+      { label: `Im Wartebereich sitzen, bis Nummer ${nr} aufgerufen wird`, at: [-6.6, 2.6], hold: 6, sit: true, ry: Math.PI, doneMsg: `„Die Nummer ${nr} bitte zu ${name}.“` },
+      { label: `Zu ${name} gehen und das Anliegen vortragen`, pt, hold: 3.5 },
+    ],
+  };
+}
 const LESSON_IDS = new Set(["kurs_besuchen", "schultag", "kita_tag", "ausbildung_tag", "studium_tag", "klassenarbeit", "abschlusspruefung"]);
 
 // Welche Aktion an welchem Ort als Schicht läuft (Beruf: Arbeitsort des Jobs)
@@ -134,6 +151,7 @@ export function shiftPlan(g, id, arg) {
     const L = LESSON(id === "klassenarbeit" || id === "abschlusspruefung");
     return { id, place: "vhs", ...L, title: id === "kurs_besuchen" ? "Kurstermin an der VHS" : id === "kita_tag" ? "Kita-Tag" : L.title, tasks: L.tasks.map((t) => ({ ...t })) };
   }
+  if (OFFICE_DESK[id]) return officePlan(g, id);
   if ((id === "akt" && arg === "arzt") || id === "arztcheck") return { id, place: "arzt", ...DOCTOR, tasks: DOCTOR.tasks.map((t) => ({ ...t })) };
   let place = ACTION_PLACE[id];
   if (id === "job_arbeiten") place = currentJob(g.player)?.place;

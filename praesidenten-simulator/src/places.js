@@ -36,6 +36,11 @@ export const ONSITE = {
   hausaufgaben: ["home"],
   // Behörde, Arbeit vor Ort
   jc_termin: ["jobcenter"],
+  // Behördengänge: Unterlagen, Weiterbewilligung, Widerspruch persönlich am Schalter
+  bg_nachreichen: ["jobcenter"],
+  jc_wba: ["jobcenter"],
+  jc_wba_nachreichen: ["jobcenter"],
+  jc_widerspruch: ["jobcenter"],
   sb_beratung: ["jobcenter"],
   sb_ueberstunden: ["jobcenter"],
   mj_kellnern: ["kneipe"],

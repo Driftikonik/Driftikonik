@@ -718,6 +718,11 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
         shiftStore.update({ running: true });
         const begin = () => {
           const ok = w.startShift(S, (e) => {
+            if (e.msg) {
+              sfx?.("tap");
+              toast({ msg: e.msg, tone: "neutral", ms: 3200 });
+              return;
+            }
             if (e.done) {
               sfx?.("success");
               shiftStore.finish(true);

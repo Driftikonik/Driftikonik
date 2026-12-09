@@ -105,7 +105,7 @@ def("bg_nachreichen", {
     p.bg.decisionDay = g.day + Math.max(2, Math.round(bgDuration(g, p).days * 0.4));
     p.bg.history.unshift({ day: g.day, text: "Unterlagen nachgereicht" });
     fx(p, { stress: -2 }, out, g);
-    return { msg: "Unterlagen im Briefkasten des Jobcenters eingeworfen. Eingangsstempel nicht vergessen!", tone: "good" };
+    return { msg: "Unterlagen am Schalter abgegeben – mit Eingangsstempel auf deiner Kopie.", tone: "good" };
   },
 });
 def("jc_termin", {

@@ -161,6 +161,46 @@ try {
     await shot("s6-unterricht-fertig");
   }
 
+  step("Jobcenter: Nummer ziehen, warten, am Schalter Unterlagen nachreichen");
+  await run("d.player.bg.status = 'nachforderung'; d.player.bg.routine = 'Kontoauszüge'; d.player.energie = 100; d.clock = 10;");
+  await page.waitForTimeout(300);
+  if (await W("return w.mode === 'interior'")) {
+    await tap("#w-exit");
+    await page.waitForFunction(() => window.__praesimWorld.mode === "city", null, { timeout: 10000 }).catch(() => {});
+  }
+  await W("w.teleport(-18, 1.4, 0); w.snapCamera();");
+  // vor der Tür steht oft eine Mitspielerin (ihr Panel liegt dann oben) – E betritt das Gebäude trotzdem
+  await page.waitForFunction(() => window.__praesimWorld.nearby?.().near === "jobcenter", null, { timeout: 15000 }).catch(() => errors.push("Jobcenter-Tür nicht erreicht"));
+  await page.waitForTimeout(300);
+  await page.keyboard.press("e");
+  await page.waitForFunction(() => window.__praesimWorld.mode === "interior" && window.__praesimWorld.roomId === "jobcenter", null, { timeout: 15000 }).catch(() => errors.push("Jobcenter lässt sich nicht betreten"));
+  await page.waitForTimeout(500);
+  const sch = await W("const p = w.room.points.find((x) => x.id === 'schalter1'); return p && [p.x, p.z];");
+  await W("w.player.position.set(a[0], 0, a[1]);", sch);
+  await page.waitForSelector("#w-panel-point", { timeout: 8000 }).catch(() => errors.push("Schalter-Panel fehlt"));
+  if (!(await has('[data-act="bg_nachreichen"]'))) await tap("#w-more");
+  await page.waitForSelector('[data-act="bg_nachreichen"]', { timeout: 8000 }).catch(() => errors.push("Knopf „Unterlagen nachreichen“ fehlt"));
+  await page.evaluate(() => document.querySelector('[data-act="bg_nachreichen"]')?.click());
+  await page.waitForSelector("#w-shift", { timeout: 8000 }).catch(() => errors.push("Behördengang startet nicht"));
+  let g3 = 0, sawNr = false;
+  while ((await W("return !!w.shift")) && g3++ < 8) {
+    const xy = await W("const S = w.shift; const t = S.tasks[S.i]; return S.stage ? t.b : t.a;");
+    await W("w.player.position.set(a[0], 0, a[1]);", xy);
+    await page.waitForTimeout(250);
+    await page.keyboard.press("e");
+    await page.waitForTimeout(400);
+    await page.waitForFunction(() => { const S = window.__praesimWorld.shift; return !S || !S.working; }, null, { timeout: 15000 }).catch(() => errors.push("Schritt im Jobcenter wird nicht fertig"));
+    const t = await page.evaluate(() => [...document.querySelectorAll("[class*=toast]")].map((x) => x.textContent).join(" | "));
+    if (/Deine Nummer: \d+/.test(t)) {
+      if (!sawNr) await shot("s7-jobcenter-nummer");
+      sawNr = true;
+    }
+  }
+  if (!sawNr) errors.push("Keine Wartenummer angezeigt");
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem("praesim-save-v3")).player.bg.status === "pruefung", null, { timeout: 10000 }).catch(() => errors.push("Unterlagen nicht nachgereicht"));
+  await page.waitForTimeout(500);
+  await shot("s8-jobcenter-fertig");
+
   step("Beruf: „Arbeiten“ nur am Arbeitsort");
   await run("d.player.rank = 2; d.player.job = { id: 'verwaltung', level: 2, perf: 50, days: 0, levelDays: 0, monthDays: 0, team: [{ vorname: 'Eva', nachname: 'Kern', rel: 10 }, { vorname: 'Tim', nachname: 'Lau', rel: 5 }] };");
   await page.waitForTimeout(400);
