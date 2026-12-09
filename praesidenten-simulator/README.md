@@ -59,6 +59,15 @@ Der Spielstand wird automatisch im Gerät gespeichert (localStorage).
 | **Pausemenü** | Fortsetzen, Handy, Speichern, Einstellungen, Steuerung, Info & Credits, Admin-Konsole, Hauptmenü. |
 | **Szenen** | Ladebildschirm mit Tipps, Kapitel-Einblendung, Beförderungsszene mit deiner 3D-Figur im neuen Outfit. |
 
+### Neu in Version 1.7.9 – Echte Schule von Klasse 1 bis 13
+
+- **Echte Aufgaben je Klasse:** Im Unterricht, bei Klassenarbeiten, Hausaufgaben und Prüfungen öffnet sich ein Aufgabenblatt (Heft, Tafel, Klassenarbeit). Mathe wird immer neu berechnet – von „2 + 3“ in Klasse 1 über das Einmaleins, Brüche, Prozente und Gleichungen bis zu Pythagoras, Funktionen und Ableitungen. Dazu Deutsch, Englisch, Sachunterricht, Biologie, Geschichte, Erdkunde, Physik, Chemie, Politik und (am Gymnasium) Französisch. Zahlenfeld mit Komma und Minus, sofortige Korrektur mit Lösungsweg.
+- **Schultag in der Klasse:** Kinder gehen Montag bis Freitag zur Schule, setzen sich zu den Mitschülern, hören zu, lösen Aufgaben im Heft, rechnen an der Tafel vor und geben das Heft ab. Fach und Thema des Tages stehen an der Tafel, der Stundenplan im Handy (App „Schule“).
+- **Noten und Zeugnis:** Mündliche Noten, Hausaufgaben und Klassenarbeiten (doppelt gewichtet) kommen ins Notenheft. Am Geburtstag gibt es das Jahreszeugnis mit Noten in Worten, Fehltagen, Verhalten und Versetzung – oder Sitzenbleiben (bei einer 6 oder zwei Fünfen). Oma gibt Geld für gute Noten.
+- **Schulpflicht:** Wer an Schultagen nicht hingeht, bekommt Fehltage, Briefe der Schule und am Ende eine Meldung ans Schulamt. Bei gefährdeter Versetzung kommt ein „blauer Brief“.
+- **Bildungsweg:** Einschulung mit 6 (mit Schultüte), nach Klasse 4 Schulempfehlung und eigene Wahl (Gymnasium, Realschule, Gesamtschule), Hauptschulabschluss nach Klasse 9, Prüfung zur Mittleren Reife in Klasse 10, gymnasiale Oberstufe und Abitur in Jahrgang 13. Zu Hause kann man für die nächste Klassenarbeit lernen.
+- **Kita:** Morgenkreis mit Zählaufgaben, Singen und Basteln.
+
 ### Neu in Version 1.7.8 – Behördengang im Jobcenter
 
 - **Wartenummer und Schalter:** Termin, Unterlagen nachreichen, Weiterbewilligung, Widerspruch und Veränderungsmitteilung laufen persönlich im Jobcenter: Nummer am Automaten ziehen, im Wartebereich sitzen bis zum Aufruf („Die Nummer 140 bitte zu Schalter 1“), dann am Schalter bzw. in Zimmer 1.08.

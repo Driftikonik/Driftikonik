@@ -15,6 +15,7 @@ import * as L from "../src/world/layout.js";
 import * as FS from "../src/fahrschule.js";
 import * as NE from "../src/needs.js";
 import { actionHours } from "../src/time.js";
+import * as SC from "../src/school.js";
 
 let fails = 0, n = 0;
 const ok = (cond, msg) => {
@@ -162,6 +163,122 @@ const nextDay = (g) => {
     A.doAction(g, "studium_tag", "jura");
   }
   ok(p.edu.level === "bachelor" && p.edu.fach === "jura", "Studium Jura → Bachelor");
+}
+
+
+// --- Echte Schule: Aufgaben je Klasse, Noten, Zeugnis, Sitzenbleiben, Fehltage, Abschlüsse ---
+{
+  // Aufgaben: für jede Klasse und jedes Fach lösbar, Antworten werden richtig geprüft
+  let bad = 0;
+  for (let k = 1; k <= 13; k++) for (const f of SC.faecherFor(k)) for (const q of SC.makeQuestions(f, k, 4)) if (!SC.checkAnswer(q, q.type === "num" ? String(q.answer).replace(".", ",") : q.answer) || (q.type === "mc" && !q.options.includes(q.answer))) bad++;
+  ok(bad === 0, "Aufgaben für Klasse 1–13 in allen Fächern sind lösbar und werden richtig geprüft");
+  const k1 = SC.makeQuestions("mathe", 1, 20);
+  ok(k1.every((q) => q.type === "num" && q.answer <= 20 && q.answer >= 0), "Klasse 1 rechnet im Zahlenraum bis 20");
+  ok(SC.makeQuestions("mathe", 9, 30).some((q) => /Hypotenuse|√|binomische|hoch|x \+ y/.test(q.q + q.solution)), "Klasse 9: Pythagoras, Wurzeln, Potenzen");
+  ok(SC.checkAnswer({ type: "num", answer: 2.5 }, "2,5") && SC.checkAnswer({ type: "num", answer: -6 }, "−6") && !SC.checkAnswer({ type: "num", answer: 4 }, "5"), "Zahlen mit Komma und Minus werden erkannt");
+  ok(SC.noteFor(6, 6) === 1 && SC.noteFor(3, 6) === 4 && SC.noteFor(1, 6) === 6 && SC.noteFor(4, 5, true) === 2, "Notenschlüssel: alles richtig = 1, Hälfte = 4");
+
+  // 7-jähriges Schulkind in Klasse 2
+  const g = E.newGame({ vorname: "Ida", nachname: "Brandt", alter: 7, bgId: "kind", diffId: "normal", gender: "w" });
+  const p = g.player;
+  workday(g);
+  ok(SC.inSchool(p) && SC.klasseOf(p) === 2, "7 Jahre = 2. Klasse, schulpflichtig");
+  ok(LF.ageMissions(p).some((m) => m.act === "schultag" && /Klasse 2/.test(m.text)), "Missionen nennen die Klasse");
+  // Unterricht mit Ergebnis aus dem Aufgabenblatt
+  let r = A.doAction(g, "schultag", { schule: { correct: 5, total: 5, fach: "mathe", klasse: 2, byFach: { mathe: [5, 5] } } });
+  ok(!r.error && p.schule.noten.mathe?.[0]?.n === 1 && /mündliche Note 1/.test(r.msg), "Unterricht: 5/5 richtig = mündlich 1 im Notenheft");
+  r = A.doAction(g, "klassenarbeit", { schule: { correct: 1, total: 6, fach: "deutsch", klasse: 2, byFach: { deutsch: [1, 6] } } });
+  ok(!r.error && p.schule.noten.deutsch?.[0]?.n === 6 && p.life.done.klassenarbeit === 1, "Klassenarbeit 1/6 = Note 6 (zählt trotzdem als geschrieben)");
+  // Schwänzen: Werktag ohne Schule = Fehltag
+  nextDay(g);
+  const mails = g.mail.length;
+  for (let i = 0; i < 3; i++) {
+    E.endDay(g);
+    g.pending = [];
+    workday(g);
+  }
+  ok(p.schule.fehltage === 3 && g.mail.length > mails && g.mail.some((m) => /Unentschuldigtes Fehlen/.test(m.subject)), "3 Schultage geschwänzt = 3 Fehltage und Brief der Schule");
+  // Zeugnis: Klasse 1 und 2 werden immer versetzt
+  p.life.done = { schultag: 3, hausaufgaben: 2, klassenarbeit: 1 };
+  p.life.year = p.alter;
+  const up = LF.ageUp(g);
+  ok(!up.error && up.zeugnis && up.zeugnis.versetzt && p.schule.klasse === 3 && p.alter === 8, "Zeugnis Klasse 2: versetzt in Klasse 3");
+  ok(up.zeugnis.fehltage === 3 && p.schule.fehltage === 0 && Object.keys(p.schule.noten).length === 0, "Fehltage stehen im Zeugnis, neues Schuljahr beginnt leer");
+  // Sitzenbleiben ab Klasse 3: zwei Sechsen
+  SC.recordGrade(p, "mathe", 6, "arbeit");
+  SC.recordGrade(p, "deutsch", 6, "arbeit");
+  p.life.done = { schultag: 3, hausaufgaben: 2, klassenarbeit: 1 };
+  const up2 = LF.ageUp(g);
+  ok(!up2.error && !up2.zeugnis.versetzt && p.schule.klasse === 3 && p.alter === 9, "Zwei Sechsen: nicht versetzt, Klasse 3 wird wiederholt");
+  // Wiederholung: beim zweiten Mal auf Probe versetzt
+  SC.recordGrade(p, "mathe", 6, "arbeit");
+  SC.recordGrade(p, "deutsch", 6, "arbeit");
+  p.life.done = { schultag: 3, hausaufgaben: 2, klassenarbeit: 1 };
+  const up3 = LF.ageUp(g);
+  ok(up3.zeugnis.versetzt && up3.zeugnis.probe && p.schule.klasse === 4, "Wiederholte Klasse: Versetzung auf Probe");
+  ok(A.canDo(g, "abschlusspruefung") !== true, "Abschlussprüfung erst in Klasse 10");
+  // Ende der Grundschule: Schulempfehlung und Wahl der weiterführenden Schule
+  p.bildung = 90;
+  SC.recordGrade(p, "mathe", 1, "arbeit");
+  SC.recordGrade(p, "deutsch", 2, "arbeit");
+  for (const m of LF.ageMissions(p)) if (m.act) p.life.done[m.act] = m.need || 1;
+  const upE = LF.ageUp(g);
+  ok(!upE.error && upE.zeugnis.wahl && upE.zeugnis.empfehlung === "gymnasium" && upE.zeugnis.abschluss === "grundschule" && p.schule.klasse === 5, "Zeugnis Klasse 4: Empfehlung fürs Gymnasium");
+  ok(p.schule.form === "gymnasium" && SC.schuleVon(p) === "Gymnasium Kesselbach", "Ohne eigene Wahl gilt die Empfehlung: Gymnasium Kesselbach");
+  ok(SC.faecherFor(6, "gymnasium").includes("franz") && !SC.faecherFor(6, "gesamtschule").includes("franz") && !SC.faecherFor(5, "gymnasium").includes("franz"), "Gymnasium: Französisch ab Klasse 6");
+  ok(SC.makeQuestions("franz", 8, 6).every((q) => q.type === "mc" && q.options.includes(q.answer)), "Französisch-Aufgaben sind lösbar");
+  ok(SC.empfehlung(2.3) === "gymnasium" && SC.empfehlung(2.8) === "realschule" && SC.empfehlung(3.4) === "gesamtschule", "Empfehlung nach Notendurchschnitt");
+  // Blauer Brief, wenn die Versetzung gefährdet ist
+  nextDay(g);
+  SC.recordGrade(p, "mathe", 5, "arbeit");
+  r = A.doAction(g, "klassenarbeit", { schule: { correct: 1, total: 6, fach: "deutsch", klasse: 5, byFach: { deutsch: [1, 6] } } });
+  ok(!r.error && p.schule.blauerBrief && g.mail.some((m) => /Versetzung gefährdet/.test(m.subject)) && /blauen Brief/.test(r.msg), "Mathe 5 und Deutsch 6: blauer Brief an die Eltern");
+  const briefe = g.mail.filter((m) => /Versetzung gefährdet/.test(m.subject)).length;
+  nextDay(g);
+  A.doAction(g, "klassenarbeit", { schule: { correct: 0, total: 6, fach: "mathe", klasse: 5, byFach: { mathe: [0, 6] } } });
+  ok(g.mail.filter((m) => /Versetzung gefährdet/.test(m.subject)).length === briefe, "Der blaue Brief kommt nur einmal pro Schuljahr");
+  // Für die Arbeit lernen (Übungsblatt ohne Note)
+  const notenVorher = JSON.stringify(p.schule.noten);
+  r = A.doAction(g, "schul_lernen", { schule: { correct: 4, total: 4, fach: "mathe", klasse: 5, byFach: { mathe: [4, 4] } } });
+  ok(!r.error && p.schule.gelernt === g.day && /gut vorbereitet/.test(r.msg) && JSON.stringify(p.schule.noten) === notenVorher, "Lernen: Übungsblatt ohne Note, merkt sich die Vorbereitung");
+  ok(A.canDo(g, "schul_lernen") !== true, "Lernen nur einmal am Tag");
+  // Klasse 10: Mittlere Reife, danach Oberstufe und Abitur
+  p.alter = 15;
+  p.schule.klasse = 10;
+  p.schule.noten = {};
+  p.life = { year: 15, done: {} };
+  ok(LF.ageMissions(p).some((m) => m.act === "abschlusspruefung"), "Klasse 10: Mission Prüfung zur Mittleren Reife");
+  nextDay(g);
+  r = A.doAction(g, "abschlusspruefung", { schule: { correct: 4, total: 9, fach: "mathe", klasse: 10, byFach: { mathe: [2, 4], deutsch: [1, 3], englisch: [1, 2] } } });
+  ok(r.fail && p.edu.level !== "realschule", "4/9 Punkte = Note 5: Prüfung nicht bestanden");
+  nextDay(g);
+  r = A.doAction(g, "abschlusspruefung", { schule: { correct: 8, total: 9, fach: "mathe", klasse: 10, byFach: { mathe: [4, 4], deutsch: [2, 3], englisch: [2, 2] } } });
+  ok(!r.error && !r.fail && p.edu.level === "realschule", "Nachtermin bestanden: Mittlere Reife");
+  ok(SC.inSchool(p) && A.canDo(g, "abschlusspruefung") !== true, "Bis zum Ende des Schuljahres bleibt man in Klasse 10");
+  p.life.done = { schultag: 3, hausaufgaben: 2, abschlusspruefung: 1, schuelerpraktikum: 1, fahrschule: 1 };
+  p.licenses = { ...(p.licenses || {}), AM: true };
+  const up4 = LF.ageUp(g);
+  ok(!up4.error && up4.zeugnis.abschluss === "realschule" && p.schule.klasse === 11 && SC.inOberstufe(p) && !SC.inSchool(p), "Abschlusszeugnis: Mittlere Reife, weiter in Jahrgang 11");
+  p.alter = 18;
+  p.schule.klasse = 13;
+  nextDay(g);
+  r = A.doAction(g, "abschlusspruefung", { schule: { correct: 9, total: 9, fach: "mathe", klasse: 13, byFach: { mathe: [4, 4], deutsch: [3, 3], englisch: [2, 2] } } });
+  ok(!r.error && p.edu.level === "abitur", "Jahrgang 13: Abitur bestanden");
+  // Realschule: Oberstufe nur mit Qualifikation (Durchschnitt bis 3,0)
+  const rs = { alter: 16, bildung: 20, edu: { level: "realschule" }, schule: { klasse: 10, form: "realschule", noten: { mathe: [{ n: 4, art: "arbeit" }], deutsch: [{ n: 4, art: "arbeit" }] }, zeugnisse: [] } };
+  const zr = SC.closeSchoolYear(rs);
+  ok(zr.versetzt && zr.abschluss === "realschule" && zr.ohneQuali && rs.schule.abgang && !SC.inOberstufe(rs), "Realschule mit Ø 4: Mittlere Reife, aber keine Oberstufe");
+  const rs2 = { alter: 16, bildung: 90, edu: { level: "realschule" }, schule: { klasse: 10, form: "realschule", noten: { mathe: [{ n: 2, art: "arbeit" }], deutsch: [{ n: 2, art: "arbeit" }] }, zeugnisse: [] } };
+  const zr2 = SC.closeSchoolYear(rs2);
+  ok(!zr2.ohneQuali && rs2.schule.klasse === 11 && SC.schulName(11, "realschule") === "Gymnasiale Oberstufe Kesselbach", "Realschule mit Ø 2: weiter in die gymnasiale Oberstufe");
+}
+// --- Einschulung mit 6 ---
+{
+  const g = E.newGame({ vorname: "Mia", nachname: "Lenz", alter: 5, bgId: "kind", diffId: "normal", gender: "w" });
+  const p = g.player;
+  for (const m of LF.ageMissions(p)) if (m.act) p.life.done[m.act] = m.need || 1;
+  const up = LF.ageUp(g);
+  ok(!up.error && p.alter === 6 && /Klasse 1/.test(up.einschulung || "") && p.schule?.klasse === 1 && SC.inSchool(p), "6. Geburtstag: Einschulung in Klasse 1");
 }
 
 // --- Hohes Alter: Rente, Gesundheit, Maximalalter ---

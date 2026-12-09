@@ -5,6 +5,7 @@
 import * as D from "./data.js";
 import { newReno } from "./renovation.js";
 import { lifeMark, eduN, EDU, FAECHER, isChild } from "./life.js";
+import { klasseOf, klassenName, inSchool, inOberstufe, fachHeute, arbeitFach, noteFor, recordGrade, ensureSchule, simulateQuiz, formOf, schuleVon, versetzungGefaehrdet, gefaehrdeteFaecher, NOTE_WORT, FACH } from "./school.js";
 import { DATE_SPOTS as DATE_SPOTS_A, canRomance as canRomanceA } from "./romance.js";
 import { PAUSE, energyCost, travelCost } from "./needs.js";
 import { inJail, wearing, handwerkerAuftrag, vipParty, petCare, ausschussAussagen, geheimdienst } from "./extras.js";
@@ -88,7 +89,7 @@ export function doAction(g, id, arg) {
     if (["arbeit", "karriere", "politik"].includes(a.cat) || id.startsWith("mj_")) lifeMark(g, "arbeiten");
     if (id.startsWith("mj_")) lifeMark(g, "nebenjob");
   }
-  return { msg: r.msg, tone: r.tone || "neutral", deltas: out.filter(([k, v]) => !D.HIDDEN_KEYS.includes(k) && Math.abs(v) >= 0.05), title: val(a.label, g, p, arg), sfx: r.sfx, say: r.say, travel: r.travel };
+  return { msg: r.msg, tone: r.tone || "neutral", deltas: out.filter(([k, v]) => !D.HIDDEN_KEYS.includes(k) && Math.abs(v) >= 0.05), title: r.title || val(a.label, g, p, arg), sfx: r.sfx, say: r.say, travel: r.travel, fail: r.fail || undefined };
 }
 
 // ---------------------------------------------------------------------
@@ -1667,39 +1668,97 @@ lifeDef("spielen", {
   },
 });
 lifeDef("kita_tag", {
-  label: "Kita-Tag", minAge: 2, maxAge: 6, energie: 12, weekday: true, desc: "Basteln, Singen, Morgenkreis in der Kita „Kesselkinder“.",
-  run2: (g, p, _, out) => {
+  label: "Kita-Tag", minAge: 2, maxAge: 6, energie: 12, weekday: true, desc: "Morgenkreis, Zählen, Basteln in der Kita „Kesselkinder“.",
+  run2: (g, p, arg, out) => {
     fx(p, { bildung: 2, psyche: 2, beliebtheit: 1 }, out, g);
+    const r = arg?.schule;
+    if (r) return { msg: `Kita-Tag geschafft! Im Morgenkreis hast du ${r.correct} von ${r.total} Aufgaben richtig gezählt.`, tone: "good" };
     return { msg: pick(["In der Kita gebastelt: ein Laternen-Igel für zu Hause.", "Morgenkreis, Lieder, Matschhose – ein voller Kita-Tag.", "Du hast heute mit Emil die größte Sandburg der Kita gebaut."]), tone: "good" };
   },
 });
+// Schule: Ergebnis vom Aufgabenblatt (Unterricht, Klassenarbeit, Prüfung) – ohne 3D-Welt nach Wissen simuliert
+const schulKind = (p) => inSchool(p) || inOberstufe(p);
+function schulErgebnis(g, p, arg, art, n, fach) {
+  const k = klasseOf(p);
+  return arg?.schule || simulateQuiz(p, fach || (art === "arbeit" ? arbeitFach(g.day, k, formOf(p)) : fachHeute(g.day, k, formOf(p))), k, n, art);
+}
+const noteTone = (n) => (n <= 2 ? "good" : n <= 4 ? "neutral" : "bad");
 lifeDef("schultag", {
-  label: (g, p) => (p.alter < 10 ? "Grundschule besuchen" : p.alter < 16 ? "Schulunterricht besuchen" : "Oberstufe / Berufsschule"), minAge: 6, maxAge: 20, energie: 15, weekday: true,
-  desc: "Mathe, Deutsch, Sachkunde – Hausaufgaben inklusive.",
-  run2: (g, p, _, out) => {
-    fx(p, { bildung: 2, stress: 2, beliebtheit: 1 }, out, g);
-    return { msg: pick(["Ein Schultag mit Mathe und Sport. In der Pause gab es Streit um den Fußball.", "Deutsch-Diktat überstanden, Bio war spannend.", "Heute Projekttag: Klimaschutz in Kesselbach."]), tone: "neutral" };
+  label: (g, p) => (p.alter < 10 ? "Grundschule besuchen" : inOberstufe(p) ? "Oberstufe besuchen" : p.alter < 16 || inSchool(p) ? "Schulunterricht besuchen" : "Oberstufe / Berufsschule"), minAge: 6, maxAge: 20, energie: 15, weekday: true,
+  desc: (g, p) => (schulKind(p) ? `Heute ${FACH[fachHeute(g.day, klasseOf(p), formOf(p))].name} in ${klassenName(klasseOf(p))}: zuhören, Aufgaben im Heft, an der Tafel vorrechnen.` : "Mathe, Deutsch, Sachkunde – Hausaufgaben inklusive."),
+  run2: (g, p, arg, out) => {
+    if (!schulKind(p)) {
+      fx(p, { bildung: 2, stress: 2, beliebtheit: 1 }, out, g);
+      return { msg: pick(["Ein Schultag mit Mathe und Sport. In der Pause gab es Streit um den Fußball.", "Deutsch-Diktat überstanden, Bio war spannend.", "Heute Projekttag: Klimaschutz in Kesselbach."]), tone: "neutral" };
+    }
+    const r = schulErgebnis(g, p, arg, "muendlich", 5);
+    const note = noteFor(r.correct, r.total, true);
+    recordGrade(p, r.fach, note, "muendlich");
+    fx(p, { bildung: note <= 2 ? 3 : note <= 4 ? 2 : 1, stress: 2, psyche: note <= 2 ? 2 : note >= 5 ? -2 : 0, beliebtheit: 1 }, out, g);
+    const pause = pick(["In der Pause gab es Streit um den Fußball.", "In der Pause hast du dein Pausenbrot geteilt.", "Die große Pause war viel zu kurz.", "Nach der Stunde: Sport in der Turnhalle."]);
+    return { title: `${FACH[r.fach]?.name || "Unterricht"} · ${klassenName(klasseOf(p))}`, msg: `${r.correct} von ${r.total} Aufgaben richtig – mündliche Note ${note} (${NOTE_WORT[note]}). ${pause}`, tone: noteTone(note) };
   },
 });
 lifeDef("hausaufgaben", {
-  label: "Hausaufgaben machen", minAge: 6, maxAge: 20, energie: 8, desc: "Am Schreibtisch zu Hause, gern auch mit Laptop.",
-  run2: (g, p, _, out) => {
-    fx(p, { bildung: 2, stress: 1 }, out, g);
-    return { msg: "Hausaufgaben erledigt. Die nächste Klassenarbeit kann kommen.", tone: "good" };
+  label: "Hausaufgaben machen", minAge: 6, maxAge: 20, energie: 8, desc: (g, p) => (schulKind(p) ? `Drei Aufgaben in ${FACH[fachHeute(g.day, klasseOf(p), formOf(p))].name} am Schreibtisch zu Hause.` : "Am Schreibtisch zu Hause, gern auch mit Laptop."),
+  run2: (g, p, arg, out) => {
+    if (!schulKind(p)) {
+      fx(p, { bildung: 2, stress: 1 }, out, g);
+      return { msg: "Hausaufgaben erledigt. Die nächste Klassenarbeit kann kommen.", tone: "good" };
+    }
+    const r = schulErgebnis(g, p, arg, "haus", 3);
+    const note = noteFor(r.correct, r.total, true);
+    recordGrade(p, r.fach, note, "haus");
+    fx(p, { bildung: r.correct >= 2 ? 2 : 1, stress: 1 }, out, g);
+    return { title: "Hausaufgaben erledigt", msg: `${FACH[r.fach]?.name || "Hausaufgaben"}: ${r.correct} von ${r.total} richtig. ${r.correct === r.total ? "Die Lehrkraft wird zufrieden sein." : "Morgen wird verglichen – aus Fehlern lernt man."}`, tone: r.correct >= 2 ? "good" : "neutral" };
+  },
+});
+lifeDef("schul_lernen", {
+  label: (g, p) => (inSchool(p) || inOberstufe(p) ? `Für die Arbeit lernen (${FACH[arbeitFach(g.day, klasseOf(p), formOf(p))].short})` : "Für die Schule lernen"), minAge: 7, maxAge: 20, energie: 8,
+  desc: (g, p) => (inSchool(p) || inOberstufe(p) ? `Übungsblatt mit vier Aufgaben in ${FACH[arbeitFach(g.day, klasseOf(p), formOf(p))].name} – ohne Note, aber mit Lösungen. Wer gelernt hat, geht ruhiger in die nächste Klassenarbeit.` : "Am Schreibtisch üben."),
+  req2: (g, p) => (inSchool(p) || inOberstufe(p) ? true : "Nur während der Schulzeit"),
+  run2: (g, p, arg, out) => {
+    const S = ensureSchule(p);
+    const k = klasseOf(p);
+    const r = arg?.schule || simulateQuiz(p, arbeitFach(g.day, k, formOf(p)), k, 4, "haus");
+    S.gelernt = g.day;
+    fx(p, { bildung: r.correct >= 3 ? 2 : 1, stress: -1 }, out, g);
+    const f = FACH[r.fach]?.name || "Übung";
+    return { title: `Gelernt · ${f}`, msg: `Übungsblatt: ${r.correct} von ${r.total} richtig. ${r.correct === r.total ? "Du fühlst dich gut vorbereitet." : "Die Lösungen hast du dir genau angeschaut – beim nächsten Mal sitzt es."}`, tone: r.correct >= 3 ? "good" : "neutral" };
   },
 });
 lifeDef("klassenarbeit", {
-  label: (g, p) => (p.alter === 9 ? "Abschlussarbeit der Grundschule" : "Klassenarbeit schreiben"), minAge: 6, maxAge: 20, energie: 14, weekday: true,
-  desc: (g, p) => `Erfolgschance ${Math.round(examChance(p) * 100)} % (Bildung und Hausaufgaben helfen)`,
-  run2: (g, p, _, out) => {
-    if (Math.random() > examChance(p)) {
-      fx(p, { stress: 6, psyche: -3 }, out, g);
-      return { msg: "Nicht bestanden – eine Fünf. Mehr lernen und morgen nachschreiben.", tone: "bad", fail: true };
+  label: (g, p) => (klasseOf(p) === 4 && inSchool(p) ? "Abschlussarbeit der Grundschule" : "Klassenarbeit schreiben"), minAge: 6, maxAge: 20, energie: 14, weekday: true,
+  desc: (g, p) => (schulKind(p) ? `${FACH[arbeitFach(g.day, klasseOf(p), formOf(p))].name}, ${klasseOf(p) <= 2 ? 5 : 6} Aufgaben, Note 1–6. Hausaufgaben und Unterricht helfen.` : `Erfolgschance ${Math.round(examChance(p) * 100)} % (Bildung und Hausaufgaben helfen)`),
+  run2: (g, p, arg, out) => {
+    if (!schulKind(p)) {
+      if (Math.random() > examChance(p)) {
+        fx(p, { stress: 6, psyche: -3 }, out, g);
+        return { msg: "Nicht bestanden – eine Fünf. Mehr lernen und morgen nachschreiben.", tone: "bad", fail: true };
+      }
+      fx(p, { bildung: 3, psyche: 3 }, out, g);
+      return { msg: `Bestanden mit Note ${pick(["1", "2", "2", "3", "3"])}!`, tone: "good", sfx: "levelup" };
     }
-    const note = pick(["1", "2", "2", "3", "3"]);
-    fx(p, { bildung: 3, psyche: 3 }, out, g);
-    if (p.alter >= 9 && eduN(p.edu?.level) < 1) p.edu = { ...(p.edu || {}), level: "grundschule" };
-    return { msg: `Bestanden mit Note ${note}!`, tone: "good", sfx: "levelup" };
+    const k = klasseOf(p);
+    const r = schulErgebnis(g, p, arg, "arbeit", k <= 2 ? 5 : 6);
+    const note = noteFor(r.correct, r.total);
+    const S = recordGrade(p, r.fach, note, "arbeit");
+    S.arbeiten = (S.arbeiten || 0) + 1;
+    // Wer vorher gelernt hat, geht ruhiger in die Arbeit
+    const gelernt = S.gelernt != null && g.day - S.gelernt <= 2;
+    if (gelernt) S.gelernt = null;
+    fx(p, note <= 2 ? { bildung: 4, psyche: 4 } : note <= 4 ? { bildung: 2, psyche: 1, stress: gelernt ? 0 : 2 } : { bildung: 1, psyche: -4, stress: gelernt ? 2 : 5 }, out, g);
+    let tip = note <= 2 ? `Super – das gibt Lob von der Lehrkraft.${gelernt ? " Das Lernen hat sich gelohnt!" : ""}` : note <= 4 ? "Bestanden. Mit Hausaufgaben und Lernen wird es besser." : "Das war nichts. Mehr üben, sonst ist die Versetzung in Gefahr.";
+    // „Blauer Brief“: Die Schule warnt die Eltern, wenn die Versetzung gefährdet ist (einmal pro Schuljahr)
+    if (inSchool(p) && note >= 5 && !S.blauerBrief && versetzungGefaehrdet(p)) {
+      S.blauerBrief = true;
+      const liste = gefaehrdeteFaecher(p).map(([f, n]) => `${FACH[f]?.name || f}: ${n === 6 ? "ungenügend" : "mangelhaft"}`).join("\n");
+      addMail(g, { from: schuleVon(p), subject: "Mitteilung: Versetzung gefährdet", important: true, kind: "blauerbrief", body: `Liebe Erziehungsberechtigte,\n\nwir müssen Ihnen mitteilen, dass die Versetzung von ${p.vorname} in die nächste Klasse gefährdet ist. Derzeitiger Leistungsstand:\n\n${liste}\n\nMit regelmäßigen Hausaufgaben, Mitarbeit im Unterricht und gezieltem Lernen vor den Klassenarbeiten ist eine Verbesserung bis zum Zeugnis noch möglich. Gern stehen wir für ein Gespräch zur Verfügung.\n\nMit freundlichen Grüßen\nKlassenleitung, ${klassenName(klasseOf(p))}` });
+      log(g, "leben", "Blauer Brief von der Schule: Die Versetzung ist gefährdet.", "bad");
+      fx(p, { stress: 4, psyche: -2 }, out, g);
+      tip += " Die Schule hat einen blauen Brief nach Hause geschickt!";
+    }
+    return { title: `Klassenarbeit · ${FACH[r.fach]?.name || ""}`, msg: `${r.correct} von ${r.total} Punkten – Note ${note} (${NOTE_WORT[note]}). ${tip}`, tone: noteTone(note), sfx: note <= 2 ? "levelup" : note >= 5 ? "fail" : "tap" };
   },
 });
 function examChance(p) {
@@ -1707,19 +1766,30 @@ function examChance(p) {
   return clamp(0.45 + (p.bildung || 0) / 160 + hw * 0.08, 0.35, 0.95);
 }
 lifeDef("abschlusspruefung", {
-  label: (g, p) => (p.alter <= 16 ? "Prüfung zur Mittleren Reife" : "Abiturprüfung / Ausbildungsstart"), minAge: 15, maxAge: 25, energie: 20, weekday: true,
-  desc: (g, p) => `Erfolgschance ${Math.round(examChance(p) * 100)} %`,
-  req2: (g, p) => (p.alter <= 16 && eduN(p.edu?.level) >= 3 ? "Mittlere Reife schon bestanden" : eduN(p.edu?.level) >= 4 ? "Abitur oder Ausbildung schon erreicht" : true),
-  run2: (g, p, _, out) => {
-    if (Math.random() > examChance(p)) {
-      fx(p, { stress: 8 }, out, g);
-      return { msg: "Durchgefallen. Nicht aufgeben – nächste Woche gibt es einen Nachtermin.", tone: "bad", fail: true };
-    }
+  label: (g, p) => (eduN(p.edu?.level) < 3 ? "Prüfung zur Mittleren Reife" : "Abiturprüfung"), minAge: 15, maxAge: 25, energie: 20, weekday: true,
+  desc: () => "Mathematik, Deutsch, Englisch – 9 Aufgaben. Bestanden ab Note 4.",
+  req2: (g, p) => {
+    const n = eduN(p.edu?.level);
+    if (n >= 4) return "Abitur oder Ausbildung schon erreicht";
+    if (n === 3 && klasseOf(p) <= 10) return "Mittlere Reife schon bestanden";
+    if (n < 3 && klasseOf(p) < 10) return `Erst in Klasse 10 (du bist in ${klassenName(klasseOf(p))})`;
+    if (n === 3 && klasseOf(p) < 12 && p.alter < 18) return "Das Abitur gibt es erst am Ende der Oberstufe (Jahrgang 12/13)";
+    return true;
+  },
+  run2: (g, p, arg, out) => {
     p.edu ||= { level: "keine", fach: null };
-    const lvl = p.alter <= 16 ? "realschule" : "abitur";
+    const abi = eduN(p.edu.level) >= 3;
+    const r = arg?.schule || simulateQuiz(p, "mathe", klasseOf(p), 9, "pruefung");
+    const note = noteFor(r.correct, r.total);
+    for (const [f, [c, t]] of Object.entries(r.byFach || {})) if (t) recordGrade(p, f, noteFor(c, t), "arbeit");
+    if (note >= 5) {
+      fx(p, { stress: 8, psyche: -4 }, out, g);
+      return { title: "Prüfung nicht bestanden", msg: `${r.correct} von ${r.total} Punkten – Note ${note}. Nicht aufgeben: An einem anderen Tag gibt es einen Nachtermin.`, tone: "bad", fail: true, sfx: "fail" };
+    }
+    const lvl = abi ? "abitur" : "realschule";
     if (eduN(p.edu.level) < eduN(lvl)) p.edu.level = lvl;
     fx(p, { bildung: 6, psyche: 5, ansehen: 2 }, out, g);
-    return { msg: `Bestanden! Neuer Abschluss: ${EDU[p.edu.level].name}.`, tone: "good", sfx: "levelup" };
+    return { title: "Prüfung bestanden!", msg: `${r.correct} von ${r.total} Punkten – Note ${note} (${NOTE_WORT[note]}). Neuer Abschluss: ${EDU[p.edu.level].name}.`, tone: "good", sfx: "levelup" };
   },
 });
 lifeDef("schuelerpraktikum", {

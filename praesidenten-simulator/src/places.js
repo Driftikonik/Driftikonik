@@ -34,6 +34,7 @@ export const ONSITE = {
   studium_tag: ["vhs"],
   kurs_besuchen: ["vhs"],
   hausaufgaben: ["home"],
+  schul_lernen: ["home"],
   // Behörde, Arbeit vor Ort
   jc_termin: ["jobcenter"],
   // Behördengänge: Unterlagen, Weiterbewilligung, Widerspruch persönlich am Schalter

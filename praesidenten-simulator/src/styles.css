@@ -1104,7 +1104,8 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 .shop-cart { position: sticky; bottom: 0; display: flex; align-items: center; gap: 10px; margin-top: 10px; padding: 10px 0 2px; background: var(--c-s1); border-top: 1px solid var(--c-line); }
 .shop-18 { margin-left: 6px; font-size: 10px; font-weight: 800; padding: 1px 5px; border-radius: 6px; background: #7a1f1f; color: #ffd6d6; }
 @media (orientation: landscape) and (max-height: 560px) {
-  .world-game.world-touch .w-help { top: calc(132px + env(safe-area-inset-top, 0px)); left: 50%; right: auto; transform: translateX(-50%); width: min(460px, calc(100% - 520px)); min-width: 260px; font-size: 11.5px; }
+  /* Hinweis unter Missionskarte und „+1 Jahr“-Knopf (auch ohne Touch, z. B. kleines Fenster) */
+  .world-game .w-help, .world-game.world-touch .w-help { top: calc(132px + env(safe-area-inset-top, 0px)); left: 50%; right: auto; transform: translateX(-50%); width: min(460px, calc(100% - 520px)); min-width: 260px; font-size: 11.5px; }
 }
 
 /* ---------------- Fahrschule ---------------- */
@@ -1292,3 +1293,159 @@ body:has(.w-panel) .hud-credit { opacity: 0; pointer-events: none; }
 .w-shift-x { position: absolute; right: 10px; bottom: 8px; height: 28px; padding: 0 10px; border-radius: 9px; font-size: 12px; font-weight: 700; color: var(--c-fg); border: 1px solid var(--c-line); background: var(--c-s2); }
 .world-game.world-touch .w-shift { left: calc(max(10px, env(safe-area-inset-left, 0px)) + 148px); right: calc(max(12px, env(safe-area-inset-right, 0px)) + 196px); width: auto; transform: none; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); }
 @media (orientation: landscape) and (max-height: 560px) { .w-shift { padding: 8px 10px; } .w-shift-task { font-size: 13.5px; margin: 4px 0 6px; } }
+
+/* Schule: Aufgabenblatt (Heft, Tafel, Klassenarbeit, Hausaufgaben, Kita) */
+.quiz-back { z-index: 95; }
+.quiz { --ink: #1d2a44; --paper: #fbf8ef; --rule: rgba(70, 110, 190, 0.17); --key: #ffffff; --key-line: rgba(29, 42, 68, 0.18); position: relative; display: flex; flex-direction: column; width: min(800px, 100%); max-height: calc(100dvh - 24px); overflow: auto; border-radius: 16px; background: var(--paper); color: var(--ink); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6); animation: quiz-in 0.22s ease-out; }
+@keyframes quiz-in { from { transform: translateY(14px) scale(0.98); opacity: 0; } }
+.quiz-head { display: flex; align-items: center; gap: 10px; padding: 12px 16px 9px; border-bottom: 2px solid rgba(200, 60, 60, 0.32); }
+.quiz-ic { flex: none; width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; background: color-mix(in srgb, var(--ink) 9%, transparent); }
+.quiz-title { font-family: var(--f-display); font-size: 19px; line-height: 1.1; }
+.quiz-sub { font-size: 12px; opacity: 0.68; }
+.quiz-count { flex: none; padding: 4px 10px; border-radius: 999px; background: color-mix(in srgb, var(--ink) 9%, transparent); font-weight: 800; font-size: 14px; }
+.quiz-abgabe { flex: none; padding: 4px 8px; border-radius: 8px; font-size: 12px; font-weight: 700; color: inherit; opacity: 0.6; text-decoration: underline; text-underline-offset: 2px; }
+.quiz-dots { display: flex; gap: 5px; padding: 9px 16px 0; }
+.quiz-dots span { flex: 1; height: 5px; border-radius: 3px; background: color-mix(in srgb, var(--ink) 13%, transparent); transition: background 0.2s; }
+.quiz-dots .cur { background: #e7a83a; }
+.quiz-dots .ok { background: #2f9e62; }
+.quiz-dots .bad { background: #d24b4b; }
+.quiz-body { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 16px; align-items: start; padding: 12px 16px 16px; background-image: repeating-linear-gradient(180deg, transparent 0 27px, var(--rule) 27px 28px); }
+.quiz-left { display: grid; gap: 10px; min-width: 0; padding-left: 14px; border-left: 2px solid rgba(210, 75, 75, 0.42); }
+.quiz-nr { font-size: 11px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.6; }
+.quiz-q { font-size: 20px; line-height: 1.35; font-weight: 650; overflow-wrap: anywhere; }
+.quiz-input { display: flex; align-items: center; gap: 8px; min-height: 54px; padding: 6px 14px; border-radius: 12px; border: 2px dashed color-mix(in srgb, var(--ink) 35%, transparent); background: color-mix(in srgb, var(--key) 60%, transparent); font-family: var(--f-display); font-size: 30px; font-variant-numeric: tabular-nums; }
+.quiz-input small { font-family: var(--f-body, system-ui); font-size: 15px; opacity: 0.6; }
+.quiz-input.ok { border: 2px solid #2f9e62; color: #1f7a48; }
+.quiz-input.bad { border: 2px solid #d24b4b; color: #b83232; text-decoration: line-through; text-decoration-thickness: 2px; }
+.quiz-ph { opacity: 0.3; }
+.quiz-fb { display: flex; align-items: flex-start; gap: 8px; padding: 9px 12px; border-radius: 10px; font-size: 14px; line-height: 1.4; animation: quiz-in 0.18s ease-out; }
+.quiz-fb svg { flex: none; margin-top: 2px; }
+.quiz-fb.ok { background: rgba(47, 158, 98, 0.15); color: #1f7a48; }
+.quiz-fb.bad { background: rgba(210, 75, 75, 0.13); color: #a52a2a; }
+.quiz-right { display: grid; gap: 10px; min-width: 0; }
+.quiz-pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
+.quiz-key { display: grid; place-items: center; height: 50px; border-radius: 12px; background: var(--key); border: 1px solid var(--key-line); box-shadow: 0 2px 0 var(--key-line); color: var(--ink); font-size: 21px; font-weight: 750; touch-action: manipulation; transition: transform 0.06s; }
+.quiz-key:active { transform: translateY(2px); box-shadow: none; }
+.quiz-del { color: #b83232; }
+.quiz-ok { grid-column: span 2; border-color: transparent; background: #2f6fde; color: #fff; font-size: 18px; }
+.quiz-ok:disabled { opacity: 0.45; }
+.quiz-opts { display: grid; gap: 8px; }
+.quiz-opt { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 10px 12px; border-radius: 12px; background: var(--key); border: 1px solid var(--key-line); color: var(--ink); text-align: left; font-size: 15px; font-weight: 600; line-height: 1.3; touch-action: manipulation; }
+.quiz-opt:not(:disabled):active { transform: translateY(1px); }
+.quiz-opt.ok { border-color: #2f9e62; background: #e1f4e8; color: #1f5f3a; }
+.quiz-opt.bad { border-color: #d24b4b; background: #fbe3e3; color: #8a2424; }
+.quiz-opt:disabled:not(.ok):not(.bad) { opacity: 0.55; }
+.quiz-k { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 7px; background: color-mix(in srgb, var(--ink) 9%, transparent); font-size: 12px; font-weight: 800; }
+.quiz-nextbtn { width: 100%; justify-content: center; }
+.quiz-done { display: grid; gap: 14px; padding: 16px; }
+.quiz-result { display: flex; align-items: center; gap: 18px; }
+.quiz-stamp { flex: none; display: grid; place-items: center; align-content: center; width: 88px; height: 88px; border-radius: 50%; border: 3px solid currentColor; transform: rotate(-8deg); color: #b83232; animation: quiz-stamp 0.35s cubic-bezier(0.2, 1.6, 0.4, 1); }
+@keyframes quiz-stamp { from { transform: rotate(-8deg) scale(1.8); opacity: 0; } }
+.quiz-stamp b { font-family: var(--f-display); font-size: 38px; line-height: 0.9; }
+.quiz-stamp span { font-size: 10px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; text-align: center; padding: 0 6px; }
+.quiz-stamp.n1, .quiz-stamp.n2 { color: #1f7a48; }
+.quiz-stamp.n3, .quiz-stamp.n4 { color: #b0701a; }
+.quiz-sum { font-family: var(--f-display); font-size: 24px; }
+.quiz-korr { display: grid; gap: 6px; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.quiz-korr-row { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; }
+.quiz-korr-row span { min-width: 0; opacity: 0.75; }
+.quiz-korr-row b { flex: none; max-width: 55%; text-align: right; color: #b83232; }
+/* Klassenarbeit und Prüfung: Karopapier */
+.quiz-arbeit .quiz-body, .quiz-pruefung .quiz-body { background-image: linear-gradient(var(--rule) 1px, transparent 1px), linear-gradient(90deg, var(--rule) 1px, transparent 1px); background-size: 18px 18px; }
+.quiz-pruefung .quiz-head { border-bottom-color: rgba(29, 42, 68, 0.45); }
+/* Tafel: grüne Schiefertafel im Holzrahmen, Kreideschrift */
+.quiz-tafel { --ink: #f1efe4; --paper: #26483c; --rule: transparent; --key: rgba(255, 255, 255, 0.08); --key-line: rgba(255, 255, 255, 0.22); border: 8px solid #7a5434; background-image: radial-gradient(120% 90% at 30% 20%, rgba(255, 255, 255, 0.07), transparent 60%); }
+.quiz-tafel .quiz-head { border-bottom-color: rgba(255, 255, 255, 0.18); }
+.quiz-tafel .quiz-left { border-left-color: rgba(255, 255, 255, 0.2); }
+.quiz-tafel .quiz-q, .quiz-tafel .quiz-input { font-family: "Comic Sans MS", "Chalkboard SE", "Segoe Print", var(--f-display); letter-spacing: 0.01em; }
+.quiz-tafel .quiz-input.ok { color: #9ff0be; border-color: #7ad49d; }
+.quiz-tafel .quiz-input.bad { color: #ffb3b3; border-color: #ff8a8a; }
+.quiz-tafel .quiz-fb.ok { background: rgba(122, 212, 157, 0.16); color: #b9f5cf; }
+.quiz-tafel .quiz-fb.bad { background: rgba(255, 138, 138, 0.15); color: #ffc9c9; }
+.quiz-tafel .quiz-opt.ok { background: rgba(122, 212, 157, 0.2); color: #d8ffe6; }
+.quiz-tafel .quiz-opt.bad { background: rgba(255, 138, 138, 0.2); color: #ffe0e0; }
+.quiz-tafel .quiz-del { color: #ffb3b3; }
+.quiz-tafel .quiz-stamp.n1, .quiz-tafel .quiz-stamp.n2 { color: #9ff0be; }
+.quiz-tafel .quiz-korr-row b { color: #ffc9c9; }
+/* Kita: bunt und groß */
+.quiz-kita { --paper: #fff7e6; --rule: transparent; }
+.quiz-kita .quiz-q { font-size: 24px; line-height: 1.5; }
+.quiz-kita .quiz-key { height: 56px; font-size: 24px; background: #fff3c4; }
+/* Querformat am Handy: kompakter, damit alles ohne Scrollen passt */
+@media (max-height: 500px) {
+  .quiz-head { padding: 8px 14px 6px; }
+  .quiz-dots { padding-top: 6px; }
+  .quiz-body { gap: 12px; padding: 8px 14px 10px; }
+  .quiz-q { font-size: 17px; }
+  .quiz-input { min-height: 44px; font-size: 26px; }
+  .quiz-pad { gap: 5px; }
+  .quiz-key { height: 40px; font-size: 18px; border-radius: 10px; }
+  .quiz-opt { min-height: 40px; padding: 7px 10px; font-size: 14px; }
+  .quiz-done { gap: 10px; padding: 10px 14px; }
+  .quiz-stamp { width: 72px; height: 72px; }
+  .quiz-stamp b { font-size: 30px; }
+  .quiz-kita .quiz-key { height: 44px; }
+}
+@media (max-width: 560px) { .quiz-body { grid-template-columns: minmax(0, 1fr); } }
+@media (prefers-reduced-motion: reduce) { .quiz, .quiz-fb, .quiz-stamp { animation: none; } }
+
+/* Zeugnis */
+.zeugnis { display: grid; gap: 12px; width: min(660px, 100%); max-height: calc(100dvh - 24px); overflow: auto; animation: quiz-in 0.25s ease-out; }
+.zeugnis-paper { display: grid; gap: 8px; padding: 18px 24px 16px; border-radius: 6px; background: #fbf9f1; color: #1d2433; border: 1px solid #d8d0b8; box-shadow: inset 0 0 0 5px #fbf9f1, inset 0 0 0 6px #c9bd98, 0 24px 60px rgba(0, 0, 0, 0.55); font-family: Georgia, "Times New Roman", serif; }
+.zeugnis-school { text-align: center; font-size: 11px; letter-spacing: 0.18em; text-transform: uppercase; opacity: 0.7; }
+.zeugnis-h { text-align: center; font-size: 28px; line-height: 1.1; font-weight: 700; }
+.zeugnis-name { text-align: center; font-size: 13.5px; opacity: 0.8; }
+.zeugnis-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 22px; margin-top: 4px; }
+.zeugnis-row { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; border-bottom: 1px dotted rgba(29, 36, 51, 0.35); font-size: 14px; }
+.zeugnis-row b { font-style: italic; font-weight: 600; color: #1f3d8f; }
+.zeugnis-row.n5 b, .zeugnis-row.n6 b { color: #b3261e; }
+.zeugnis-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 14px; margin-top: 4px; font-size: 13px; }
+.zeugnis-vermerk { padding: 8px 12px; border-radius: 4px; border: 2px solid currentColor; font-weight: 700; text-align: center; font-size: 14.5px; }
+.zeugnis-vermerk.ok { color: #1f6b3e; }
+.zeugnis-vermerk.bad { color: #b3261e; }
+.zeugnis-lob { font-size: 13px; font-style: italic; text-align: center; opacity: 0.85; }
+@media (max-height: 500px) {
+  .zeugnis-paper { gap: 5px; padding: 12px 18px 10px; }
+  .zeugnis-h { font-size: 22px; }
+  .zeugnis-grid { grid-template-columns: 1fr 1fr 1fr; gap: 2px 16px; }
+  .zeugnis-row { padding: 2px 0; font-size: 12.5px; }
+  .zeugnis-vermerk { padding: 5px 10px; font-size: 13.5px; }
+}
+@media (max-width: 520px) { .zeugnis-grid { grid-template-columns: 1fr; } }
+/* Wahl der weiterführenden Schule nach Klasse 4 */
+.zeugnis-wahl { display: grid; gap: 8px; padding: 12px; border-radius: 16px; background: rgba(16, 22, 34, 0.92); border: 1px solid rgba(255, 255, 255, 0.12); color: #eef2fa; }
+.zeugnis-wahl-h { font-size: 13px; line-height: 1.35; }
+.zeugnis-wahl-h b { display: block; color: #ffd76a; font-size: 12.5px; }
+.zeugnis-wahl-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.zeugnis-form { display: grid; gap: 3px; align-content: start; text-align: left; padding: 9px 10px; border-radius: 12px; background: rgba(255, 255, 255, 0.06); border: 1.5px solid rgba(255, 255, 255, 0.14); color: inherit; transition: border-color 0.15s, background 0.15s; }
+.zeugnis-form b { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 14px; }
+.zeugnis-form b i { font-style: normal; font-size: 10px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; padding: 1px 6px; border-radius: 999px; background: #ffd76a; color: #2a2100; }
+.zeugnis-form span { font-size: 11.5px; line-height: 1.3; opacity: 0.78; }
+.zeugnis-form.on { border-color: #5c9be0; background: rgba(92, 155, 224, 0.2); box-shadow: 0 0 0 3px rgba(92, 155, 224, 0.25); }
+@media (max-width: 560px) { .zeugnis-wahl-list { grid-template-columns: 1fr; } }
+/* Querformat: Zeugnis links, Wahl rechts daneben */
+@media (max-height: 500px) and (min-width: 700px) {
+  .zeugnis.has-wahl { width: min(900px, 100%); grid-template-columns: minmax(0, 1fr) 250px; align-items: start; }
+  .zeugnis.has-wahl .zeugnis-paper { grid-row: span 2; }
+  .zeugnis.has-wahl .zeugnis-grid { grid-template-columns: 1fr 1fr; }
+  .zeugnis.has-wahl .zeugnis-wahl-list { grid-template-columns: 1fr; }
+  .zeugnis.has-wahl .zeugnis-form { padding: 6px 9px; }
+  .zeugnis.has-wahl .zeugnis-form span { font-size: 10.5px; }
+}
+
+/* Zeugnisheft im Handy */
+.schul-plan { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; margin-bottom: 10px; }
+.schul-tag { display: grid; gap: 1px; padding: 6px 4px; border-radius: 10px; background: var(--c-s2); border: 1px solid var(--c-line); text-align: center; min-width: 0; }
+.schul-tag span { font-size: 10.5px; color: var(--c-mute); font-weight: 700; }
+.schul-tag b { font-size: 12.5px; }
+.schul-warn { margin-top: 8px; padding: 7px 10px; border-radius: 10px; font-size: 12px; font-weight: 600; color: #ffb4a8; background: rgba(179, 38, 30, 0.16); border: 1px solid rgba(255, 120, 100, 0.35); }
+.schul-tag.on { border-color: var(--c-acc); background: color-mix(in srgb, var(--c-acc) 14%, var(--c-s2)); }
+.schul-noten { display: grid; gap: 4px; }
+.schul-fach { display: grid; grid-template-columns: minmax(0, 1fr) auto 52px; align-items: center; gap: 8px; padding: 5px 2px; border-bottom: 1px solid var(--c-line); font-size: 13px; }
+.schul-fach b { text-align: right; }
+.schul-marks { display: flex; gap: 3px; }
+.schul-marks i { font-style: normal; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 6px; font-size: 11.5px; font-weight: 800; background: var(--c-s2); border: 1px solid var(--c-line); }
+.schul-marks i.arbeit { border-width: 2px; }
+.schul-marks i.n1, .schul-marks i.n2 { color: var(--c-good); }
+.schul-marks i.n5, .schul-marks i.n6 { color: var(--c-bad); }
+.schul-zchip { cursor: pointer; color: var(--c-fg); }

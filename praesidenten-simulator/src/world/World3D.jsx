@@ -17,6 +17,7 @@ import { lookFor } from "./characters.js";
 import * as L from "./layout.js";
 import { shopCart } from "../game/cart.js";
 import { shiftStore, useShift } from "../game/shift.js";
+import { quizStore } from "../game/quiz.js";
 import { worldStatus, worldClock, worldBus } from "../game/status.js";
 import { isOpen } from "../time.js";
 import { cityEffects, effectsKey } from "../effects.js";
@@ -725,8 +726,15 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
             }
             if (e.done) {
               sfx?.("success");
-              shiftStore.finish(true);
-            } else shiftStore.update({ i: e.i, n: e.n, label: e.label, prog: e.prog, working: e.working, near: e.near, carrying: e.carrying });
+              shiftStore.finish(true, e.quiz ? { quiz: e.quiz } : undefined);
+              return;
+            }
+            // Schule: Aufgabenblatt öffnen (Heft, Tafel, Klassenarbeit); die Welt pausiert so lange
+            if (e.quiz) {
+              quizStore.open(e.quiz).then((res) => worldRef.current?.shiftQuizDone(res));
+              return;
+            }
+            shiftStore.update({ i: e.i, n: e.n, label: e.label, prog: e.prog, working: e.working, near: e.near, carrying: e.carrying });
           });
           if (!ok) shiftStore.finish(false);
         };

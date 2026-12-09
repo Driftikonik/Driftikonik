@@ -188,7 +188,7 @@ for (let i = 0; i < 25; i++) {
     if (await jobcenterVisit("bg_nachreichen")) await dismiss();
   }
 }
-if (s.player.bg.status !== "bewilligt") errors.push("Bürgergeld nach 25 Tagen nicht bewilligt: " + s.player.bg.status);
+if (s.player.bg.status !== "bewilligt") errors.push("Bürgergeld nach 25 Tagen nicht bewilligt: " + s.player.bg.status + (s.player.bg.reason ? ` (${s.player.bg.reason})` : "") + " · Verlauf: " + JSON.stringify((s.player.bg.history || []).slice(0, 4)) + " · Unterlage: " + (s.player.bg.routine || "–"));
 await nav("amt");
 await shot("06-amt-bewilligt");
 await nav("post");

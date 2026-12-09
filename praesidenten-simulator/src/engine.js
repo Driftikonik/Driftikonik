@@ -12,6 +12,7 @@ import { networkDaily, resolveFavor } from "./network.js";
 import { weatherDaily } from "./effects.js";
 import { dynastyDaily } from "./dynasty.js";
 import { MAX_AGE, genderOf, startEdu, eduN, ensureYear, EDU, FAECHER } from "./life.js";
+import { inSchool, ensureSchule, schuleVon } from "./school.js";
 import { jobSalary, jobLabel } from "./jobs.js";
 import { romanceDaily } from "./romance.js";
 import {
@@ -1771,6 +1772,21 @@ function checkMissed(g) {
       fx(p, { stress: 8 }, null, g);
     }
     b.termin = { ...b.termin, day: nextWeekday(g.day + 14), done: false };
+  }
+  // Schulpflicht: an Schultagen (Mo–Fr) in die Schule – sonst gibt es einen Fehltag
+  if (inSchool(p) && !isWeekend(g.day) && !g.today.life_schultag && !g.today.life_klassenarbeit && !g.today.life_abschlusspruefung) {
+    const S = ensureSchule(p);
+    if (blocked || (p.health ?? 100) < 30) S.entschuldigt = (S.entschuldigt || 0) + 1;
+    else {
+      S.fehltage = (S.fehltage || 0) + 1;
+      const schule = schuleVon(p);
+      const brief = { 3: ["Unentschuldigtes Fehlen", `Liebe Erziehungsberechtigte,\n\n${p.vorname} hat in diesem Schuljahr bereits an 3 Tagen unentschuldigt im Unterricht gefehlt. Bitte sorgen Sie dafür, dass ${p.vorname} regelmäßig zur Schule kommt. Bei Krankheit genügt eine Entschuldigung.\n\nMit freundlichen Grüßen\nKlassenleitung, ${schule}`], 6: ["Einladung zum Gespräch mit der Schulleitung", `Liebe Erziehungsberechtigte,\n\n${p.vorname} hat inzwischen an 6 Tagen unentschuldigt gefehlt. Wir laden Sie zu einem Gespräch mit der Schulleitung ein. Weitere Fehltage stehen im Zeugnis und gefährden die Versetzung.\n\nSchulleitung, ${schule}`], 10: ["Schulpflichtverletzung – Meldung an das Schulamt", `Liebe Erziehungsberechtigte,\n\nwegen 10 unentschuldigter Fehltage haben wir das Schulamt informiert. Es droht ein Bußgeldverfahren wegen Verletzung der Schulpflicht.\n\nSchulleitung, ${schule}`] }[S.fehltage];
+      if (brief) {
+        addMail(g, { from: schule, subject: brief[0], important: true, body: brief[1] });
+        log(g, "leben", `Schule geschwänzt – ${S.fehltage} unentschuldigte Fehltage. Die Schule hat geschrieben.`, "bad");
+        fx(p, { stress: 4, psyche: -3 }, null, g);
+      } else log(g, "leben", `Nicht in der Schule gewesen – Fehltag ${S.fehltage}.`, "bad");
+    }
   }
   if (p.rank === 1 && p.flags.schichten?.includes(weekday(g.day))) {
     p.flags.schichtSoll = (p.flags.schichtSoll || 0) + 1;

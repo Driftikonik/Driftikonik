@@ -35,7 +35,9 @@ import { showInstall } from "./game/install.js";
 import { worldStatus, worldClock, useWorldStatus } from "./game/status.js";
 import { onsite, isHere, placeText } from "./places.js";
 import { shopCart } from "./game/cart.js";
-import { shiftPlan, shiftStore } from "./game/shift.js";
+import { shiftPlan, shiftStore, homeworkSpec } from "./game/shift.js";
+import { quizStore, useQuiz } from "./game/quiz.js";
+import { SchoolQuiz, ZeugnisSheet } from "./game/SchoolQuiz.jsx";
 import { actionHours, clockOf, COLLAPSE, LATE } from "./time.js";
 const round1 = (v) => Math.round(v * 100) / 100;
 import { mainMission, dailyGoals, focusObjective, openGoal } from "./missions.js";
@@ -160,6 +162,8 @@ export default function App({ initial }) {
   const [live, setLive] = useState(false);
   const [ghost, setGhost] = useState(false);
   const [spectate, setSpectate] = useState(null);
+  const [zeugnis, setZeugnis] = useState(null);
+  const quizOpen = !!useQuiz();
   const startMini = useCallback(
     (opts) =>
       new Promise((resolve) => {
@@ -236,6 +240,13 @@ export default function App({ initial }) {
       }
       // Schicht vor Ort: Arbeit wird im Gebäude erledigt (Aufgaben an echten Plätzen);
       // erst danach gibt es Lohn – mit Leistungsprämie nach Tempo statt Minispiel
+      // Hausaufgaben: echte Aufgaben am Schreibtisch, das Ergebnis geht ins Notenheft
+      const hw = (id === "hausaufgaben" || id === "schul_lernen") && miniScore === undefined && !arg?.schule && gref.current && canDo(gref.current, id, arg) === true ? homeworkSpec(gref.current, id === "schul_lernen") : null;
+      if (hw && !quizStore.get()) {
+        setPhone((ph) => ({ ...ph, open: false }));
+        quizStore.open(hw).then((res) => res && actRef.current(id, { schule: res }));
+        return { pending: true };
+      }
       const plan = miniScore === undefined && gref.current && canDo(gref.current, id, arg) === true ? shiftPlan(gref.current, id, arg) : null;
       if (plan && worldStatus.get().mode && !shiftStore.get()) {
         setPhone((ph) => ({ ...ph, open: false }));
@@ -243,7 +254,8 @@ export default function App({ initial }) {
         shiftStore.start(plan).then((res) => {
           if (!res) return;
           shiftDone.current = plan.kind || "arbeit";
-          actRef.current(id, arg, res.score);
+          // Schule: Ergebnis der Aufgabenblätter (Heft, Tafel, Klassenarbeit) an die Aktion geben
+          actRef.current(id, res.quiz ? { ...(arg && typeof arg === "object" ? arg : {}), schule: res.quiz } : arg, res.score);
         });
         return { pending: true };
       }
@@ -552,7 +564,7 @@ export default function App({ initial }) {
       }
     }
   };
-  const ctx = { g, run, act, openFahrschule: () => setFahr(true), openTheory: (cls) => setTheory(cls), startDrive, onLesson, info, toast, sfx, settings, setSettings, openForm: () => ((g?.player.alter ?? 30) < 18 ? toast({ title: "Erst ab 18", msg: "Bürgergeld beantragen kann man erst als Volljährige/r. Bis dahin sorgen deine Eltern für dich.", tone: "neutral" }) : setFormOpen(true)), openLetter: setLetter, setTab, sub, setSub, openAdmin, saveNow, lastSave, nextDay, checkNight, openLaptop: () => setLaptopOpen(true), startMini, openReno: (focus) => setReno({ focus: focus || null }), openAutohaus: () => setAutohaus(true), openTalk: (who) => setTalk(who), openShop: (kind) => setShop(kind), guideTo, openPress: () => setPress(true), openRally: () => setRally(true), openDynasty: (item) => setDynasty(item), openLive: () => (adminSession.active() ? (setAdmin(false), setLive(true)) : setAdminLogin(true)) };
+  const ctx = { g, run, act, openFahrschule: () => setFahr(true), openTheory: (cls) => setTheory(cls), startDrive, onLesson, info, toast, sfx, settings, setSettings, openForm: () => ((g?.player.alter ?? 30) < 18 ? toast({ title: "Erst ab 18", msg: "Bürgergeld beantragen kann man erst als Volljährige/r. Bis dahin sorgen deine Eltern für dich.", tone: "neutral" }) : setFormOpen(true)), openLetter: setLetter, setTab, sub, setSub, openAdmin, saveNow, lastSave, nextDay, checkNight, openLaptop: () => setLaptopOpen(true), startMini, openReno: (focus) => setReno({ focus: focus || null }), openAutohaus: () => setAutohaus(true), openTalk: (who) => setTalk(who), openShop: (kind) => setShop(kind), guideTo, openPress: () => setPress(true), openRally: () => setRally(true), openDynasty: (item) => setDynasty(item), openZeugnis: (z) => setZeugnis({ z, name: `${gref.current.player.vorname} ${gref.current.player.nachname}` }), openLive: () => (adminSession.active() ? (setAdmin(false), setLive(true)) : setAdminLogin(true)) };
 
   // Missionen
   const mission = useMemo(() => (g ? mainMission(g) : null), [g]);
@@ -573,7 +585,13 @@ export default function App({ initial }) {
     });
     if (r?.error) return toast({ msg: r.error, tone: "bad" });
     playSfx("levelup");
-    toast({ title: `${r.alter}. Geburtstag!`, msg: `Neues Lebensjahr: ${r.stage.name}. Neue Aufgaben stehen oben in der Mitte.`, tone: "good", deltas: r.deltas, ms: 4200 });
+    const birthday = () =>
+      r.einschulung
+        ? toast({ title: "🎒 Einschulung!", msg: `${r.alter}. Geburtstag – und mit einer Schultüte voller Stifte und Süßigkeiten geht es in die ${r.einschulung}. Ab jetzt ist Montag bis Freitag Schule – wer schwänzt, bekommt Fehltage.`, tone: "good", deltas: r.deltas, ms: 6500 })
+        : toast({ title: `${r.alter}. Geburtstag!`, msg: `Neues Lebensjahr: ${r.stage.name}. Neue Aufgaben stehen oben in der Mitte.`, tone: "good", deltas: r.deltas, ms: 4200 });
+    // Schulkinder: erst das Zeugnis, danach die Geburtstags-Meldung
+    if (r.zeugnis) setZeugnis({ z: r.zeugnis, name: `${gref.current.player.vorname} ${gref.current.player.nachname}`, after: birthday, wahl: !!r.zeugnis.wahl });
+    else birthday();
     say(`Herzlichen Glückwunsch zum ${r.alter}. Geburtstag!`, "sprecher");
   };
   const dailies = useMemo(() => (g ? dailyGoals(g) : []), [g]);
@@ -730,7 +748,7 @@ export default function App({ initial }) {
   const choiceOpen = g.pending.some((x) => x.type === "choice" || x.type === "quiz");
   const phoneCovers = phone.open && compact;
   const frozen = !!g.server?.frozen?.p || g.server?.kicked?.p === g.day || !!g.server?.banned?.p;
-  const worldActive = !phoneCovers && !pause && !promo && !formOpen && !laptopOpen && !mini && !frozen;
+  const worldActive = !phoneCovers && !pause && !promo && !formOpen && !laptopOpen && !mini && !frozen && !quizOpen && !zeugnis;
 
   const phoneBadge = unread + dailies.filter((d) => d.tone === "bad").length;
   const closePhone = () => setPhone((ph) => ({ ...ph, open: false }));
@@ -852,6 +870,29 @@ export default function App({ initial }) {
       {pending && !admin && !loading && pending.type !== "dynasty" && <PendingModal item={pending} />}
       {pending && !admin && !loading && pending.type === "dynasty" && <DynastyModal item={pending} onClose={() => {}} />}
       {dynasty && !admin && <DynastyModal item={dynasty} onClose={() => setDynasty(null)} />}
+      {!admin && <SchoolQuiz />}
+      {zeugnis && !admin && (
+        <ZeugnisSheet
+          z={zeugnis.z}
+          name={zeugnis.name}
+          onChoose={
+            zeugnis.wahl
+              ? (form) =>
+                  run((d) => {
+                    const S = d.player.schule;
+                    if (!S) return;
+                    S.form = form;
+                    if (S.zeugnisse?.[0]?.wahl) S.zeugnisse[0].gewaehlt = form;
+                    log(d, "leben", `Nach der Grundschule geht es ${form === "gymnasium" ? "aufs Gymnasium" : form === "realschule" ? "auf die Realschule" : "auf die Gesamtschule"}.`, "good");
+                  })
+              : undefined
+          }
+          onClose={() => {
+            setZeugnis(null);
+            zeugnis.after?.();
+          }}
+        />
+      )}
       {mini && (
         <MiniGame
           key={mini.id}

@@ -7,6 +7,7 @@
 // =====================================================================
 import { useSyncExternalStore } from "react";
 import { currentJob } from "../jobs.js";
+import { klasseOf, klassenName, inSchool, inOberstufe, fachHeute, arbeitFach, themaFor, makeQuestions, formOf, FACH } from "../school.js";
 
 // Aufgaben je Arbeitsort. pt = Punkt im Raum (Kasse, Theke …) oder at = [x, z] im Raum.
 // carry: erst anpacken, dann zum Ziel (toPt / to) tragen. hold = Sekunden Arbeit.
@@ -125,6 +126,88 @@ function officePlan(g, id) {
     ],
   };
 }
+// ---------------- Schule: echte Aufgaben im Heft, an der Tafel und in der Klassenarbeit ----------------
+// quiz: an diesem Platz öffnet sich das Aufgabenblatt; die Aufgabe ist erledigt, sobald es abgegeben ist.
+const PULT = [2.6, -4.4];
+const TAFEL = [-0.8, -4.9];
+export const schoolAge = (p) => inSchool(p) || inOberstufe(p);
+function schoolPlan(g, id) {
+  const p = g.player;
+  const k = klasseOf(p);
+  const kn = klassenName(k);
+  const seat = SEAT(0, 0);
+  const sitAt = (label, hold, extra = {}) => ({ label, at: seat, hold, sit: true, ry: Math.PI, ...extra });
+  if (id === "kita_tag") {
+    const qs = makeQuestions("kita", 0, 3);
+    return {
+      id, place: "vhs", kind: "unterricht", title: "Kita-Tag in den „Kesselkindern“",
+      tasks: [
+        { label: "Im Morgenkreis Platz nehmen", at: SEAT(1, 1), hold: 1.2, sit: true, ry: Math.PI },
+        { label: "Lieder singen und Wetter besprechen", at: SEAT(1, 1), hold: 3, sit: true, ry: Math.PI },
+        { label: "Zählen im Morgenkreis", at: SEAT(1, 1), hold: 0.3, sit: true, ry: Math.PI, quiz: { title: "Zählen im Morgenkreis", sub: "Kita „Kesselkinder“", look: "kita", fach: "kita", klasse: 0, art: "kita", grade: false, questions: qs, doneText: "Die Erzieherin lobt dich: „Toll gezählt!“" } },
+        { label: "Basteln am Maltisch", at: [6.2, 3.8], hold: 3.5 },
+      ],
+    };
+  }
+  if (id === "schultag") {
+    const fach = fachHeute(g.day, k, formOf(p));
+    const F = FACH[fach];
+    const qs = makeQuestions(fach, k, 5);
+    const rechnen = fach === "mathe";
+    return {
+      id, place: "vhs", kind: "unterricht", title: `${F.name} · ${kn}`, schule: { fach, klasse: k },
+      tasks: [
+        sitAt("An deinen Platz setzen", 1.2),
+        sitAt(`Zuhören: ${themaFor(fach, k)}`, 4, { doneMsg: rechnen ? "„Schlagt bitte eure Hefte auf – vier Aufgaben, dann rechnet jemand an der Tafel.“" : "„Holt eure Hefte raus – vier Aufgaben, eine besprechen wir an der Tafel.“" }),
+        sitAt("Aufgaben im Heft lösen", 0.3, { quiz: { title: `Heft · ${F.name}`, sub: `${kn} · ${themaFor(fach, k)}`, look: "heft", fach, klasse: k, art: "muendlich", grade: false, questions: qs.slice(0, 4) } }),
+        { label: rechnen ? "An der Tafel eine Aufgabe vorrechnen" : "An der Tafel eine Frage beantworten", at: TAFEL, hold: 0.3, ry: Math.PI, quiz: { title: rechnen ? "Vorrechnen an der Tafel" : "An der Tafel", sub: `${F.name} · die ganze Klasse schaut zu`, look: "tafel", fach, klasse: k, art: "muendlich", grade: false, questions: qs.slice(4, 5) } },
+        { label: "Heft am Platz holen", at: seat, hold: 0.8, carry: "Heft bei der Lehrkraft abgeben", to: PULT },
+      ],
+    };
+  }
+  if (id === "klassenarbeit") {
+    const fach = arbeitFach(g.day, k, formOf(p));
+    const F = FACH[fach];
+    const n = k <= 2 ? 5 : 6;
+    const nr = 1 + ((p.schule?.arbeiten || 0) % 4);
+    return {
+      id, place: "vhs", kind: "unterricht", title: `${k === 4 ? "Abschlussarbeit" : `${nr}. Klassenarbeit`} · ${F.name}`, schule: { fach, klasse: k },
+      tasks: [
+        sitAt("Am Prüfungsplatz setzen – Handy aus, Stifte raus", 1.2, { doneMsg: "„Ihr habt 45 Minuten. Viel Erfolg!“" }),
+        sitAt(`Klassenarbeit in ${F.name} schreiben`, 0.3, { quiz: { title: `${k === 4 ? "Abschlussarbeit der Grundschule" : `${nr}. Klassenarbeit`} · ${F.name}`, sub: `${kn} · ${n} Aufgaben · ohne Hilfsmittel`, look: "arbeit", fach, klasse: k, art: "arbeit", questions: makeQuestions(fach, k, n) } }),
+        { label: "Arbeit vom Tisch nehmen", at: seat, hold: 0.8, carry: "Arbeit bei der Lehrkraft abgeben", to: PULT },
+      ],
+    };
+  }
+  if (id === "abschlusspruefung") {
+    const abi = k >= 11;
+    const kk = abi ? 13 : 10;
+    const qs = [...makeQuestions("mathe", kk, 4), ...makeQuestions("deutsch", kk, 3), ...makeQuestions("englisch", kk, 2)];
+    const name = abi ? "Abiturprüfung" : "Prüfung zur Mittleren Reife";
+    return {
+      id, place: "vhs", kind: "unterricht", title: name, schule: { fach: "mathe", klasse: k },
+      tasks: [
+        sitAt("Am Prüfungsplatz setzen – Ausweis auf den Tisch", 1.2, { doneMsg: "„Die Prüfung beginnt jetzt. Mathematik, Deutsch, Englisch.“" }),
+        sitAt(`${name} schreiben`, 0.3, { quiz: { title: name, sub: "Mathematik · Deutsch · Englisch · 9 Aufgaben", look: "pruefung", fach: "mathe", klasse: kk, art: "pruefung", mixed: true, questions: qs, doneText: "Bestanden ist, wer mindestens die Note 4 erreicht." } }),
+        { label: "Prüfungsbogen nehmen", at: seat, hold: 0.8, carry: "Prüfungsbogen bei der Aufsicht abgeben", to: PULT },
+      ],
+    };
+  }
+  return null;
+}
+// Hausaufgaben zu Hause: drei Aufgaben zum Fach von heute (ohne Laufweg);
+// lernen = Übungsblatt für die nächste Klassenarbeit (vier Aufgaben, ohne Note)
+export function homeworkSpec(g, lernen = false) {
+  const p = g?.player;
+  if (!p || !schoolAge(p)) return null;
+  const k = klasseOf(p);
+  if (lernen) {
+    const f = arbeitFach(g.day, k, formOf(p));
+    return { title: `Lernen · ${FACH[f].name}`, sub: `${klassenName(k)} · Übungsblatt für die nächste Klassenarbeit`, look: "haus", fach: f, klasse: k, art: "haus", grade: false, questions: makeQuestions(f, k, 4), doneText: "Gut geübt – in der nächsten Arbeit bist du ruhiger." };
+  }
+  const fach = fachHeute(g.day, k, formOf(p));
+  return { title: `Hausaufgaben · ${FACH[fach].name}`, sub: `${klassenName(k)} · am Schreibtisch zu Hause`, look: "haus", fach, klasse: k, art: "haus", questions: makeQuestions(fach, k, 3), doneText: "Morgen kontrolliert die Lehrkraft die Hausaufgaben." };
+}
 const LESSON_IDS = new Set(["kurs_besuchen", "schultag", "kita_tag", "ausbildung_tag", "studium_tag", "klassenarbeit", "abschlusspruefung"]);
 
 // Welche Aktion an welchem Ort als Schicht läuft (Beruf: Arbeitsort des Jobs)
@@ -148,6 +231,8 @@ function pickTasks(list, seed, n = 4) {
 export function shiftPlan(g, id, arg) {
   if (!g) return null;
   if (LESSON_IDS.has(id)) {
+    const sp = ["schultag", "klassenarbeit", "abschlusspruefung"].includes(id) && schoolAge(g.player) ? schoolPlan(g, id) : id === "kita_tag" ? schoolPlan(g, id) : null;
+    if (sp) return sp;
     const L = LESSON(id === "klassenarbeit" || id === "abschlusspruefung");
     return { id, place: "vhs", ...L, title: id === "kurs_besuchen" ? "Kurstermin an der VHS" : id === "kita_tag" ? "Kita-Tag" : L.title, tasks: L.tasks.map((t) => ({ ...t })) };
   }
@@ -185,7 +270,7 @@ export const shiftStore = {
     state = { ...state, ...patch };
     emit();
   },
-  finish(ok) {
+  finish(ok, extra) {
     if (!state) return;
     const s = state;
     state = null;
@@ -195,9 +280,9 @@ export const shiftStore = {
     if (!r) return;
     if (!ok) return r(null);
     // Tempo: pro Aufgabe ~9 s Laufweg + Arbeitszeit sind „Soll“; schneller = mehr Punkte
-    const par = (s.tasks.reduce((a, t) => a + (t.hold || 2) + (t.carry ? 7 : 0), 0) || 10) + s.n * 9;
+    const par = (s.tasks.reduce((a, t) => a + (t.hold || 2) + (t.carry ? 7 : 0) + (t.quiz ? t.quiz.questions.length * 12 : 0), 0) || 10) + s.n * 9;
     const sec = (Date.now() - s.t0) / 1000;
-    r({ score: Math.round(Math.max(45, Math.min(100, 100 - Math.max(0, sec - par) * 1.5))) });
+    r({ score: Math.round(Math.max(45, Math.min(100, 100 - Math.max(0, sec - par) * 1.5))), ...(extra || {}) });
   },
 };
 export const useShift = () => useSyncExternalStore(shiftStore.sub, shiftStore.get, shiftStore.get);

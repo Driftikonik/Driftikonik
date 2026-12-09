@@ -3,6 +3,7 @@
 //  Handy: Vollbild. PC/Tablet: Seitenleiste, die Stadt bleibt sichtbar.
 //  Spieleentwickler: Niyatim
 // =====================================================================
+import { inSchool, inOberstufe } from "../school.js";
 import React from "react";
 import * as D from "../data.js";
 import { fmtEUR, fmtDay } from "../util.js";
@@ -46,6 +47,7 @@ function appList(g) {
     { id: "netzwerk", label: "Netzwerk", icon: "share", color: "#c08a3e", tab: "netzwerk", badge: g.pending.filter((x) => x.ev === "netz_gefallen").length },
     { id: "garage", label: "Garage", icon: "car", color: "#5d7f9e", tab: "garage" },
     { id: "fahrschule", label: "Fahrschule", icon: "steer", color: "#e7a33c", tab: "leben", sub: "fahrschule" },
+    ...(inSchool(p) || inOberstufe(p) ? [{ id: "schule", label: "Schule", icon: "grad", color: "#5c9be0", tab: "leben", sub: "bildung" }] : []),
     { id: "kleidung", label: "Kleidung", icon: "shirt", color: "#c8453a", tab: "kleidung" },
     { id: "haustier", label: "Haustier", icon: "paw", color: "#b98f6b", tab: "haustier" },
     { id: "imperium", label: "Imperium", icon: "building", color: "#2f5fa8", tab: "imperium" },

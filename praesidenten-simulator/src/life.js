@@ -5,6 +5,7 @@
 //  Spieleentwickler: Niyatim
 // =====================================================================
 import { clamp, rint, pick } from "./util.js";
+import { inSchool, klasseOf, klassenName, closeSchoolYear, inOberstufe, ensureSchule } from "./school.js";
 
 export const MAX_AGE = 150;
 
@@ -134,18 +135,20 @@ export function ageMissions(p) {
     L.push(M("kita", "In die Kita gehen", { need: 3, act: "kita_tag", target: "vhs" }));
     L.push(M("freunde", "Freundschaften schließen (jemanden ansprechen)", { act: "freunde", tab: null }));
     L.push(M("spielen", "Im Park spielen", { act: "spielen", target: "park" }));
-  } else if (a < 10) {
-    L.push(M("schule", "Zur Grundschule gehen", { need: 3, act: "schultag", target: "vhs" }));
+  } else if (inSchool(p)) {
+    // Schulpflicht: die Missionen richten sich nach der Klasse (wer sitzen bleibt, wiederholt sie)
+    const k = klasseOf(p);
+    L.push(M("schule", k <= 4 ? `Zur Grundschule gehen (${klassenName(k)})` : `Zur Schule gehen (${klassenName(k)})`, { need: 3, act: "schultag", target: "vhs" }));
     L.push(M("hausaufgaben", "Hausaufgaben machen", { need: 2, act: "hausaufgaben", target: "home", point: "laptop" }));
-    L.push(M("pruefung", a === 9 ? "Abschlussarbeit der Grundschule bestehen" : "Klassenarbeit bestehen", { act: "klassenarbeit", target: "vhs" }));
-  } else if (a < 16) {
-    L.push(M("schule", "Schulunterricht besuchen", { need: 3, act: "schultag", target: "vhs" }));
-    L.push(M("pruefung", "Prüfung bestehen", { act: "klassenarbeit", target: "vhs" }));
-    if (a >= 14) L.push(M("praktikum", "Schülerpraktikum machen", { act: "schuelerpraktikum", target: "rathaus" }));
-    else L.push(M("sport", "Sport treiben (Joggen im Park)", { act: "akt", target: "park" }));
+    if (k >= 10) L.push(M("pruefung", "Abschlussprüfung zur Mittleren Reife bestehen", { act: "abschlusspruefung", target: "vhs" }));
+    else L.push(M("pruefung", k === 4 ? "Abschlussarbeit der Grundschule schreiben" : "Klassenarbeit schreiben", { act: "klassenarbeit", target: "vhs" }));
+    if (a === 14 || a === 15) L.push(M("praktikum", "Schülerpraktikum machen", { act: "schuelerpraktikum", target: "rathaus" }));
+    else if (a >= 10 && a < 14) L.push(M("sport", "Sport treiben (Joggen im Park)", { act: "akt", target: "park" }));
     if (a === 15) L.push(M("fs_am", "Fahrschule: Theorie für den Roller-Führerschein (AM) üben", { act: "fahrschule", check: (g, p) => !!p.licenses?.AM, target: "autohaus", tab: "leben", sub: "fahrschule" }));
+    if (a >= 16) L.push(M("nebenjob", "Nebenjob: eine Schicht arbeiten", { act: "nebenjob", target: "getraenke" }));
   } else if (a < 18) {
-    L.push(M("schule", a === 16 ? "Mittlere Reife: Abschlussprüfung bestehen" : "Schule oder Ausbildung besuchen", { act: a === 16 ? "abschlusspruefung" : "schultag", need: a === 16 ? 1 : 3, target: "vhs" }));
+    const ober = inOberstufe(p);
+    L.push(M("schule", ober ? `Oberstufe besuchen (${klassenName(klasseOf(p))}) oder Ausbildung` : "Schule oder Ausbildung besuchen", { act: "schultag", need: 3, check: (g, p) => (p.life?.done?.schultag || 0) + (p.life?.done?.ausbildung_tag || 0) >= 3, target: "vhs" }));
     L.push(M("nebenjob", "Nebenjob: eine Schicht arbeiten", { act: "nebenjob", target: "getraenke" }));
     if (a === 17) L.push(M("fuehrerschein", "Fahrschule: für den Führerschein (B17 oder A1) lernen oder ihn machen", { need: 2, act: "fahrschule", check: (g, p) => !!(p.licenses?.B || p.licenses?.A1), target: "autohaus", tab: "leben", sub: "fahrschule" }));
   } else if (a < 26) {
@@ -203,12 +206,18 @@ export function ageUp(g) {
   const p = g.player;
   const st = lifeStatus(g);
   if (!st.canAge) return { error: st.max ? "Mit 150 Jahren ist das höchste Alter erreicht." : "Erst die Missionen dieses Lebensjahres erledigen." };
+  // Ende des Schuljahres: Zeugnis, Versetzung oder Wiederholung
+  const zeugnis = inSchool(p) || inOberstufe(p) ? closeSchoolYear(p) : null;
   p.alter += 1;
   const a = p.alter;
   const out = [];
+  // Änderungen für die Anzeige sammeln (gleiche Werte zusammenfassen; „health“ heißt dort „gesundheit“)
   const add = (k, v) => {
     p[k] = clamp((p[k] ?? 0) + v, 0, 100);
-    out.push([k, v]);
+    const key = k === "health" ? "gesundheit" : k;
+    const o = out.find((x) => x[0] === key);
+    if (o) o[1] += v;
+    else out.push([key, v]);
   };
   if (a <= 18) {
     add("bildung", 3);
@@ -222,15 +231,35 @@ export function ageUp(g) {
   if (p.partner) p.partner.alter += 1;
   // Bildungsabschlüsse durch das Älterwerden in der Schulzeit
   p.edu ||= { level: "keine", fach: null };
-  if (a === 10 && eduN(p.edu.level) < 1) p.edu.level = "grundschule";
-  if (a === 6) p.flags.schulkind = true;
+  if (zeugnis) {
+    if (zeugnis.abschluss && eduN(p.edu.level) < eduN(zeugnis.abschluss)) p.edu.level = zeugnis.abschluss;
+    // Gute Zeugnisse freuen die Familie (Oma legt für jede Eins und Zwei etwas dazu)
+    const gute = Object.values(zeugnis.noten).filter((n) => n <= 2).length;
+    const eins = Object.values(zeugnis.noten).filter((n) => n === 1).length;
+    if (zeugnis.versetzt) add("psyche", zeugnis.schnitt <= 2.5 ? 6 : 2);
+    else add("psyche", -8);
+    if (zeugnis.schnitt <= 2.5) add("bildung", 2);
+    const geld = eins * 5 + (gute - eins) * 2;
+    if (geld > 0 && zeugnis.versetzt) {
+      p.money = Math.round(((p.money || 0) + geld) * 100) / 100;
+      zeugnis.lob = `Oma ist stolz: ${geld} € für ${eins ? `${eins}× „sehr gut“` : ""}${eins && gute - eins ? " und " : ""}${gute - eins ? `${gute - eins}× „gut“` : ""}.`;
+      out.push(["geld", geld]);
+    } else if (!zeugnis.versetzt) zeugnis.lob = "Kopf hoch – nächstes Jahr mit mehr Hausaufgaben und Mitarbeit klappt es.";
+  } else if (a === 10 && eduN(p.edu.level) < 1) p.edu.level = "grundschule";
+  let einschulung = null;
+  if (a === 6) {
+    p.flags.schulkind = true;
+    ensureSchule(p).klasse = 1;
+    add("psyche", 4);
+    einschulung = `${klassenName(1)} der Grundschule am Kesselsee`;
+  }
   // Kindergeld/Taschengeld fällt mit 18 weg, ab 18 volljährig
   if (a === 18) {
     p.flags.volljaehrig = true;
     if (!p.docs) p.docs = {};
   }
   ensureYear(p);
-  return { alter: a, deltas: out, stage: stageOf(a) };
+  return { alter: a, deltas: out, stage: stageOf(a), zeugnis, einschulung };
 }
 
 // Höhe der 3D-Figur nach Alter (Kopf relativ größer bei Kindern)

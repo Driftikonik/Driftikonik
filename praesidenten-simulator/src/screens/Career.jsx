@@ -11,6 +11,7 @@ import { useGame, Card, Icon, ActionBtn, Chip, Bar, Avatar, Btn, Seg } from "../
 import { JOBS, JOB, JOB_CATS, jobTitle, jobBrutto, jobReq, jobSalary, jobLabel, currentJob, promoStatus, LEVEL_DAYS } from "../jobs.js";
 import { TALK_KINDS } from "../actions.js";
 import { EDU, FAECHER, eduN, stageOf } from "../life.js";
+import { inSchool, inOberstufe, klasseOf, klassenName, schuleVon, formOf, faecherFor, stundenplan, fachSchnitt, versetzungGefaehrdet, FACH, NOTE_WORT } from "../school.js";
 import * as L from "../world/layout.js";
 
 const relWord = (r) => (r >= 60 ? "Freund/in" : r >= 25 ? "gutes Verhältnis" : r <= -40 ? "Rivale/Rivalin" : r <= -10 ? "angespannt" : "neutral");
@@ -146,6 +147,72 @@ function JobRow({ j }) {
 }
 
 // Bildungsweg: Schule → Ausbildung oder Studium (Bachelor, Master, Promotion)
+// Zeugnisheft: Stundenplan, Noten je Fach, Fehltage, frühere Zeugnisse
+function SchoolBook() {
+  const { g, openZeugnis } = useGame();
+  const p = g.player;
+  const aktiv = inSchool(p) || inOberstufe(p);
+  const k = klasseOf(p);
+  const S = p.schule || { noten: {}, zeugnisse: [] };
+  const form = formOf(p);
+  const plan = aktiv ? stundenplan(g.day, k, form) : [];
+  const fmt = (x) => (Math.round(x * 10) / 10).toFixed(1).replace(".", ",");
+  return (
+    <div id="schul-heft">
+    <Card title="Zeugnisheft" icon="book" sub={aktiv ? `${schuleVon(p)} · ${klassenName(k)}` : "Schulzeit beendet"}>
+      {aktiv && (
+        <>
+          <div className="schul-plan" id="schul-plan">
+            {plan.map((x) => (
+              <div key={x.tag} className={`schul-tag ${x.day === g.day ? "on" : ""}`}>
+                <span>{x.tag}</span>
+                <b className="truncate">{FACH[x.fach].short}</b>
+              </div>
+            ))}
+          </div>
+          <div className="schul-noten" id="schul-noten">
+            {faecherFor(k, form).map((f) => {
+              const list = S.noten?.[f] || [];
+              const sch = fachSchnitt(list);
+              return (
+                <div key={f} className="schul-fach">
+                  <span className="truncate">{FACH[f].name}</span>
+                  <span className="schul-marks">
+                    {list.slice(-6).map((x, i) => (
+                      <i key={i} className={`n${x.n} ${x.art}`} title={x.art === "arbeit" ? "Klassenarbeit" : x.art === "haus" ? "Hausaufgabe" : "mündlich"}>
+                        {x.n}
+                      </i>
+                    ))}
+                  </span>
+                  <b className="num">{sch == null ? "–" : `Ø ${fmt(sch)}`}</b>
+                </div>
+              );
+            })}
+          </div>
+          {versetzungGefaehrdet(p) && (
+            <p className="schul-warn" id="schul-warn">
+              Versetzung gefährdet: Verbessere die Noten mit Unterricht, Hausaufgaben und Lernen vor der nächsten Arbeit.
+            </p>
+          )}
+          <p className="text-[11.5px] text-mute mt-2">
+            Fehltage: <b>{S.fehltage || 0}</b> unentschuldigt · {S.entschuldigt || 0} entschuldigt. Gewichtung: Klassenarbeit doppelt, Unterricht einfach, Hausaufgaben halb. Versetzt wird, wer keine 6 und höchstens eine 5 hat.
+          </p>
+        </>
+      )}
+      {S.zeugnisse?.length > 0 && (
+        <div className="flex flex-wrap gap-1.5 mt-2" id="schul-zeugnisse">
+          {S.zeugnisse.map((z, i) => (
+            <button key={i} className="chip schul-zchip" onClick={() => openZeugnis?.(z)}>
+              Zeugnis {z.klassenName} · Ø {fmt(z.schnitt)}
+            </button>
+          ))}
+        </div>
+      )}
+    </Card>
+    </div>
+  );
+}
+
 export function EduPanel() {
   const { g } = useGame();
   const p = g.player;
@@ -155,6 +222,7 @@ export function EduPanel() {
   const st = stageOf(p.alter ?? 30);
   return (
     <>
+      {(inSchool(p) || inOberstufe(p) || p.schule?.zeugnisse?.length > 0) && <SchoolBook />}
       <Card title="Bildungsweg" icon="grad" sub={`${st.name} · ${p.alter} Jahre`}>
         <div className="flex flex-wrap gap-1 mb-2" id="edu-level">
           <Chip toneName="good">{EDU[lvl].name}</Chip>
@@ -170,6 +238,7 @@ export function EduPanel() {
           <div className="grid gap-2">
             <ActionBtn id="schultag" icon="grad" />
             <ActionBtn id="hausaufgaben" icon="book" compact />
+            <ActionBtn id="schul_lernen" icon="book" compact />
             <ActionBtn id="klassenarbeit" icon="file" compact />
             <ActionBtn id="abschlusspruefung" icon="award" compact />
           </div>

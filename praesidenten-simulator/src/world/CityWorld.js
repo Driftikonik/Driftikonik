@@ -1111,8 +1111,32 @@ export class CityWorld {
       this.player.rotation.y = t.ry ?? this.player.rotation.y;
       this.player.userData.sit = true;
     } else this.player.rotation.y = t.ry ?? (Math.atan2(x - p.x, z - p.z) || this.player.rotation.y);
+    // Aufgabenblatt (Schule): erst nach dem Abgeben geht es weiter
+    if (t.quiz && !S.stage) {
+      S.waitQuiz = true;
+      S.cb?.({ quiz: t.quiz, i: S.i });
+    }
     this.shiftReport(true);
     return true;
+  }
+  // Ergebnis des Aufgabenblatts übernehmen (zählt für die ganze Stunde)
+  shiftQuizDone(res) {
+    const S = this.shift;
+    if (!S || !S.waitQuiz) return;
+    S.waitQuiz = false;
+    if (res) {
+      const a = S.quizRes;
+      if (!a) S.quizRes = { ...res, byFach: { ...(res.byFach || {}) } };
+      else {
+        a.correct += res.correct;
+        a.total += res.total;
+        for (const [f, [c, n]] of Object.entries(res.byFach || {})) {
+          const o = a.byFach[f] || [0, 0];
+          a.byFach[f] = [o[0] + c, o[1] + n];
+        }
+      }
+    }
+    S.prog = 1;
   }
   cancelShift() {
     if (!this.shift) return;
@@ -1146,7 +1170,9 @@ export class CityWorld {
     const [x, z] = this.shiftTarget();
     const p = this.player.position;
     S.near = Math.hypot(p.x - x, p.z - z) < 1.35;
-    if (S.working) {
+    if (S.working && S.waitQuiz) {
+      // Aufgabenblatt ist offen: Figur bleibt am Platz
+    } else if (S.working) {
       if (this.moving || !S.near) {
         S.working = false;
         S.prog = 0;
@@ -1171,8 +1197,9 @@ export class CityWorld {
           this.onEvent?.("coin");
           if (S.i >= S.tasks.length) {
             const cb = S.cb;
+            const quiz = S.quizRes || null;
             this.cancelShift();
-            cb?.({ done: true });
+            cb?.({ done: true, quiz });
             return;
           }
           this.shiftReport(true);

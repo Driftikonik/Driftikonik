@@ -14,6 +14,8 @@ import { Color, CanvasTexture, SRGBColorSpace, Float32BufferAttribute } from "th
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { pbrSet, pbrRepeat } from "./pbr.js";
 import { JOB } from "../jobs.js";
+import { klasseOf, klassenName, schuleVon, formOf, fachHeute, themaFor, inSchool, inOberstufe, FACH } from "../school.js";
+import { bodyScale } from "../life.js";
 
 // Katze (bzw. Hund) wartet zu Hause auf dem Teppich
 function makeCat(color = "#8a8580") {
@@ -875,17 +877,53 @@ function kiosk(r) {
   r.point("tresen", "Tresen", "Zeitschriften, Snacks, Getränke, Rubbellose, Tabak", 0, 0.6, [], { nav: { label: "Einkaufen", shop: "kiosk" } });
 }
 
-function classroom(r) {
-  r.sign("VOLKSHOCHSCHULE · RAUM 3", 0, 3.0, 5);
-  r.box(4.5, 1.4, 0.06, "#f6f6f2", 0, 1.8, -r.d / 2 + 0.05, { cast: false });
-  r.plane(screenTexture(["Heute: Weiterbildung", "Beginn 9:00 Uhr"], { size: 34, bg: "#f6f6f2", fg: "#1b3b6f" }), 4.2, 1.2, 0, 1.8, -r.d / 2 + 0.1);
+function classroom(r, ctx) {
+  const p = ctx?.g?.player;
+  const a = p?.alter ?? 30;
+  // Schulkind: echte Klasse mit Mitschülern, Lehrkraft und dem Fach des Tages an der Tafel
+  const school = p && (inSchool(p) || inOberstufe(p));
+  const kita = p && a >= 2 && a < 6;
+  const k = school ? klasseOf(p) : 0;
+  const fach = school ? fachHeute(ctx.g.day, k, formOf(p)) : null;
+  r.sign(kita ? "KITA KESSELKINDER · GRUPPE SONNE" : school ? `${schuleVon(p).toUpperCase()} · ${klassenName(k).toUpperCase()}` : "VOLKSHOCHSCHULE · RAUM 3", 0, 3.0, 5);
+  r.box(4.5, 1.4, 0.06, school ? "#2a4a3e" : "#f6f6f2", 0, 1.8, -r.d / 2 + 0.05, { cast: false });
+  const board = kita ? ["Heute: Morgenkreis", "Zählen · Singen · Basteln"] : school ? [`${FACH[fach].name} · ${klassenName(k)}`, themaFor(fach, k)] : ["Heute: Weiterbildung", "Beginn 9:00 Uhr"];
+  r.plane(screenTexture(board, { size: 34, bg: school ? "#2a4a3e" : "#f6f6f2", fg: school ? "#f1efe4" : "#1b3b6f" }), 4.2, 1.2, 0, 1.8, -r.d / 2 + 0.1);
+  if (school) r.box(4.7, 0.06, 0.12, "#7a5434", 0, 1.06, -r.d / 2 + 0.1, { cast: false }); // Kreideablage
+  // Grundschule und Kita: kleinere Tische und Stühle (Sitzhöhe passend zur Körpergröße)
+  const fs = kita || (school && k <= 4) ? Math.max(0.6, Math.min(1, bodyScale(a) + 0.04)) : 1;
   for (let row = 0; row < 3; row++) for (let i = 0; i < 3; i++) {
-    r.desk(-4 + i * 4, -1 + row * 2.2, 0, "#c9b28c");
-    r.chair(-4 + i * 4, -0.2 + row * 2.2, Math.PI, "#4f7a5a");
+    const x = -4 + i * 4, zd = -1 + row * 2.2, zc = -0.2 + row * 2.2;
+    if (fs === 1) {
+      r.desk(x, zd, 0, "#c9b28c");
+      r.chair(x, zc, Math.PI, "#4f7a5a");
+      continue;
+    }
+    const top = kita ? ["#f2c14e", "#7cc4e8", "#f08a7e"][(row + i) % 3] : "#c9b28c";
+    r.box(1.4, 0.05, 0.7, top, x, 0.76 * fs, zd, { collide: true });
+    for (const [dx, dz] of [[-0.62, -0.29], [0.62, -0.29], [-0.62, 0.29], [0.62, 0.29]]) r.box(0.05, 0.74 * fs, 0.05, "#5a5a5a", x + dx, 0.37 * fs, zd + dz, { cast: false });
+    const seat = kita ? ["#e0553f", "#3f8fe0", "#4caf6a"][(row * 3 + i) % 3] : "#4f7a5a";
+    r.box(0.42, 0.06, 0.4, seat, x, 0.46 * fs, zc);
+    r.box(0.42, 0.42 * fs + 0.04, 0.05, seat, x, 0.46 * fs + 0.24 * fs, zc + 0.19);
+    r.box(0.06, 0.44 * fs, 0.06, "#333333", x, 0.22 * fs, zc, { cast: false });
+  }
+  if (school || kita) {
+    // Mitschüler: gleiches Alter, sitzen an den übrigen Plätzen (dein Platz vorn links bleibt frei)
+    const names = ["Emil", "Lina", "Can", "Mia", "Finn", "Elif", "Ben", "Ida"];
+    const seats = [[0, 1], [0, 2], [1, 0], [1, 2], [2, 0], [2, 1], [2, 2]];
+    seats.forEach(([row, col], i) => {
+      const id = "schueler" + i;
+      const n = names[(i + k) % names.length];
+      r.person({ id, name: n, look: { ...lookFor(id + n), gender: i % 2 ? "w" : "m", alter: Math.max(3, a + ((i % 3) - 1) * 0.4) }, x: -4 + col * 4, z: -0.2 + row * 2.2, ry: Math.PI, sit: true, info: pick3(i, ["„Hast du die Hausaufgaben?“", "„Psst – was kommt in der Arbeit dran?“", "„Gleich ist Pause!“"]) });
+    });
+    r.person({ id: "lehrkraft", name: kita ? "Erzieherin Frau Sommer" : k <= 4 ? "Klassenlehrerin Frau Brandt" : "Herr Okafor (Lehrer)", look: { ...lookFor("lehrkraft" + k), gender: kita || k <= 4 ? "w" : "m", alter: 44 }, rank: 4, x: 2.8, z: -r.d / 2 + 1.2, ry: 0.4, info: kita ? "„Kommt, wir setzen uns in den Kreis!“" : "„Setz dich bitte, wir fangen an.“" });
+    r.point("kurs", kita ? "Kita-Gruppe" : "Klassenzimmer", kita ? "Kita-Tag mitmachen" : `Heute: ${FACH[fach].name}`, 6.6, 1, kita ? [A("kita_tag")] : [A("schultag"), A("klassenarbeit"), A("abschlusspruefung")]);
+    return;
   }
   r.person({ id: "dozent", name: "Kursleitung", rank: 4, x: 2.8, z: -r.d / 2 + 1.2, ry: 0.4, info: "„Schön, dass Sie da sind. Wir fangen gleich an.“" });
   r.point("kurs", "Kursraum", "Am heutigen Kurstermin teilnehmen", 6.6, 1, [A("kurs_besuchen")], { nav: { label: "Kursprogramm", tab: "amt" } });
 }
+const pick3 = (i, arr) => arr[i % arr.length];
 
 function bank(r) {
   r.sign("SPARKASSE KESSELBACH", 0, 3.0, 5);
