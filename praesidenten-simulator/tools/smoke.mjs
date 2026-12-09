@@ -223,7 +223,13 @@ await page.press("#n-zufriedenheit-num", "Enter");
 await page.click("#n-zufriedenheit-lock");
 await page.fill("#n-inflation-num", "4,5");
 await page.press("#n-inflation-num", "Enter");
-await page.click("#adm-crisis-energie");
+// Läuft die Energiekrise zufällig schon, ist der Knopf gesperrt (dann ist sie ja aktiv)
+const crisisKnopf = await page.evaluate(() => {
+  const b = document.querySelector("#adm-crisis-energie");
+  if (b && !b.disabled) b.click();
+  return b ? (b.disabled ? "schon aktiv" : "ausgelöst") : "fehlt";
+});
+if (crisisKnopf === "fehlt") errors.push("Krisen-Knopf fehlt");
 await page.click("#adm-skip-1");
 // Geld erst nach dem übersprungenen Tag setzen (an Zahltagen kommt sonst das Gehalt dazu)
 await page.fill("#q-money-num", "250000");
