@@ -59,6 +59,11 @@ Der Spielstand wird automatisch im Gerät gespeichert (localStorage).
 | **Pausemenü** | Fortsetzen, Handy, Speichern, Einstellungen, Steuerung, Info & Credits, Admin-Konsole, Hauptmenü. |
 | **Szenen** | Ladebildschirm mit Tipps, Kapitel-Einblendung, Beförderungsszene mit deiner 3D-Figur im neuen Outfit. |
 
+### Neu in Version 1.7.7 – Unterricht und Arzt vor Ort
+
+- **Unterricht:** Kurstermine, Kita, Schule, Ausbildung, Studium, Klassenarbeiten und Prüfungen finden im Kursraum statt: Platz nehmen (die Figur sitzt am Tisch), mitschreiben, an der Tafel vorrechnen, Arbeitsblatt oder Prüfung abgeben. Wer vorher geht, verpasst den Termin.
+- **Arztbesuch:** Anmeldung, Wartezimmer, Untersuchung im Behandlungszimmer.
+
 ### Neu in Version 1.7.6 – Arbeiten vor Ort
 
 - **Schicht vor Ort:** Schicht und Zusatzschicht im Getränkemarkt, Kellnern im Gasthaus, Sachbearbeitung im Jobcenter und „Arbeiten“ im Beruf laufen nicht mehr per Knopfdruck. Im Gebäude erscheinen Aufgaben an grünen Ringen: hinlaufen, „Aktion“ drücken, die Figur packt sichtbar an oder trägt Kisten zum Ziel. Lohn gibt es erst am Ende, mit Leistungsprämie nach Tempo. Wer vorher geht oder abbricht, bekommt nichts.
