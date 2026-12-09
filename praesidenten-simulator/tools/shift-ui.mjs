@@ -162,7 +162,8 @@ try {
   }
 
   step("Jobcenter: Nummer ziehen, warten, am Schalter Unterlagen nachreichen");
-  await run("d.player.bg.status = 'nachforderung'; d.player.bg.routine = 'Kontoauszüge'; d.player.energie = 100; d.clock = 10;");
+  // Frist in der Zukunft (sonst lehnt das Jobcenter den Antrag sofort wegen Fristablauf ab)
+  await run("d.player.bg.status = 'nachforderung'; d.player.bg.routine = 'Kontoauszüge'; d.player.bg.deadline = d.day + 6; d.player.energie = 100; d.clock = 10;");
   await page.waitForTimeout(300);
   if (await W("return w.mode === 'interior'")) {
     await tap("#w-exit");

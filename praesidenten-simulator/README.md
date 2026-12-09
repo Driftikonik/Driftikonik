@@ -59,6 +59,11 @@ Der Spielstand wird automatisch im Gerät gespeichert (localStorage).
 | **Pausemenü** | Fortsetzen, Handy, Speichern, Einstellungen, Steuerung, Info & Credits, Admin-Konsole, Hauptmenü. |
 | **Szenen** | Ladebildschirm mit Tipps, Kapitel-Einblendung, Beförderungsszene mit deiner 3D-Figur im neuen Outfit. |
 
+### Neu in Version 1.7.8 – Behördengang im Jobcenter
+
+- **Wartenummer und Schalter:** Termin, Unterlagen nachreichen, Weiterbewilligung, Widerspruch und Veränderungsmitteilung laufen persönlich im Jobcenter: Nummer am Automaten ziehen, im Wartebereich sitzen bis zum Aufruf („Die Nummer 140 bitte zu Schalter 1“), dann am Schalter bzw. in Zimmer 1.08.
+- **Nur noch persönlich:** Unterlagen, Weiterbewilligung und Widerspruch gehen nicht mehr übers Handy – das Handy zeigt „Nur vor Ort“ und den Weg.
+
 ### Neu in Version 1.7.7 – Unterricht und Arzt vor Ort
 
 - **Unterricht:** Kurstermine, Kita, Schule, Ausbildung, Studium, Klassenarbeiten und Prüfungen finden im Kursraum statt: Platz nehmen (die Figur sitzt am Tisch), mitschreiben, an der Tafel vorrechnen, Arbeitsblatt oder Prüfung abgeben. Wer vorher geht, verpasst den Termin.
