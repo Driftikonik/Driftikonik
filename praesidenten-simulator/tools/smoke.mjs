@@ -38,6 +38,40 @@ async function dismiss(max = 15) {
   }
 }
 const save = async () => (await page.waitForTimeout(650), page.evaluate(() => JSON.parse(localStorage.getItem("praesim-save-v3"))));
+const W = (src, a) => page.evaluate(([x, y]) => new Function("w", "a", x)(window.__praesimWorld, y), [src, a]);
+// Behördengang vor Ort (Unterlagen nachreichen geht nicht mehr übers Handy): zum Jobcenter,
+// hinein, am Schalter die Aktion wählen und die Stationen (Nummer, Warten, Schalter) erledigen
+async function jobcenterVisit(act) {
+  if (await vis("#phone-close")) await page.click("#phone-close");
+  await page.waitForTimeout(300);
+  if (await W("return w.mode === 'interior'")) {
+    await page.evaluate(() => document.querySelector("#w-exit")?.click());
+    await page.waitForFunction(() => window.__praesimWorld.mode === "city", null, { timeout: 10000 }).catch(() => {});
+  }
+  await W("w.teleport(-18, 1.4, 0); w.snapCamera();");
+  await page.waitForFunction(() => window.__praesimWorld.nearby?.().near === "jobcenter", null, { timeout: 15000 }).catch(() => {});
+  await page.keyboard.press("e");
+  if (!(await page.waitForFunction(() => window.__praesimWorld.mode === "interior" && window.__praesimWorld.roomId === "jobcenter", null, { timeout: 15000 }).then(() => true).catch(() => false))) return false;
+  await page.waitForTimeout(400);
+  const xy = await W("const p = w.room.points.find((x) => x.id === 'schalter1'); return p && [p.x, p.z];");
+  await W("w.player.position.set(a[0], 0, a[1]);", xy);
+  await page.waitForSelector("#w-panel-point", { timeout: 8000 }).catch(() => {});
+  if (!(await page.locator(`[data-act="${act}"]`).count())) await page.evaluate(() => document.querySelector("#w-more")?.click());
+  await page.waitForSelector(`[data-act="${act}"]`, { timeout: 8000 }).catch(() => {});
+  await page.evaluate((a) => document.querySelector(`[data-act="${a}"]`)?.click(), act);
+  await page.waitForFunction(() => !!window.__praesimWorld.shift, null, { timeout: 8000 }).catch(() => {});
+  for (let k = 0; k < 8 && (await W("return !!w.shift")); k++) {
+    const t = await W("const S = w.shift; const x = S.tasks[S.i]; return S.stage ? x.b : x.a;");
+    await W("w.player.position.set(a[0], 0, a[1]);", t);
+    await page.waitForTimeout(200);
+    await page.keyboard.press("e");
+    await page.waitForFunction(() => { const S = window.__praesimWorld.shift; return !S || !S.working; }, null, { timeout: 15000 }).catch(() => {});
+  }
+  await page.waitForTimeout(600);
+  await page.evaluate(() => document.querySelector("#w-exit")?.click());
+  await page.waitForFunction(() => window.__praesimWorld.mode === "city", null, { timeout: 10000 }).catch(() => {});
+  return true;
+}
 // Navigation: Apps im Ingame-Handy (Handy bei Bedarf öffnen), "stadt" schließt das Handy
 async function nav(tab) {
   // Angebot zum Generationswechsel (nach Amtsverlust) ablehnen und weiterspielen
@@ -150,9 +184,8 @@ for (let i = 0; i < 25; i++) {
   s = await save();
   if (s.player.bg.status === "bewilligt") break;
   if (s.player.bg.status === "nachforderung" && s.player.bg.routine) {
-    await nav("amt");
-    const b = page.locator("button.action-main", { hasText: "Unterlagen nachreichen" });
-    if ((await b.count()) && (await b.first().isEnabled())) { await b.first().click(); await dismiss(); }
+    // Jobcenter hat werktags geöffnet: an Wochenenden erst weiterspielen
+    if (await jobcenterVisit("bg_nachreichen")) await dismiss();
   }
 }
 if (s.player.bg.status !== "bewilligt") errors.push("Bürgergeld nach 25 Tagen nicht bewilligt: " + s.player.bg.status);
