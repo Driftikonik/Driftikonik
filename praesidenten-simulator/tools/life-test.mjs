@@ -532,6 +532,8 @@ const nextDay = (g) => {
   ok(!r7.error && k7.player.money - m0 > 0 && k7.player.money - m0 <= 24, `7 Jahre: Extra-Taschengeld ${(k7.player.money - m0).toFixed(0)} € statt Hunderter`);
   ok(E.rankTitle(k7, k7.player) === "Schülerin", "7 Jahre: Titel „Schülerin“");
   ok(A.canDo(k7, "akt", "kino") === true && A.canDo(k7, "hobby", "fussball") === true, "7 Jahre: Kino und Fußballverein erlaubt");
+  const k6 = kid(6);
+  ok(A.canDo(k6, "schultag") === true && A.canDo(k6, "kita_tag") !== true && A.canDo(kid(5), "kita_tag") === true, "Mit 6 eingeschult: Schule statt Kita (Kita bis 5)");
   // 13: Klipp und Schülerjob, aber keine Werbeverträge, kein Gewerbe
   const k13 = kid(13);
   ok(A.canDo(k13, "social_post", "sachlich") === true && A.canDo(k13, "nebenjob") === true, "13 Jahre: posten und Schülerjob erlaubt");

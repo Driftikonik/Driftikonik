@@ -1685,7 +1685,7 @@ lifeDef("spielen", {
   },
 });
 lifeDef("kita_tag", {
-  label: "Kita-Tag", minAge: 2, maxAge: 6, energie: 12, weekday: true, desc: "Morgenkreis, Zählen, Basteln in der Kita „Kesselkinder“.",
+  label: "Kita-Tag", minAge: 2, maxAge: 5, energie: 12, weekday: true, desc: "Morgenkreis, Zählen, Basteln in der Kita „Kesselkinder“.",
   run2: (g, p, arg, out) => {
     fx(p, { bildung: 2, psyche: 2, beliebtheit: 1 }, out, g);
     const r = arg?.schule;
