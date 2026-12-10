@@ -486,5 +486,69 @@ const nextDay = (g) => {
   ok(E.newGame({ vorname: "A", nachname: "B", alter: 30, bgId: "buerger", diffId: "normal" }).prolog === false, "Neues Spiel startet mit Prolog-Kameraflug");
 }
 
+// ---------------- Altersgrenzen wie im echten Leben ----------------
+{
+  console.log("\n— Altersgrenzen: kein Bürgergeld, keine Party, kein Mietvertrag für Kinder —");
+  const imports = await import("../src/missions.js");
+  const CA = await import("../src/cars.js");
+  const SO = await import("../src/social.js");
+  const XT = await import("../src/extras.js");
+  const kid = (alter) => {
+    const g = E.newGame({ vorname: "Mia", nachname: "Lenz", alter, bgId: "kind", diffId: "normal", gender: "w" });
+    workday(g);
+    g.clock = 10;
+    g.player.money = 5000;
+    g.player.energie = 100;
+    return g;
+  };
+  const baby = kid(0);
+  const bp = baby.player;
+  ok(!imports.dailyGoals(baby).some((d) => d.id === "bg"), "Neugeborenes: kein Tagesziel „Bürgergeld beantragen“");
+  ok(!imports.dailyGoals(baby).some((d) => d.id === "post"), "Neugeborenes: Briefe lesen Mama und Papa");
+  ok(E.rankTitle(baby, bp) === "Kleinkind" && E.amtName(bp) === "Zukunft", `Titel „${E.rankTitle(baby, bp)}“ statt „Arbeitsloser Bürger“, App „${E.amtName(bp)}“`);
+  const sb = E.submitBG(baby, {});
+  ok(!!sb.error && /ab 18/.test(sb.error) && bp.bg.status === "none", "Bürgergeld-Antrag mit 0 Jahren abgelehnt (Bedarfsgemeinschaft der Eltern)");
+  const banned = ["date_app", "vip_party", "gym_abo", "therapie_suchen", "social_post", "familie_geld", "familie_anruf", "bank_sitzen", "lotto", "minijob_suchen", "bewerbung", "partei_eintritt", "aktie_kaufen", "kredit_aufnehmen", "haftpflicht"];
+  const allowed = banned.filter((id) => {
+    try {
+      return A.canDo(baby, id, id === "partei_eintritt" ? Object.keys(D.PARTIES)[0] : id === "aktie_kaufen" ? Object.keys(D.STOCKS || {})[0] : undefined) === true;
+    } catch {
+      return false;
+    }
+  });
+  ok(allowed.length === 0, `Mit 0 Jahren gesperrt: Dating-App, Party, Fitnessstudio, Therapie, Posten, Lotto, Jobcenter, Partei, Börse, Kredit${allowed.length ? " – offen: " + allowed.join(", ") : ""}`);
+  ok(A.canDo(baby, "wohnung_mieten", "einzimmer") !== true && /ab 18/.test(A.canDo(baby, "wohnung_mieten", "einzimmer")), "Mietvertrag erst ab 18");
+  ok(A.canDo(baby, "reisen", { mode: "bus", to: "autohaus", from: { x: -29.6, z: 5.25 } }) !== true, "Allein Bus fahren erst ab 6");
+  ok(A.canDo(baby, "akt", "urlaub") !== true && A.canDo(baby, "akt", "kneipe") !== true && A.canDo(baby, "hobby", "garten") !== true, "Kein Urlaub allein, keine Kneipe, kein Schrebergarten");
+  ok(A.canDo(baby, "essen", "tafel") !== true && A.canDo(baby, "essen", "einkauf") !== true, "Tafel und Wocheneinkauf machen die Eltern");
+  ok(A.canDo(baby, "familie_besuch") === true && /Zeit mit den Eltern/.test(A.actionInfo(baby, "familie_besuch").label), "Bei den Eltern wohnen: „Zeit mit den Eltern verbringen“ statt „Eltern besuchen“");
+  ok(/Kinderarzt/.test(A.actionInfo(baby, "arztcheck").label), "Kinder: Vorsorge beim Kinderarzt statt Gesundheits-Check");
+  ok(typeof CA.carReq(baby, Object.keys(CA.CARS)[0]) === "string" && /18/.test(CA.carReq(baby, Object.keys(CA.CARS)[0])), "Autokauf erst ab 18");
+  ok(SO.canPost(baby, { len: Object.keys(SO.LENGTHS || { kurz: 1 })[0] }) !== true, "Klipp erst ab 13");
+  // 7 Jahre: Schule, Extra-Taschengeld in kleinen Beträgen
+  const k7 = kid(7);
+  const m0 = k7.player.money;
+  const r7 = A.doAction(k7, "familie_geld");
+  ok(!r7.error && k7.player.money - m0 > 0 && k7.player.money - m0 <= 24, `7 Jahre: Extra-Taschengeld ${(k7.player.money - m0).toFixed(0)} € statt Hunderter`);
+  ok(E.rankTitle(k7, k7.player) === "Schülerin", "7 Jahre: Titel „Schülerin“");
+  ok(A.canDo(k7, "akt", "kino") === true && A.canDo(k7, "hobby", "fussball") === true, "7 Jahre: Kino und Fußballverein erlaubt");
+  // 13: Klipp und Schülerjob, aber keine Werbeverträge, kein Gewerbe
+  const k13 = kid(13);
+  ok(A.canDo(k13, "social_post", "sachlich") === true && A.canDo(k13, "nebenjob") === true, "13 Jahre: posten und Schülerjob erlaubt");
+  ok(!!SO.registerGewerbe(k13).error && !!SO.goLive(k13).error, "13 Jahre: kein Gewerbe, kein Live-Stream");
+  ok(!!XT.arcadeSpielen(k13, "flipper", 50).error, "Spielhalle erst ab 18 (Jugendschutzgesetz)");
+  // 16: Fitnessstudio, Kurse, aber kein Mietvertrag
+  const k16 = kid(16);
+  ok(A.canDo(k16, "gym_abo") === true && A.canDo(k16, "kurs_anmelden", "erstehilfe") === true && A.canDo(k16, "kurs_anmelden", "stapler") !== true, "16 Jahre: Fitnessstudio und VHS-Kurs, Staplerschein erst ab 18");
+  ok(A.canDo(k16, "date_app") !== true && A.canDo(k16, "wohnung_mieten", "einzimmer") !== true, "16 Jahre: noch keine Dating-App, kein eigener Mietvertrag");
+  // Alte Spielstände: Kind mit laufendem Antrag wird bereinigt
+  const old = kid(5);
+  old.player.bg.status = "pruefung";
+  ok(E.fixMinor(old) && old.player.bg.status === "none" && old.mail.some((m) => /erst ab 18/.test(m.body)), "Alter Spielstand: Bürgergeld-Verfahren eines Kindes wird eingestellt");
+  // Mit 18 geht alles los
+  const a18 = E.newGame({ vorname: "Tom", nachname: "Berg", alter: 18, bgId: "arbeitslos", diffId: "normal" });
+  ok(imports.dailyGoals(a18).some((d) => d.id === "bg") && E.amtName(a18.player) === "Jobcenter", "Mit 18: Bürgergeld-Ziel und Jobcenter-App");
+}
+
 console.log(`\n${n - fails}/${n} Prüfungen bestanden`);
 if (fails) process.exit(1);

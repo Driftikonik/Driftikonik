@@ -323,6 +323,7 @@ def("kurs_anmelden", {
     if (p.course) return `Du besuchst schon: ${D.COURSES[p.course.id].name}`;
     if (p.quals.includes(id)) return "Bereits abgeschlossen";
     if (C.only && !p.flags[C.only]) return "Für dich nicht nötig";
+    if ((p.alter ?? 30) < (C.minAge || 16)) return `Kurs ab ${C.minAge || 16} Jahren`;
     return true;
   },
   run: (g, p, id) => {
@@ -1033,9 +1034,9 @@ const wrapX = (fn) => (g, p, arg, out) => {
   if (r.deltas) out.push(...r.deltas);
   return { msg: r.msg || "Erledigt.", tone: r.cleared === false || r.win === false ? "bad" : "good" };
 };
-def("gassi", { label: (g, p) => (p.pet?.kind === "hund" ? `Gassi gehen mit ${p.pet.name}` : "Gassi gehen"), cat: "leben", req: (g, p) => (p.pet?.kind === "hund" ? true : "Kein Hund"), run: wrapX((g) => petCare(g, "gassi")) });
-def("handwerker_auftrag", { label: "Handwerker-Auftrag annehmen", cat: "leben", desc: "Mit deinen Talenten (Handwerk) Geld verdienen.", req: (g, p) => (Object.values(p.skills || {}).reduce((s, v) => s + v, 0) >= 2 ? true : "Erst zwei Handwerk-Talentstufen lernen"), run: wrapX((g) => handwerkerAuftrag(g)) });
-def("vip_party", { label: "VIP-Party besuchen", cat: "leben", desc: "Dresscode: Smoking/Abendkleid oder Designer-Outfit.", run: wrapX((g) => vipParty(g)) });
+def("gassi", { label: (g, p) => (p.pet?.kind === "hund" ? `Gassi gehen mit ${p.pet.name}` : "Gassi gehen"), cat: "leben", minAge: 6, req: (g, p) => (p.pet?.kind === "hund" ? true : "Kein Hund"), run: wrapX((g) => petCare(g, "gassi")) });
+def("handwerker_auftrag", { label: "Handwerker-Auftrag annehmen", cat: "leben", minAge: 18, desc: "Mit deinen Talenten (Handwerk) Geld verdienen.", req: (g, p) => (Object.values(p.skills || {}).reduce((s, v) => s + v, 0) >= 2 ? true : "Erst zwei Handwerk-Talentstufen lernen"), run: wrapX((g) => handwerkerAuftrag(g)) });
+def("vip_party", { label: "VIP-Party besuchen", cat: "leben", minAge: 18, desc: "Dresscode: Smoking/Abendkleid oder Designer-Outfit.", run: wrapX((g) => vipParty(g)) });
 def("geheimdienst", { label: "Geheimdienst-Briefing", cat: "politik", req: (g, p) => (p.rank >= 7 ? true : "Nur mit Regierungsamt"), run: wrapX((g) => geheimdienst(g)) });
 def("ausschuss", { label: "Vor dem Untersuchungsausschuss aussagen", cat: "politik", req: (g, p) => (p.ausschuss ? true : "Kein Ausschuss"), run: wrapX((g) => ausschussAussagen(g)) });
 // Krankenhaus Kesselbach (Notaufnahme im Ärztehaus): Zuzahlung 10 € pro Tag
@@ -1128,7 +1129,7 @@ def("pfand_sammeln", {
 });
 // Parkbank: hinsetzen, die Enten beobachten
 def("bank_sitzen", {
-  label: "Auf die Bank setzen und durchatmen", cat: "leben",
+  label: "Auf die Bank setzen und durchatmen", cat: "leben", minAge: 3,
   desc: () => "Stress −4, Psyche +2. Eine Viertelstunde Ruhe am See.",
   req: (g, p) => ((g.today.bank || 0) >= 2 ? "Genug gesessen für heute" : true),
   run: (g, p, _, out) => {
@@ -1144,6 +1145,7 @@ def("reisen", {
   req: (g, p, a) => {
     if (!a || !LY.byId[a.to]) return "Ziel unbekannt";
     if (a.mode === "taxi" && (p.alter ?? 30) < 12) return "Allein Taxi fahren ab 12 Jahren";
+    if ((p.alter ?? 30) < 6) return "Allein Bus fahren ab 6 Jahren – bis dahin bringen dich Mama und Papa";
     if (a.from && Math.hypot(LY.byId[a.to].x - a.from.x, LY.byId[a.to].z - a.from.z) < 12) return "Das Ziel ist gleich um die Ecke";
     return true;
   },
@@ -1165,6 +1167,7 @@ def("essen", {
   req: (g, p, id) => {
     const f = D.FOOD[id];
     if (!f) return "Unbekannt";
+    if (f.minAge && (p.alter ?? 30) < f.minAge) return f.tafel ? "Die Tafel-Berechtigung bekommen Erwachsene – Kinder versorgen die Eltern" : `Ab ${f.minAge} Jahren`;
     if (f.minRank != null && p.rank < f.minRank) return `Ab Rang ${D.RANKS[f.minRank].name}`;
     if (f.maxRank != null && p.rank > f.maxRank) return "Nicht mehr für dich";
     if (f.needVorrat && p.vorrat < 1) return "Kein Vorrat – erst einkaufen";
@@ -1196,7 +1199,7 @@ def("wohnung_mieten", {
   label: (g, p, hid) => `Einziehen: ${D.HOUSING[hid]?.name}`, cat: "leben", energie: 30,
   geld: (g, p, hid) => (["eltern", "notunterkunft"].includes(hid) ? 0 : D.HOUSING[hid].kalt * 3 + 250),
   desc: (g, p, hid) => (["eltern", "notunterkunft"].includes(hid) ? "Kein Mietvertrag, keine Kaution." : `Kaution ${fmtEUR(D.HOUSING[hid].kalt * 3)} + Umzug 250 €. Die alte Kaution kommt zurück.`),
-  req: (g, p, hid) => (p.housing === hid ? "Du wohnst schon hier" : D.HOUSING[hid]?.buy ? "Kaufobjekt" : canRent(g, p, hid)),
+  req: (g, p, hid) => (p.housing === hid ? "Du wohnst schon hier" : (p.alter ?? 30) < 18 && hid !== "eltern" ? "Einen Mietvertrag kannst du erst ab 18 unterschreiben" : D.HOUSING[hid]?.buy ? "Kaufobjekt" : canRent(g, p, hid)),
   run: (g, p, hid, out) => {
     const refund = p.flags.kaution || 0;
     const sold = D.HOUSING[p.housing].buy;
@@ -1269,7 +1272,7 @@ def("immo_verkaufen", {
 });
 // Beziehungen
 def("date_app", {
-  label: "Dating-App öffnen", cat: "leben", energie: 12, geld: 5,
+  label: "Dating-App öffnen", cat: "leben", minAge: 18, energie: 12, geld: 5,
   req: (g, p) => (p.partner ? "Du bist vergeben" : g.pending.some((x) => x.ev === "date") ? "Ein Match wartet schon" : true),
   run: (g, p) => {
     if (!chance(0.5 + p.beliebtheit / 300)) return { msg: "Viele Profile, kein Match. Morgen vielleicht.", tone: "neutral" };
@@ -1294,7 +1297,7 @@ def("partner_date", {
   },
 });
 def("partner_zusammen", {
-  label: "Zusammenziehen", cat: "leben", energie: 20,
+  label: "Zusammenziehen", cat: "leben", minAge: 18, energie: 20,
   req: (g, p) => (!p.partner ? "Kein Partner" : p.partner.zusammen ? "Wohnt schon bei dir" : p.partner.level < 60 ? "Beziehung mindestens 60 %" : ["notunterkunft", "eltern", "wg"].includes(p.housing) ? "Deine Wohnung ist zu klein" : true),
   run: (g, p, _, out) => {
     p.partner.zusammen = true;
@@ -1333,12 +1336,24 @@ def("partner_trennen", {
     return { msg: `Du trennst dich von ${n}.`, tone: "bad" };
   },
 });
-def("familie_besuch", { label: "Eltern besuchen", cat: "leben", energie: 15, req: (g) => (today(g, "familie") ? "Heute schon" : true), run: (g, p, _, out) => (mark(g, "familie"), fx(p, { familie: 8, psyche: 5, stress: -6, hunger: 30 }, out, g), { msg: "Kaffee, Kuchen, gut gemeinte Ratschläge.", tone: "good" }) });
-def("familie_anruf", { label: "Eltern anrufen", cat: "leben", energie: 3, req: (g) => (today(g, "anruf") ? "Heute schon" : true), run: (g, p, _, out) => (mark(g, "anruf"), fx(p, { familie: 3, psyche: 1 }, out, g), { msg: "„Isst du auch genug?“", tone: "neutral" }) });
+const daheim = (p) => p.housing === "eltern";
+const ZEIT_ELTERN = (a) => (a < 3 ? "Kuscheln, Fläschchen, Gute-Nacht-Lied – Mama und Papa sind ganz verliebt in dich." : a < 6 ? "Bilderbuch vorlesen, zusammen Pfannkuchen backen, Toben im Wohnzimmer." : a < 13 ? "Spieleabend mit der Familie – Papa verliert beim Mensch-ärgere-dich-nicht." : a < 18 ? "Abendessen mit der Familie. Ihr redet über Schule, Freunde und Zukunftspläne." : "Ein ruhiger Abend mit den Eltern. Kaffee, Kuchen, gut gemeinte Ratschläge.");
+def("familie_besuch", {
+  label: (g, p) => (daheim(p) ? "Zeit mit den Eltern verbringen" : "Eltern besuchen"), cat: "leben", energie: (g, p) => (daheim(p) ? 8 : 15),
+  req: (g) => (today(g, "familie") ? "Heute schon" : true),
+  run: (g, p, _, out) => (mark(g, "familie"), fx(p, { familie: 8, psyche: 5, stress: -6, hunger: daheim(p) ? 0 : 30 }, out, g), { msg: daheim(p) ? ZEIT_ELTERN(p.alter ?? 30) : "Kaffee, Kuchen, gut gemeinte Ratschläge.", tone: "good" }),
+});
+def("familie_anruf", { label: "Eltern anrufen", cat: "leben", minAge: 6, energie: 3, req: (g, p) => (daheim(p) ? "Du wohnst doch bei deinen Eltern" : today(g, "anruf") ? "Heute schon" : true), run: (g, p, _, out) => (mark(g, "anruf"), fx(p, { familie: 3, psyche: 1 }, out, g), { msg: "„Isst du auch genug?“", tone: "neutral" }) });
 def("familie_geld", {
-  label: "Eltern um Geld bitten", cat: "leben", energie: 5, cd: 30,
+  label: (g, p) => ((p.alter ?? 30) < 18 ? "Eltern um etwas Extra-Taschengeld bitten" : "Eltern um Geld bitten"), cat: "leben", minAge: 6, energie: 5, cd: 30,
   req: (g, p) => (p.familie < 50 ? "Dafür ist das Verhältnis zu schlecht" : true),
   run: (g, p, _, out) => {
+    const a = p.alter ?? 30;
+    if (a < 18) {
+      const t = rint(5, 10 + a * 2);
+      fx(p, { geld: t, familie: -3 }, out, g);
+      return { msg: `Mama steckt dir ${fmtEUR(t)} zu. „Aber nicht alles für Süßigkeiten ausgeben!“`, tone: "good", sfx: "coin" };
+    }
     const v = rint(150, 500);
     fx(p, { geld: v, familie: -8, psyche: -2 }, out, g);
     return { msg: `Deine Eltern überweisen ${fmtEUR(v)}. „Aber nur dieses eine Mal.“`, tone: "good", sfx: "coin" };
@@ -1362,11 +1377,12 @@ def("kind_zeit", {
 def("akt", {
   label: (g, p, id) => D.ACTIVITIES[id]?.name, cat: "leben",
   energie: (g, p, id) => D.ACTIVITIES[id]?.energie || 0,
-  geld: (g, p, id) => (id === "arzt" && lawActive(g, "pflege") ? 0 : D.ACTIVITIES[id]?.geld || 0),
+  geld: (g, p, id) => (id === "arzt" && (lawActive(g, "pflege") || (p.alter ?? 30) < 18) ? 0 : D.ACTIVITIES[id]?.geld || 0),
   desc: (g, p, id) => D.ACTIVITIES[id]?.desc,
   req: (g, p, id) => {
     const a = D.ACTIVITIES[id];
     if (!a) return "Unbekannt";
+    if (a.minAge && (p.alter ?? 30) < a.minAge) return a.days ? "Allein verreisen ab 18 Jahren" : `Ab ${a.minAge} Jahren`;
     if (a.needGym && !p.gym) return "Erst Mitglied werden";
     if (["kneipe", "casino", "party"].includes(id) && (p.alter ?? 30) < 18) return "Ab 18 Jahren";
     if (a.needTherapie && p.therapie?.status !== "aktiv") return p.therapie?.status === "wartet" ? `Therapieplatz ab ${fmtDay(p.therapie.ab)}` : "Erst einen Therapieplatz suchen";
@@ -1398,13 +1414,14 @@ def("akt", {
       p.blockedUntil = g.day + 2;
       p.blockReason = "Krankgeschrieben";
     }
-    return { msg: `${a.name}.${extra}`, tone: extra ? "bad" : "good" };
+    const name = id === "arzt" && (p.alter ?? 30) < 15 ? "Mit Mama oder Papa bei der Kinderärztin" : a.name;
+    return { msg: `${name}.${extra}`, tone: extra ? "bad" : "good" };
   },
 });
-def("gym_abo", { label: (g, p) => (p.gym ? "Fitnessstudio kündigen" : "Mitglied im Fitnessstudio werden (29 €/Monat)"), cat: "leben", free: true, run: (g, p) => ((p.gym = !p.gym), { msg: p.gym ? "Willkommen bei FitPoint Kesselbach." : "Mitgliedschaft gekündigt.", tone: "neutral" }) });
+def("gym_abo", { label: (g, p) => (p.gym ? "Fitnessstudio kündigen" : "Mitglied im Fitnessstudio werden (29 €/Monat)"), cat: "leben", minAge: 16, free: true, run: (g, p) => ((p.gym = !p.gym), { msg: p.gym ? "Willkommen bei FitPoint Kesselbach." : "Mitgliedschaft gekündigt.", tone: "neutral" }) });
 def("haftpflicht", { label: (g, p) => (p.flags.haftpflicht ? "Haftpflicht kündigen" : "Haftpflichtversicherung abschließen (5,90 €/Monat)"), cat: "finanzen", free: true, run: (g, p) => ((p.flags.haftpflicht = !p.flags.haftpflicht), { msg: p.flags.haftpflicht ? "Haftpflicht abgeschlossen." : "Haftpflicht gekündigt.", tone: "neutral" }) });
 def("therapie_suchen", {
-  label: "Psychotherapieplatz suchen", cat: "leben", energie: 10,
+  label: "Psychotherapieplatz suchen", cat: "leben", minAge: 15, energie: 10,
   desc: (g) => `Wartezeit derzeit etwa ${lawActive(g, "pflege") ? "1–2" : "3–6"} Wochen.`,
   req: (g, p) => (p.therapie ? "Bereits gesucht" : true),
   run: (g, p) => {
@@ -1417,7 +1434,7 @@ def("hobby", {
   label: (g, p, id) => D.HOBBIES[id]?.name, cat: "leben",
   energie: (g, p, id) => D.HOBBIES[id]?.energie || 0, geld: (g, p, id) => D.HOBBIES[id]?.geld || 0,
   desc: (g, p, id) => `${D.HOBBIES[id].desc} Passiv: ${D.HOBBIES[id].passiv}.${D.HOBBIES[id].beitrag ? ` Beitrag ${D.HOBBIES[id].beitrag} €/Monat.` : ""}`,
-  req: (g, p, id) => (today(g, "hobby_" + id) ? "Heute schon geübt" : true),
+  req: (g, p, id) => (!D.HOBBIES[id] ? "Unbekannt" : (p.alter ?? 30) < (D.HOBBIES[id].minAge || 0) ? (id === "garten" ? "Einen Schrebergarten pachten kannst du erst ab 18" : `Ab ${D.HOBBIES[id].minAge} Jahren`) : today(g, "hobby_" + id) ? "Heute schon geübt" : true),
   run: (g, p, id, out) => {
     mark(g, "hobby_" + id);
     const H = D.HOBBIES[id];
@@ -1445,7 +1462,7 @@ def("lotto", {
   },
 });
 def("social_post", {
-  label: (g, p, t) => ({ sachlich: "Sachlicher Post", provokant: "Provokanter Post", emotional: "Emotionaler Post" })[t], cat: "leben", energie: 8,
+  label: (g, p, t) => ({ sachlich: "Sachlicher Post", provokant: "Provokanter Post", emotional: "Emotionaler Post" })[t], cat: "leben", minAge: 13, energie: 8,
   req: (g) => (today(g, "post") ? "Heute schon gepostet" : true),
   run: (g, p, t, out) => {
     mark(g, "post");
@@ -1588,7 +1605,7 @@ def("kompromat_nutzen", {
 // Mitspieler
 // ---------------------------------------------------------------------
 def("bot_kontakt", {
-  label: (g, p, id) => `Kontakt pflegen: ${fullName(person(g, id))}`, cat: "mitspieler", energie: 12,
+  label: (g, p, id) => `Kontakt pflegen: ${fullName(person(g, id))}`, cat: "mitspieler", minAge: 14, energie: 12,
   req: (g, p, id) => (today(g, "kontakt_" + id) ? "Heute schon" : person(g, id) ? true : "Unbekannt"),
   run: (g, p, id, out) => {
     mark(g, "kontakt_" + id);
@@ -1600,7 +1617,7 @@ def("bot_kontakt", {
   },
 });
 def("bot_kritik", {
-  label: (g, p, id) => `Öffentlich kritisieren: ${fullName(person(g, id))}`, cat: "mitspieler", energie: 15,
+  label: (g, p, id) => `Öffentlich kritisieren: ${fullName(person(g, id))}`, cat: "mitspieler", minAge: 16, energie: 15,
   req: (g, p, id) => (today(g, "kritik_" + id) ? "Heute schon" : true),
   run: (g, p, id, out) => {
     mark(g, "kritik_" + id);
@@ -1612,7 +1629,7 @@ def("bot_kritik", {
   },
 });
 def("bot_hilfe", {
-  label: (g, p, id) => `${fullName(person(g, id))} beim Antrag helfen`, cat: "mitspieler", energie: 18,
+  label: (g, p, id) => `${fullName(person(g, id))} beim Antrag helfen`, cat: "mitspieler", minAge: 18, energie: 18,
   req: (g, p, id) => (p.rank < 2 ? "Dafür fehlt dir noch das Wissen" : person(g, id)?.bg.status === "nachforderung" ? true : "Kein offener Antrag mit Nachforderung"),
   run: (g, p, id, out) => {
     const b = person(g, id);
@@ -1838,9 +1855,11 @@ function studyDay(g, p, art, fach, out) {
   return { msg: `${art === "ausbildung" ? "Ausbildungstag" : "Studientag"} ${L.tage}/${L.ziel} in ${FAECHER[L.fach]}.`, tone: "neutral" };
 }
 lifeDef("arztcheck", {
-  label: "Gesundheits-Check beim Hausarzt", energie: 8, desc: "Blutdruck, Blutwerte, ein ehrliches Gespräch. Von der Krankenkasse bezahlt.",
+  label: (g, p) => ((p.alter ?? 30) < 15 ? "Vorsorge beim Kinderarzt (U-Untersuchung)" : "Gesundheits-Check beim Hausarzt"), energie: 8,
+  desc: (g, p) => ((p.alter ?? 30) < 15 ? "Mit Mama oder Papa zur Kinderärztin: wiegen, messen, abhören, Impfpass prüfen." : "Blutdruck, Blutwerte, ein ehrliches Gespräch. Von der Krankenkasse bezahlt."),
   run2: (g, p, _, out) => {
     fx(p, { health: 5, stress: -2 }, out, g);
+    if ((p.alter ?? 30) < 15) return { msg: "Die Kinderärztin ist zufrieden: „Kerngesund und gut gewachsen – weiter so!“ Zur Belohnung gibt es einen Aufkleber.", tone: "good" };
     return { msg: p.alter >= 70 ? "Die Ärztin ist zufrieden: „Weiter so – Bewegung und Gesellschaft halten jung.“" : "Check-up ohne Befund. Gut, dass du hingegangen bist.", tone: "good" };
   },
 });
@@ -2052,6 +2071,8 @@ def("kontakt_date", {
     const c = p.contacts?.[arg?.[0]];
     if (!c) return "Unbekannt";
     if (!DATE_SPOTS_A[arg?.[1]]) return "Unbekannt";
+    if ((p.alter ?? 30) < 6) return "Verabreden kannst du dich ab 6 Jahren";
+    if (arg[1] === "restaurant" && (p.alter ?? 30) < 14) return "Abendessen zu zweit ab 14 Jahren";
     if (today(g, "kdate_" + c.cid)) return "Heute schon getroffen";
     if (c.rel < 15) return "Erst besser kennenlernen";
     return true;

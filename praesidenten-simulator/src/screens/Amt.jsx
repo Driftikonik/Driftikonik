@@ -29,11 +29,69 @@ export const UNLOCKS = {
   9: ["Dekrete und Veto", "Oberbefehl über die Streitkräfte", "Notstand und Begnadigung", "Bundestag auflösen"],
 };
 
+// Was ab welchem Alter erlaubt ist (deutsches Recht, vereinfacht)
+export const AB_ALTER = [
+  [6, "Einschulung – ab jetzt Schulpflicht", "grad"],
+  [13, "Schülerjob (leichte Arbeit, max. 2 Std.), Schülerpraktikum, Klipp", "briefcase"],
+  [15, "Ferienjob, Bewerbungen, Psychotherapie selbst beantragen", "file"],
+  [16, "Ausbildung, Fitnessstudio, Führerschein AM/A1, Kurse an der VHS", "steer"],
+  [17, "Begleitetes Fahren (Klasse B)", "car"],
+  [18, "Volljährig: Bürgergeld, eigene Wohnung, Autokauf, Party, Politik, Wahlrecht", "star"],
+];
+function Kindheit() {
+  const { g } = useGame();
+  const p = g.player;
+  const a = p.alter ?? 0;
+  const tg = a >= 6 ? 15 + (a - 6) * 4 : 0;
+  return (
+    <>
+      <Card accent>
+        <p className="eyebrow">Kindheit & Jugend in Kesselbach</p>
+        <h2 className="h2" id="kind-titel">{rankTitle(g, p)} · {a} {a === 1 ? "Jahr" : "Jahre"}</h2>
+        <p className="text-[13px] text-mute mt-1">Bis 18 sorgen deine Eltern für Wohnung, Essen und Kleidung. Deine Aufgaben: spielen, lernen, Schule. Bürgergeld, eigene Wohnung, Minijobs und Politik kommen erst, wenn du volljährig bist.</p>
+        <div className="grid grid-cols-3 gap-2 mt-3">
+          <div className="kpi">
+            <span className="kpi-l">Taschengeld</span>
+            <span className="kpi-v">{tg ? fmtEUR(tg) : "–"}</span>
+          </div>
+          <div className="kpi">
+            <span className="kpi-l">Wohnen</span>
+            <span className="kpi-v">{p.housing === "eltern" ? "Eltern" : "eigen"}</span>
+          </div>
+          <div className="kpi">
+            <span className="kpi-l">Volljährig</span>
+            <span className="kpi-v">in {18 - a} J.</span>
+          </div>
+        </div>
+      </Card>
+      <Card title="Ab wann darf ich was?" icon="calendar" sub="Jugendschutz und Jugendarbeitsschutz – so wie im echten Leben" className="ab-alter-card">
+        <div className="grid gap-1.5">
+          {AB_ALTER.map(([ab, text, icon]) => (
+            <div key={ab} className={`ab-alter ${a >= ab ? "ok" : ""}`} data-ab={ab}>
+              <span className="ab-alter-n">{a >= ab ? <Icon name="check" size={14} /> : ab}</span>
+              <span className="text-[13px]">
+                <b>{a >= ab ? "Schon erlaubt" : `Ab ${ab}`}:</b> {text}
+              </span>
+            </div>
+          ))}
+        </div>
+      </Card>
+    </>
+  );
+}
 export function AmtTab() {
   const { g } = useGame();
   const p = g.player;
   const R = D.RANKS[p.rank];
   const br = gehaltBrutto(g, p);
+  if ((p.alter ?? 30) < 18 && p.rank === 0)
+    return (
+      <div className="stack">
+        <Kindheit />
+        {p.bg.status !== "none" && <Jobcenter />}
+        {(p.alter ?? 0) >= 16 && <Bildung />}
+      </div>
+    );
   return (
     <div className="stack">
       <Card accent>

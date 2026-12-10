@@ -120,6 +120,7 @@ export function forecast(g, { topic, hook, len, loc, hour }) {
 export function canPost(g, { len }) {
   const S = ensureSocial(g);
   const p = g.player;
+  if ((p.alter ?? 30) < 13) return "Klipp ist erst ab 13 Jahren erlaubt (Nutzungsbedingungen)";
   if (S.bannedUntil > g.day) return `Konto gesperrt bis Tag ${S.bannedUntil} (Community-Richtlinien)`;
   if (p.blockedUntil > g.day) return p.blockReason || "Gerade nicht möglich";
   if (p.energie < LENGTHS[len].energie) return "Zu wenig Energie";
@@ -287,6 +288,7 @@ export function buyGear(g, id) {
 export function goLive(g) {
   const S = ensureSocial(g);
   const p = g.player;
+  if ((p.alter ?? 30) < 16) return { error: "Live-Streams ab 16 Jahren" };
   if (p.followers < 1000) return { error: "Live-Streams ab 1.000 Followern" };
   if (S.lastLive === g.day) return { error: "Heute warst du schon live" };
   if (p.energie < 15) return { error: "Zu wenig Energie" };
@@ -306,6 +308,7 @@ export function acceptOffer(g, id) {
   const S = ensureSocial(g);
   const o = S.offers.find((x) => x.id === id);
   if (!o) return { error: "Angebot nicht mehr verfügbar" };
+  if ((g.player.alter ?? 30) < 16) return { error: "Werbeverträge unter 16 nur über die Eltern – sie haben abgelehnt." };
   if (S.deal) return { error: "Erst die laufende Kooperation erfüllen" };
   S.deal = o;
   S.offers = S.offers.filter((x) => x.id !== id);
@@ -320,6 +323,7 @@ export function registerGewerbe(g) {
   const S = ensureSocial(g);
   const p = g.player;
   if (S.gewerbe) return { error: "Gewerbe ist schon angemeldet" };
+  if ((p.alter ?? 30) < 18) return { error: "Ein Gewerbe anmelden kannst du erst ab 18 (vorher nur mit Genehmigung des Familiengerichts)." };
   p.money = round2(p.money - 26);
   S.gewerbe = true;
   addMail(g, { from: "Stadt Kesselbach · Gewerbeamt", subject: "Gewerbeanmeldung bestätigt", body: `Ihr Gewerbe „Content Creation / Influencer-Marketing“ ist angemeldet. Gebühr: 26,00 €. Das Finanzamt erhält automatisch eine Mitteilung.` });
@@ -366,7 +370,7 @@ export function socialDay(g) {
   }
   // Kooperationsanfragen
   S.offers = S.offers.filter((o) => o.until >= g.day);
-  if (p.followers >= 5000 && S.offers.length < 3 && chance(Math.min(0.35, p.followers / 120000 + 0.06))) {
+  if (p.followers >= 5000 && (p.alter ?? 30) >= 16 && S.offers.length < 3 && chance(Math.min(0.35, p.followers / 120000 + 0.06))) {
     const b = pick(BRANDS);
     const pay = Math.round(p.followers * rnd(0.01, 0.03) * (0.8 + quality(g) * 0.5));
     S.offers.push({ id: uid(), brand: b.brand, cat: b.cat, fit: b.fit, shady: !!b.shady, pay, until: g.day + 5 });

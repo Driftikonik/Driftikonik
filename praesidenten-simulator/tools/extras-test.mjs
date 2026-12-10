@@ -144,7 +144,7 @@ const adult = (o = {}) => {
   ok(!X.arcadeSpielen(g, "flipper", 90).error, "Spielhalle: Flipper");
   const kid = E.newGame({ vorname: "Lia", nachname: "Wolf", alter: 13, bgId: "kind", diffId: "normal" });
   kid.player.money = 100;
-  ok(!X.arcadeSpielen(kid, "flipper", 50).error && X.arcadeSpielen(kid, "automat").error, "Spielautomat ab 18, Flipper ab 12");
+  ok(X.arcadeSpielen(kid, "flipper", 50).error && X.arcadeSpielen(kid, "automat").error && X.konterRivale(kid, "presse").error, "Spielhalle ab 18 (JuSchG), Rivale kontern ab 16");
   ok(X.vipParty(g).error, "VIP-Party nur mit Einladung und Dresscode");
   p.rank = 6;
   X.buyOutfit(g, "abend");

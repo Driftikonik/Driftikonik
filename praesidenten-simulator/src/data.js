@@ -5,7 +5,7 @@
 
 export const DEVELOPER = "Niyatim";
 export const GAME_TITLE = "Präsidenten-Simulator";
-export const VERSION = "1.7.9";
+export const VERSION = "1.8.0";
 
 // ---------------------------------------------------------------------
 // Ränge
@@ -181,14 +181,14 @@ export const INVEST_PROPS = {
 // Essen
 // ---------------------------------------------------------------------
 export const FOOD = {
-  einkauf: { name: "Wocheneinkauf beim Discounter", geld: 38, energie: 12, vorrat: 10, desc: "Nudeln, Reis, Gemüse, Eier, Brot. 10 Mahlzeiten Vorrat." },
-  bioeinkauf: { name: "Einkauf im Biomarkt", geld: 85, energie: 12, vorrat: 10, gesundheit: 3, desc: "Teurer, aber besser: 10 Mahlzeiten, etwas mehr Gesundheit." },
-  kochen: { name: "Mahlzeit kochen", geld: 0, energie: 8, hunger: 45, gesundheit: 0.6, needVorrat: 1, desc: "Eine Mahlzeit aus dem Vorrat. Günstig und gesund." },
-  imbiss: { name: "Imbiss (Döner, Currywurst)", geld: 7.5, energie: 2, hunger: 40, gesundheit: -0.4, stress: -1, desc: "Schnell, fettig, lecker." },
-  liefer: { name: "Lieferdienst bestellen", geld: 22, energie: 0, hunger: 50, stress: -2, desc: "Keine Energie nötig, aber teuer." },
-  restaurant: { name: "Restaurant „Zum Kesselwirt“", geld: 36, energie: 6, hunger: 60, stress: -6, psyche: 2, desc: "Schnitzel, Bier, Gespräche am Nebentisch." },
+  einkauf: { minAge: 10, name: "Wocheneinkauf beim Discounter", geld: 38, energie: 12, vorrat: 10, desc: "Nudeln, Reis, Gemüse, Eier, Brot. 10 Mahlzeiten Vorrat." },
+  bioeinkauf: { minAge: 10, name: "Einkauf im Biomarkt", geld: 85, energie: 12, vorrat: 10, gesundheit: 3, desc: "Teurer, aber besser: 10 Mahlzeiten, etwas mehr Gesundheit." },
+  kochen: { minAge: 8, name: "Mahlzeit kochen", geld: 0, energie: 8, hunger: 45, gesundheit: 0.6, needVorrat: 1, desc: "Eine Mahlzeit aus dem Vorrat. Günstig und gesund." },
+  imbiss: { minAge: 6, name: "Imbiss (Döner, Currywurst)", geld: 7.5, energie: 2, hunger: 40, gesundheit: -0.4, stress: -1, desc: "Schnell, fettig, lecker." },
+  liefer: { minAge: 14, name: "Lieferdienst bestellen", geld: 22, energie: 0, hunger: 50, stress: -2, desc: "Keine Energie nötig, aber teuer." },
+  restaurant: { minAge: 12, name: "Restaurant „Zum Kesselwirt“", geld: 36, energie: 6, hunger: 60, stress: -6, psyche: 2, desc: "Schnitzel, Bier, Gespräche am Nebentisch." },
   kantine: { name: "Kantine", geld: 4.5, energie: 3, hunger: 45, minRank: 2, weekday: true, desc: "Tagesgericht der Verwaltungskantine." },
-  tafel: { name: "Tafel Kesselbach", geld: 2, energie: 15, vorrat: 7, stress: 2, maxRank: 1, tafel: true, desc: "Lebensmittelausgabe dienstags und freitags gegen 2 € Spende." },
+  tafel: { minAge: 18, name: "Tafel Kesselbach", geld: 2, energie: 15, vorrat: 7, stress: 2, maxRank: 1, tafel: true, desc: "Lebensmittelausgabe dienstags und freitags gegen 2 € Spende." },
   catering: { name: "Catering im Amt", geld: 0, energie: 0, hunger: 60, minRank: 6, desc: "Die Fahrbereitschaft bringt Essen ins Büro." },
 };
 
@@ -243,7 +243,7 @@ export const AUSWAHL_FRAGEN = [
 // ---------------------------------------------------------------------
 export const COURSES = {
   bewerbung: { name: "Bewerbungstraining", termine: 3, kosten: 120, bildung: 5, gutschein: true, desc: "Anschreiben, Lebenslauf, Vorstellungsgespräch. Deutlich mehr Zusagen." },
-  stapler: { name: "Staplerschein", termine: 2, kosten: 180, bildung: 2, gutschein: true, desc: "Gabelstapler-Fahrausweis. Lagerjobs zahlen danach mehr." },
+  stapler: { name: "Staplerschein", termine: 2, kosten: 180, bildung: 2, gutschein: true, minAge: 18, desc: "Gabelstapler-Fahrausweis. Lagerjobs zahlen danach mehr." },
   erstehilfe: { name: "Erste-Hilfe-Kurs", termine: 1, kosten: 45, bildung: 1, desc: "Neun Unterrichtseinheiten, danach ein gutes Gewissen." },
   anerkennung: { name: "Anerkennung des ausländischen Abschlusses", termine: 4, kosten: 200, bildung: 28, gutschein: true, only: "anerkennung", desc: "Zeugnisbewertung, Übersetzungen, Anpassungslehrgang. Danach zählt dein Diplom." },
   verwaltung: { name: "Verwaltungsfachkurs", termine: 6, kosten: 480, bildung: 12, gutschein: true, desc: "Verwaltungsverfahren, Sozialrecht, Haushalt. Pflicht für den Sachbearbeiter-Job." },
@@ -258,28 +258,28 @@ export const COURSES = {
 // Freizeit & Hobbys
 // ---------------------------------------------------------------------
 export const HOBBIES = {
-  fussball: { name: "Fußball beim SV Kesselbach 09", energie: 30, geld: 0, beitrag: 12, eff: { gesundheit: 3, stress: -6, netzwerk: 1.2, beliebtheit: 0.4 }, passiv: "Netzwerk und Beliebtheit", desc: "Kreisliga B, Training dienstags." },
-  laufen: { name: "Marathon-Training", energie: 32, geld: 0, eff: { gesundheit: 4, stress: -7, psyche: 2 }, passiv: "Gesundheit", desc: "Vom ersten Kilometer bis zum Kesselsee-Marathon." },
-  gitarre: { name: "Gitarre spielen", energie: 12, geld: 0, eff: { stress: -6, psyche: 3 }, passiv: "Psyche", desc: "Lagerfeuerakkorde, später Fingerstyle." },
-  schach: { name: "Schachverein", energie: 15, geld: 0, beitrag: 6, eff: { bildung: 0.6, stress: -3, netzwerk: 0.4 }, passiv: "Bildung", desc: "Dienstagabend im Vereinsheim." },
-  garten: { name: "Schrebergarten", energie: 22, geld: 0, beitrag: 25, eff: { stress: -7, psyche: 3, vorrat: 1 }, passiv: "Vorrat und Psyche", desc: "Parzelle 47, Tomaten, Gartenzwerg-Verbot." },
-  angeln: { name: "Angeln am Kesselsee", energie: 14, geld: 3, eff: { stress: -8, psyche: 2 }, passiv: "Stressabbau", desc: "Fischereischein vorhanden, Fische eher nicht." },
-  foto: { name: "Fotografie", energie: 15, geld: 0, eff: { stress: -4, psyche: 2, followers: 6 }, passiv: "Follower", desc: "Stadtansichten für Social Media." },
-  gaming: { name: "Videospiele", energie: 6, geld: 0, eff: { stress: -6, psyche: 1, gesundheit: -0.3 }, passiv: "Stressabbau", desc: "Nur noch eine Runde." },
+  fussball: { minAge: 4, name: "Fußball beim SV Kesselbach 09", energie: 30, geld: 0, beitrag: 12, eff: { gesundheit: 3, stress: -6, netzwerk: 1.2, beliebtheit: 0.4 }, passiv: "Netzwerk und Beliebtheit", desc: "Kreisliga B, Training dienstags." },
+  laufen: { minAge: 12, name: "Marathon-Training", energie: 32, geld: 0, eff: { gesundheit: 4, stress: -7, psyche: 2 }, passiv: "Gesundheit", desc: "Vom ersten Kilometer bis zum Kesselsee-Marathon." },
+  gitarre: { minAge: 6, name: "Gitarre spielen", energie: 12, geld: 0, eff: { stress: -6, psyche: 3 }, passiv: "Psyche", desc: "Lagerfeuerakkorde, später Fingerstyle." },
+  schach: { minAge: 6, name: "Schachverein", energie: 15, geld: 0, beitrag: 6, eff: { bildung: 0.6, stress: -3, netzwerk: 0.4 }, passiv: "Bildung", desc: "Dienstagabend im Vereinsheim." },
+  garten: { minAge: 18, name: "Schrebergarten", energie: 22, geld: 0, beitrag: 25, eff: { stress: -7, psyche: 3, vorrat: 1 }, passiv: "Vorrat und Psyche", desc: "Parzelle 47, Tomaten, Gartenzwerg-Verbot." },
+  angeln: { minAge: 10, name: "Angeln am Kesselsee", energie: 14, geld: 3, eff: { stress: -8, psyche: 2 }, passiv: "Stressabbau", desc: "Fischereischein vorhanden, Fische eher nicht." },
+  foto: { minAge: 8, name: "Fotografie", energie: 15, geld: 0, eff: { stress: -4, psyche: 2, followers: 6 }, passiv: "Follower", desc: "Stadtansichten für Social Media." },
+  gaming: { minAge: 6, name: "Videospiele", energie: 6, geld: 0, eff: { stress: -6, psyche: 1, gesundheit: -0.3 }, passiv: "Stressabbau", desc: "Nur noch eine Runde." },
 };
 
 export const ACTIVITIES = {
-  joggen: { name: "Joggen im Park", energie: 20, geld: 0, eff: { gesundheit: 4, stress: -6, psyche: 1 }, desc: "Fünf Kilometer um den Kesselsee." },
-  gym: { name: "Fitnessstudio", energie: 25, geld: 0, needGym: true, eff: { gesundheit: 6, stress: -8 }, desc: "Mitgliedschaft nötig (29 €/Monat)." },
-  kino: { name: "Kino", energie: 10, geld: 14, eff: { stress: -10, psyche: 2 }, desc: "Popcorn inklusive." },
-  kneipe: { name: "Kneipenabend", energie: 15, geld: 30, eff: { stress: -14, gesundheit: -3, netzwerk: 2, psyche: 2 }, desc: "Ab Rang Stadtrat: Gefahr peinlicher Fotos." },
-  ehrenamt: { name: "Ehrenamt bei der Tafel", energie: 30, geld: 0, eff: { ansehen: 3, beliebtheit: 2, karma: 2, stress: -2, psyche: 3 }, desc: "Lebensmittel sortieren, Ausgabe helfen." },
-  meditation: { name: "Meditation", energie: 6, geld: 0, eff: { stress: -9, psyche: 3 }, desc: "Zehn Minuten Atemübung mit App." },
-  freunde: { name: "Freunde treffen", energie: 15, geld: 12, eff: { stress: -8, psyche: 5, netzwerk: 0.5 }, desc: "Pizza bei Tobi, alte Geschichten." },
+  joggen: { minAge: 8, name: "Joggen im Park", energie: 20, geld: 0, eff: { gesundheit: 4, stress: -6, psyche: 1 }, desc: "Fünf Kilometer um den Kesselsee." },
+  gym: { minAge: 16, name: "Fitnessstudio", energie: 25, geld: 0, needGym: true, eff: { gesundheit: 6, stress: -8 }, desc: "Mitgliedschaft nötig (29 €/Monat)." },
+  kino: { minAge: 6, name: "Kino", energie: 10, geld: 14, eff: { stress: -10, psyche: 2 }, desc: "Popcorn inklusive." },
+  kneipe: { minAge: 18, name: "Kneipenabend", energie: 15, geld: 30, eff: { stress: -14, gesundheit: -3, netzwerk: 2, psyche: 2 }, desc: "Ab Rang Stadtrat: Gefahr peinlicher Fotos." },
+  ehrenamt: { minAge: 16, name: "Ehrenamt bei der Tafel", energie: 30, geld: 0, eff: { ansehen: 3, beliebtheit: 2, karma: 2, stress: -2, psyche: 3 }, desc: "Lebensmittel sortieren, Ausgabe helfen." },
+  meditation: { minAge: 8, name: "Meditation", energie: 6, geld: 0, eff: { stress: -9, psyche: 3 }, desc: "Zehn Minuten Atemübung mit App." },
+  freunde: { minAge: 4, name: "Freunde treffen", energie: 15, geld: 12, eff: { stress: -8, psyche: 5, netzwerk: 0.5 }, desc: "Pizza bei Tobi, alte Geschichten." },
   arzt: { name: "Hausarzt", energie: 15, geld: 10, eff: { gesundheit: 14 }, desc: "Wartezimmer, Rezept, Krankschreibung bei Bedarf." },
-  wochenende: { name: "Wochenendtrip an die Küste", energie: 0, geld: 360, days: 2, eff: { stress: -30, gesundheit: 5, psyche: 10 }, desc: "Zwei Tage Meer. Du bist nicht erreichbar." },
-  urlaub: { name: "Pauschalurlaub (7 Tage)", energie: 0, geld: 1450, days: 7, eff: { stress: -60, gesundheit: 10, psyche: 20 }, desc: "All-inclusive. In einer Krise ein PR-Desaster." },
-  therapie: { name: "Psychotherapie-Sitzung", energie: 15, geld: 0, needTherapie: true, eff: { psyche: 9, stress: -8 }, desc: "Erst nach erfolgreicher Platzsuche möglich." },
+  wochenende: { minAge: 18, name: "Wochenendtrip an die Küste", energie: 0, geld: 360, days: 2, eff: { stress: -30, gesundheit: 5, psyche: 10 }, desc: "Zwei Tage Meer. Du bist nicht erreichbar." },
+  urlaub: { minAge: 18, name: "Pauschalurlaub (7 Tage)", energie: 0, geld: 1450, days: 7, eff: { stress: -60, gesundheit: 10, psyche: 20 }, desc: "All-inclusive. In einer Krise ein PR-Desaster." },
+  therapie: { minAge: 15, name: "Psychotherapie-Sitzung", energie: 15, geld: 0, needTherapie: true, eff: { psyche: 9, stress: -8 }, desc: "Erst nach erfolgreicher Platzsuche möglich." },
 };
 
 // ---------------------------------------------------------------------

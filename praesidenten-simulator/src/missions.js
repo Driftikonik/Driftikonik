@@ -116,7 +116,7 @@ export function dailyGoals(g) {
   const add = (o) => out.push(o);
   if (p.hunger < 35) add({ id: "hunger", icon: "utensils", tone: "bad", text: p.vorrat ? `Hunger! Iss etwas (${p.vorrat} Mahlzeiten im Vorrat).` : "Hunger und kein Vorrat. Einkaufen gehen!", target: p.vorrat ? "home" : "markt", point: p.vorrat ? "kueche" : "regal-frisch", tab: "leben", sub: "essen" });
   if (p.energie < 15) add({ id: "energie", icon: "bed", tone: "warn", text: "Du bist erschöpft. Schlafen gehen.", target: "home", point: "bett", tab: "leben" });
-  if (p.bg.status === "none" && p.rank === 0) add({ id: "bg", icon: "file", tone: "warn", text: "Du hast noch keinen Bürgergeld-Antrag gestellt.", target: "jobcenter", point: "schalter1", form: true });
+  if (p.bg.status === "none" && p.rank === 0 && (p.alter ?? 30) >= 18) add({ id: "bg", icon: "file", tone: "warn", text: "Du hast noch keinen Bürgergeld-Antrag gestellt.", target: "jobcenter", point: "schalter1", form: true });
   if (p.bg.status === "nachforderung") add({ id: "nachf", icon: "file", tone: "bad", text: `Jobcenter wartet auf Unterlagen (Frist ${fmtDate(p.bg.deadline)}).`, target: "jobcenter", point: "schalter1", tab: "amt" });
   if (p.bg.termin && p.bg.status === "bewilligt" && p.bg.termin.day === g.day) add({ id: "termin", icon: "calendar", tone: "bad", text: `Heute Jobcenter-Termin um ${p.bg.termin.zeit} Uhr!`, target: "jobcenter", point: "zimmer", tab: "amt" });
   if (p.bg.needsVM) add({ id: "vm", icon: "alert", tone: "bad", text: "Veränderungsmitteilung fehlt! Melde deinen Job beim Jobcenter.", target: "jobcenter", point: "schalter1", tab: "amt" });
@@ -134,7 +134,8 @@ export function dailyGoals(g) {
   if (g.social?.deal) add({ id: "deal", icon: "video", tone: "warn", text: `Werbeclip für ${g.social.deal.brand} drehen (${fmtEUR(g.social.deal.pay)}).`, tab: "klipp" });
   else if (g.social?.offers?.length) add({ id: "offers", icon: "video", tone: "neutral", text: `${g.social.offers.length} Kooperationsanfrage(n) auf Klipp.`, tab: "klipp" });
   const unread = g.mail.filter((m) => !m.read).length;
-  if (unread) add({ id: "post", icon: "mail", tone: "neutral", text: `${unread} ungelesene Brief${unread > 1 ? "e" : ""} im Briefkasten.`, target: "home", point: "post", tab: "post" });
+  // Briefe lesen Kleinkinder noch nicht selbst – das machen Mama und Papa
+  if (unread && (p.alter ?? 30) >= 6) add({ id: "post", icon: "mail", tone: "neutral", text: `${unread} ungelesene Brief${unread > 1 ? "e" : ""} im Briefkasten.`, target: "home", point: "post", tab: "post" });
   return out;
 }
 

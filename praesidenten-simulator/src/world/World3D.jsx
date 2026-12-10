@@ -814,7 +814,7 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
           <p>Dein Gerät oder Browser unterstützt kein WebGL. Die 3D-Stadt kann hier nicht angezeigt werden – alles Weitere erreichst du über dein Handy (Knopf unten rechts).</p>
           <div className="flex gap-2 flex-wrap justify-center">
             <Btn small onClick={() => setTab("leben")}>Handy öffnen</Btn>
-            <Btn small kind="ghost" onClick={openForm}>Bürgergeld-Antrag</Btn>
+            {(p.alter ?? 30) >= 18 && <Btn small kind="ghost" onClick={openForm}>Bürgergeld-Antrag</Btn>}
           </div>
         </div>
       </div>
@@ -1158,8 +1158,8 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
               </Btn>
             )}
             {pt.nav && (
-              <Btn small onClick={() => go(pt.nav)} id="w-point-nav" disabled={pt.nav.sleep && choiceOpen}>
-                {pt.nav.label} {!touch && <span className="w-key">E</span>}
+              <Btn small onClick={() => go(pt.nav)} id="w-point-nav" disabled={(pt.nav.sleep && choiceOpen) || (pt.nav.form && (p.alter ?? 30) < 18)}>
+                {pt.nav.form && (p.alter ?? 30) < 18 ? "Bürgergeld erst ab 18" : pt.nav.label} {!touch && <span className="w-key">E</span>}
               </Btn>
             )}
             {pt.nav2 && (

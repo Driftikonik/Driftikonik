@@ -531,6 +531,7 @@ function rivalDaily(g) {
 export function konterRivale(g, art) {
   const p = g.player;
   const R = rivalOf(g);
+  if (age(p) < 16) return { error: "Öffentliche Auftritte gegen deinen Rivalen ab 16 Jahren." };
   if (g.today.rivalKonter) return { error: "Heute schon gekontert." };
   const cost = { presse: 0, spende: 500, debatte: 0 }[art];
   if (cost == null) return { error: "Unbekannt" };
@@ -551,12 +552,13 @@ export function konterRivale(g, art) {
 // ---------------------------------------------------------------------
 // Spielhalle (Geschicklichkeit ab 12, Spielautomaten ab 18), VIP-Partys
 // ---------------------------------------------------------------------
-export const ARCADE = { flipper: { name: "Flipper", cost: 2, minAge: 12 }, racer: { name: "Rennsimulator", cost: 3, minAge: 12 }, automat: { name: "Spielautomat", cost: 5, minAge: 18 } };
+// Spielhallen sind nach dem Jugendschutzgesetz (§ 6) erst ab 18 – auch Flipper und Rennsimulator
+export const ARCADE = { flipper: { name: "Flipper", cost: 2, minAge: 18 }, racer: { name: "Rennsimulator", cost: 3, minAge: 18 }, automat: { name: "Spielautomat", cost: 5, minAge: 18 } };
 export function arcadeSpielen(g, id, score = Math.random() * 100) {
   const p = g.player;
   const A = ARCADE[id];
   if (!A) return { error: "Unbekannt" };
-  if (age(p) < A.minAge) return { error: `Ab ${A.minAge} Jahren.` };
+  if (age(p) < A.minAge) return { error: `Spielhalle ab ${A.minAge} Jahren (Jugendschutzgesetz).` };
   if (p.money < A.cost) return { error: "Zu wenig Geld." };
   fx(p, { geld: -A.cost, psyche: 1, stress: -1 }, null, g);
   let win = 0;

@@ -1449,3 +1449,9 @@ body:has(.w-panel) .hud-credit { opacity: 0; pointer-events: none; }
 .schul-marks i.n1, .schul-marks i.n2 { color: var(--c-good); }
 .schul-marks i.n5, .schul-marks i.n6 { color: var(--c-bad); }
 .schul-zchip { cursor: pointer; color: var(--c-fg); }
+
+/* Kindheit: „Ab wann darf ich was?“ */
+.ab-alter { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 10px; background: var(--c-s2); border: 1px solid var(--c-line); color: var(--c-mute); }
+.ab-alter.ok { color: var(--c-fg); border-color: color-mix(in srgb, var(--c-good) 45%, var(--c-line)); background: color-mix(in srgb, var(--c-good) 10%, var(--c-s2)); }
+.ab-alter-n { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 12px; background: var(--c-s3, var(--c-line)); color: var(--c-fg); }
+.ab-alter.ok .ab-alter-n { background: var(--c-good); color: #0b1a10; }

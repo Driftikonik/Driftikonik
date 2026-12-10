@@ -11,7 +11,7 @@ import { carDaily } from "./cars.js";
 import { networkDaily, resolveFavor } from "./network.js";
 import { weatherDaily } from "./effects.js";
 import { dynastyDaily } from "./dynasty.js";
-import { MAX_AGE, genderOf, startEdu, eduN, ensureYear, EDU, FAECHER } from "./life.js";
+import { MAX_AGE, genderOf, startEdu, eduN, ensureYear, EDU, FAECHER, stageOf } from "./life.js";
 import { inSchool, ensureSchule, schuleVon } from "./school.js";
 import { jobSalary, jobLabel } from "./jobs.js";
 import { romanceDaily } from "./romance.js";
@@ -35,8 +35,20 @@ export const gauss = () => {
   const u = Math.random() || 1e-9, v = Math.random();
   return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
 };
+// Minderjährige haben keinen „Rang“: Sie sind Kleinkind, Kita-Kind, Schulkind oder Jugendliche/r
+export function kidTitle(p) {
+  const a = p.alter ?? 30;
+  if (a >= 18) return null;
+  const s = stageOf(a);
+  if (s.id === "jugend") return p.gender === "w" ? "Jugendliche" : "Jugendlicher";
+  if (s.id === "schule" || s.id === "grund") return p.gender === "w" ? "Schülerin" : "Schüler";
+  return s.name;
+}
+// Name der Karriere-App: für Kinder „Zukunft“ statt „Jobcenter“
+export const amtName = (p) => ((p.alter ?? 30) < 18 && p.rank === 0 ? "Zukunft" : D.RANKS[p.rank].amt);
 export function rankTitle(g, p) {
   const r = D.RANKS[p.rank];
+  if (p.rank === 0 && (p.alter ?? 30) < 18) return kidTitle(p);
   if (p.rank === 7) return p.ressort && D.RESSORTS[p.ressort] ? `Minister für ${D.RESSORTS[p.ressort]}` : "Minister ohne Geschäftsbereich";
   if (p.rank === 5) return p.id === g.nation.buergermeisterId ? "Bürgermeister von Kesselbach" : `Bürgermeister von ${p.ort === ORT_K ? "Bad Kesselbrunn" : p.ort}`;
   if (p.rank === 9 && p.id !== g.nation.praesidentId) return "Präsident a. D.";
@@ -106,6 +118,14 @@ export const makeAZ = (pre = "BG") => `${pre}-${rint(100, 999)}-${rint(10000, 99
 // ---------------------------------------------------------------------
 // Personen
 // ---------------------------------------------------------------------
+// Alte Spielstände: Ein Kind mit eigenem Bürgergeld-Verfahren gibt es nicht – das Jobcenter stellt es ein
+export function fixMinor(g) {
+  const p = g?.player;
+  if (!p || (p.alter ?? 30) >= 18 || !p.bg || p.bg.status === "none") return false;
+  p.bg = emptyBG();
+  addMail(g, { from: "Jobcenter Kesselbach", subject: "Ihr Antrag auf Bürgergeld", body: "Ein eigener Antrag auf Bürgergeld ist erst ab 18 Jahren möglich. Minderjährige gehören zur Bedarfsgemeinschaft ihrer Eltern (§ 7 Abs. 3 SGB II). Das Verfahren wurde eingestellt – deine Eltern sorgen für Wohnung, Essen und Kleidung." });
+  return true;
+}
 export function emptyBG() {
   return {
     status: "none", az: null, filedDay: null, checkDay: null, decisionDay: null, deadline: null, errors: [], form: null,
@@ -1052,6 +1072,8 @@ export function submitBG(g, form) {
   const p = g.player;
   const b = p.bg;
   const correction = b.status === "nachforderung" && !b.routine;
+  // Minderjährige stellen keinen eigenen Antrag: Sie gehören zur Bedarfsgemeinschaft der Eltern (§ 7 Abs. 3 SGB II)
+  if ((p.alter ?? 30) < 18) return { error: "Bürgergeld kannst du erst ab 18 selbst beantragen. Bis dahin gehörst du zur Bedarfsgemeinschaft deiner Eltern – sie sorgen für Wohnung, Essen und Kleidung." };
   if (!correction && !["none", "abgelehnt", "beendet", "aufgehoben"].includes(b.status)) return { error: "Es läuft bereits ein Verfahren." };
   const online = lawActive(g, "digital");
   if (!online && isWeekend(g.day)) return { error: "Das Jobcenter hat am Wochenende geschlossen. Online-Anträge gibt es erst mit dem Digitale-Verwaltung-Gesetz." };
@@ -2806,6 +2828,7 @@ export function endDay(g) {
   g.clock = 7; // neuer Tag beginnt um 7 Uhr
   if (dateOf(g.day).getDate() === 1) monthly(g);
   dailyPlayer(g);
+  fixMinor(g);
   bgTick(g);
   bewerbungTick(g);
   billsTick(g);

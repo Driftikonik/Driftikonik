@@ -617,7 +617,7 @@ export function ActionApp() {
           </Btn>
         </div>
       </Card>
-      <Card title="Spielhalle & VIP" icon="star" sub="Geschicklichkeit ab 12 · Spielautomat ab 18 · VIP-Partys mit Dresscode">
+      <Card title="Spielhalle & VIP" icon="star" sub="Spielhalle ab 18 (Jugendschutzgesetz) · VIP-Partys mit Dresscode">
         <div className="flex gap-1.5 flex-wrap mb-2">
           {Object.entries(X.ARCADE).map(([id, A]) => (
             <Btn key={id} small kind="ghost" onClick={() => arcade(id)} id={"arcade-" + id}>

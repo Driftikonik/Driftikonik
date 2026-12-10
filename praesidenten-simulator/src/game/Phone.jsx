@@ -8,7 +8,7 @@ import React from "react";
 import * as D from "../data.js";
 import { fmtEUR, fmtDay } from "../util.js";
 import { Icon, Btn, Card, Bar, useGame } from "../ui.jsx";
-import { openBills, rankTitle, reqStatus } from "../engine.js";
+import { openBills, rankTitle, reqStatus, amtName } from "../engine.js";
 import { LifeTab } from "../screens/Life.jsx";
 import { AmtTab } from "../screens/Amt.jsx";
 import { StaatTab } from "../screens/Staat.jsx";
@@ -30,7 +30,7 @@ function appList(g) {
     { id: "missionen", label: "Missionen", icon: "star", color: "#e7c463", tab: "missionen" },
     { id: "klipp", label: "Klipp", icon: "video", color: "#ff3b6b", tab: "klipp", badge: (g.social?.offers?.length || 0) + (g.social?.deal ? 1 : 0) },
     { id: "status", label: "Status", icon: "user", color: "#6f95e8", tab: "leben", sub: "uebersicht" },
-    { id: "karriere", label: D.RANKS[p.rank].amt, icon: "briefcase", color: "#3fbcac", tab: "amt", badge: p.rank === 3 ? g.akten.length : p.rank === 2 ? g.tasks.length : 0 },
+    { id: "karriere", label: amtName(p), icon: (p.alter ?? 30) < 18 && p.rank === 0 ? "grad" : "briefcase", color: "#3fbcac", tab: "amt", badge: p.rank === 3 ? g.akten.length : p.rank === 2 ? g.tasks.length : 0 },
     { id: "bank", label: "Bank", icon: "wallet", color: "#d0645a", tab: "leben", sub: "finanzen", badge: openBills(g).length },
     { id: "boerse", label: "Börse", icon: "trending", color: "#2f9e6a", tab: "leben", sub: "boerse" },
     { id: "essen", label: "Essen", icon: "utensils", color: "#e3913b", tab: "leben", sub: "essen" },
@@ -200,7 +200,7 @@ export function Phone({ open, app, onApp, onHome, onClose, mission, dailies, foc
   const tap = useSecretTaps(onCredit);
   if (!open) return null;
   const p = g.player;
-  const title = app ? (app === "amt" ? D.RANKS[p.rank].amt : TITLES[app]) : `Hallo, ${p.vorname}`;
+  const title = app ? (app === "amt" ? amtName(p) : TITLES[app]) : `Hallo, ${p.vorname}`;
   const badges = { leben: openBills(g).length, amt: p.rank === 3 ? g.akten.length : p.rank === 2 ? g.tasks.length : 0, staat: g.crises.length, post: g.mail.filter((m) => !m.read).length };
   return (
     <aside className="phone phone-open" role="dialog" aria-label="Handy" id="phone">
@@ -285,7 +285,7 @@ export function Phone({ open, app, onApp, onHome, onClose, mission, dailies, foc
               <Icon name={icon} size={19} />
               {badges[id] ? <span className="nav-badge">{badges[id] > 9 ? "9+" : badges[id]}</span> : null}
             </span>
-            <span className="nav-label">{label || D.RANKS[p.rank].amt}</span>
+            <span className="nav-label">{label || amtName(p)}</span>
           </button>
         ))}
       </nav>

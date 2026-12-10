@@ -59,6 +59,13 @@ Der Spielstand wird automatisch im Gerät gespeichert (localStorage).
 | **Pausemenü** | Fortsetzen, Handy, Speichern, Einstellungen, Steuerung, Info & Credits, Admin-Konsole, Hauptmenü. |
 | **Szenen** | Ladebildschirm mit Tipps, Kapitel-Einblendung, Beförderungsszene mit deiner 3D-Figur im neuen Outfit. |
 
+### Neu in Version 1.8.0 – Altersgrenzen wie im echten Leben
+
+- **Kein Bürgergeld für Kinder:** Einen eigenen Antrag gibt es erst ab 18 – vorher gehört man zur Bedarfsgemeinschaft der Eltern (§ 7 Abs. 3 SGB II). Das gilt im Formular, am Laptop, am Schalter 1 und in der Spiellogik selbst. Alte Spielstände, in denen ein Kind schon einen Antrag laufen hatte, werden beim Laden bereinigt (Brief vom Jobcenter).
+- **Kinder haben keinen „Rang“:** Statt „Arbeitsloser Bürger“ steht dort „Kleinkind“, „Kita-Kind“, „Schüler/in“ oder „Jugendliche/r“. Die Karriere-App heißt für Kinder „Zukunft“ und zeigt Taschengeld, Wohnen bei den Eltern und eine Liste „Ab wann darf ich was?“.
+- **Realistische Mindestalter:** Dating-App, VIP-Party, Kneipe, Spielhalle (Jugendschutzgesetz), Urlaub allein, Mietvertrag, Autokauf, Schrebergarten, Tafel und Gewerbe erst ab 18; Fitnessstudio, VHS-Kurse, Werbeverträge und Live-Streams ab 16; Psychotherapie selbst beantragen ab 15; Klipp ab 13; allein Bus fahren und Verabredungen ab 6; Ämter, Politik, Finanzen und Minijobs wie bisher ab 18.
+- **Familie passend zum Alter:** Wer bei den Eltern wohnt, „verbringt Zeit mit den Eltern“ (vom Kuscheln als Baby bis zum Abendessen als Teenager), statt sie zu besuchen oder anzurufen. Kinder bekommen ein paar Euro Extra-Taschengeld statt Hunderter, gehen zur U-Untersuchung beim Kinderarzt und zahlen dort nichts.
+
 ### Neu in Version 1.7.9 – Echte Schule von Klasse 1 bis 13
 
 - **Echte Aufgaben je Klasse:** Im Unterricht, bei Klassenarbeiten, Hausaufgaben und Prüfungen öffnet sich ein Aufgabenblatt (Heft, Tafel, Klassenarbeit). Mathe wird immer neu berechnet – von „2 + 3“ in Klasse 1 über das Einmaleins, Brüche, Prozente und Gleichungen bis zu Pythagoras, Funktionen und Ableitungen. Dazu Deutsch, Englisch, Sachunterricht, Biologie, Geschichte, Erdkunde, Physik, Chemie, Politik und (am Gymnasium) Französisch. Zahlenfeld mit Komma und Minus, sofortige Korrektur mit Lösungsweg.

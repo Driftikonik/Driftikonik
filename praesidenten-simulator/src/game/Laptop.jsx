@@ -176,12 +176,18 @@ export function Laptop({ open, onClose }) {
                     {app === "klipp" && <KlippApp />}
                     {app === "jobcenter" && (
                       <div className="stack">
-                        <Card title="Bürgergeld online beantragen" icon="file" accent>
-                          <p className="text-[13px] text-mute mb-2">Antrag, Anlagen und Nachweise – digital wie am Schalter 1.</p>
-                          <Btn onClick={openForm} id="laptop-bgform">
-                            <Icon name="file" /> Antrag ausfüllen
-                          </Btn>
-                        </Card>
+                        {(g.player.alter ?? 30) < 18 ? (
+                          <Card title="Jobcenter-Portal" icon="file" accent>
+                            <p className="text-[13px] text-mute" id="laptop-bg-minor">Einen eigenen Bürgergeld-Antrag kannst du erst ab 18 stellen. Bis dahin gehörst du zur Bedarfsgemeinschaft deiner Eltern – sie kümmern sich um Wohnung, Essen und Kleidung.</p>
+                          </Card>
+                        ) : (
+                          <Card title="Bürgergeld online beantragen" icon="file" accent>
+                            <p className="text-[13px] text-mute mb-2">Antrag, Anlagen und Nachweise – digital wie am Schalter 1.</p>
+                            <Btn onClick={openForm} id="laptop-bgform">
+                              <Icon name="file" /> Antrag ausfüllen
+                            </Btn>
+                          </Card>
+                        )}
                         <AmtTab />
                       </div>
                     )}

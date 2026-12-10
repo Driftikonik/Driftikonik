@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import * as D from "../data.js";
 import { fmtEUR, fmtNum, fmtDay, fmtDate, fmtIBAN, fmtSteuerId, weekday, isWeekend } from "../util.js";
 import { useGame, Card, Meter, Icon, ActionBtn, Seg, Chip, Row, Bar, Spark, Avatar, Btn, Empty, Modal, Copy, tone } from "../ui.jsx";
-import { rankTitle, fullName, monthItems, expectedBills, rentParts, wealth, portfolioValue, propsValue, openBills, billTotal, bgCalc, livingCost, dispo, person, crisisDecider } from "../engine.js";
+import { rankTitle, amtName, fullName, monthItems, expectedBills, rentParts, wealth, portfolioValue, propsValue, openBills, billTotal, bgCalc, livingCost, dispo, person, crisisDecider } from "../engine.js";
 import { canRent, financing, DATES, courseCost } from "../actions.js";
 import { dailyGoals, openGoal } from "../missions.js";
 import { laptopUser, laptopPassword } from "../laptop.js";
@@ -161,7 +161,7 @@ function Overview() {
             ))}
           </div>
         ) : (
-          <Empty icon="grad">Noch keine Abschlüsse. Kurse findest du im Bereich „{D.RANKS[p.rank].amt}“.</Empty>
+          <Empty icon="grad">Noch keine Abschlüsse. Kurse findest du im Bereich „{amtName(p)}“.</Empty>
         )}
       </Card>
     </>
