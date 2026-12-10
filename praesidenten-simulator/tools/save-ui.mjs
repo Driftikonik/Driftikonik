@@ -53,13 +53,22 @@ try {
   if (await has("#btn-continue")) errors.push("Ohne Spielstand darf es kein „Fortsetzen“ geben");
   if (!(await has("#btn-saveio"))) errors.push("Startbildschirm: „Spielstand laden“ fehlt");
   await shot("q1-start-ohne-spielstand");
+  step("„Sofort spielen“ führt in die Charaktererstellung (vorausgefüllt: Ganz unten, 29)");
   await tap("#btn-quick");
+  await must("#create-quick-hint", "Charaktererstellung nach „Sofort spielen“");
+  if (!/29 Jahren/.test(await text("#btn-start"))) errors.push("Sofort spielen: Biografie „Ganz unten, 29“ nicht vorausgewählt: " + (await text("#btn-start")));
+  await shot("q1b-charaktererstellung");
+  await tap("#btn-start");
   await page.waitForSelector("#loading", { state: "detached", timeout: 90000 }).catch(() => {});
   await inGame().catch(() => errors.push("„Sofort spielen“ startet das Spiel nicht"));
+  if ((await save())?.player?.alter !== 29) errors.push("Sofort spielen: Figur ist nicht 29 Jahre alt");
   const s0 = await save();
   if (!s0?.tutorial?.short) errors.push("Sofort spielen: Kurz-Tutorial nicht gesetzt");
   if (!s0?.player?.vorname) errors.push("Sofort spielen: Figur ohne Namen");
-  await page.waitForSelector(".tut-step", { timeout: 15000 }).catch(() => errors.push("Kurz-Tutorial erscheint nicht"));
+  // Begrüßungsflug über die Stadt wie ein Spieler überspringen – danach kommt das Kurz-Tutorial
+  await page.waitForSelector("#w-prolog", { timeout: 8000 }).catch(() => {});
+  await tap("#w-prolog");
+  await page.waitForSelector(".tut-step", { timeout: 20000 }).catch(() => errors.push("Kurz-Tutorial erscheint nicht"));
   const cnt = await text(".tut-step");
   if (!/^1\/5$/.test(cnt.trim())) errors.push(`Kurz-Tutorial soll 5 Schritte haben (zeigt „${cnt}“)`);
   await shot("q2-kurz-tutorial");
@@ -143,22 +152,42 @@ try {
   await tap("#saveio-check");
   await page.waitForSelector("#saveio-err", { timeout: 8000 }).catch(() => errors.push("Kaputter Code: keine Fehlermeldung"));
   await page.fill("#saveio-paste", code);
+  await page.waitForFunction(() => { const b = document.querySelector("#saveio-check"); return b && !b.disabled; }, null, { timeout: 8000 }).catch(() => {});
+  const tCode = Date.now();
   await tap("#saveio-check");
-  await page.waitForSelector("#saveio-found", { timeout: 8000 }).catch(() => errors.push("Code wird nicht erkannt"));
+  // Software-Grafik im Testbrowser bremst den Haupt-Thread: großzügig warten, Dauer protokollieren
+  await page.waitForSelector("#saveio-found", { timeout: 25000 }).then(() => console.log(`  Code geprüft in ${Date.now() - tCode} ms`)).catch(async () => {
+    errors.push("Code wird nicht erkannt: " + (await text("#saveio-err").catch(() => "")) + " | Länge im Feld " + (await page.evaluate(() => document.querySelector("#saveio-paste")?.value.length)));
+    await shot("dbg-code");
+  });
   await tap("#saveio-load");
   await page.waitForTimeout(600);
   if ((await save()).player.money !== 4321) errors.push("Code-Import lädt nicht den gesicherten Stand");
 
-  step("Mit Spielstand: „Sofort spielen“ fragt zuerst nach");
+  step("Mit Spielstand: „Sofort spielen“ öffnet nur die Charaktererstellung – „Zurück“ lässt den Spielstand unangetastet");
+  // zurück auf den Startbildschirm (nach dem Laden per Code läuft schon das Spiel)
+  await page.waitForTimeout(700);
+  if (!(await has("#btn-continue"))) {
+    for (const sel of ["#tut-skip", "#alert-ok", "#pending-ok", "#promo-ok"]) await tap(sel);
+    await page.keyboard.press("Escape");
+    if (!(await must("#pause-title", "Pausemenü (Hauptmenü)"))) await shot("dbg-pause");
+    await tap("#pause-title");
+  }
+  await must("#btn-continue", "Startbildschirm mit Spielstand");
   const name0 = (await save()).player.vorname + (await save()).player.nachname;
   await tap("#btn-quick");
-  await page.waitForTimeout(400);
-  if (!/ersetzen/.test(await text("#btn-quick"))) errors.push("Kein Nachfragen vor dem Ersetzen");
-  if ((await save()).player.vorname + (await save()).player.nachname !== name0) errors.push("Erstes Tippen hat den Spielstand schon ersetzt");
-  await shot("q7-nachfrage");
-  await tap("#btn-quick");
-  await page.waitForSelector("#loading", { state: "detached", timeout: 90000 }).catch(() => {});
-  await inGame().catch(() => errors.push("Zweites Tippen startet kein neues Spiel"));
+  await must("#create-quick-hint", "Charaktererstellung (mit Spielstand)");
+  if (!new RegExp(name0.slice(0, 4)).test(await text("#create-replace-hint"))) errors.push("Kein Hinweis, dass „Leben starten“ den Spielstand ersetzt");
+  if ((await save()).player.vorname + (await save()).player.nachname !== name0) errors.push("„Sofort spielen“ hat den Spielstand schon ersetzt");
+  await shot("q7-charaktererstellung-mit-spielstand");
+  await page.evaluate(() => document.querySelector('.create [aria-label="Zurück"]')?.click());
+  await must("#btn-continue", "Startbildschirm nach „Zurück“");
+  if ((await save()).player.vorname + (await save()).player.nachname !== name0) errors.push("„Zurück“ hat den Spielstand verändert");
+  step("„Neues Spiel“ startet ab Geburt (ausführliches Tutorial)");
+  await tap("#btn-new");
+  await must("#btn-start", "Charaktererstellung (Neues Spiel)");
+  if (await has("#create-quick-hint")) errors.push("„Neues Spiel“ zeigt den Sofort-spielen-Hinweis");
+  if (!/Geburt/.test(await text("#btn-start"))) errors.push("„Neues Spiel“ beginnt nicht ab Geburt: " + (await text("#btn-start")));
   if (file) fs.rmSync(file, { force: true });
 } catch (e) {
   errors.push("Abbruch: " + e.message);

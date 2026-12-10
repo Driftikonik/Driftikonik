@@ -37,15 +37,6 @@ export function Seal({ size = 120 }) {
 
 export function TitleScreen({ hasSave, onNew, onQuick, onContinue, onCredits, onSettings, onAdmin, onInstall, onSaveIO, backdrop = true }) {
   const tap = useSecretTaps(onAdmin);
-  // Mit vorhandenem Spielstand fragt „Sofort spielen“ einmal nach (zweites Tippen startet),
-  // damit ein Fehltipp keinen Fortschritt löscht
-  const [sure, setSure] = useState(false);
-  useEffect(() => {
-    if (!sure) return;
-    const t = setTimeout(() => setSure(false), 4000);
-    return () => clearTimeout(t);
-  }, [sure]);
-  const quick = () => (hasSave && !sure ? setSure(true) : onQuick?.());
   const bg = assetImage("images.title");
   return (
     <div className="title-screen" style={bg ? { backgroundImage: `linear-gradient(180deg, rgba(8,11,18,.55), rgba(8,11,18,.95)), url(${bg})` } : undefined}>
@@ -69,8 +60,8 @@ export function TitleScreen({ hasSave, onNew, onQuick, onContinue, onCredits, on
           )}
           {hasSave ? (
             <div className="grid grid-cols-2 gap-2">
-              <Btn kind={sure ? "primary" : "ghost"} onClick={quick} id="btn-quick">
-                <Icon name="play" /> {sure ? "Spielstand ersetzen?" : "Sofort spielen"}
+              <Btn kind="ghost" onClick={onQuick} id="btn-quick">
+                <Icon name="play" /> Sofort spielen
               </Btn>
               <Btn kind="ghost" onClick={onNew} id="btn-new">
                 <Icon name="plus" /> Neues Spiel
@@ -78,11 +69,11 @@ export function TitleScreen({ hasSave, onNew, onQuick, onContinue, onCredits, on
             </div>
           ) : (
             <>
-              <Btn onClick={quick} className="w-full" id="btn-quick">
+              <Btn onClick={onQuick} className="w-full" id="btn-quick">
                 <Icon name="play" /> Sofort spielen
               </Btn>
               <Btn onClick={onNew} kind="ghost" className="w-full" id="btn-new">
-                <Icon name="plus" /> Neues Spiel (Figur gestalten)
+                <Icon name="plus" /> Neues Spiel (ab Geburt)
               </Btn>
             </>
           )}

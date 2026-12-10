@@ -21,27 +21,19 @@ function Swatches({ id, label, list, value, onChange }) {
   );
 }
 
-// „Sofort spielen“: zufällige Figur mit der Biografie „Ganz unten, 29“ – direkt die Kerngeschichte
-// (vom Bürgergeld bis ins Präsidialamt), ohne Charaktererstellung
-export function quickStartOpts() {
-  const gender = Math.random() < 0.5 ? "w" : "m";
-  const b = BIOS.find((x) => x.id === "unten");
-  return {
-    vorname: randomBioName(gender), nachname: pick(D.LAST), alter: b.alter, bgId: b.bgId, diffId: "normal", gender, edu: b.edu, fach: null, bio: b.text,
-    look: { skin: pick(SKINS), hair: pick(NATURAL_HAIRS), top: pick(TOPS), style: gender === "w" ? 2 : 0 }, quick: true,
-  };
-}
-
-export function CreateScreen({ onBack, onStart }) {
+// quick („Sofort spielen“): Charaktererstellung mit der Kern-Biografie „Ganz unten, 29“ vorausgefüllt –
+// alles lässt sich ändern, ein Tipp auf „Leben starten“ genügt; danach kommt das kurze Tutorial
+const QUICK_BIO = BIOS.find((x) => x.id === "unten");
+export function CreateScreen({ onBack, onStart, quick = false, replaces = "" }) {
   const [gender, setGender] = useState(() => (Math.random() < 0.5 ? "w" : "m"));
   const [vorname, setVorname] = useState(() => randomBioName(gender));
   const [nachname, setNachname] = useState(pick(D.LAST));
-  const [bioId, setBioId] = useState("geburt");
+  const [bioId, setBioId] = useState(quick ? QUICK_BIO.id : "geburt");
   const [bioText, setBioText] = useState("");
-  const [alter, setAlter] = useState(0);
-  const [edu, setEdu] = useState("keine");
-  const [fach, setFach] = useState("");
-  const [bgId, setBg] = useState("kind");
+  const [alter, setAlter] = useState(quick ? QUICK_BIO.alter : 0);
+  const [edu, setEdu] = useState(quick ? QUICK_BIO.edu : "keine");
+  const [fach, setFach] = useState(quick ? QUICK_BIO.fach || "" : "");
+  const [bgId, setBg] = useState(quick ? QUICK_BIO.bgId : "kind");
   const [diffId, setDiff] = useState("normal");
   const [look, setLook] = useState(() => ({ skin: pick(SKINS), hair: pick(NATURAL_HAIRS), top: pick(TOPS), style: gender === "w" ? 2 : 0 }));
   const upd = (k) => (v) => setLook((l) => ({ ...l, [k]: v }));
@@ -93,7 +85,7 @@ export function CreateScreen({ onBack, onStart }) {
   };
   const start = () =>
     ok &&
-    onStart({ vorname: vorname.trim(), nachname: nachname.trim(), alter, bgId: effBg, diffId, look: { ...look }, gender, edu, fach: fach || null, bio: bioId === "custom" ? bioText : BIOS.find((b) => b.id === bioId)?.text || "" });
+    onStart({ vorname: vorname.trim(), nachname: nachname.trim(), alter, bgId: effBg, diffId, look: { ...look }, gender, edu, fach: fach || null, bio: bioId === "custom" ? bioText : BIOS.find((b) => b.id === bioId)?.text || "", quick });
   return (
     <div className="create">
       <div className="create-in">
@@ -102,10 +94,20 @@ export function CreateScreen({ onBack, onStart }) {
             <Icon name="left" />
           </button>
           <div>
-            <p className="eyebrow">Neues Leben</p>
+            <p className="eyebrow">{quick ? "Sofort spielen" : "Neues Leben"}</p>
             <h1 className="h1">Charaktererstellung</h1>
           </div>
         </div>
+        {quick && (
+          <p className="create-quick-hint mb-3" id="create-quick-hint">
+            Deine Figur ist fertig: <b>Ganz unten, {QUICK_BIO.alter} Jahre</b> – vom Bürgergeld bis ins Präsidialamt. Passe Name, Aussehen oder Biografie an oder tippe unten direkt auf „Leben starten“.
+          </p>
+        )}
+        {replaces && (
+          <p className="create-quick-hint create-replace-hint mb-3" id="create-replace-hint">
+            Achtung: „Leben starten“ ersetzt deinen Spielstand <b>{replaces}</b>. Sichere ihn vorher im Hauptmenü unter „Sichern &amp; Laden“, wenn du ihn behalten willst – „Zurück“ lässt ihn unverändert.
+          </p>
+        )}
 
         <section className="card mb-3">
           <h2 className="h3 mb-3 flex items-center gap-2">

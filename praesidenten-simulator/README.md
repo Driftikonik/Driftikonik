@@ -65,7 +65,7 @@ Der Spielstand wird automatisch im Gerät gespeichert (localStorage).
 - **Markierter Arbeitsplatz:** An allen 13 Arbeitsorten gibt es gleich hinter dem Eingang „Dein Arbeitsplatz“ mit Arbeitszeit und „Arbeiten“-Knopf (beim Autohaus direkt am Gebäude). Vorher ging Arbeiten nur übers Handy oder beim zufälligen Ansprechen eines Kollegen.
 - **Verspätung richtig gemessen:** Sie zählt jetzt ab Arbeitsbeginn, nicht erst ab dem Ende der letzten Aufgabe (vorher wurden aus 30 Minuten schnell 60, im schlimmsten Fall verfiel der ganze Tag).
 - **Mit Job nicht mehr „arbeitslos“:** Titel im Handy zeigt den Beruf, und „Bürgergeld beantragen“ verschwindet als Ziel, solange man festen Lohn hat (ein laufender Antrag bleibt sichtbar).
-- **Sofort spielen:** Ein Knopf auf dem Startbildschirm startet direkt mit zufälliger Figur und einem kurzen Tutorial in fünf Schritten.
+- **Sofort spielen:** Ein Knopf auf dem Startbildschirm führt direkt zur Charaktererstellung – mit einer fertig ausgefüllten Figur (Ganz unten, 29 Jahre). Man kann sie anpassen oder gleich auf „Leben starten“ tippen; danach folgt ein kurzes Tutorial in fünf Schritten. „Neues Spiel (ab Geburt)“ bleibt wie bisher.
 - **Spielstand sichern & laden:** Im Pausemenü, in den Einstellungen und auf dem Startbildschirm lässt sich der Spielstand als Datei herunterladen oder als Text-Code kopieren – und auf einem anderen Gerät wieder laden. Vor dem Laden zeigt eine Vorschau Name, Tag, Rang und Geld.
 - **Link-Vorschau:** Beim Teilen des Spiel-Links erscheint ein Vorschaubild mit Titel und Beschreibung.
 

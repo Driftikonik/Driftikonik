@@ -22,7 +22,7 @@ import { sfx as playSfx, configureSound, unlockAudio, vibrate, loadAssets, playM
 import { configureSpeech, unlockSpeech, say, voiceFor, stopSpeech } from "./speech.js";
 import { lockLandscape, isPortraitTouch } from "./platform.js";
 import { TitleScreen, CreditsModal, SettingsModal } from "./screens/Title.jsx";
-import { CreateScreen, quickStartOpts } from "./screens/Create.jsx";
+import { CreateScreen } from "./screens/Create.jsx";
 import { World3D } from "./world/World3D.jsx";
 import { LetterModal } from "./screens/Post.jsx";
 import { Hud } from "./game/Hud.jsx";
@@ -112,6 +112,8 @@ export default function App({ initial }) {
   const [g, setG] = useState(saved);
   const gref = useRef(saved);
   const [screen, setScreen] = useState(initial?.screen === "game" && saved ? "game" : "title");
+  // „Sofort spielen“ führt in die Charaktererstellung mit vorausgefüllter Kern-Biografie (statt sie zu überspringen)
+  const [quickCreate, setQuickCreate] = useState(false);
   const [settings, setSettings] = useState(() => ({ ...DEFAULT_SETTINGS, ...(store.get(SET_KEY) || {}) }));
   // Handy statt Tab-Leiste: offen/zu und welche App
   const [phone, setPhone] = useState(() => {
@@ -784,13 +786,15 @@ export default function App({ initial }) {
   };
   const rotateHint = portrait ? <RotateHint /> : null;
 
-  if (screen === "title" || !g) {
+  // Start- und Erstellungsbildschirm: auch dann, wenn schon ein Spielstand existiert
+  // (sonst führten „Neues Spiel“/„Sofort spielen“ zurück ins alte Spiel)
+  if (screen === "title" || screen === "create" || !g) {
     return (
       <GameCtx.Provider value={ctx}>
         {screen === "create" ? (
-          <CreateScreen onBack={() => setScreen("title")} onStart={startGame} />
+          <CreateScreen key={quickCreate ? "quick" : "neu"} quick={quickCreate} replaces={g ? `${g.player.vorname} ${g.player.nachname || ""}`.trim() : ""} onBack={() => setScreen("title")} onStart={startGame} />
         ) : (
-          <TitleScreen hasSave={!!g} onNew={() => setScreen("create")} onQuick={() => startGame(quickStartOpts())} onContinue={() => { prevRank.current = gref.current?.player.rank || 0; enterGame(); }} onCredits={() => setCredits(true)} onSettings={() => setSettingsOpen(true)} onAdmin={openAdmin} onInstall={showInstall() ? () => setInstallOpen(true) : null} onSaveIO={() => setSaveIO(true)} backdrop={!intro} />
+          <TitleScreen hasSave={!!g} onNew={() => { setQuickCreate(false); setScreen("create"); }} onQuick={() => { setQuickCreate(true); setScreen("create"); }} onContinue={() => { prevRank.current = gref.current?.player.rank || 0; enterGame(); }} onCredits={() => setCredits(true)} onSettings={() => setSettingsOpen(true)} onAdmin={openAdmin} onInstall={showInstall() ? () => setInstallOpen(true) : null} onSaveIO={() => setSaveIO(true)} backdrop={!intro} />
         )}
         <CreditsModal open={credits} onClose={() => setCredits(false)} onAdmin={openAdmin} />
         <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} onAdmin={openAdmin} onReset={() => { store.del(SAVE_KEY); gref.current = null; setG(null); }} hasSave={!!g} onSaveIO={() => { setSettingsOpen(false); setSaveIO(true); }} />

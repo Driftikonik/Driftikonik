@@ -174,8 +174,13 @@ try {
   await must("#w-selfie-prev img", "Selfie-Vorschau");
   const f0 = (await save()).player.followers || 0;
   await page.click("#w-selfie-post");
-  await page.waitForTimeout(600);
-  if (!(((await save()).player.followers || 0) > f0)) errors.push("Selfie bringt keine Follower");
+  // Spielstand wird 500 ms nach jeder Änderung gespeichert – unter Last etwas später
+  let f1 = f0;
+  for (let i = 0; i < 20 && f1 <= f0; i++) {
+    await page.waitForTimeout(200);
+    f1 = (await save()).player.followers || 0;
+  }
+  if (!(f1 > f0)) errors.push("Selfie bringt keine Follower");
   if (await W("return !!w.selfie")) errors.push("Selfie-Modus bleibt aktiv");
 } catch (e) {
   errors.push("Abbruch: " + e.message.split("\n")[0]);
