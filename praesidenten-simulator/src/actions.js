@@ -7,7 +7,7 @@ import { newReno } from "./renovation.js";
 import { lifeMark, eduN, EDU, FAECHER, isChild } from "./life.js";
 import { klasseOf, klassenName, inSchool, inOberstufe, fachHeute, arbeitFach, noteFor, recordGrade, ensureSchule, simulateQuiz, formOf, schuleVon, versetzungGefaehrdet, gefaehrdeteFaecher, NOTE_WORT, FACH } from "./school.js";
 import { DATE_SPOTS as DATE_SPOTS_A, canRomance as canRomanceA } from "./romance.js";
-import { PAUSE, energyCost, travelCost } from "./needs.js";
+import { PAUSE, energyCost, travelCost, koffeinEff, KOFFEIN_MAX } from "./needs.js";
 import { inJail, wearing, handwerkerAuftrag, vipParty, petCare, ausschussAussagen, geheimdienst } from "./extras.js";
 import * as LY from "./world/layout.js";
 import { JOB, jobReq, newJob, jobTitle, jobBrutto, jobSalary, jobLabel, currentJob, promoStatus, clampRel, LEVEL_PAY, zeitText, workWindow, jobZeit, fmtHour } from "./jobs.js";
@@ -145,13 +145,15 @@ def("jc_vm", {
       const bill = issueBill(g, p, { from: "Jobcenter Kesselbach", title: `Erstattung überzahlter Leistungen (Az. ${b.az})`, amount: b.ueberzahlung, dueIn: 30 });
       bill.onPay = "rueckforderung";
     }
-    if (p.rank >= 2) {
+    // Ein Vollzeitjob deckt den Bedarf meist ganz: dann endet das Bürgergeld statt „aufzustocken“
+    if (p.rank >= 2 || (p.job && bgCalc(g, p).total <= 0)) {
       b.status = "beendet";
       b.history.unshift({ day: g.day, text: "Leistungen wegen Arbeitsaufnahme beendet" });
       addMail(g, { from: "Jobcenter Kesselbach", subject: "Aufhebungsbescheid", az: b.az, kind: "bescheid", body: `Guten Tag ${plainName(p)},\n\nwegen Ihrer Arbeitsaufnahme wird die Bewilligung mit Wirkung zum ${fmtDate(g.day)} aufgehoben.${b.ueberzahlung ? `\n\nBereits gezahlte ${fmtEUR(b.ueberzahlung, true)} sind zu erstatten.` : ""}\n\nWir wünschen Ihnen viel Erfolg im neuen Job.` });
       return { msg: "Arbeitsaufnahme gemeldet. Das Bürgergeld endet sauber – keine Strafe.", tone: "good" };
     }
-    addMail(g, { from: "Jobcenter Kesselbach", subject: "Änderungsbescheid", az: b.az, kind: "bescheid", body: `Guten Tag ${plainName(p)},\n\nIhr Einkommen aus dem Minijob wird ab sofort angerechnet. Neuer Zahlbetrag: ${fmtEUR(bgCalc(g, p).total, true)} (Freibetrag ${fmtEUR(603 - anrechnung(603), true)}).` });
+    addMail(g, { from: "Jobcenter Kesselbach", subject: "Änderungsbescheid", az: b.az, kind: "bescheid", body: `Guten Tag ${plainName(p)},\n\nIhr Einkommen aus ${p.job ? `Ihrer Beschäftigung als ${jobLabel(p)}` : "dem Minijob"} wird ab sofort angerechnet. Neuer Zahlbetrag: ${fmtEUR(bgCalc(g, p).total, true)} (Freibetrag ${fmtEUR(bgCalc(g, p).income - bgCalc(g, p).anr, true)}).` });
+    if (p.job) return { msg: `Job gemeldet. Dein Lohn wird angerechnet – du bekommst jetzt aufstockend ${fmtEUR(bgCalc(g, p).total, true)} im Monat.`, tone: "good" };
     return { msg: `Minijob gemeldet. Du bekommst jetzt aufstockend ${fmtEUR(bgCalc(g, p).total, true)} im Monat.`, tone: "good" };
   },
 });
@@ -514,12 +516,21 @@ wk("wk_social", { label: "Social-Media-Kampagne", energie: 15, baseGeld: 400, de
     return { msg: `Kampagne gestartet. Wahlkampf +${v}.`, tone: "good" };
   } });
 wk("wk_kundgebung", { label: "Wahlkampfveranstaltung", energie: 40, baseGeld: 900, desc: "Bühne, Musik, große Rede.", run: (g, p, _, out) => ((g.election.campaign += 7), fx(p, { beliebtheit: 2, stress: 5 }, out, g), { msg: "Volle Halle! Wahlkampf +7.", tone: "good" }) });
-wk("wk_spenden", { label: "Spenden sammeln", energie: 20, baseGeld: 0, desc: "Spendendinner mit Unternehmerinnen und Unternehmern.", run: (g, p, _, out) => {
+// Spenden finanzieren den Wahlkampf (Plakate, Kundgebung, Social Media) – vorher ohne Grenze
+// spammbar: +27.104 € in drei Klicks als Präsidentin (Bericht T2-01). Jetzt 1× pro Tag, 3× pro Kandidatur.
+const SPENDEN_MAX = 3;
+wk("wk_spenden", { label: "Spenden sammeln", energie: 20, baseGeld: 0,
+  desc: (g) => `Spendendinner mit Unternehmerinnen und Unternehmern · ${Math.min(g.election.spenden || 0, SPENDEN_MAX)}/${SPENDEN_MAX} in diesem Wahlkampf`,
+  req: (g) => (today(g, "wk_spenden") ? "Heute schon ein Spendendinner" : (g.election.spenden || 0) >= SPENDEN_MAX ? `Spenden ausgeschöpft (${SPENDEN_MAX} Dinner pro Wahlkampf)` : true),
+  run: (g, p, _, out) => {
+    mark(g, "wk_spenden");
+    g.election.spenden = (g.election.spenden || 0) + 1;
+    g.election.campaign += 1;
     const m = TIER_MULT[g.election.reg.tier] || 1;
     const v = rint(300, 900) * m;
     fx(p, { geld: v, netzwerk: 1 }, out, g);
     if (chance(0.25)) fx(p, { korruption: 4, verdacht: 3 }, null, g);
-    return { msg: `${fmtEUR(v)} Spenden eingesammelt.`, tone: "good", sfx: "coin" };
+    return { msg: `${fmtEUR(v)} Spenden für den Wahlkampf eingesammelt (${g.election.spenden}/${SPENDEN_MAX}). Wahlkampf +1.`, tone: "good", sfx: "coin" };
   } });
 wk("wk_tvduell", { label: "TV-Duell", energie: 30, baseGeld: 0, desc: "Mit Rhetorik-Training deutlich bessere Chancen.", req: (g) => (g.election.reg.tier !== "praesident" ? "Nur bei der Präsidentenwahl" : g.election.tv ? "Das Duell ist gelaufen" : true), run: (g, p, _, out) => {
     g.election.tv = true;
@@ -1056,12 +1067,15 @@ def("pause", {
   desc: (g, p, id) => {
     const P = PAUSE[id];
     if (!P) return "";
-    return Object.entries(P.eff).map(([k, v]) => `${v > 0 ? "+" : ""}${v} ${D.STAT_LABEL?.[k] || k}`).join(" · ");
+    const n = g.today.koffein || 0;
+    const t = Object.entries(koffeinEff(P, n)).map(([k, v]) => `${v > 0 ? "+" : ""}${v} ${D.STAT_LABEL?.[k] || k}`).join(" · ");
+    return P.koffein && n >= 2 ? `${t} · ${n}. Kaffee heute – wirkt kaum noch` : t;
   },
   req: (g, p, id) => {
     const P = PAUSE[id];
     if (!P) return "Unbekannt";
     if (P.perDay && (g.today.naps || 0) >= P.perDay) return "Heute schon genug Nickerchen";
+    if (P.koffein && (g.today.koffein || 0) >= KOFFEIN_MAX) return "Genug Kaffee für heute – dein Herz rast schon";
     if (id === "nickerchen" && p.energie >= 92) return "Du bist hellwach";
     if (P.eff.hunger && !P.eff.energie && p.hunger >= 96) return "Du bist satt";
     return true;
@@ -1069,8 +1083,11 @@ def("pause", {
   run: (g, p, id, out) => {
     const P = PAUSE[id];
     if (P.perDay) g.today.naps = (g.today.naps || 0) + 1;
-    fx(p, P.eff, out, g);
-    return { msg: id === "nickerchen" ? "Augen zu, zwanzig Minuten durchatmen. Frisch geht es weiter." : `${P.name}. Das tut gut!`, tone: "good" };
+    const n = g.today.koffein || 0;
+    if (P.koffein) g.today.koffein = n + 1;
+    fx(p, koffeinEff(P, n), out, g);
+    if (P.koffein && n >= 3) return { msg: `${P.name}. Zu viel Koffein – du wirst nur noch zittrig, nicht wacher.`, tone: "bad" };
+    return { msg: id === "nickerchen" ? "Augen zu, zwanzig Minuten durchatmen. Frisch geht es weiter." : P.koffein && n === 2 ? `${P.name}. Der dritte Kaffee wirkt nur noch halb.` : `${P.name}. Das tut gut!`, tone: "good" };
   },
 });
 // ---------- Stationen auf der Straße ----------
@@ -1900,6 +1917,8 @@ def("job_bewerben", {
     const j = JOB[id];
     if (!j) return "Unbekannter Beruf";
     if (p.job?.id === id) return "Du arbeitest schon in diesem Beruf";
+    // Praktikum, Sachbearbeitung und Ämter sind schon eine Vollzeitstelle (nur ein Gehalt)
+    if (p.rank >= 2) return `Du bist schon ${rankTitle(g, p)} – eine zweite Vollzeitstelle geht nicht`;
     if ((p.cd["bew_" + id] || 0) > g.day) return `Neue Bewerbung ab ${fmtDay(p.cd["bew_" + id])}`;
     return jobReq(j, p);
   },

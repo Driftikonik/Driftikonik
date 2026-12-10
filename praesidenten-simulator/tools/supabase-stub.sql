@@ -14,5 +14,12 @@ end $$;
 grant usage on schema public, auth to anon, authenticated;
 grant execute on function auth.uid() to anon, authenticated;
 grant execute on function auth.jwt() to anon, authenticated;
-alter default privileges in schema public grant select, insert, update, delete on tables to anon, authenticated;
-alter default privileges in schema public grant usage, select on sequences to anon, authenticated;
+-- Neue Supabase-Projekte geben neuen Tabellen KEINE Rechte mehr automatisch (Data-API nicht
+-- freigegeben). Der Test bildet das nach, damit fehlende GRANTs in setup.sql auffallen (Bericht V-14).
+-- Ältere Projekte (alle Rechte automatisch) prüft tools/sql-test.sh zusätzlich mit ALTE_DEFAULTS=1.
+do $$ begin
+  if current_setting('ps.alte_defaults', true) = '1' then
+    execute 'alter default privileges in schema public grant select, insert, update, delete on tables to anon, authenticated';
+    execute 'alter default privileges in schema public grant usage, select on sequences to anon, authenticated';
+  end if;
+end $$;

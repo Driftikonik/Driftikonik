@@ -12,6 +12,8 @@ as "$BIN/initdb -D $PGDATA -A trust -U postgres >/dev/null"
 as "$BIN/pg_ctl -D $PGDATA -o '-k $WORK -p 55432 -c listen_addresses=' -l $WORK/log.txt start >/dev/null"
 trap 'as "$BIN/pg_ctl -D $PGDATA stop -m fast >/dev/null"; [ "$AUTO" = 1 ] && rm -rf "$WORK"' EXIT
 export PGOPTIONS="-c client_min_messages=warning"
+# ALTE_DEFAULTS=1: Supabase-Projekt alter Art (neue Tabellen bekommen automatisch alle Rechte)
+[ "${ALTE_DEFAULTS:-0}" = 1 ] && export PGOPTIONS="$PGOPTIONS -c ps.alte_defaults=1"
 P="psql -h $WORK -p 55432 -U postgres -v ON_ERROR_STOP=1 -q"
 $P -c "create database t;" 
 $P -d t -f "$ROOT/tools/supabase-stub.sql"
@@ -163,9 +165,26 @@ alter table public.action_log enable trigger trg_action_log_guard;
 do \$\$ begin if (select count(*) from public.action_log where user_id = '$A') <> 200 then raise exception 'Aktionsprotokoll wird nicht gekürzt'; end if; end \$\$;
 -- Live-Daten für die Admin-Seite kommen per Realtime
 do \$\$ begin if (select count(*) from pg_publication_tables where pubname = 'supabase_realtime' and tablename in ('live_status','action_log','reports','test_accounts','bans','warnings')) <> 6 then raise exception 'Realtime-Tabellen fehlen'; end if; end \$\$;
+-- Tabellen-Rechte (V-14): neue Supabase-Projekte geben keine Rechte automatisch
+do \$\$ declare t text; begin
+  foreach t in array array['admins','saves','player_stats','suspicions','server_state','admin_events','bans','warnings','klipp_posts','trends','tickets','ticket_messages','elections','candidates','votes','live_status','action_log','reports','test_accounts'] loop
+    if not has_table_privilege('authenticated', 'public.' || t, 'select') then raise exception 'authenticated darf % nicht lesen (GRANT fehlt)', t; end if;
+  end loop;
+  if not has_table_privilege('authenticated', 'public.saves', 'insert') or not has_table_privilege('authenticated', 'public.live_status', 'update') then raise exception 'Schreibrechte fehlen'; end if;
+  if has_table_privilege('anon', 'public.saves', 'select') or has_table_privilege('anon', 'public.live_status', 'select') then raise exception 'anon darf Spielerdaten lesen'; end if;
+  if not has_table_privilege('anon', 'public.server_state', 'select') then raise exception 'anon darf server_state nicht lesen'; end if;
+  if has_table_privilege('authenticated', 'public.votes', 'insert') or has_table_privilege('authenticated', 'public.admins', 'insert') then raise exception 'zu viele Rechte (votes/admins)'; end if;
+end \$\$;
+set role anon;
+do \$\$ begin perform 1 from public.server_state; end \$\$;
+do \$\$ begin
+  begin perform 1 from public.saves; raise exception 'anon liest Spielstände';
+  exception when insufficient_privilege then null; end;
+end \$\$;
+reset role;
 -- Trigger-Funktionen sind für Spieler nicht direkt aufrufbar
 do \$\$ begin if has_function_privilege('authenticated', 'public.live_status_guard()', 'execute') then raise exception 'Trigger-Funktion aufrufbar'; end if; end \$\$;
 SQL
 echo "· Admin nur mit Admin-Konto (anonym nie, Passwort-RPC entfernt), RLS für Live-Status/Aktionen/Meldungen/Testkonten,"
 echo "  Position nur bei Testkonten, Sperren blockieren Schreiben, Grenzen (30 Aktionen/Min, 5 Meldungen/Std, 200 je Spieler),"
-echo "  Anti-Cheat, Wahlen, Tickets: OK"
+echo "  Anti-Cheat, Wahlen, Tickets, Tabellen-Rechte (GRANTs, auch ohne automatische Rechte): OK"

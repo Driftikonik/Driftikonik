@@ -61,11 +61,21 @@ export const ITEM = Object.fromEntries(ITEMS.map((x) => [x.id, x]));
 export const itemsFor = (shop) => ITEMS.filter((x) => x.shops.includes(shop));
 export const REFUSE_TEXT = "Tut mir leid, das darf ich erst ab 18 Jahren verkaufen!";
 
-// Rubbellos: meist Niete, manchmal Gewinn
+// Rubbellos: meist Niete, manchmal Gewinn. Wie echte Lose zahlt es im Schnitt gut die Hälfte
+// des Einsatzes zurück (Erwartungswert 2-€-Los ≈ 1,08 €, 5-€-Los ≈ 2,73 €).
+// Vorher brachte das 5-€-Los im Schnitt 71,70 € – eine Geldmaschine (Bericht V-02).
+export const SCRATCH = {
+  klein: [[0.18, 2], [0.07, 5], [0.009, 20], [0.0009, 100], [0.0001, 1000]],
+  gross: [[0.18, 5], [0.06, 10], [0.015, 25], [0.003, 100], [0.0003, 1000], [0.00001, 25000]],
+};
+export const scratchEV = (big) => SCRATCH[big ? "gross" : "klein"].reduce((s, [w, v]) => s + w * v, 0);
 function scratch(big) {
-  const r = Math.random();
-  const t = big ? [[0.62, 0], [0.82, 5], [0.93, 20], [0.985, 100], [0.998, 1000], [1, 25000]] : [[0.68, 0], [0.86, 2], [0.95, 10], [0.99, 50], [1, 500]];
-  return t.find(([p]) => r < p)[1];
+  let r = Math.random();
+  for (const [w, v] of SCRATCH[big ? "gross" : "klein"]) {
+    if (r < w) return v;
+    r -= w;
+  }
+  return 0;
 }
 
 // Kasse: cart = { itemId: menge }
@@ -94,6 +104,7 @@ export function checkout(g, shop, cart) {
   if (wins) fx(p, { geld: wins }, out, g);
   if (sucht) p.hidden.sucht = clamp((p.hidden.sucht || 0) + sucht, 0, 100);
   if (ok.length) lifeMark(g, "einkauf");
+  if (ok.some(([id]) => ITEM[id].los)) p.hidden.losDay = g.day;
   const sold = ok.reduce((s, [, n]) => s + n, 0);
   if (sold) log(g, "leben", `Einkauf im ${SHOPS[shop].name}: ${sold} Artikel für ${total.toFixed(2).replace(".", ",")} €${wins ? `, Rubbellos-Gewinn ${wins} €` : ""}.`, wins ? "good" : "neutral");
   const losCount = ok.filter(([id]) => ITEM[id].los).reduce((s, [, n]) => s + n, 0);

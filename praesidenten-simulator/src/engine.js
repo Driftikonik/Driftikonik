@@ -124,8 +124,31 @@ export const makeAZ = (pre = "BG") => `${pre}-${rint(100, 999)}-${rint(10000, 99
 // ---------------------------------------------------------------------
 // Alte Spielstände: Ein Kind mit eigenem Bürgergeld-Verfahren gibt es nicht – das Jobcenter stellt es ein
 // load: beim Laden eines alten Spielstands auch Rechnungen und Minus bereinigen
+// Nur EINE bezahlte Vollzeitstelle: Praktikum, Sachbearbeitung und alle Ämter (Rang ≥ 2)
+// lassen einen Beruf aus der Jobbörse ruhen – wie bei Mandatsträgern (§ 2 AbgG):
+// Fällt man unter Rang 2 zurück, geht es im alten Job weiter. Vorher wurden auf Rang 2–3
+// beide Gehälter gezahlt und ab Rang 4 lief der Job unbezahlt weiter (Bericht V-02).
+export function oneFullTimeJob(g, p, old = p.rank) {
+  if (!p) return;
+  if (p.rank >= 2 && p.job) {
+    p.jobRuht = p.job;
+    p.job = null;
+    const t = jobLabel({ ...p, job: p.jobRuht });
+    if (g?.log) {
+      addMail(g, { from: "Personalabteilung", subject: "Dein Arbeitsverhältnis ruht", body: `Guten Tag ${plainName(p)},\n\nfür deine neue Aufgabe (${D.rankName(p.rank, p.gender)}) stellen wir dich frei. Deine Stelle als ${t} ruht so lange – du bekommst in dieser Zeit kein Gehalt von uns. Endet deine neue Aufgabe, kannst du zu uns zurückkommen.\n\nViel Erfolg!` });
+      log(g, "karriere", `Dein Job als ${t} ruht, solange du ${D.rankName(p.rank, p.gender)} bist. Es gibt nur ein Gehalt.`, "neutral");
+    }
+  } else if (p.rank < 2 && old >= 2 && p.jobRuht && !p.job) {
+    p.job = { ...p.jobRuht, monthDays: 0, lastWork: g?.day ?? p.jobRuht.lastWork, since: g?.day ?? p.jobRuht.since };
+    p.jobRuht = null;
+    if (g?.log) log(g, "karriere", `Du kehrst in deinen alten Job zurück: ${jobLabel(p)}.`, "good");
+  }
+}
+
 export function fixMinor(g, load = false) {
   const p = g?.player;
+  // alte Spielstände: Job und Amt (Rang ≥ 2) gleichzeitig → Job ruht
+  if (load && p && p.rank >= 2 && p.job) oneFullTimeJob(g, p);
   if (!p || (p.alter ?? 30) >= 18) return false;
   let fixed = false;
   // Offene Rechnungen (Handy, Krankenkasse, Zahnarzt …) übernehmen die Eltern
@@ -376,7 +399,9 @@ export function wealth(g, p) {
   return round2(p.money + portfolioValue(g, p) + propsValue(p) + (p.hidden.schwarzgeld || 0) - (p.kredit?.rest || 0));
 }
 export function bgIncome(p) {
-  return p.rank === 1 ? 603 : p.minijobMonat;
+  // Minijob (Rang 1 / Nebenjobs) UND ein Beruf aus der Jobbörse zählen als Einkommen.
+  // Vorher fehlte der Jobbörsen-Lohn: volles Bürgergeld neben Vollzeitjob (Bericht V-02).
+  return (p.rank === 1 ? 603 : p.minijobMonat || 0) + (p.job && currentJob(p) ? jobSalary(p) : 0);
 }
 export function bgCalc(g, p, incomeOverride) {
   const n = g.nation;
@@ -665,6 +690,7 @@ export function setRank(g, who, rank, opts = {}) {
   // Folgen für den Spieler
   if (who.isPlayer) {
     const p = who;
+    oneFullTimeJob(g, p, old);
     if (rank > old) p.stats.wahlen += opts.election ? 1 : 0;
     if (p.bg.status === "bewilligt" && rank >= 1 && old < rank) {
       if (!p.bg.needsVM) {
@@ -1547,7 +1573,7 @@ function monthly(g) {
   // Überzahlung bei nicht gemeldeter Arbeit
   if (p.bg.status === "bewilligt" && p.bg.needsVM) {
     const full = bgCalc(g, p, 0).total;
-    p.bg.ueberzahlung = round2(p.bg.ueberzahlung + (p.rank >= 2 ? full : anrechnung(bgIncome(p))));
+    p.bg.ueberzahlung = round2(p.bg.ueberzahlung + (p.rank >= 2 ? full : Math.min(full, anrechnung(bgIncome(p)))));
   }
   if (p.bg.status === "bewilligt") p.bg.received = round2(p.bg.received + bgCalc(g, p).total);
   p.money = round2(p.money + sum);
@@ -1680,16 +1706,6 @@ function dailyPlayer(g) {
     log(g, "leben", `${k.vorname} ist geboren! Ihr seid jetzt eine Familie mit ${p.kids.length} Kind${p.kids.length > 1 ? "ern" : ""}.`, "good");
     fx(p, { psyche: 15, stress: 6 }, null, g);
   }
-  // Beruf: unentschuldigt gefehlt → Leistung sinkt, bei Dauer-Fehlen Kündigung
-  if (p.job && p.rank < 4 && isWorkday(currentJob(p), g.day) && !g.today.job_arbeiten && p.blockedUntil <= g.day) {
-    p.job.perf = clamp(p.job.perf - 2.5);
-    p.job.missed = (p.job.missed || 0) + 1;
-    if (p.job.missed >= 12 && p.job.perf < 25) {
-      addMail(g, { from: `${p.job.team?.[0]?.vorname || "Die"} ${p.job.team?.[0]?.nachname || "Personalabteilung"}`, subject: "Kündigung des Arbeitsverhältnisses", important: true, body: `Guten Tag ${plainName(p)},\n\nwegen wiederholten unentschuldigten Fehlens kündigen wir das Arbeitsverhältnis fristgerecht.\n\nMit freundlichen Grüßen` });
-      log(g, "leben", "Kündigung: Du hast zu oft bei der Arbeit gefehlt.", "bad");
-      p.job = null;
-    }
-  }
   // Hunger
   if (p.rank >= 8) p.hunger = Math.max(p.hunger - 10, 72);
   // Kinder bei den Eltern bekommen Frühstück und Abendbrot
@@ -1808,6 +1824,23 @@ function dailyPlayer(g) {
       info(g, wasPres ? "Amtsenthebung" : "Misstrauensvotum verloren", wasPres ? "Mit einer Zweidrittelmehrheit hat das Parlament dich aus dem Amt entfernt. Du bist nur noch Abgeordneter." : "Das Parlament hat eine neue Regierungsspitze gewählt. Du sitzt wieder als Abgeordneter im Plenum.", "bad");
       addNews(g, `${fullName(p)} gestürzt`, "kanalk", "bad", "p");
     }
+  }
+}
+
+// Beruf: unentschuldigt gefehlt → Leistung sinkt, bei Dauer-Fehlen Kündigung.
+// Läuft am ENDE des Tages (vor g.day++ und g.today = {}), sonst sieht die
+// Prüfung den neuen, leeren Tag und zählt jeden Arbeitstag als Fehltag.
+function checkJobMissed(g) {
+  const p = g.player;
+  if (!p.job || p.rank >= 4) return;
+  if ((p.job.since ?? -1) >= g.day) return; // heute erst angefangen
+  if (!isWorkday(currentJob(p), g.day) || g.today.job_arbeiten || p.blockedUntil > g.day) return;
+  p.job.perf = clamp(p.job.perf - 2.5);
+  p.job.missed = (p.job.missed || 0) + 1;
+  if (p.job.missed >= 12 && p.job.perf < 25) {
+    addMail(g, { from: `${p.job.team?.[0]?.vorname || "Die"} ${p.job.team?.[0]?.nachname || "Personalabteilung"}`, subject: "Kündigung des Arbeitsverhältnisses", important: true, body: `Guten Tag ${plainName(p)},\n\nwegen wiederholten unentschuldigten Fehlens kündigen wir das Arbeitsverhältnis fristgerecht.\n\nMit freundlichen Grüßen` });
+    log(g, "leben", "Kündigung: Du hast zu oft bei der Arbeit gefehlt.", "bad");
+    p.job = null;
   }
 }
 
@@ -2409,9 +2442,10 @@ export const EVENTS = [
       p.money += v;
       info(g, "Radio-Gewinnspiel", `Du rufst bei Radio Kessel an und gewinnst ${fmtEUR(v)}.`, "good", [["geld", v]]);
     } },
-  { id: "rubbellos", w: () => 0.35, run: (g, p) => {
-      const big = chance(0.06);
-      const v = big ? 25000 : 1000;
+  // nur wer in den letzten 7 Tagen ein Los gekauft hat – vorher gab es 1.000 € oder 25.000 € geschenkt
+  { id: "rubbellos", w: (g, p) => ((p.hidden?.losDay ?? -99) >= g.day - 7 ? 0.2 : 0), run: (g, p) => {
+      const big = chance(0.04);
+      const v = big ? 5000 : rint(50, 250);
       p.money += v;
       info(g, big ? "Lottogewinn!" : "Rubbellos-Glück", `Ein Rubbellos vom Kiosk bringt ${fmtEUR(v)}!`, "good", [["geld", v]]);
     } },
@@ -2791,7 +2825,7 @@ function bewerbungTick(g) {
     if (b.kind === "praktikum") {
       if (b.ok && p.rank <= 1) {
         addMail(g, { from: b.ziel, subject: "Zusage: Praktikum", important: true, body: `Guten Tag ${plainName(p)},\n\nwir freuen uns, Ihnen einen Praktikumsplatz im Rathaus Kesselbach anbieten zu können. Vergütung: 1.150 € brutto im Monat.\n\nBitte teilen Sie uns kurzfristig mit, ob Sie annehmen.` });
-        choice(g, "praktikum", "Zusage!", `${b.ziel} bietet dir ein bezahltes Praktikum an (1.150 € brutto). Annehmen?`, [{ key: "ja", label: "Annehmen", hint: "Rang: Praktikant" }, { key: "nein", label: "Ablehnen" }]);
+        choice(g, "praktikum", "Zusage!", `${b.ziel} bietet dir ein bezahltes Praktikum an (1.150 € brutto). Annehmen?`, [{ key: "ja", label: "Annehmen", hint: p.job ? `Rang: Praktikant · dein Job als ${jobLabel(p)} ruht dann` : "Rang: Praktikant" }, { key: "nein", label: "Ablehnen" }]);
       } else {
         addMail(g, { from: b.ziel, subject: "Ihre Bewerbung", body: `Guten Tag ${plainName(p)},\n\nvielen Dank für Ihr Interesse. Leider haben wir uns für eine andere Person entschieden.${p.bildung < 20 * diff(g).req ? "\n\nHinweis: Uns fehlten Nachweise über eine ausreichende Qualifikation (Bildung)." : ""}\n\nWir wünschen Ihnen alles Gute.` });
         log(g, "karriere", `Absage von ${b.ziel}.`, "bad");
@@ -2856,6 +2890,7 @@ export function endDay(g) {
   const p = g.player;
   const today = g.day;
   checkMissed(g);
+  checkJobMissed(g);
   if (weekday(today) === 6) lottoDraw(g);
   if (isKommunal(today)) runKommunal(g);
   if (isBundestag(g, today)) runBundestag(g);

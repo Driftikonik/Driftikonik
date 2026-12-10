@@ -8,13 +8,22 @@ import * as L from "./world/layout.js";
 // Pausen unterwegs: an Automaten (Bushaltestellen), Bäckerei-Stand, Kiosk und Bänken
 export const PAUSE = {
   automat_riegel: { name: "Snackautomat: Schokoriegel", where: ["stop"], geld: 1.5, hours: 0.05, eff: { hunger: 12, energie: 3, psyche: 0.5 } },
-  automat_kaffee: { name: "Kaffeeautomat: Kaffee", where: ["stop"], geld: 1.8, hours: 0.05, eff: { energie: 9, stress: -1 } },
+  automat_kaffee: { name: "Kaffeeautomat: Kaffee", where: ["stop"], geld: 1.8, hours: 0.05, koffein: true, eff: { energie: 9, stress: -1 } },
   automat_wasser: { name: "Getränkeautomat: Wasser", where: ["stop"], geld: 1.2, hours: 0.05, eff: { energie: 2, gesundheit: 0.4 } },
   broetchen: { name: "Bäckerei: belegtes Brötchen", where: ["baeckerei"], geld: 2.9, hours: 0.15, eff: { hunger: 26, energie: 2 } },
   brezel: { name: "Bäckerei: Laugenbrezel", where: ["baeckerei", "kiosk"], geld: 1.1, hours: 0.1, eff: { hunger: 14 } },
-  cappuccino: { name: "Bäckerei: Cappuccino", where: ["baeckerei", "kiosk"], geld: 2.6, hours: 0.15, eff: { energie: 11, stress: -2, psyche: 1 } },
+  cappuccino: { name: "Bäckerei: Cappuccino", where: ["baeckerei", "kiosk"], geld: 2.6, hours: 0.15, koffein: true, eff: { energie: 11, stress: -2, psyche: 1 } },
   nickerchen: { name: "Powernap auf der Bank (20 Minuten)", where: ["stop", "park"], geld: 0, hours: 0.4, perDay: 2, eff: { energie: 16, stress: -3 } },
 };
+// Koffein wirkt nicht unbegrenzt: 1.–2. Kaffee voll, 3. halb, ab dem 4. nur noch zittrig (mehr Stress).
+// Vorher machten 10 Cappuccino für 26 € die Energie von 10 auf 100 (Bericht T2-02).
+export const KOFFEIN_MAX = 5;
+export function koffeinEff(P, n) {
+  if (!P.koffein) return P.eff;
+  const f = n < 2 ? 1 : n < 3 ? 0.5 : 0;
+  if (!f) return { stress: 3, gesundheit: -0.5 };
+  return Object.fromEntries(Object.entries(P.eff).map(([k, v]) => [k, k === "energie" ? Math.round(v * f) : v]));
+}
 export const PAUSE_AT = (where) => Object.keys(PAUSE).filter((k) => PAUSE[k].where.includes(where));
 
 // Motivation: wer gut drauf ist (Psyche über 75 %), braucht weniger Energie

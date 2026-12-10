@@ -505,6 +505,39 @@ create policy ps_test_admin on public.test_accounts for all to authenticated usi
 create policy ps_warn_del on public.warnings for delete to authenticated using (public.is_admin());
 create policy ps_susp_del on public.suspicions for delete to authenticated using (public.is_admin());
 
+-- ---------------------------------------------------------------------
+-- TABELLEN-RECHTE (GRANTs) – nötig für neue Supabase-Projekte, die neuen Tabellen
+-- keine Rechte mehr automatisch geben. Ohne sie antwortet die Web-API mit
+-- „permission denied for table …“ (Bericht V-14). Jede Tabelle bekommt nur die
+-- Befehle, für die es oben eine Policy gibt; welche ZEILEN erlaubt sind,
+-- entscheiden weiterhin die Policies (RLS). Erst alles entziehen, dann genau vergeben:
+-- so sind alte Projekte (alle Rechte automatisch) und neue gleich. Mehrfach ausführbar.
+-- ---------------------------------------------------------------------
+grant usage on schema public to anon, authenticated;
+revoke all on public.admins, public.saves, public.player_stats, public.suspicions, public.server_state,
+  public.admin_events, public.bans, public.warnings, public.klipp_posts, public.trends, public.tickets,
+  public.ticket_messages, public.elections, public.candidates, public.votes, public.live_status,
+  public.action_log, public.reports, public.test_accounts from anon, authenticated;
+grant select on public.server_state to anon;
+grant select on public.admins to authenticated;
+grant select, insert, update, delete on public.saves to authenticated;
+grant select, insert, update on public.player_stats to authenticated;
+grant select, delete on public.suspicions to authenticated;
+grant select, update on public.server_state to authenticated;
+grant select, insert on public.admin_events to authenticated;
+grant select, insert, update, delete on public.bans to authenticated;
+grant select, insert, delete on public.warnings to authenticated;
+grant select, insert, update on public.klipp_posts to authenticated;
+grant select, insert on public.trends to authenticated;
+grant select, insert, update on public.tickets to authenticated;
+grant select, insert on public.ticket_messages to authenticated;
+grant select on public.elections, public.candidates, public.votes to authenticated;
+grant select, insert, update, delete on public.live_status to authenticated;
+grant select, insert, delete on public.action_log to authenticated;
+grant select, insert, update on public.reports to authenticated;
+grant select, insert, update, delete on public.test_accounts to authenticated;
+grant usage, select on all sequences in schema public to authenticated;
+
 grant execute on function public.is_admin() to authenticated;
 grant execute on function public.is_banned(uuid) to authenticated;
 grant execute on function public.run_for_office(uuid, text, text) to authenticated;
