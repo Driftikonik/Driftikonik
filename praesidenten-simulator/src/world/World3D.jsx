@@ -1094,7 +1094,7 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
             </span>
             <div className="min-w-0">
               <b className="block truncate">{citizen.name}</b>
-              <span className="block text-[12px] text-mute truncate">{citizen.job} · Passant/in</span>
+              <span className="block text-[12px] text-mute truncate">{citizen.job} · {citizen.alter} Jahre</span>
             </div>
           </div>
           <Btn small onClick={() => talkCitizen(hud.citizen)} id="w-talk-citizen">

@@ -11,13 +11,13 @@ import { citizenProfile, contactOf, meet, canRomance, DATE_SPOTS } from "./roman
 import { genderOf, lifeMark } from "./life.js";
 import * as L from "./world/layout.js";
 
-const FIRST = ["Helga", "Murat", "Sabine", "Jonas", "Ilse", "Tobias", "Aylin", "Günter", "Marie", "Kevin", "Renate", "Dariusz", "Fatma", "Lukas", "Ute", "Emre"];
-const JOBS = ["Rentnerin", "Busfahrer", "Pflegekraft", "Student", "Bäckerin", "Lagerist", "Lehrerin", "Handwerker", "Alleinerziehende Mutter", "Kioskbesitzer", "Erzieherin", "Taxifahrer"];
-const h = (s) => [...String(s)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
 
+// Passant/in für das Panel über der Figur: dieselbe Person wie im Gespräch und als 3D-Figur
+// (vorher wechselte hier der Name wöchentlich und der Beruf passte nicht zum Geschlecht –
+// „Kevin · Lehrerin“, im Gespräch stand dann ein anderer Name)
 export function citizenOf(g, i) {
-  const k = h("b" + i + "-" + Math.floor(g.day / 7));
-  return { name: `${FIRST[k % FIRST.length]} ${D.LAST ? D.LAST[(k >> 4) % D.LAST.length] : "Meier"}`, job: JOBS[(k >> 8) % JOBS.length], seed: k };
+  const c = citizenProfile(i);
+  return { name: c.name, job: c.job, alter: c.alter, gender: c.gender, seed: c.seed };
 }
 const politician = (p) => p.rank >= 4;
 

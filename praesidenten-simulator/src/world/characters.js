@@ -15,6 +15,7 @@ import { surface, materialTier } from "./materials.js";
 import { mergeGeometries, mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import { textTexture, hash, blobTexture } from "./textures.js";
 import { bodyScale } from "../life.js";
+import { mixHash } from "../util.js";
 
 export const SKINS = ["#f3d4bc", "#e6b996", "#c98f63", "#9a6440", "#6b432a"];
 export const HAIRS = ["#231a14", "#5a3a22", "#a47a46", "#d8c28a", "#7d7d7d", "#8a2f1c"];
@@ -362,7 +363,7 @@ function shapes(lod) {
 }
 
 export function lookFor(id) {
-  const h = hash(id);
+  const h = mixHash(hash(id));
   const gender = (h >>> 16) & 1 ? "w" : "m";
   // Passanten: meist Erwachsene, einige Senioren, ab und zu ein Kind
   const r = (h >>> 18) % 20;

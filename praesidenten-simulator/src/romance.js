@@ -6,26 +6,46 @@
 //  Spieleentwickler: Niyatim
 // =====================================================================
 import * as D from "./data.js";
-import { clamp, pick, rint } from "./util.js";
+import { clamp, pick, rint, mixHash } from "./util.js";
 import { FIRST_W, FIRST_M } from "./life.js";
 
 const hash = (s) => [...String(s)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
-const JOBS_ADULT = ["Busfahrer/in", "Pflegekraft", "Bäcker/in", "Lagerist/in", "Lehrer/in", "Handwerker/in", "Erzieher/in", "Taxifahrer/in", "Grafikdesigner/in", "Bankkauffrau/-mann", "Studentin/Student", "Köchin/Koch", "Ingenieur/in", "Verkäufer/in"];
+// Berufe als [männlich, weiblich] – passend zum Geschlecht der Figur statt „Lehrer/in“
+const JOBS_ADULT = [["Busfahrer", "Busfahrerin"], ["Pfleger", "Pflegerin"], ["Bäcker", "Bäckerin"], ["Lagerist", "Lageristin"], ["Lehrer", "Lehrerin"], ["Handwerker", "Handwerkerin"], ["Erzieher", "Erzieherin"], ["Taxifahrer", "Taxifahrerin"], ["Grafikdesigner", "Grafikdesignerin"], ["Bankkaufmann", "Bankkauffrau"], ["Student", "Studentin"], ["Koch", "Köchin"], ["Ingenieur", "Ingenieurin"], ["Verkäufer", "Verkäuferin"]];
 
 // Feste Identität eines Passanten (gleiche Formel wie die 3D-Figur „buerger<i>“)
 export function citizenProfile(i) {
   const id = "buerger" + i;
-  const h = hash(id);
+  // gleicher Wert wie lookFor() der 3D-Figur – Name, Geschlecht und Alter passen zur Figur
+  const h = mixHash(hash(id));
   const gender = (h >>> 16) & 1 ? "w" : "m";
   const r = (h >>> 18) % 20;
   const alter = r === 0 ? 9 + ((h >>> 23) % 6) : r < 4 ? 66 + ((h >>> 23) % 18) : 19 + ((h >>> 23) % 44);
   const vorname = (gender === "w" ? FIRST_W : FIRST_M)[h % 20];
   const nachname = D.LAST[(h >>> 5) % D.LAST.length];
-  const job = alter < 16 ? "Schüler/in" : alter >= 66 ? (gender === "w" ? "Rentnerin" : "Rentner") : JOBS_ADULT[(h >>> 9) % JOBS_ADULT.length];
+  const w = gender === "w" ? 1 : 0;
+  const job = alter < 16 ? ["Schüler", "Schülerin"][w] : alter >= 66 ? ["Rentner", "Rentnerin"][w] : JOBS_ADULT[(h >>> 9) % JOBS_ADULT.length][w];
   return { cid: "c" + i, i, vorname, nachname, name: `${vorname} ${nachname}`, gender, alter, job, seed: h };
 }
 
 export const contactOf = (g, cid) => g.player.contacts?.[cid] || null;
+// Alte Spielstände (bis 1.8.1): Passanten-Identitäten wurden mit einem schlecht gemischten Hash
+// berechnet (alle gleich alt, gleiches Geschlecht). Bekannte Kontakte bekommen beim Laden die neue,
+// zur 3D-Figur passende Identität – Beziehung, Flirts und Dates bleiben. Die feste Partnerschaft
+// bleibt unverändert (sonst hieße die Partnerin plötzlich anders).
+export function syncContacts(g) {
+  const cs = g?.player?.contacts;
+  if (!cs) return false;
+  let changed = false;
+  for (const ct of Object.values(cs)) {
+    if (!ct || ct.partner || !Number.isInteger(ct.i) || ct.cid !== "c" + ct.i || g.player.partner?.cid === ct.cid) continue;
+    const pr = citizenProfile(ct.i);
+    if (ct.name === pr.name && ct.gender === pr.gender) continue;
+    Object.assign(ct, { name: pr.name, vorname: pr.vorname, gender: pr.gender, alter: pr.alter, job: pr.job });
+    changed = true;
+  }
+  return changed;
+}
 export function meet(g, prof) {
   const p = g.player;
   p.contacts ||= {};

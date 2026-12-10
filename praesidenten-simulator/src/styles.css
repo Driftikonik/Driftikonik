@@ -677,10 +677,20 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
   @keyframes phoneIn { from { transform: translateX(40px); opacity: 0.4; } }
   .phone-status { padding-top: 0; }
   .phone-notch { display: block; width: 110px; height: 22px; border-radius: 0 0 16px 16px; background: #04060a; }
-  .game.with-phone .world-game .w-tr { right: 484px; }
+  /* Handy offen (Tablet/PC): Vorher rückte die rechte Spalte (Uhr, Ort, Selfie, Pause, Vollbild)
+     nach links mitten ins Bild, und die Missionskarte samt „+1 Jahr“ verschwand halb hinter dem
+     Handy („Antrag“, „3 offen“ abgeschnitten). Uhrzeit und Datum zeigt das Handy selbst – die
+     Spalte entfällt; die Missionskarte steht mittig zwischen Spielerkarte und Handy. */
+  .game.with-phone .world-game .w-tr { display: none; }
+  .game.with-phone .hud-tc { left: calc(50% - 75px); }
   .game.with-phone .world-game .w-exit { right: 484px; }
   .game.with-phone .world-game.world-desk .w-panel { left: calc((100% - 470px) / 2); }
   .game.with-phone .world-game .w-help { display: none; }
+}
+/* unter 1200 px passt die Missionskarte nicht zwischen Spielerkarte und Handy – das Handy
+   zeigt die Mission ohnehin ganz oben auf dem Startbildschirm */
+@media (min-width: 900px) and (max-width: 1199px) {
+  .game.with-phone .hud-tc { display: none; }
 }
 
 /* Missionen-App */

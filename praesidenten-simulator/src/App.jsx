@@ -12,6 +12,7 @@ import * as D from "./data.js";
 import { fmtEUR, fmtDay, fmtLong } from "./util.js";
 import { newGame, endDay, skipDays, liveTick, rankTitle, fullName, log, fixMinor } from "./engine.js";
 import { doAction, actionInfo, canDo } from "./actions.js";
+import { syncContacts } from "./romance.js";
 import { MINI_ACTIONS, miniBonus } from "./minijobs.js";
 import { MiniGame } from "./game/MiniGames.jsx";
 import { RenoPanel } from "./game/RenoPanel.jsx";
@@ -101,7 +102,10 @@ const typingTarget = (e) => e.target && e.target.closest && e.target.closest("in
 export default function App({ initial }) {
   const saved = useMemo(() => {
     const s = initial?.game || store.get(SAVE_KEY);
-    if (s && s.v === 3) fixMinor(s, true);
+    if (s && s.v === 3) {
+      fixMinor(s, true);
+      syncContacts(s);
+    }
     return s && s.v === 3 ? s : null;
   }, []);
   const [g, setG] = useState(saved);

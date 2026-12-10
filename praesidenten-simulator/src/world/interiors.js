@@ -15,7 +15,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { pbrSet, pbrRepeat } from "./pbr.js";
 import { JOB } from "../jobs.js";
 import { klasseOf, klassenName, schuleVon, formOf, fachHeute, themaFor, inSchool, inOberstufe, FACH } from "../school.js";
-import { bodyScale } from "../life.js";
+import { bodyScale, genderOf } from "../life.js";
 
 // Katze (bzw. Hund) wartet zu Hause auf dem Teppich
 function makeCat(color = "#8a8580") {
@@ -50,6 +50,18 @@ function petAtHome(r, p, x, z) {
   cat.rotation.y = Math.PI * 0.8;
   r.group.add(cat);
   r.point("katze", `${p.pet.name} (Katze)`, "Füttern, kuscheln – im Handy unter „Haustier“", x + 0.6, z - 0.4, [], { nav: { label: "Haustier-App", tab: "haustier" } });
+}
+
+// Partner/in zu Hause: Geschlecht und Alter aus dem Spielstand (vorher aus dem Namen
+// erraten – eine „Clara“ konnte als Mann erscheinen)
+function partnerLook(pt) {
+  return { ...lookFor("partner" + pt.name), gender: pt.gender === "w" || pt.gender === "m" ? pt.gender : genderOf(pt.name), alter: pt.alter ?? 30 };
+}
+// Kind zu Hause: echte Kinderproportionen über das Alter (vorher ein auf 62 % verkleinerter
+// Erwachsener – je nach Zufall sogar ein grauhaariger Senior)
+function kidLook(p, gender = null) {
+  const base = lookFor("kind" + p.vorname);
+  return { ...base, gender: gender || base.gender, alter: Math.max(2, Math.min(10, (p.alter ?? 30) - 22)) };
 }
 
 const lam = (c, x = {}) => surface(c, x);
@@ -720,8 +732,8 @@ function home(r, ctx) {
   if ((p.alter ?? 30) < 6) climbCorner(r);
   const unread = g.mail.filter((m) => !m.read).length;
   r.point("post", `Briefkasten · ${unread} ungelesen`, "Behördenbriefe, Rechnungen, Bescheide", -1.6, r.d / 2 - 1.1, [], { nav: { label: "Post öffnen", tab: "post" } });
-  if (p.partner?.zusammen) r.person({ id: "partner", name: p.partner.name, look: lookFor(p.partner.name), x: 2.2, z: r.d / 2 - 2.4, ry: Math.PI, sit: true, info: "partner" });
-  if (p.kinder) r.person({ id: "kind", name: p.bgId === "eltern" ? "Mia" : "Kind", look: lookFor("kind" + p.vorname), x: -0.5, z: 1.2, ry: 0.6, scale: 0.62, info: "kind" });
+  if (p.partner?.zusammen) r.person({ id: "partner", name: p.partner.name, look: partnerLook(p.partner), x: 2.2, z: r.d / 2 - 2.4, ry: Math.PI, sit: true, info: "partner" });
+  if (p.kinder) r.person({ id: "kind", name: p.bgId === "eltern" ? "Mia" : "Kind", look: kidLook(p, p.bgId === "eltern" ? "w" : null), x: -0.5, z: 1.2, ry: 0.6, info: "kind" });
   petAtHome(r, p, 0.2, r.d / 2 - 2.2);
   r.label = label;
 }
@@ -1119,8 +1131,8 @@ function renoHome(r, ctx) {
   r.point("laptop", "Laptop", "E-Mails, Online-Banking, Jobcenter-Portal, Klipp Studio", -W / 2 + 2.3, 0.9, [A("bewerbung"), A("social_post", "sachlich")], { nav: { label: "Laptop öffnen", laptop: true } });
   const unread = g.mail.filter((m) => !m.read).length;
   r.point("post", `Briefkasten · ${unread} ungelesen`, "Behördenbriefe, Rechnungen, Bescheide", -1.6, Dp / 2 - 1.1, [], { nav: { label: "Post öffnen", tab: "post" } });
-  if (p.partner?.zusammen) r.person({ id: "partner", name: p.partner.name, look: lookFor(p.partner.name), x: 2.2, z: Dp / 2 - 2.6, ry: Math.PI, sit: has("sofa"), info: "partner" });
-  if (p.kinder) r.person({ id: "kind", name: "Kind", look: lookFor("kind" + p.vorname), x: -0.5, z: 1.2, ry: 0.6, scale: 0.62, info: "kind" });
+  if (p.partner?.zusammen) r.person({ id: "partner", name: p.partner.name, look: partnerLook(p.partner), x: 2.2, z: Dp / 2 - 2.6, ry: Math.PI, sit: has("sofa"), info: "partner" });
+  if (p.kinder) r.person({ id: "kind", name: "Kind", look: kidLook(p), x: -0.5, z: 1.2, ry: 0.6, info: "kind" });
   if ((p.alter ?? 30) < 6) climbCorner(r);
   petAtHome(r, p, 0.2, Dp / 2 - 2.4);
   r.label = site ? `Baustelle Lindenweg 7 · ${Math.round(done)} %` : "Eigenheim Lindenweg 7";

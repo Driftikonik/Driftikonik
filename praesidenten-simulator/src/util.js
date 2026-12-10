@@ -5,6 +5,17 @@ export const rint = (a, b) => Math.floor(a + Math.random() * (b - a + 1));
 export const chance = (p) => Math.random() < p;
 export const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 export const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
+// Durchmischer (fmix32 aus MurmurHash3): verteilt kleine Unterschiede über alle Bits.
+// Ohne ihn ergaben „buerger0“ … „buerger9“ fast gleiche Zahlen – alle Passanten waren
+// gleich alte Frauen mit derselben Frisur und demselben Oberteil.
+export function mixHash(h) {
+  h ^= h >>> 16;
+  h = Math.imul(h, 0x85ebca6b);
+  h ^= h >>> 13;
+  h = Math.imul(h, 0xc2b2ae35);
+  h ^= h >>> 16;
+  return h >>> 0;
+}
 export const round2 = (v) => Math.round(v * 100) / 100;
 
 export function wpick(items, weight) {
