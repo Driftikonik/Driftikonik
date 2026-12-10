@@ -59,6 +59,18 @@ Der Spielstand wird automatisch im Gerät gespeichert (localStorage).
 | **Pausemenü** | Fortsetzen, Handy, Speichern, Einstellungen, Steuerung, Info & Credits, Admin-Konsole, Hauptmenü. |
 | **Szenen** | Ladebildschirm mit Tipps, Kapitel-Einblendung, Beförderungsszene mit deiner 3D-Figur im neuen Outfit. |
 
+### Neu in Version 1.8.2 – Lebendigere Stadt und aufgeräumtes HUD
+
+- **Gemischte Passanten:** Vorher sahen die ersten zehn Passanten fast gleich aus (alle weiblich, alle 23 Jahre, gleiche Frisur), weil die Zufallszahl aus der Figuren-ID schlecht gemischt wurde. Jetzt gibt es Frauen und Männer, Jugendliche, Erwachsene und Senioren mit unterschiedlichen Haaren, Hautfarben und Oberteilen.
+- **Eine Person, eine Identität:** Name und Beruf im Panel über einer Figur und im Gespräch stammen jetzt aus derselben Quelle – kein „Kevin Hoffmann · Lehrerin“ mehr. Das Panel zeigt Beruf und Alter statt „Passant/in“; Berufe passen zum Geschlecht (Lehrer/Lehrerin, Koch/Köchin …).
+- **Keine grauen Haare mit 29:** Graue Haare bekommen Zufallsfiguren erst ab 45 (ab 55 ergrauen sie zusätzlich langsam). Im Charakter-Editor kann man Grau weiterhin selbst wählen.
+- **Familie zu Hause:** Partner/in hat zu Hause das gespeicherte Geschlecht und Alter, das Kind ist ein echtes Kind (Alter passend zu den Eltern) statt einer verkleinerten erwachsenen Figur.
+- **HUD bei offenem Handy (Tablet/PC):** Uhrzeit-, Ort- und Knopfspalte lagen neben dem Handy übereinander und verdeckten die Stadt. Bei offenem Handy werden sie ausgeblendet (die Uhrzeit steht im Handy), die Missionskarte rückt in die freie Mitte bzw. entfällt bei schmalen Tablets.
+- **Handy-Apps auf dem PC:** Bei 720 Pixeln Fensterhöhe lag die vierte App-Reihe (Mitspieler, News, Live, Rangliste) halb hinter der Datumsleiste. Etwas kleinere Symbole – alle vier Reihen passen. Unten blendet die Liste jetzt weich aus, damit man sieht, dass noch mehr folgt (vorher ein harter, abgeschnittener Streifen).
+- **Kompaktes Passanten-Panel:** Name, Beruf/Alter und „Ansprechen“ stehen in einer Zeile; das Panel ist nur so breit wie nötig statt über die halbe Straße gezogen.
+- **Keine Laterne vor der Linse:** Stand die Kamera direkt hinter einer Straßenlaterne, lief der Mast als dicker schwarzer Balken durchs Bild. Laternen näher als 3 m vor der Kamera oder genau auf der Sichtlinie zur Figur werden kurz ausgeblendet und erscheinen danach wieder.
+- **Alte Spielstände:** Bekanntschaften aus älteren Versionen bekommen beim Laden die passende neue Identität; Sympathie, Flirt und Dates bleiben erhalten, eine feste Partnerschaft bleibt unverändert.
+
 ### Neu in Version 1.8.1 – Grafik- und Bedienungs-Politur
 
 - **Meldungen am richtigen Platz:** Im Querformat lagen Meldungen („Erfolg freigeschaltet“, „Spielstand gespeichert“) mitten auf „Tag beenden“ und dem Gebäude-Panel, bei offenem Handy über Begrüßung und Missionskarte. Jetzt erscheinen sie in der Stadt links unter der Spielerkarte (kompakt, höchstens zwei gleichzeitig) und im Handy unten über der Datumsleiste.

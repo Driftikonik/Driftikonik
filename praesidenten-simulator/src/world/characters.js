@@ -19,6 +19,10 @@ import { mixHash } from "../util.js";
 
 export const SKINS = ["#f3d4bc", "#e6b996", "#c98f63", "#9a6440", "#6b432a"];
 export const HAIRS = ["#231a14", "#5a3a22", "#a47a46", "#d8c28a", "#7d7d7d", "#8a2f1c"];
+// Grau nur, wenn man es selbst wählt oder die Figur alt genug ist – nicht als Zufallsfarbe für junge Leute
+export const GREY_HAIR = "#7d7d7d";
+export const NATURAL_HAIRS = HAIRS.filter((c) => c !== GREY_HAIR);
+const autoHair = (seed, age) => (age < 45 ? NATURAL_HAIRS[(seed >>> 3) % NATURAL_HAIRS.length] : HAIRS[(seed >>> 3) % HAIRS.length]);
 export const TOPS = ["#6c7a89", "#3f6fb3", "#b5443b", "#3e8f5a", "#d29b2c", "#7a4fa3", "#2f2f35", "#e8e2d6"];
 const EYES = ["#5a3a1e", "#3b2a1a", "#3f6a8a", "#5d7a4a", "#6b5a3a"];
 
@@ -368,7 +372,8 @@ export function lookFor(id) {
   // Passanten: meist Erwachsene, einige Senioren, ab und zu ein Kind
   const r = (h >>> 18) % 20;
   const alter = r === 0 ? 9 + ((h >>> 23) % 6) : r < 4 ? 66 + ((h >>> 23) % 18) : 19 + ((h >>> 23) % 44);
-  return { skin: SKINS[h % SKINS.length], hair: HAIRS[(h >>> 3) % HAIRS.length], top: TOPS[(h >>> 6) % TOPS.length], style: gender === "w" ? 1 + ((h >>> 9) % 2) : (h >>> 9) % 2, gender, alter };
+  // auto: Zufallsaussehen – makeHumanoid passt Haarfarbe und Frisur an, falls Geschlecht/Alter später überschrieben werden
+  return { skin: SKINS[h % SKINS.length], hair: autoHair(h, alter), top: TOPS[(h >>> 6) % TOPS.length], style: gender === "w" ? 1 + ((h >>> 9) % 2) : (h >>> 9) % 2, gender, alter, auto: h };
 }
 
 // Stoff: Seiten und Taille etwas dunkler, leichte senkrechte Falten, Brust heller
@@ -453,6 +458,11 @@ export function makeHumanoid({ id, name, look, rank = 0, accent = "#e7c463", tag
   const kid = age < 14;
   const L = { ...L0 };
   if (L0.style == null && female) L.style = 2;
+  if (L0.auto != null) {
+    // Zufallsfiguren: keine grauen Haare unter 45, Frisur passend zum (evtl. überschriebenen) Geschlecht
+    L.hair = autoHair(L0.auto, age);
+    L.style = female ? 1 + ((L0.auto >>> 9) % 2) : (L0.auto >>> 9) % 2;
+  }
   if (age >= 55) L.hair = new Color(L.hair).lerp(new Color("#d8d6d0"), Math.min(0.85, (age - 52) / 30)).getStyle();
   const armX = female ? ARM_X * 0.93 : ARM_X;
   // Outfit aus dem Kleiderschrank überschreibt die Rang-Kleidung

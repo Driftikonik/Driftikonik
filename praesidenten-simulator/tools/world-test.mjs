@@ -363,6 +363,20 @@ await teleport(pc, 6, 3, Math.PI);
 await pc.waitForTimeout(800);
 await rendered(pc, "Nacht");
 await shot(pc, "w11-pc-nacht");
+// Laterne direkt vor der Kamera wird ausgeblendet und danach wieder eingeblendet
+const lampCheck = await pc.evaluate(() => {
+  const c = window.__praesimWorld.city;
+  const [x, z] = c.lampPts[0];
+  const m = c.lampMats[0].clone();
+  const shown = () => (c.lampPoleMesh.getMatrixAt(0, m), m.elements[0] !== 0 || m.elements[10] !== 0);
+  c.hideLampsNear({ x, y: 4.8, z: z - 2.2 }, { x, y: 1.45, z: z + 6 });
+  const hid = c.lampHidden.has(0) && !shown();
+  c.hideLampsNear({ x: x + 60, y: 4.8, z: z + 60 }, { x: x + 60, y: 1.45, z: z + 68 });
+  return { hid, back: !c.lampHidden.has(0) && shown() };
+});
+if (!lampCheck.hid) errors.push("Laterne direkt vor der Kamera wird nicht ausgeblendet");
+if (!lampCheck.back) errors.push("Ausgeblendete Laterne erscheint nicht wieder");
+console.log(`Laterne vor der Linse: ausgeblendet ${lampCheck.hid}, wieder sichtbar ${lampCheck.back}`);
 // Tastatur: M öffnet das Handy, Esc schließt es, Esc öffnet die Pause
 await pc.keyboard.press("m");
 await pc.waitForSelector("#phone", { timeout: 15000 }).catch(() => errors.push("M öffnet das Handy nicht"));

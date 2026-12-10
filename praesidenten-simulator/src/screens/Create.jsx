@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import * as D from "../data.js";
 import { pick, fmtEUR } from "../util.js";
 import { Btn, Icon, Field, Meter, Chip } from "../ui.jsx";
-import { SKINS, HAIRS, TOPS } from "../world/characters.js";
+import { SKINS, HAIRS, NATURAL_HAIRS, TOPS } from "../world/characters.js";
 import { AvatarCanvas } from "../world/Backdrop.jsx";
 import { BIOS, EDU, FAECHER, parseBio, eduN, stageOf, randomBioName } from "../life.js";
 import { unlockedJobs, jobTitle } from "../jobs.js";
@@ -32,7 +32,7 @@ export function CreateScreen({ onBack, onStart }) {
   const [fach, setFach] = useState("");
   const [bgId, setBg] = useState("kind");
   const [diffId, setDiff] = useState("normal");
-  const [look, setLook] = useState(() => ({ skin: pick(SKINS), hair: pick(HAIRS), top: pick(TOPS), style: gender === "w" ? 2 : 0 }));
+  const [look, setLook] = useState(() => ({ skin: pick(SKINS), hair: pick(NATURAL_HAIRS), top: pick(TOPS), style: gender === "w" ? 2 : 0 }));
   const upd = (k) => (v) => setLook((l) => ({ ...l, [k]: v }));
   const child = alter < 18;
   const effBg = child ? "kind" : bgId === "kind" ? "beruf" : bgId;

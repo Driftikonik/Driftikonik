@@ -1481,6 +1481,7 @@ export class CityWorld {
     this.camera.position.z += (cz - this.camera.position.z) * k;
     this.camTarget.set(tx, ty, tz);
     this.camera.lookAt(this.camTarget);
+    if (this.mode === "city") this.city.hideLampsNear?.(this.camera.position, this.camTarget);
     if (this.mode === "interior") {
       // Puppenhaus-Ansicht: Wände zwischen Kamera und Figur ausblenden
       const c = this.camera.position;

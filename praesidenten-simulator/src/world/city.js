@@ -4,7 +4,7 @@
 // =====================================================================
 import {
   Group, Mesh, BoxGeometry, CylinderGeometry, SphereGeometry, PlaneGeometry, CircleGeometry, RingGeometry, IcosahedronGeometry, ConeGeometry,
-  CapsuleGeometry, TubeGeometry, QuadraticBezierCurve3, Vector3, TorusGeometry,
+  CapsuleGeometry, TubeGeometry, QuadraticBezierCurve3, Vector3, TorusGeometry, Matrix4,
   MeshLambertMaterial, MeshBasicMaterial, InstancedMesh, Object3D, Color, DoubleSide, AdditiveBlending, CanvasTexture, SRGBColorSpace,
 } from "three";
 import { surface, metal, paint, glass } from "./materials.js";
@@ -1248,6 +1248,34 @@ export class City {
     buildForest(this.group, pts, this.q);
     this.treePts = pts;
   }
+  // Kamera direkt hinter einer Laterne: Der Mast lief als breiter schwarzer Balken durchs Bild
+  // (gemessen: 2,6 m vor der Linse, Kamera auf Höhe des Leuchtenkopfs). Wie in Third-Person-Spielen
+  // üblich wird eine Laterne ausgeblendet, solange sie im Blickfeld näher als 3 m an der Kamera steht
+  // oder genau auf der Sichtlinie zur Figur; sie erscheint erst ab 3,4 m wieder (kein Flackern).
+  hideLampsNear(cam, target) {
+    if (!this.lampPoleMesh) return;
+    const hide = new Set();
+    const vx = target.x - cam.x, vz = target.z - cam.z, len2 = vx * vx + vz * vz || 1, len = Math.sqrt(len2);
+    for (let i = 0; i < this.lampPts.length && hide.size < 3; i++) {
+      const [x, z] = this.lampPts[i], hd = this.lampHeads[i];
+      if (Math.abs(x - cam.x) > 8 || Math.abs(z - cam.z) > 8) continue;
+      const lim = this.lampHidden.has(i) ? 3.4 : 3.0;
+      const d = Math.min(Math.hypot(x - cam.x, z - cam.z), Math.hypot(hd[0] - cam.x, hd[1] - cam.z));
+      // vor der Kamera: Mast oder Leuchtenkopf liegt in Blickrichtung (nicht hinter der Linse)
+      const ahead = Math.max((x - cam.x) * vx + (z - cam.z) * vz, (hd[0] - cam.x) * vx + (hd[1] - cam.z) * vz) / len > -0.3;
+      // Abstand des Masts zur Sichtlinie Kamera → Figur (nur zwischen beiden, nicht hinter der Figur)
+      const t = ((x - cam.x) * vx + (z - cam.z) * vz) / len2;
+      const onLine = t > 0 && t < 0.85 && Math.hypot(cam.x + vx * t - x, cam.z + vz * t - z) < 0.45 && cam.y < 5.2;
+      if ((d < lim && ahead) || onLine) hide.add(i);
+    }
+    if (hide.size === this.lampHidden.size && [...hide].every((i) => this.lampHidden.has(i))) return;
+    const zero = this._zeroMat || (this._zeroMat = new Matrix4().makeScale(0, 0, 0));
+    for (const i of this.lampHidden) if (!hide.has(i)) { this.lampPoleMesh.setMatrixAt(i, this.lampMats[i]); this.lampHeadMesh.setMatrixAt(i, this.lampMats[i]); }
+    for (const i of hide) { this.lampPoleMesh.setMatrixAt(i, zero); this.lampHeadMesh.setMatrixAt(i, zero); }
+    this.lampPoleMesh.instanceMatrix.needsUpdate = true;
+    this.lampHeadMesh.instanceMatrix.needsUpdate = true;
+    this.lampHidden = hide;
+  }
   buildLamps() {
     const pts = [];
     const doorNear = (x, z) => L.BUILDINGS.some((b) => {
@@ -1311,6 +1339,10 @@ export class City {
     this.lampPools = pools;
     // Leuchtenkopf (Lichtaustritt) und Fußpunkt je Laterne – für die echten Laternenlichter
     this.lampHeads = [];
+    this.lampMats = [];
+    this.lampPoleMesh = poles;
+    this.lampHeadMesh = heads;
+    this.lampHidden = new Set();
     const o = new Object3D();
     pts.forEach(([x, z, rot, axis], i) => {
       // Ausleger zeigt zur Straße
@@ -1322,6 +1354,7 @@ export class City {
       o.updateMatrix();
       poles.setMatrixAt(i, o.matrix);
       heads.setMatrixAt(i, o.matrix);
+      this.lampMats.push(o.matrix.clone());
       o.rotation.set(-Math.PI / 2, 0, 0);
       o.position.set(x + dx * 1.4, 0.135, z + dz * 1.4);
       // LED-Straßenleuchten werfen breit entlang der Fahrbahn, schmal quer dazu

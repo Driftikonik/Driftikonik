@@ -16,6 +16,7 @@ import * as FS from "../src/fahrschule.js";
 import * as NE from "../src/needs.js";
 import { actionHours } from "../src/time.js";
 import * as SC from "../src/school.js";
+import * as CH from "../src/world/characters.js";
 
 let fails = 0, n = 0;
 const ok = (cond, msg) => {
@@ -601,6 +602,11 @@ const nextDay = (g) => {
   g.player.contacts = { c3: { cid: "c3", i: 3, name: "Alt Schwarz", vorname: "Alt", gender: "w", alter: 23, job: "Ingenieurin", rel: 42, flirt: 2, dates: 1 }, c5: { cid: "c5", i: 5, name: "Liebling Schwarz", vorname: "Liebling", gender: "w", alter: 23, job: "Ingenieurin", rel: 90, partner: true } };
   ok(RO.syncContacts(g) && g.player.contacts.c3.name === ps[3].name && g.player.contacts.c3.rel === 42 && g.player.contacts.c3.dates === 1, "Alter Spielstand: Kontakt bekommt die passende Identität, Beziehung bleibt");
   ok(g.player.contacts.c5.name === "Liebling Schwarz", "Alter Spielstand: feste Partnerschaft bleibt unverändert");
+  // Aussehen: keine grauen Haare bei jungen Zufallsfiguren, Spielfigur startet nie zufällig grau
+  const looks = Array.from({ length: 400 }, (_, i) => CH.lookFor("c" + i));
+  ok(looks.every((l) => l.alter >= 45 || l.hair !== CH.GREY_HAIR), "Passanten unter 45 haben keine grauen Haare (vorher 40 von 400)");
+  ok(looks.some((l) => l.alter >= 45 && l.hair === CH.GREY_HAIR), "Ältere Passanten können grau sein");
+  ok(!CH.NATURAL_HAIRS.includes(CH.GREY_HAIR) && CH.HAIRS.includes(CH.GREY_HAIR), "Grau bleibt im Editor wählbar, aber nicht als Zufallsstart");
 }
 
 console.log(`\n${n - fails}/${n} Prüfungen bestanden`);

@@ -48,6 +48,10 @@ async function jobcenterVisit(act) {
     await page.evaluate(() => document.querySelector("#w-exit")?.click());
     await page.waitForFunction(() => window.__praesimWorld.mode === "city", null, { timeout: 10000 }).catch(() => {});
   }
+  // Ein neuer Tag beginnt um 7:00, das Jobcenter öffnet um 7:30. Vorher kam der Test direkt nach
+  // „Tag beenden“ um 7:00 an, fand verschlossene Türen und verpasste die Frist – das fiel nur auf,
+  // wenn das Jobcenter zufällig (~22 %) Unterlagen nachforderte. Wie ein Spieler bis zur Öffnung warten.
+  await W("if (w.hours < 7.75) w.setClock(8);");
   await W("w.teleport(-18, 1.4, 0); w.snapCamera();");
   await page.waitForFunction(() => window.__praesimWorld.nearby?.().near === "jobcenter", null, { timeout: 15000 }).catch(() => {});
   await page.keyboard.press("e");
