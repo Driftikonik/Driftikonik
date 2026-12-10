@@ -59,6 +59,10 @@ Der Spielstand wird automatisch im Gerät gespeichert (localStorage).
 | **Pausemenü** | Fortsetzen, Handy, Speichern, Einstellungen, Steuerung, Info & Credits, Admin-Konsole, Hauptmenü. |
 | **Szenen** | Ladebildschirm mit Tipps, Kapitel-Einblendung, Beförderungsszene mit deiner 3D-Figur im neuen Outfit. |
 
+### Neu in Version 1.8.4 – Breiteres Aktionsfeld am PC
+
+- **Aktionsfeld am PC passt sich der Fensterbreite an:** Bisher war das Feld unten („Dein Zuhause · Notunterkunft …“) fest 380 px schmal – der Titel war abgeschnitten, der dritte Knopf rutschte in eine zweite Zeile. Jetzt wächst es mit dem Fenster bis 520 px (bei 1280 px Breite: Titel ganz lesbar, alle Knöpfe in einer Reihe, 40 px niedriger) und hält immer Abstand zu den Knöpfen unten rechts. Bei offenem Handy rückt es daneben und läuft nie darunter.
+
 ### Neu in Version 1.8.3 – Spielerinnen, saubere Texte und klare Sicht
 
 - **Amtsbezeichnungen für Spielerinnen:** Wer eine Frau spielt, ist „Arbeitslose Bürgerin“, „Minijobberin“, „Stadträtin“, „Bürgermeisterin von Kesselbach“, „Ministerin für …“, „Bundeskanzlerin“ und „Präsidentin“ – im HUD, im Handy, in der Karriereleiter, in Briefen, Beförderungen, Dialogen und im Staat. Alte Spielstände ohne gespeichertes Geschlecht leiten es aus dem Vornamen ab.
