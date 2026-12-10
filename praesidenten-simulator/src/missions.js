@@ -7,8 +7,8 @@
 import * as D from "./data.js";
 import { reqStatus, openBills, crisisDecider, dispo, electionFor, tierForRank, TIER_LABEL } from "./engine.js";
 import { fmtDay, fmtDate, fmtEUR, weekday, isWeekend, plural} from "./util.js";
-import { lifeStatus } from "./life.js";
-import { currentJob, isWorkday, jobZeit, fmtHour } from "./jobs.js";
+import { lifeStatus, eduN } from "./life.js";
+import { currentJob, isWorkday, jobZeit, fmtHour, jobLabel, promoStatus } from "./jobs.js";
 import { PLACE } from "./places.js";
 
 export const CHAPTERS = [
@@ -88,11 +88,22 @@ export function mainMission(g) {
     const L = lifeStatus(g);
     return { chapter: L.alter, title: `${L.stage.name} · ${plural(L.alter, "Jahr", "Jahre")}`, intro: "Erledige die Aufgaben dieses Lebensjahres, dann wirst du ein Jahr älter.", steps: L.steps, current: L.current, progress: L.steps.filter((s) => s.done).length, total: L.steps.length, life: true };
   }
-  const ch = CHAPTERS[rank];
+  let ch = CHAPTERS[rank];
   const steps = [];
+  // Mit festem Beruf aus der Jobbörse ist man nicht „ganz unten“ (Bericht T1-02): Das Kapitel zeigt den Job,
+  // sein nächster Schritt ist die Beförderung. Der Weg in die Politik bleibt als Option darunter.
+  const job = rank <= 1 && p.job && currentJob(p);
+  if (job) {
+    ch = { title: "Im Beruf", intro: `Du arbeitest als ${jobLabel(p)}. Arbeite zuverlässig, steig auf – und wenn du willst, beginnst du nebenbei mit der Politik.` };
+    const ps = promoStatus(p);
+    const top = p.job.level >= 4;
+    steps.push({ id: "beruf", text: top ? "Höchste Stufe im Beruf erreicht" : ps.ok ? "Beförderung ansprechen" : `Beförderung: ${ps.why}`, hint: `Arbeiten ${PLACE[job.place] || ""}`.trim(), done: top, target: job.place, tab: "leben", sub: "jobs", action: ps.ok ? "job_befoerderung" : undefined });
+  }
   if (rank === 0) {
     // Mit festem Beruf (eigener Lohn) ist der Bürgergeld-Antrag kein Ziel mehr – ein laufender Antrag bleibt sichtbar
-    if (!(p.job && p.bg.status === "none")) steps.push({ id: "bg", text: "Bürgergeld beantragen", hint: "Jobcenter, Schalter 1", done: p.bg.status !== "none", target: "jobcenter", point: "schalter1", form: true });
+    // Mit Ausbildung oder Studium (ab Abitur) zuerst einen Job im eigenen Beruf suchen
+    if (!p.job && eduN(p.edu?.level) >= 4) steps.push({ id: "jobsuche", text: "Einen Job in deinem Beruf suchen", hint: "Handy → Leben → Jobs (Jobbörse)", done: !!p.job, tab: "leben", sub: "jobs" });
+    if (!p.job) steps.push({ id: "bg", text: "Bürgergeld beantragen", hint: "Jobcenter, Schalter 1", done: p.bg.status !== "none", target: "jobcenter", point: "schalter1", form: true });
     if (p.bg.status === "nachforderung") steps.push({ id: "nachreichen", text: `Fehlende Unterlagen nachreichen (bis ${fmtDate(p.bg.deadline)})`, hint: "Jobcenter, Schalter 1", done: false, target: "jobcenter", point: "schalter1", tab: "amt" });
   }
   if (rank < 9) {
@@ -107,6 +118,11 @@ export function mainMission(g) {
     steps.push({ id: "krisen", text: "Alle Krisen entschärfen", hint: "Krisenstab im Präsidialamt", done: !g.crises.length, target: "praesidialamt", point: "amtszimmer", tab: "staat", sub: "krisen" });
     steps.push({ id: "kasse", text: "Staatshaushalt ohne Defizit", hint: "Haushalt und Reformen", done: (n.saldo || 0) >= 0, target: "bundestag", point: "pult", tab: "staat" });
     steps.push({ id: "wiederwahl", text: `Wiederwahl am ${fmtDay(electionFor(g, "praesident"))}`, hint: "Beliebt bleiben", done: false, target: "praesidialamt", point: "amtszimmer", tab: "amt", final: true });
+  }
+  // mit Beruf steht der Job vorn, der Minijob ist nur noch der optionale Einstieg in die Politik
+  if (job) {
+    const f = steps.find((st) => st.final);
+    if (f && f.id === "minijob") f.text = "Politik (optional): Minijob als Einstieg – neben dem Job erlaubt";
   }
   const current = steps.find((s) => !s.done && !s.passive) || steps.find((s) => !s.done) || null;
   return { chapter: rank + 1, title: ch.title, intro: ch.intro, steps, current, progress: steps.filter((s) => s.done).length, total: steps.length };

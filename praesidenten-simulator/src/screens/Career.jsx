@@ -8,8 +8,8 @@
 import React, { useState } from "react";
 import { fmtEUR, plural} from "../util.js";
 import { useGame, Card, Icon, ActionBtn, Chip, Bar, Avatar, Btn, Seg } from "../ui.jsx";
-import { JOBS, JOB, JOB_CATS, jobTitle, jobBrutto, jobReq, jobSalary, jobLabel, currentJob, promoStatus, LEVEL_DAYS, zeitText } from "../jobs.js";
-import { TALK_KINDS } from "../actions.js";
+import { JOBS, JOB, JOB_CATS, jobTitle, jobBrutto, jobSalary, jobLabel, currentJob, promoStatus, LEVEL_DAYS, zeitText } from "../jobs.js";
+import { TALK_KINDS, canDo } from "../actions.js";
 import { EDU, FAECHER, eduN, stageOf } from "../life.js";
 import { inSchool, inOberstufe, klasseOf, klassenName, schuleVon, formOf, faecherFor, stundenplan, fachSchnitt, versetzungGefaehrdet, FACH, NOTE_WORT } from "../school.js";
 import * as L from "../world/layout.js";
@@ -22,7 +22,10 @@ export function JobsPanel() {
   const place = sub.jobsPlace || "";
   const [cat, setCat] = useState("alle");
   const j = currentJob(p);
-  const list = JOBS.filter((x) => (place ? x.place === place : true) && (cat === "alle" || x.cat === cat));
+  // Bewerbbare Berufe zuerst (vorher standen alle 50 gleichrangig da, Bericht V-06)
+  const okOf = (x) => canDo(g, "job_bewerben", x.id) === true;
+  const list = JOBS.filter((x) => (place ? x.place === place : true) && (cat === "alle" || x.cat === cat)).sort((a, b) => okOf(b) - okOf(a));
+  const passend = JOBS.filter((x) => !x.politik && okOf(x)).length;
   const child = (p.alter ?? 30) < 16;
   return (
     <>
@@ -76,7 +79,7 @@ export function JobsPanel() {
           </div>
         </Card>
       )}
-      <Card title={place ? `Stellen bei ${L.byId[place]?.name || place}` : "Jobbörse · 50 Berufe"} icon="briefcase" sub="Auch am Laptop zu Hause und im Jobcenter erreichbar." right={place ? <button className="text-acc text-[12.5px]" onClick={() => setSub("jobsPlace", "")} id="jobs-all">Alle zeigen</button> : null}>
+      <Card title={place ? `Stellen bei ${L.byId[place]?.name || place}` : "Jobbörse · 50 Berufe"} icon="briefcase" sub={`${passend ? `${plural(passend, "Beruf passt", "Berufe passen")} gerade zu dir (oben). ` : "Gerade passt kein Beruf – die Gründe stehen bei jedem Beruf. "}Auch am Laptop zu Hause und im Jobcenter erreichbar.`} right={place ? <button className="text-acc text-[12.5px]" onClick={() => setSub("jobsPlace", "")} id="jobs-all">Alle zeigen</button> : null}>
         <div className="flex gap-1.5 flex-wrap mb-3" role="tablist">
           {["alle", ...JOB_CATS].map((c) => (
             <button key={c} className={`chip-btn ${cat === c ? "on" : ""}`} onClick={() => setCat(c)} id={"jobcat-" + c.split(" ")[0].toLowerCase()}>
@@ -124,9 +127,10 @@ function TeamMember({ k }) {
 }
 
 function JobRow({ j }) {
-  const { g, act } = useGame();
+  const { g, act, toast, sfx } = useGame();
   const p = g.player;
-  const ok = jobReq(j, p);
+  // dieselbe Prüfung wie die echte Bewerbung (Abschluss, Alter, Wartezeit nach Absage, Vollzeitstelle …)
+  const ok = canDo(g, "job_bewerben", j.id);
   const mine = p.job?.id === j.id;
   return (
     <div className={`job-row ${ok === true ? "" : "locked"} ${mine ? "mine" : ""}`} id={"job-" + j.id}>
@@ -143,8 +147,8 @@ function JobRow({ j }) {
       ) : j.politik ? (
         <Chip toneName="mute">Wahl</Chip>
       ) : (
-        <Btn small kind={ok === true ? "primary" : "ghost"} disabled={ok !== true} onClick={() => act("job_bewerben", j.id)} id={"apply-" + j.id}>
-          Bewerben
+        <Btn small kind={ok === true ? "primary" : "ghost"} onClick={() => (ok === true ? act("job_bewerben", j.id) : (sfx?.("fail"), toast({ title: `Bewerbung als ${jobTitle(j, p.gender)} nicht möglich`, msg: ok, tone: "neutral", ms: 4200 })))} id={"apply-" + j.id}>
+          {ok === true ? "Bewerben" : "Warum nicht?"}
         </Btn>
       )}
     </div>

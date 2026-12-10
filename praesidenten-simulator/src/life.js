@@ -47,8 +47,8 @@ export const BIOS = [
   { id: "schueler", name: "Jonas Klein, 16", text: "Schüler der Realschule Kesselbach, Mittlere Reife steht kurz bevor. Erster Nebenjob und Führerschein locken.", vorname: "Jonas", nachname: "Klein", gender: "m", alter: 16, edu: "grundschule", fach: null, bgId: "kind" },
   { id: "abi", name: "Mia Hartmann, 19", text: "Frisches Abitur in der Tasche, sucht Ausbildung oder Studienplatz.", vorname: "Mia", nachname: "Hartmann", gender: "w", alter: 19, edu: "abitur", fach: null, bgId: "student" },
   { id: "psych", name: "Lea Koch, 29", text: "War auf der Hochschule und hat einen Psychologie-Abschluss (Master). Will als Psychologin arbeiten.", vorname: "Lea", nachname: "Koch", gender: "w", alter: 29, edu: "master", fach: "psychologie", bgId: "beruf" },
-  { id: "kfz", name: "Mehmet Kaya, 34", text: "Gelernter Kfz-Mechatroniker, zehn Jahre Werkstatterfahrung.", vorname: "Mehmet", nachname: "Kaya", gender: "m", alter: 34, edu: "ausbildung", fach: "kfz", bgId: "handwerk" },
-  { id: "aerztin", name: "Sarah Wolf, 42", text: "Medizinstudium, Staatsexamen, Fachärztin für Allgemeinmedizin.", vorname: "Sarah", nachname: "Wolf", gender: "w", alter: 42, edu: "master", fach: "medizin", bgId: "beruf" },
+  { id: "kfz", lic: true, name: "Mehmet Kaya, 34", text: "Gelernter Kfz-Mechatroniker, zehn Jahre Werkstatterfahrung.", vorname: "Mehmet", nachname: "Kaya", gender: "m", alter: 34, edu: "ausbildung", fach: "kfz", bgId: "handwerk" },
+  { id: "aerztin", lic: true, name: "Sarah Wolf, 42", text: "Medizinstudium, Staatsexamen, Fachärztin für Allgemeinmedizin.", vorname: "Sarah", nachname: "Wolf", gender: "w", alter: 42, edu: "master", fach: "medizin", bgId: "beruf" },
   { id: "dev", name: "Tim Berger, 27", text: "Bachelor in Informatik, programmiert seit der Schulzeit.", vorname: "Tim", nachname: "Berger", gender: "m", alter: 27, edu: "bachelor", fach: "informatik", bgId: "beruf" },
   { id: "unten", name: "Ganz unten, 29", text: "Kein Abschluss, Notunterkunft am Hafenweg – der Weg führt erst einmal zum Jobcenter.", alter: 29, edu: "hauptschule", fach: null, bgId: "strasse" },
 ];

@@ -34,10 +34,21 @@ export function carReq(g, model) {
   if (!C) return "Unbekanntes Modell";
   if ((p.alter ?? 30) < 18) return "Einen Kaufvertrag fürs Auto kannst du erst ab 18 unterschreiben";
   if (C.minRank != null && p.rank < C.minRank) return `Ab Rang ${D.rankName(C.minRank, p.gender)}`;
+  if (!C.lease && !hasB(p)) return "Erst den Führerschein Klasse B machen – ohne verkauft dir das Autohaus kein Auto";
   if (garage(p).some((c) => c.model === model)) return "Steht schon in deiner Garage";
   if (garage(p).length >= 3) return "Garage voll (max. 3 Autos)";
   const price = carPrice(g, model);
   if (price > 0 && p.money - price < -500) return `Zu wenig Geld (${fmtEUR(price)})`;
+  return true;
+}
+// Führerschein (Bericht T1-06/T2-03): Kaufen und Fahren nur mit Klasse B.
+// Dienstwagen und Staatskarosse kommen mit Fahrer/Fahrbereitschaft – dafür braucht es keinen.
+export const hasB = (p) => !!p?.licenses?.B;
+export function canDriveCar(g, car) {
+  const C = car && CARS[car.model];
+  if (!C) return "Kein Auto";
+  if (C.lease) return true;
+  if (!hasB(g.player)) return "Ohne Führerschein Klasse B darfst du nicht fahren. Melde dich in der Fahrschule an (Handy → Fahrschule).";
   return true;
 }
 // Klimaschutz-Programm: Kaufprämie für E-Autos

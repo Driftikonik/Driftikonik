@@ -16,7 +16,7 @@ import {
   fx, log, addMail, addNews, pushPending, person, fullName, plainName, lawActive, crisisActive, diff, dispo, rentParts, reqsMet,
   setRank, electionFor, tierForRank, TIER_MULT, TIER_LABEL, startVote, reformAlign, applyReform, applyBudget, passLaw, voteForecast,
   resolveCrisis, crisisDecider, moveTo, bgDuration, bewerbungChance, widerspruchChance, issueBill, payBill, portfolioValue, openBills, billTotal,
-  refillTops, rankTitle, anrechnung, bgCalc, wealth, freibetrag, makeAZ,
+  refillTops, rankTitle, anrechnung, bgCalc, wealth, freibetrag, makeAZ, monatsNetto,
 } from "./engine.js";
 
 const A = {};
@@ -1206,7 +1206,7 @@ const canRent = (g, p, hid) => {
   if (hid === "eltern") return p.familie >= 30 ? true : "Die Beziehung zu den Eltern ist zu schlecht";
   if (hid === "notunterkunft") return true;
   if (p.schufa < H.schufa) return `Vermieter verlangt Schufa ≥ ${H.schufa} (du: ${Math.round(p.schufa)})`;
-  const income = p.rank >= 2 ? Math.round(D.RANKS[p.rank].gehalt * 0.72) : p.rank === 1 ? 603 : 0;
+  const income = monatsNetto(g, p);
   const bgOk = p.bg.status === "bewilligt" && H.kalt + H.nk <= 650 + (p.kinder ? 130 : 0);
   if (!bgOk && income < H.kalt * 3) return `Einkommensnachweis: mindestens ${fmtEUR(H.kalt * 3)} netto nötig${p.bg.status === "bewilligt" ? " (oder Miete innerhalb der Jobcenter-Grenze)" : ""}`;
   return true;
@@ -1543,10 +1543,12 @@ def("aktie_verkaufen", {
     return { msg: `Verkauft: ${a.qty} × ${D.STOCKS[a.sym].name}. ${gain >= 0 ? "Gewinn" : "Verlust"} ${fmtEUR(gain, true)}${tax ? `, Abgeltungsteuer ${fmtEUR(tax, true)}` : ""}.`, tone: gain >= 0 ? "good" : "bad", cat: "finanzen", sfx: "coin" };
   },
 });
+// Kreditrahmen: nach Rang ODER nach echtem Netto (etwa 8 Monatsnetto), je nachdem was höher ist
+export const kreditLimit = (g, p) => Math.max([1500, 3000, 6000, 15000, 20000, 40000, 60000, 80000, 100000, 120000][p.rank] || 0, Math.floor((monatsNetto(g, p) * 8) / 1000) * 1000);
 def("kredit_aufnehmen", {
   label: (g, p, amt) => `Ratenkredit über ${fmtEUR(amt)}`, cat: "finanzen", energie: 5,
   desc: (g, p, amt) => `Rate ${fmtEUR(Math.round(amt * 0.0448))}/Monat (7,2 % effektiv, ca. 24 Monate).`,
-  req: (g, p, amt) => (p.kredit ? "Erst den laufenden Kredit tilgen" : p.schufa < 50 ? "Abgelehnt: Schufa unter 50" : p.rank < 1 && p.bg.status !== "bewilligt" ? "Abgelehnt: kein regelmäßiges Einkommen" : p.flags.insolvenz && g.day - p.flags.insolvenz < 120 ? "Abgelehnt: Insolvenz" : amt > [1500, 3000, 6000, 15000, 20000, 40000, 60000, 80000, 100000, 120000][p.rank] ? "Betrag zu hoch für dein Einkommen" : true),
+  req: (g, p, amt) => (p.kredit ? "Erst den laufenden Kredit tilgen" : p.schufa < 50 ? "Abgelehnt: Schufa unter 50" : monatsNetto(g, p) < 400 && p.bg.status !== "bewilligt" ? "Abgelehnt: kein regelmäßiges Einkommen" : p.flags.insolvenz && g.day - p.flags.insolvenz < 120 ? "Abgelehnt: Insolvenz" : amt > kreditLimit(g, p) ? `Betrag zu hoch für dein Einkommen (bis ${fmtEUR(kreditLimit(g, p))})` : true),
   run: (g, p, amt, out) => {
     p.kredit = { rest: amt, rate: Math.round(amt * 0.0448), start: g.day };
     fx(p, { geld: amt, schufa: -3 }, out, g);

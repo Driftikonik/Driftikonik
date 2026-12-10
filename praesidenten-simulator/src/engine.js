@@ -11,7 +11,7 @@ import { carDaily } from "./cars.js";
 import { networkDaily, resolveFavor } from "./network.js";
 import { weatherDaily } from "./effects.js";
 import { dynastyDaily } from "./dynasty.js";
-import { MAX_AGE, genderOf, startEdu, eduN, ensureYear, EDU, FAECHER, stageOf } from "./life.js";
+import { MAX_AGE, genderOf, startEdu, eduN, ensureYear, EDU, FAECHER, stageOf, BIOS } from "./life.js";
 import { inSchool, ensureSchule, schuleVon } from "./school.js";
 import { jobSalary, jobLabel, isWorkday, currentJob } from "./jobs.js";
 import { romanceDaily } from "./romance.js";
@@ -30,7 +30,8 @@ export const lawActive = (g, id) => !!g.laws[id]?.active;
 export const crisisActive = (g, type) => g.crises.some((c) => c.type === type);
 export const diff = (g) => D.DIFFS[g.diff] || D.DIFFS.normal;
 // Minderjährige bekommen keinen Überziehungskredit (Jugendkonto nur auf Guthabenbasis)
-export const dispo = (p) => ((p.alter ?? 30) < 18 ? 0 : D.DISPO[p.rank] || 800);
+// Dispo: nach Rang, mit festem Job (Jobbörse) etwa zwei Monatsnetto (Bericht T1-03)
+export const dispo = (p) => ((p.alter ?? 30) < 18 ? 0 : Math.max(D.DISPO[p.rank] || 800, p.job && p.rank < 2 ? Math.round((jobSalary(p) * 0.65 * 2) / 100) * 100 : 0));
 export const gauss = () => {
   const u = Math.random() || 1e-9, v = Math.random();
   return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
@@ -273,7 +274,11 @@ export function newGame({ vorname, nachname, alter, bgId, diffId, look, gender, 
   p.edu = startEdu({ alter, edu, fach });
   p.bildung = Math.max(p.bildung, [0, 8, 18, 28, 38, 48, 58, 68, 78][eduN(p.edu.level)]);
   p.licenses = {};
-  if (!child && alter >= 20 && bgId !== "strasse") p.licenses.B = true;
+  // Führerschein nur, wenn er zur Biografie passt (vorher bekam ihn jede/r ab 20 geschenkt, Bericht T1-07):
+  // Vorlagen mit „lic“ (Kfz-Mechatroniker, Fachärztin) oder eigener Text mit Führerschein/Auto/PKW.
+  const preset = BIOS.find((x) => x.text === bio);
+  const bioB = preset ? !!preset.lic : /führerschein|\bpkw\b|\bauto\b|\bautos\b|\bkfz/i.test(String(bio || ""));
+  if (!child && alter >= 18 && bgId !== "strasse" && bioB) p.licenses.B = true;
   p.bio = bio ? String(bio).slice(0, 240) : "";
   ensureYear(p);
   if (B.anerkennung) p.flags.anerkennung = true;
@@ -366,6 +371,15 @@ export function netto(brutto, g) {
   const prog = 0.45 + 0.55 * Math.min(1, brutto / 12000);
   const steuer = zvE * (g.nation.est / 100) * prog * 1.15;
   return Math.round(brutto - soz - steuer);
+}
+// Monatliches Netto aus allen Quellen: Rang-Gehalt bzw. Minijob, Beruf aus der Jobbörse, Rente.
+// Vermieter, Bank (Kredit) und Dispo rechnen damit – vorher kannten sie nur den Rang,
+// ein Softwareentwickler auf Rang 0 galt als einkommenslos (Bericht T1-03).
+export function monatsNetto(g, p) {
+  let n = p.rank === 1 ? 603 : p.rank >= 2 ? netto(gehaltBrutto(g, p), g) : 0;
+  if (p.job && p.rank < 2) n += netto(jobSalary(p), g);
+  if (p.rente) n += p.rente;
+  return Math.round(n);
 }
 export function rentParts(g, p) {
   const H = D.HOUSING[p.housing];
@@ -1025,7 +1039,8 @@ export function refreshBudget(g) {
 // ---------------------------------------------------------------------
 export function bgDuration(g, p) {
   const parts = [{ label: "Grundbearbeitung", v: "9–14 Tage" }];
-  let d = rint(9, 14);
+  // fest für diesen Tag statt bei jeder Anzeige neu gewürfelt (die Zeit „sprang“, Bericht V-05)
+  let d = 9 + ((g.day * 7 + String(p.vorname || "").length * 3 + String(p.nachname || "").length) % 6);
   const add = (label, v) => {
     if (!v) return;
     d += v;
@@ -1060,8 +1075,8 @@ export function validateBG(g, p, f, live = false) {
   const d = p.docs;
   const full = `${p.vorname} ${p.nachname}`;
   if (!live) {
-    if (!f.wahrheit) return { fatal: "Die Versicherung der Richtigkeit (Ziffer 6.1) fehlt. Ohne sie ist der Antrag unwirksam.", errors };
-    if (!String(f.unterschrift || "").trim()) return { fatal: "Der Antrag ist nicht unterschrieben. Ohne Unterschrift kann er nicht bearbeitet werden.", errors };
+    if (!f.wahrheit) return { fatal: "Seite 5, Punkt 6: Das Häkchen „Ich versichere, dass meine Angaben richtig und vollständig sind“ fehlt. Ohne diese Versicherung ist der Antrag unwirksam.", field: "wahrheit", errors };
+    if (!String(f.unterschrift || "").trim()) return { fatal: "Seite 5, letztes Feld: Die Unterschrift fehlt. Trag deinen vollständigen Namen ein.", field: "unterschrift", errors };
   }
   if (norm(f.nachname) !== norm(p.nachname)) E("nachname", "1.1", "Familienname stimmt nicht mit dem Personalausweis überein.");
   if (norm(f.vorname) !== norm(p.vorname)) E("vorname", "1.2", "Vorname stimmt nicht mit dem Personalausweis überein.");
@@ -1139,13 +1154,16 @@ export function submitBG(g, form) {
   const e = 20;
   if (p.energie < e) return { error: `Zu wenig Energie (${e} nötig).` };
   if (p.blockedUntil > g.day) return { error: p.blockReason };
-  p.energie -= e;
   const v = validateBG(g, p, form);
+  // Am Schalter sofort zurückgegeben (fehlende Unterschrift/Versicherung): kurzer Weg, nur 5 Energie
+  // statt der vollen 20 – vorher kostete jeder Fehlversuch 20 Energie (Bericht V-05).
   if (v.fatal) {
-    log(g, "jobcenter", `Antrag zurückgewiesen: ${v.fatal}`, "bad");
-    fx(p, { stress: 6 }, null, g);
-    return { fatal: v.fatal };
+    p.energie -= 5;
+    log(g, "jobcenter", `Antrag zurückgegeben: ${v.fatal}`, "bad");
+    fx(p, { stress: 3 }, null, g);
+    return { fatal: v.fatal, field: v.field };
   }
+  p.energie -= e;
   b.form = { ...form };
   b.errors = v.errors;
   if (v.caught) fx(p, { verdacht: 8 }, null, g);

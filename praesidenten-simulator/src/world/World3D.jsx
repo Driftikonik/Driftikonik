@@ -22,7 +22,7 @@ import { worldStatus, worldClock, worldBus } from "../game/status.js";
 import { isOpen } from "../time.js";
 import { cityEffects, effectsKey } from "../effects.js";
 import { rallyOf } from "../rally.js";
-import { activeCar, CARS, addKm } from "../cars.js";
+import { activeCar, CARS, addKm, canDriveCar } from "../cars.js";
 import { CLASSES as FS_CLASSES } from "../fahrschule.js";
 import { citizenOf } from "../dialogs.js";
 import { TravelMap } from "../game/Travel.jsx";
@@ -322,6 +322,13 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
     const pt = w?.roomPoint(id);
     if (!pt) return;
     if (pt.exit) return leave();
+    // Drinnen gelten die Öffnungszeiten weiter (Bericht V-04): wer nach Ladenschluss noch im Gebäude ist,
+    // kann nichts mehr erledigen – nur noch hinausgehen. Mitarbeiter (wie an der Tür) ausgenommen.
+    const o = w.roomId ? isOpen(gRef.current, w.roomId, w.hours) : { open: true };
+    if (!o.open) {
+      sfx?.("fail");
+      return toast({ title: `${L.byId[w.roomId]?.name || "Hier"} hat jetzt geschlossen`, msg: `Öffnungszeiten: ${o.label}. Bitte geh hinaus – die Online-Dienste erreichst du über dein Handy.`, tone: "neutral", ms: 4200 });
+    }
     if (pt.kind === "ticket") {
       const n = 100 + ((gRef.current.day * 7 + 11) % 80);
       sfx?.("tap");
@@ -330,6 +337,12 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
     if (pt.nav) return go(pt.nav);
     setOpen(true);
   };
+  // Einsteigen nur mit Führerschein Klasse B (Dienstwagen/Staatskarosse mit Fahrer ausgenommen)
+  const tryEnterCar = () => {
+    const why = canDriveCar(gRef.current, activeCar(gRef.current.player));
+    if (why !== true) return toast({ title: "Kein Führerschein", msg: why, tone: "neutral", ms: 4200 });
+    if (worldRef.current?.enterCar()) sfx?.("engine");
+  };
   const interact = (manual = false) => {
     // Kein Betreten „durch“ ein offenes Fenster hindurch (Enter auf einem Dialog-Knopf)
     if (!activeRef.current || document.querySelector(".modal-back, .sheet-full, .admin, .phone-open, .pause, .laptop-back")) return;
@@ -337,9 +350,8 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
     const w = worldRef.current;
     if (h.mode === "drive") return w?.exitCar();
     if (h.mode === "city") {
-      if (h.car) {
-        if (w?.enterCar()) sfx?.("engine");
-      } else if (h.near) enterBuilding(h.near);
+      if (h.car) tryEnterCar();
+      else if (h.near) enterBuilding(h.near);
       else if (h.citizen != null) talkCitizen(h.citizen);
       else if (h.npc) ctx.openTalk?.({ kind: "bot", id: h.npc });
       else if (h.stop != null) openTravel("bus");
@@ -1040,7 +1052,7 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
               <span className="block text-[12px] text-mute truncate">{Math.round(myCar.km * 10)} km gefahren</span>
             </div>
           </div>
-          <Btn small onClick={() => worldRef.current?.enterCar() && sfx?.("engine")} id="w-car-enter">
+          <Btn small onClick={tryEnterCar} id="w-car-enter">
             <Icon name="car" size={14} /> Einsteigen {!touch && <span className="w-key">E</span>}
           </Btn>
         </div>

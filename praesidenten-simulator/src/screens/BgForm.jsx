@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import * as D from "../data.js";
 import { fmtEUR, fmtDate, fmtIBAN, fmtSteuerId } from "../util.js";
 import { useGame, Icon, Btn, Field, Copy, Row, Chip } from "../ui.jsx";
@@ -12,19 +12,46 @@ const EMPTY = {
   erwerbsfaehig: false, wahrheit: false, ortDatum: "", unterschrift: "",
 };
 
+// Entwurf: Was man schon eingetragen hat, bleibt beim Schließen erhalten (Bericht V-05).
+// Nur im Browser dieses Geräts, gebunden an die Figur; nach dem Einreichen wird er gelöscht.
+const DRAFT_KEY = "praesim-bg-entwurf";
+const draftId = (p) => `${p.vorname}|${p.nachname}|${p.docs?.geburtsdatum || ""}`;
+function loadDraft(p) {
+  try {
+    const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || "null");
+    return d && d.id === draftId(p) && d.f && typeof d.f === "object" ? d.f : null;
+  } catch {
+    return null;
+  }
+}
+function saveDraft(p, f) {
+  try {
+    localStorage.setItem(DRAFT_KEY, JSON.stringify({ id: draftId(p), f }));
+  } catch {}
+}
+function clearDraft() {
+  try {
+    localStorage.removeItem(DRAFT_KEY);
+  } catch {}
+}
+
 export function BgForm({ onClose }) {
   const { g, run, toast, sfx } = useGame();
   const p = g.player;
   const b = p.bg;
   const correction = b.status === "nachforderung" && !b.routine && b.form;
-  const [f, setF] = useState(() => ({ ...EMPTY, ...(correction ? b.form : {}) }));
+  const [f, setF] = useState(() => ({ ...EMPTY, ...(correction ? b.form : loadDraft(p) || {}) }));
   const [step, setStep] = useState(0);
   const [docs, setDocs] = useState(false);
   const [err, setErr] = useState(null);
+  const [errField, setErrField] = useState(null);
+  useEffect(() => {
+    if (!correction) saveDraft(p, f);
+  }, [f]);
   const digital = lawActive(g, "digital");
   const live = useMemo(() => (digital ? validateBG(g, p, f, true).errors : []), [f, digital]);
   const known = correction ? b.errors : [];
-  const errFor = (k) => (live.find((e) => e.field === k) || known.find((e) => e.field === k))?.msg;
+  const errFor = (k) => (k === errField ? err : null) || (live.find((e) => e.field === k) || known.find((e) => e.field === k))?.msg;
   const set = (k) => (v) => setF((x) => ({ ...x, [k]: v }));
   const req = bgRequiredDocs(g, p, f);
   const rp = rentParts(g, p);
@@ -36,8 +63,10 @@ export function BgForm({ onClose }) {
       sfx("fail");
     } else if (r?.fatal) {
       setErr(r.fatal);
+      setErrField(r.field || null);
       sfx("fail");
     } else {
+      clearDraft();
       toast({ title: correction ? "Korrektur eingereicht" : "Antrag eingereicht", msg: r.msg, tone: r.tone });
       sfx(r.tone === "bad" ? "fail" : "success");
       onClose();
@@ -187,7 +216,7 @@ export function BgForm({ onClose }) {
                 <Field id="bg-unterschrift" label="Unterschrift (vollständiger Name)" value={f.unterschrift} onChange={set("unterschrift")} error={errFor("unterschrift")} />
                 {err && <div className="note note-bad">{err}</div>}
                 <p className="text-[12px] text-mute">
-                  Kostet 20 Energie{digital ? "" : " und geht nur werktags (persönliche Abgabe)"}. Bearbeitungszeit derzeit ca. {bgDuration(g, p).days} Tage.
+                  Kostet 20 Energie (fehlt Unterschrift oder Versicherung, gibt der Schalter ihn sofort zurück: 5 Energie){digital ? "" : " und geht nur werktags (persönliche Abgabe)"}. Bearbeitungszeit derzeit ca. {bgDuration(g, p).days} Tage. Deine Eingaben bleiben gespeichert, auch wenn du das Formular schließt.
                 </p>
               </div>
             )}

@@ -69,6 +69,9 @@ const fresh = () => {
 {
   const g = fresh();
   ok(C.carReq(g, "staat") !== true, "Staatskarosse nur für Staatsspitze");
+  g.player.licenses = {};
+  ok(/Führerschein/.test(C.carReq(g, "kompakt")), "Ohne Führerschein B verkauft das Autohaus kein Auto");
+  g.player.licenses = { B: true };
   ok(!C.buyCar(g, "kompakt").error && C.activeCar(g.player)?.model === "kompakt", "Gebrauchtwagen gekauft");
   C.addKm(g, 2.5);
   const m0 = g.player.money;

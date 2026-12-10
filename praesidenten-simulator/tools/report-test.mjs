@@ -5,6 +5,9 @@ import * as E from "../src/engine.js";
 import * as A from "../src/actions.js";
 import * as J from "../src/jobs.js";
 import * as SH from "../src/shop.js";
+import * as C from "../src/cars.js";
+import * as L from "../src/life.js";
+import * as M from "../src/missions.js";
 import { isWeekend, weekday } from "../src/util.js";
 
 let fails = 0, n = 0;
@@ -154,6 +157,63 @@ const game = (extra = {}) => E.newGame({ vorname: "Test", nachname: "Lauf", alte
   g4.player.rank = 5;
   E.fixMinor(g4, true);
   ok(!g4.player.job && g4.player.jobRuht, "Alter Spielstand (Bürgermeister + Job) wird beim Laden repariert");
+}
+
+// ---------- T1-06/T2-03, T1-07: Führerschein ----------
+{
+  console.log("\n· T1-06/T2-03/T1-07 Führerschein");
+  const g = game({ alter: 30 });
+  const p = g.player;
+  p.money = 200000;
+  p.licenses = {};
+  ok(/Führerschein/.test(C.carReq(g, "kompakt")) && C.buyCar(g, "kompakt").error, "Ohne Klasse B: kein Autokauf");
+  p.licenses = { B: true };
+  ok(!C.buyCar(g, "kompakt").error, "Mit Klasse B: Autokauf geht");
+  p.licenses = {};
+  ok(/Führerschein/.test(C.canDriveCar(g, C.activeCar(p))), "Auto in der Garage, Führerschein weg: Einsteigen gesperrt");
+  E.setRank(g, p, 9, { force: true });
+  C.buyCar(g, "staat");
+  ok(C.canDriveCar(g, C.garage(p).find((c) => c.model === "staat")) === true, "Staatskarosse mit Fahrer: kein eigener Führerschein nötig");
+  const lic = (b) => E.newGame({ vorname: b.vorname || "Hanna", nachname: b.nachname || "R", alter: b.alter, bgId: b.bgId, diffId: "normal", gender: b.gender, edu: b.edu, fach: b.fach, bio: b.text }).player.licenses.B;
+  const by = Object.fromEntries(L.BIOS.filter((b) => b.alter >= 18).map((b) => [b.id, !!lic(b)]));
+  ok(!by.dev && !by.psych && !by.abi && !by.unten && by.kfz && by.aerztin, `Startführerschein passt zur Biografie: ${JSON.stringify(by)} (vorher alle ab 20)`);
+}
+
+// ---------- T1-03: Vermieter, Bank, Dispo kennen den Job ----------
+{
+  console.log("\n· T1-03 Einkommen mit Job");
+  const g = game({ alter: 27, edu: "bachelor", fach: "informatik" });
+  const p = g.player;
+  p.schufa = 80; // nur das Einkommen soll entscheiden
+  ok(A.canRent(g, p, "zweizimmer") !== true && /kein regelmäßiges/.test(A.canDo(g, "kredit_aufnehmen", 8000)), "Ohne Einkommen: keine Wohnung, kein Kredit");
+  p.job = J.newJob(J.JOB.software, p, g.day);
+  ok(E.monatsNetto(g, p) > 2000, `Softwareentwickler: ${E.monatsNetto(g, p)} € netto erkannt (vorher 0 €)`);
+  ok(A.canRent(g, p, "zweizimmer") === true && A.canDo(g, "kredit_aufnehmen", 8000) === true && E.dispo(p) > 800, `Wohnung, Kredit 8.000 € und Dispo ${E.dispo(p)} € mit Job`);
+}
+
+// ---------- T1-02: Kapitel kennt den Beruf ----------
+{
+  console.log("\n· T1-02 Kapitel");
+  const g = game({ alter: 27, edu: "bachelor", fach: "informatik" });
+  const p = g.player;
+  let m = M.mainMission(g);
+  ok(m.current?.id === "jobsuche", `Arbeitslos mit Bachelor: erster Schritt „${m.current?.text}“`);
+  p.job = J.newJob(J.JOB.software, p, g.day);
+  m = M.mainMission(g);
+  ok(m.title === "Im Beruf" && m.current?.id === "beruf" && !m.steps.some((s) => s.id === "bg"), `Mit Job: Kapitel „${m.title}“, Schritt „${m.current?.text}“ (vorher „Ganz unten – Einen Minijob finden“)`);
+}
+
+// ---------- V-05: Antrag ----------
+{
+  console.log("\n· V-05 Bürgergeld-Antrag");
+  const g = game({ alter: 30 });
+  const p = g.player;
+  while (isWeekend(g.day)) g.day++;
+  const d1 = E.bgDuration(g, p).days, d2 = E.bgDuration(g, p).days, d3 = E.bgDuration(g, p).days;
+  ok(d1 === d2 && d2 === d3, `Bearbeitungszeit springt nicht mehr (${d1}/${d2}/${d3} Tage)`);
+  p.energie = 100;
+  const r = E.submitBG(g, { wahrheit: true, unterschrift: "" });
+  ok(r.fatal && r.field === "unterschrift" && p.energie === 95, `Ohne Unterschrift: klare Meldung („${r.fatal}“), nur 5 Energie (Energie ${p.energie})`);
 }
 
 console.log(`\n${n - fails}/${n} Prüfungen bestanden`);
