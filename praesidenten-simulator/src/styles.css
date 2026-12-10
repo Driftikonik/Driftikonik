@@ -624,6 +624,8 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 .hud-obj-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; min-height: 22px; }
 .hud-where { display: inline-flex; align-items: center; gap: 5px; min-width: 0; font-size: 12px; font-weight: 700; color: #ffd36b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hud-where.ok { color: #86e3b4; }
+/* „…“ wirkt nur in einem Block-Element, nicht direkt im Flex-Container */
+.hud-where-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hud-arrow { display: inline-grid; place-items: center; width: 18px; height: 18px; flex-shrink: 0; transition: transform 0.2s ease; }
 .hud-mini-btn { flex-shrink: 0; height: 28px; padding: 0 11px; border-radius: 8px; font-size: 12px; font-weight: 750; color: var(--c-acc-ink); background: var(--c-acc); }
 .hud-quest-list { display: grid; gap: 3px; margin-top: 8px; max-height: 44vh; overflow-y: auto; overscroll-behavior: contain; }
@@ -810,6 +812,12 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 .pause-help b { color: var(--c-fg); }
 .pause-credit { margin-top: 6px; font-size: 12px; color: var(--c-mute); text-align: center; }
 .pause-credit b { color: var(--c-fg); }
+/* Laptop/Tablet (Höhe 561–820 px, z. B. 1280×720): einspaltig ragte das Menü unter den Rand → zwei Spalten */
+@media (min-width: 700px) and (min-height: 561px) and (max-height: 820px) {
+  .pause-in { width: min(640px, 100%); }
+  .pause-menu { grid-template-columns: 1fr 1fr; }
+  .pause-menu #pause-resume, .pause-menu .pause-help, .pause-menu .pause-confirm { grid-column: 1 / -1; }
+}
 
 /* Meldungen oben statt über dem Dock */
 .toasts { top: calc(12px + env(safe-area-inset-top, 0px)); bottom: auto; }
@@ -1138,11 +1146,13 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 }
 
 /* +1 Jahr älter werden */
-.hud-age-btn { align-self: center; display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 14px; border-radius: 99px; font-size: 12.5px; font-weight: 800; color: rgba(255, 255, 255, 0.75); background: rgba(10, 14, 22, 0.8); border: 1px solid rgba(255, 255, 255, 0.18); box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+.hud-age-btn { align-self: center; white-space: nowrap; display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 14px; border-radius: 99px; font-size: 12.5px; font-weight: 800; color: rgba(255, 255, 255, 0.75); background: rgba(10, 14, 22, 0.8); border: 1px solid rgba(255, 255, 255, 0.18); box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
 .hud-age-btn.ready { color: #1a1406; background: linear-gradient(180deg, #f4d77e, #e1b54b); border-color: transparent; animation: agePulse 1.8s ease-in-out infinite; }
 .hud-age-left { font-size: 10.5px; padding: 1px 7px; border-radius: 99px; background: rgba(255, 255, 255, 0.12); }
 @keyframes agePulse { 0%, 100% { box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35), 0 0 0 0 rgba(231, 196, 99, 0.6); } 50% { box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35), 0 0 0 8px rgba(231, 196, 99, 0); } }
 @media (orientation: landscape) and (max-height: 560px) { .hud-age-btn { height: 28px; font-size: 11.5px; padding: 0 11px; } }
+/* sehr schmale Handys quer (z. B. iPhone SE 667 px): kurzer Text, damit nichts umbricht */
+@media (orientation: landscape) and (max-height: 560px) and (max-width: 700px) { .hud-age-long { display: none; } }
 
 /* Beruf & Jobbörse */
 .job-row { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 12px; background: var(--c-s2); border: 1px solid var(--c-line); }
@@ -1230,11 +1240,14 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 /* Pausemenü im Querformat (Handy): kompakt und zweispaltig, alles ohne Scrollen sichtbar */
 @media (orientation: landscape) and (max-height: 560px) {
   .pause { place-items: start center; padding-top: calc(8px + env(safe-area-inset-top, 0px)); }
-  .pause-in { width: min(720px, 100%); gap: 6px; }
+  /* Kopf („PAUSE“ + Spielstand) in einer Zeile, Knöpfe in drei Spalten: passt auch auf 360 px Höhe */
+  .pause-in { width: min(780px, 100%); display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 14px; row-gap: 6px; }
+  .pause-in > .pause-menu, .pause-in > .pause-credit { grid-column: 1 / -1; }
   .pause-title { font-size: 26px; }
+  .pause-long { display: none; }
   .pause-save { padding: 6px 10px !important; }
-  .pause-menu { grid-template-columns: 1fr 1fr; gap: 6px; }
-  .pause-menu .btn { height: 38px; min-height: 38px; font-size: 13.5px; }
+  .pause-menu { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .pause-menu .btn { height: 38px; min-height: 38px; font-size: 13.5px; white-space: nowrap; overflow: hidden; }
   .pause-menu #pause-resume, .pause-menu .pause-help, .pause-menu .pause-confirm { grid-column: 1 / -1; }
   .pause-logo { display: none; }
   .pause-in > .hud-eyebrow { display: none; }
@@ -1274,6 +1287,13 @@ body.prolog-flight .hud, body.prolog-flight .w-panel, body.prolog-flight .w-thum
   .app-ico-label { font-size: 11px; }
   .phone-body .credits-foot { padding-top: 14px; }
 }
+/* sehr niedrige Handys quer (≤ 370 px, z. B. 740×360): zwei volle App-Reihen statt angeschnittener Beschriftung */
+@media (orientation: landscape) and (max-height: 370px) and (max-width: 1199px) {
+  .phone-home { gap: 8px; }
+  .phone-widget { padding: 8px 12px; }
+  .app-grid { gap: 8px 6px; }
+  .app-ico-img { width: 44px; height: 44px; border-radius: 13px; }
+}
 
 /* Startbildschirm im Querformat: vorher lagen die Knöpfe unter dem sichtbaren Bereich
    (nur Siegel und Titel zu sehen). Jetzt zweispaltig: links Titel, rechts das Menü. */
@@ -1288,6 +1308,12 @@ body.prolog-flight .hud, body.prolog-flight .w-panel, body.prolog-flight .w-thum
   .title-menu { grid-area: menu; gap: 8px; }
   .title-ladder { grid-area: ladder; font-size: 9.5px; }
   .title-foot { grid-area: foot; font-size: 11px; }
+}
+/* schmale Handys quer (667 px): Menüknöpfe einzeilig und gleich hoch */
+@media (orientation: landscape) and (max-height: 560px) and (max-width: 700px) {
+  .title-in { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 20px; }
+  .title-menu .btn { white-space: nowrap; font-size: 14px; padding-inline: 12px; gap: 6px; }
+  .title-long { display: none; }
 }
 /* Charaktererstellung quer: der feste Start-Knopf belegte mit Verlauf und Credit-Zeile ein
    Viertel der Höhe und überdeckte die Karte. Kompakter, schmaler, Credit-Zeile entfällt hier

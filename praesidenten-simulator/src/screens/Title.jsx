@@ -87,7 +87,7 @@ export function TitleScreen({ hasSave, onNew, onQuick, onContinue, onCredits, on
           </div>
           {onInstall && (
             <Btn kind="ghost" onClick={onInstall} className="w-full" id="btn-install">
-              <Icon name="download" /> App installieren (iPhone &amp; Android)
+              <Icon name="download" /> <span>App installieren<span className="title-long"> (iPhone &amp; Android)</span></span>
             </Btn>
           )}
           {onSaveIO && (

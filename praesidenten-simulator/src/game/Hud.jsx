@@ -111,7 +111,7 @@ export function AgeButton({ life, onAge }) {
   return (
     <button className={`hud-age-btn ${life.canAge ? "ready" : ""}`} onClick={onAge} id="btn-age" aria-label={life.canAge ? "Ein Jahr älter werden" : `Noch ${left} Lebensjahr-Missionen offen`} data-locked={life.canAge ? undefined : "1"}>
       <Icon name="cake" size={15} />
-      <span className="hud-age-label">{life.max ? "150 Jahre" : "+1 Jahr älter werden"}</span>
+      <span className="hud-age-label">{life.max ? "150 Jahre" : <>+1 Jahr<span className="hud-age-long"> älter werden</span></>}</span>
       {!life.canAge && !life.max && <span className="hud-age-left num">{left} offen</span>}
     </button>
   );
@@ -124,13 +124,13 @@ export function QuestTracker({ mission, dailies, focus, tracked, setTracked, onO
   const tgt = focus?.target ? L.byId[focus.target] : null;
   let where = null;
   if (focus && tgt) {
-    if (wp?.leave) where = <span className="hud-where">Gebäude verlassen</span>;
+    if (wp?.leave) where = <span className="hud-where"><span className="hud-where-t">Hinausgehen</span></span>;
     else if (wp?.here && !wp.dist) where = <span className="hud-where ok">Hier</span>;
     else if (wp && wp.dist != null)
       where = (
         <span className="hud-where">
           <Arrow rel={wp.rel} />
-          {wp.here ? "Hier drin" : tgt.id === "home" ? "Zuhause" : tgt.name.replace(/ Kesselbach$/, "")} · {wp.dist} m
+          <span className="hud-where-t">{wp.here ? "Hier drin" : tgt.id === "home" ? "Zuhause" : tgt.name.replace(/ Kesselbach$/, "")} · {wp.dist} m</span>
         </span>
       );
   }

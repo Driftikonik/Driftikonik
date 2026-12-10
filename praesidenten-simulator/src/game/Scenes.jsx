@@ -183,7 +183,7 @@ export function PauseMenu({ open, g, lastSave, onResume, onPhone, onSave, onSave
           </Btn>
           {onSaveIO && (
             <Btn kind="ghost" onClick={onSaveIO} className="w-full" id="pause-saveio">
-              <Icon name="download" /> Sichern &amp; Laden (Datei/Code)
+              <Icon name="download" /> <span>Sichern &amp; Laden<span className="pause-long"> (Datei/Code)</span></span>
             </Btn>
           )}
           <Btn kind="ghost" onClick={onSettings} className="w-full" id="menu-settings">
@@ -224,7 +224,7 @@ export function PauseMenu({ open, g, lastSave, onResume, onPhone, onSave, onSave
           </Btn>
           {onNewLife && !confirmNew && (
             <Btn kind="ghost" onClick={() => setConfirmNew(true)} className="w-full pause-newlife" id="pause-newlife">
-              <Icon name="refresh" /> Neues Leben starten (Zurücksetzen)
+              <Icon name="refresh" /> <span>Neues Leben starten<span className="pause-long"> (Zurücksetzen)</span></span>
             </Btn>
           )}
           {onNewLife && confirmNew && (
