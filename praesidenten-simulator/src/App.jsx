@@ -101,7 +101,7 @@ const typingTarget = (e) => e.target && e.target.closest && e.target.closest("in
 export default function App({ initial }) {
   const saved = useMemo(() => {
     const s = initial?.game || store.get(SAVE_KEY);
-    if (s && s.v === 3) fixMinor(s);
+    if (s && s.v === 3) fixMinor(s, true);
     return s && s.v === 3 ? s : null;
   }, []);
   const [g, setG] = useState(saved);

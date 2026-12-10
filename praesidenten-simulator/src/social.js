@@ -391,7 +391,7 @@ export function socialDay(g) {
     S.fa = true;
     addMail(g, { from: "Finanzamt Kesselbach", subject: "Fragebogen zur steuerlichen Erfassung", important: true, body: "Uns liegen Hinweise auf regelmäßige Einnahmen aus Social Media vor. Bitte melden Sie ein Gewerbe an und reichen Sie den Fragebogen zur steuerlichen Erfassung ein. Einnahmen über dem Grundfreibetrag sind einkommensteuerpflichtig." });
   }
-  if (S.fa && !S.gewerbe && g.day - (S.gewerbeWarn || 0) > 30) {
+  if (S.fa && !S.gewerbe && (p.alter ?? 30) >= 18 && g.day - (S.gewerbeWarn || 0) > 30) {
     if (S.gewerbeWarn) {
       issueBill(g, p, { from: "Stadt Kesselbach · Ordnungsamt", title: "Bußgeld: fehlende Gewerbeanmeldung", amount: 150, dueIn: 14 });
     }

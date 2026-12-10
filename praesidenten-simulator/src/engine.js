@@ -30,7 +30,8 @@ export const everyone = (g) => [g.player, ...g.bots];
 export const lawActive = (g, id) => !!g.laws[id]?.active;
 export const crisisActive = (g, type) => g.crises.some((c) => c.type === type);
 export const diff = (g) => D.DIFFS[g.diff] || D.DIFFS.normal;
-export const dispo = (p) => D.DISPO[p.rank] || 800;
+// Minderjährige bekommen keinen Überziehungskredit (Jugendkonto nur auf Guthabenbasis)
+export const dispo = (p) => ((p.alter ?? 30) < 18 ? 0 : D.DISPO[p.rank] || 800);
 export const gauss = () => {
   const u = Math.random() || 1e-9, v = Math.random();
   return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
@@ -119,9 +120,27 @@ export const makeAZ = (pre = "BG") => `${pre}-${rint(100, 999)}-${rint(10000, 99
 // Personen
 // ---------------------------------------------------------------------
 // Alte Spielstände: Ein Kind mit eigenem Bürgergeld-Verfahren gibt es nicht – das Jobcenter stellt es ein
-export function fixMinor(g) {
+// load: beim Laden eines alten Spielstands auch Rechnungen und Minus bereinigen
+export function fixMinor(g, load = false) {
   const p = g?.player;
-  if (!p || (p.alter ?? 30) >= 18 || !p.bg || p.bg.status === "none") return false;
+  if (!p || (p.alter ?? 30) >= 18) return false;
+  let fixed = false;
+  // Offene Rechnungen (Handy, Krankenkasse, Zahnarzt …) übernehmen die Eltern
+  const offen = load ? (g.bills || []).filter((b) => !b.paid) : [];
+  if (offen.length) {
+    for (const b of offen) {
+      b.paid = true;
+      b.paidDay = g.day;
+      b.byParents = true;
+    }
+    addMail(g, { from: "Mama & Papa", subject: "Wir haben das geregelt", body: `Die ${offen.length === 1 ? "Rechnung" : `${offen.length} Rechnungen`} an dich haben wir bezahlt. Solange du ein Kind bist, kümmern wir uns um Krankenkasse, Handy und Arzt. Du bist familienversichert!` });
+    fixed = true;
+  }
+  if (load && p.money < 0) {
+    p.money = 0;
+    fixed = true;
+  }
+  if (!p.bg || p.bg.status === "none") return fixed;
   p.bg = emptyBG();
   addMail(g, { from: "Jobcenter Kesselbach", subject: "Ihr Antrag auf Bürgergeld", body: "Ein eigener Antrag auf Bürgergeld ist erst ab 18 Jahren möglich. Minderjährige gehören zur Bedarfsgemeinschaft ihrer Eltern (§ 7 Abs. 3 SGB II). Das Verfahren wurde eingestellt – deine Eltern sorgen für Wohnung, Essen und Kleidung." });
   return true;
@@ -503,18 +522,28 @@ export function monthItems(g, p, final = false) {
   items.push(...extraMonthItems(g, p));
   return items;
 }
+// Familienversicherung über die Eltern (§ 10 SGB V): bis 23 ohne eigenen Job, bis 25 in Schule, Ausbildung oder Studium
+export function familienversichert(p) {
+  const a = p.alter ?? 30;
+  if (a < 18) return true;
+  if (p.job || p.rank > 0) return false;
+  return a < 23 || (a < 25 && (inSchool(p) || !!p.edu?.lernt));
+}
 export function expectedBills(g, p) {
+  // Kinder: familienversichert, Handy und Rundfunkbeitrag laufen über die Eltern. Nur ein eigenes Fitness-Abo (ab 16) zahlen sie selbst.
+  if ((p.alter ?? 30) < 18) return p.gym ? [{ label: "Fitnessstudio", amount: 29, key: "gym" }] : [];
   const list = [];
   const s = stromAbschlag(p);
   if (s) list.push({ label: "Stromabschlag (Stadtwerke)", amount: s, key: "strom" });
   list.push({ label: "Handy (KesselNet)", amount: p.rank >= 5 ? 49.99 : 19.99, key: "handy" });
   if (!p.flags.rundfunkBefreit) list.push({ label: "Rundfunkbeitrag (quartalsweise 55,08 €)", amount: 18.36, key: "rundfunk" });
-  if (p.rank === 0 && p.bg.status !== "bewilligt") list.push({ label: "Freiwillige Krankenversicherung", amount: 224, key: "kv" });
+  if (p.rank === 0 && p.bg.status !== "bewilligt" && !familienversichert(p)) list.push({ label: "Freiwillige Krankenversicherung", amount: 224, key: "kv" });
   if (p.gym) list.push({ label: "Fitnessstudio", amount: 29, key: "gym" });
   if (p.flags.haftpflicht) list.push({ label: "Haftpflichtversicherung", amount: 5.9, key: "haft" });
   return list;
 }
 export function livingCost(g, p) {
+  if ((p.alter ?? 30) < 18 && p.housing === "eltern") return 0; // Hygiene, Kleidung, Fahrten zahlen die Eltern
   let c = D.LIVING[p.rank];
   if (p.kinder) c += 3;
   return c;
@@ -1760,7 +1789,8 @@ function dailyPlayer(g) {
     p.blockReason = "Krankenhausaufenthalt";
     p.health = 45;
     p.hunger = 70;
-    issueBill(g, p, { from: "Klinikum Kesselbach", title: "Zuzahlung stationärer Aufenthalt", amount: 40, dueIn: 21 });
+    // Kinder und Jugendliche sind von der Zuzahlung befreit (§ 39 Abs. 4 SGB V)
+    if ((p.alter ?? 30) >= 18) issueBill(g, p, { from: "Klinikum Kesselbach", title: "Zuzahlung stationärer Aufenthalt", amount: 40, dueIn: 21 });
     fx(p, { stress: 5, psyche: -6 }, null, g);
     info(g, "Zusammenbruch", "Du bist zusammengebrochen und liegst vier Tage im Klinikum Kesselbach.", "bad");
   }
@@ -2705,12 +2735,16 @@ const CHOICES = {
   },
 };
 
+// Was Kindern passieren kann (keine Rechnungen, Steuerprüfung, Rubbellose, Mietprobleme …)
+const KID_EVENTS = new Set(["erkaeltung", "dankesbrief", "depression", "geldboerse", "nachbarn"]);
 function maybeEvent(g) {
   const p = g.player;
   if (g.over) return;
   if (!chance(0.24)) return;
   const bad = diff(g).bad;
+  const kind = (p.alter ?? 30) < 18;
   const ev = wpick(EVENTS, (e) => {
+    if (kind && !KID_EVENTS.has(e.id)) return 0;
     const w = e.w(g, p);
     return e.bad ? w * bad : w;
   });

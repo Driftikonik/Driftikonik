@@ -545,6 +545,28 @@ const nextDay = (g) => {
   const old = kid(5);
   old.player.bg.status = "pruefung";
   ok(E.fixMinor(old) && old.player.bg.status === "none" && old.mail.some((m) => /erst ab 18/.test(m.body)), "Alter Spielstand: Bürgergeld-Verfahren eines Kindes wird eingestellt");
+  // Geld: Kinder zahlen keine Rechnungen, keine Lebenshaltung und haben keinen Dispo
+  const sim = E.newGame({ vorname: "Ben", nachname: "Ott", alter: 0, bgId: "kind", diffId: "normal", gender: "m" });
+  for (let i = 0; i < 90; i++) E.endDay(sim);
+  ok(sim.player.money >= 0 && !E.openBills(sim).length && E.dispo(sim.player) === 0 && E.livingCost(sim, sim.player) === 0, `Baby nach 90 Tagen: ${sim.player.money} €, keine Rechnungen, kein Dispo, keine Lebenshaltungskosten`);
+  ok(!sim.mail.some((m) => /Krankenkasse|Mobilfunk|Inkasso|Mahnung|Finanzamt/.test(m.from + m.subject)), "Keine Post von Krankenkasse, Handyanbieter, Inkasso oder Finanzamt an ein Baby");
+  const sim8 = E.newGame({ vorname: "Ida", nachname: "Ott", alter: 8, bgId: "kind", diffId: "normal", gender: "w" });
+  for (let i = 0; i < 65; i++) E.endDay(sim8);
+  ok(sim8.player.money > 0 && !E.openBills(sim8).length, `8 Jahre nach 65 Tagen: ${Math.round(sim8.player.money)} € Taschengeld gespart, keine Rechnungen`);
+  ok(A.canDo(sim8, "akt", "kino") !== true || sim8.player.money >= 14, "Ohne Dispo: Kinokarte nur mit Taschengeld");
+  // Alter Spielstand: Rechnungen und Minus eines Kindes übernehmen die Eltern
+  const oldBills = kid(9);
+  E.issueBill(oldBills, oldBills.player, { from: "KesselNet Mobilfunk", title: "Handyrechnung Januar", amount: 19.99, key: "handy" });
+  oldBills.player.money = -120;
+  ok(E.fixMinor(oldBills, true) && !E.openBills(oldBills).length && oldBills.player.money === 0 && oldBills.mail.some((m) => m.from === "Mama & Papa" && /familienversichert/.test(m.body)), "Alter Spielstand: Eltern zahlen die Rechnungen eines Kindes");
+  // Familienversicherung bis 23 (in Ausbildung bis 25)
+  const fv = (alter, extra = {}) => {
+    const g = E.newGame({ vorname: "Kai", nachname: "Ott", alter, bgId: "arbeitslos", diffId: "normal" });
+    Object.assign(g.player, extra);
+    return { fam: E.familienversichert(g.player), kv: E.expectedBills(g, g.player).some((b) => b.key === "kv") };
+  };
+  const f18 = fv(18), f24 = fv(24), f24s = fv(24, { edu: { level: "abitur", lernt: { art: "studium", fach: "bwl", tage: 3, ziel: 30 } } }), f30 = fv(30);
+  ok(f18.fam && !f18.kv && !f24.fam && f24.kv && f24s.fam && !f24s.kv && !f30.fam && f30.kv, "Familienversichert mit 18 (bis 23), im Studium bis 25, mit 30 eigene Krankenversicherung");
   // Mit 18 geht alles los
   const a18 = E.newGame({ vorname: "Tom", nachname: "Berg", alter: 18, bgId: "arbeitslos", diffId: "normal" });
   ok(imports.dailyGoals(a18).some((d) => d.id === "bg") && E.amtName(a18.player) === "Jobcenter", "Mit 18: Bürgergeld-Ziel und Jobcenter-App");
