@@ -139,7 +139,10 @@ try {
   await shot("q5-laden-vorschau");
   await tap("#saveio-load");
   await page.waitForSelector("#btn-continue", { timeout: 10000 }).catch(() => errors.push("Nach dem Laden kein Hauptmenü mit „Fortsetzen“"));
-  await page.waitForTimeout(400);
+  // Das Spiel übernimmt den Stand erst, nachdem die 3D-Welt geschlossen ist (80 ms später) –
+  // unter Last kann das dauern, also auf den gespeicherten Stand warten statt fest 400 ms
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem("praesim-save-v3") || "{}")?.player?.money === 4321, null, { timeout: 8000 }).catch(() => {});
+  await page.waitForTimeout(700); // eine evtl. verspätete Sicherung der alten Welt hätte jetzt zugeschlagen
   const s1 = await save();
   if (s1.player.money !== 4321) errors.push(`Geld nach dem Laden ${s1.player.money} statt 4321`);
   if (pose0 && s1.world && Math.hypot(s1.world.x - pose0.x, s1.world.z - pose0.z) > 1.5) errors.push(`Position aus der alten Welt überschreibt den geladenen Stand (${s1.world.x},${s1.world.z} statt ${pose0.x},${pose0.z})`);
