@@ -4,20 +4,31 @@
 --
 --  So geht's:
 --   1. Neues Projekt auf supabase.com anlegen.
---   2. Authentication → Sign In / Providers → „Anonymous sign-ins“ aktivieren.
---   3. Dieses Skript komplett im SQL-Editor ausführen (mehrfach ausführbar).
---   4. Unten bei „ADMIN-PASSWORT“ das Passwort ändern (Standard: das Admin-
---      Passwort des Spiels). Nur wer es kennt, erhält Adminrechte am Server.
---   5. Project Settings → API: „Project URL“ und „anon public key“ im Spiel
---      eintragen (Handy → App „Online“) oder beim Build als SUPABASE_URL /
---      SUPABASE_ANON_KEY setzen bzw. in dist/pwa/config.js hinterlegen.
+--   2. Authentication → Sign In / Providers → „Anonymous sign-ins“ aktivieren
+--      (Spieler brauchen kein Konto) und „Email“ eingeschaltet lassen.
+--   3. Authentication → Users → „Add user“: das ADMIN-KONTO anlegen
+--      (eigene E-Mail + starkes Passwort, „Auto Confirm User“ anhaken).
+--   4. Unten bei „ADMIN-KONTO“ genau diese E-Mail eintragen.
+--   5. Dieses Skript komplett im SQL-Editor ausführen (mehrfach ausführbar).
+--   6. Project Settings → API: „Project URL“ und „anon public key“ in
+--      dist/pwa/config.js eintragen (oder im Spiel: Handy → App „Online“).
+--   7. Admin-Seite: <deine Spieladresse>/admin.html – mit dem Admin-Konto anmelden.
+--
+--  Sicherheit (Version 1.8.7): Adminrechte gibt es NUR für das hier
+--  eingetragene Konto – nie für anonyme Spieler und nicht mehr über ein
+--  Passwort im Spiel (das stand im Spielcode und war damit öffentlich).
+--  Gespeichert werden nur Spieldaten: Spielname, Rang, Geld, Ort in der
+--  Spielwelt, Spielaktionen. Keine Passwörter (die verwaltet Supabase Auth
+--  verschlüsselt), keine IP-Adressen, keine Gerätedaten, kein GPS.
 --
 --  Inhalt: Cloud-Spielstände, Spielerstatistik mit Anti-Cheat-Trigger,
 --  globale Wahlen, Adminrechte, Admin-Ereignisse (Freeze, Kick, Bann,
 --  Belohnungen, Breaking News, Wetter, Wartung), Verwarnungen, Bans,
---  Klipp-Beiträge und Trends, Support-Tickets mit Live-Chat.
---  Echtzeit-Positionen laufen über Realtime-Channels (Presence/Broadcast)
---  und brauchen keine Tabelle.
+--  Klipp-Beiträge und Trends, Support-Tickets mit Live-Chat,
+--  Live-Status für die Admin-Seite, Aktionsprotokoll, Meldungen,
+--  Testkonten (Zuschauer-Modus).
+--  Echtzeit-Positionen zwischen Spielern laufen über Realtime-Channels
+--  (Presence/Broadcast) und brauchen keine Tabelle.
 -- =====================================================================
 
 create extension if not exists pgcrypto;
@@ -29,39 +40,33 @@ create table if not exists public.admins (
   user_id uuid primary key references auth.users (id) on delete cascade,
   created_at timestamptz not null default now()
 );
-create table if not exists public.admin_secret (
-  id int primary key default 1 check (id = 1),
-  hash text not null
-);
--- ADMIN-PASSWORT: hier ändern und das Skript erneut ausführen
-insert into public.admin_secret (id, hash) values (1, crypt('nidirab23', gen_salt('bf')))
-  on conflict (id) do update set hash = excluded.hash;
+-- Alte Passwort-Anmeldung (bis 1.8.6) entfernen: das Passwort stand im Spielcode
+drop function if exists public.claim_admin(text);
+drop table if exists public.admin_secret;
+drop table if exists public.admin_attempts;
 
+-- Admin = eingetragenes, NICHT anonymes Konto (anonyme Spieler können nie Admin sein)
 create or replace function public.is_admin() returns boolean
   language sql stable security definer set search_path = public as $$
-  select exists (select 1 from public.admins where user_id = auth.uid());
+  -- Doppelt geprüft: Eintrag in „admins“ UND ein echtes (nicht anonymes) Konto laut Anmeldedienst und Token
+  select exists (select 1 from public.admins a join auth.users u on u.id = a.user_id
+                  where a.user_id = auth.uid() and coalesce(u.is_anonymous, false) = false)
+     and coalesce((auth.jwt() ->> 'is_anonymous')::boolean, false) = false;
 $$;
 
--- Adminrechte mit dem Passwort holen (Brute-Force-Schutz: max. 5 Versuche/Stunde)
-create table if not exists public.admin_attempts (
-  user_id uuid not null,
-  at timestamptz not null default now()
-);
-create or replace function public.claim_admin(p_secret text) returns boolean
-  language plpgsql security definer set search_path = public, extensions as $$
-declare ok boolean;
+-- ADMIN-KONTO: E-Mail von Niyadims Admin-Konto eintragen (Schritt 3 oben), dann Skript ausführen.
+-- Andere Einträge werden dabei entfernt – es gibt genau ein Admin-Konto.
+do $$
+declare admin_email text := '';  -- z. B. 'name@example.com'
 begin
-  if auth.uid() is null then return false; end if;
-  if (select count(*) from admin_attempts where user_id = auth.uid() and at > now() - interval '1 hour') >= 5 then
-    raise exception 'Zu viele Versuche. Bitte später erneut.';
+  if admin_email <> '' then
+    if not exists (select 1 from auth.users where lower(email) = lower(admin_email)) then
+      raise notice 'Admin-Konto % gibt es noch nicht (Authentication → Users → Add user).', admin_email;
+    else
+      delete from public.admins where user_id not in (select id from auth.users where lower(email) = lower(admin_email));
+      insert into public.admins (user_id) select id from auth.users where lower(email) = lower(admin_email) on conflict do nothing;
+    end if;
   end if;
-  insert into admin_attempts (user_id) values (auth.uid());
-  select hash = crypt(p_secret, hash) into ok from admin_secret where id = 1;
-  if coalesce(ok, false) then
-    insert into admins (user_id) values (auth.uid()) on conflict do nothing;
-    return true;
-  end if;
-  return false;
 end $$;
 
 -- ---------------------------------------------------------------------
@@ -152,13 +157,15 @@ insert into public.server_state (id) values (1) on conflict (id) do nothing;
 -- ---------------------------------------------------------------------
 create table if not exists public.admin_events (
   id bigint generated always as identity primary key,
-  type text not null check (type in ('news','freeze','unfreeze','kick','ban','reward','warn','weather','event','maintenance','klipp_delete','trend','teleport')),
+  type text not null,
   target text not null default 'all',
   payload jsonb not null default '{}'::jsonb,
   created_by uuid default auth.uid(),
   created_at timestamptz not null default now()
 );
 create index if not exists admin_events_created on public.admin_events (created_at desc);
+alter table public.admin_events drop constraint if exists admin_events_type_check;
+alter table public.admin_events add constraint admin_events_type_check check (type in ('news','freeze','unfreeze','kick','ban','reward','warn','weather','event','maintenance','klipp_delete','trend','teleport','testmode'));
 
 create table if not exists public.bans (
   user_id uuid primary key references auth.users (id) on delete cascade,
@@ -172,6 +179,13 @@ create table if not exists public.warnings (
   reason text,
   created_at timestamptz not null default now()
 );
+
+-- gesperrt? (für Schreibrechte von Spielern)
+create or replace function public.is_banned(p_user uuid) returns boolean
+  language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.bans where user_id = p_user and (until is null or until > now()));
+$$;
+
 
 -- ---------------------------------------------------------------------
 -- Klipp: Beiträge und Trends (Zensur und Trendsteuerung durch Admins)
@@ -295,11 +309,113 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------------
+-- Admin-Seite (ab 1.8.7): Live-Status, Aktionsprotokoll, Meldungen, Testkonten
+-- Nur Spieldaten. Lesen darf jeweils nur der Spieler selbst und das Admin-Konto.
+-- ---------------------------------------------------------------------
+create table if not exists public.live_status (
+  user_id uuid primary key references auth.users (id) on delete cascade,
+  name text not null default 'Gast' check (char_length(name) <= 40),
+  rank int not null default 0 check (rank between 0 and 9),
+  money bigint not null default 0,
+  ort text check (char_length(ort) <= 40),           -- Ort in der Spielwelt (z. B. 'sparkasse' oder 'stadt')
+  x real check (x between -400 and 400),             -- Position in der Spielwelt (Meter) – nur bei Testkonten
+  z real check (z between -400 and 400),
+  tag int check (tag between 0 and 1000000),
+  uhr real check (uhr between 0 and 48),
+  aktion text check (char_length(aktion) <= 80),
+  version text check (char_length(version) <= 16),
+  test_mode boolean not null default false,          -- vom Server gesetzt, nicht vom Spiel
+  updated_at timestamptz not null default now()
+);
+create table if not exists public.action_log (
+  id bigint generated always as identity primary key,
+  user_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  aktion text not null check (char_length(aktion) between 1 and 80),
+  detail text check (char_length(detail) <= 160),
+  ort text check (char_length(ort) <= 40),
+  tag int,
+  uhr real,
+  created_at timestamptz not null default now()
+);
+create index if not exists action_log_user on public.action_log (user_id, id desc);
+create table if not exists public.reports (
+  id bigint generated always as identity primary key,
+  reporter uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  target uuid references auth.users (id) on delete set null,
+  kind text not null check (kind in ('cheat','beleidigung','spam','fehler','sonstiges')),
+  body text not null check (char_length(body) between 3 and 500),
+  status text not null default 'offen' check (status in ('offen','in_arbeit','erledigt')),
+  created_at timestamptz not null default now()
+);
+create table if not exists public.test_accounts (
+  user_id uuid primary key references auth.users (id) on delete cascade,
+  label text check (char_length(label) <= 40),
+  created_at timestamptz not null default now()
+);
+
+-- Live-Status: Serverzeit, Testkonto-Kennzeichen und Koordinaten bestimmt der Server;
+-- Geld-/Rangsprünge landen als Verdacht in suspicions (Anti-Cheat)
+create or replace function public.live_status_guard() returns trigger
+  language plpgsql security definer set search_path = public as $$
+declare secs int;
+begin
+  new.test_mode := exists (select 1 from test_accounts where user_id = new.user_id);
+  -- genaue Position nur im Zuschauer-Modus (Testkonto) speichern – sonst nur den Ort
+  if not new.test_mode then new.x := null; new.z := null; end if;
+  if tg_op = 'UPDATE' then
+    secs := greatest(1, extract(epoch from (now() - old.updated_at))::int);
+    if new.money - old.money > 250000 and secs < 600 then
+      insert into suspicions (user_id, name, kind, delta, seconds) values (new.user_id, new.name, 'geld', new.money - old.money, secs);
+    end if;
+    if new.rank - old.rank > 2 then
+      insert into suspicions (user_id, name, kind, delta, seconds) values (new.user_id, new.name, 'rang', new.rank - old.rank, secs);
+    end if;
+  end if;
+  new.updated_at := now();
+  return new;
+end $$;
+drop trigger if exists trg_live_status_guard on public.live_status;
+create trigger trg_live_status_guard before insert or update on public.live_status for each row execute function public.live_status_guard();
+
+-- Aktionsprotokoll: höchstens 30 Einträge pro Minute, je Spieler nur die letzten 200 behalten
+create or replace function public.action_log_guard() returns trigger
+  language plpgsql security definer set search_path = public as $$
+begin
+  if (select count(*) from action_log where user_id = new.user_id and created_at > now() - interval '1 minute') >= 30 then
+    raise exception 'Zu viele Aktionen pro Minute';
+  end if;
+  new.created_at := now();
+  return new;
+end $$;
+create or replace function public.action_log_trim() returns trigger
+  language plpgsql security definer set search_path = public as $$
+begin
+  delete from action_log where user_id = new.user_id and id <= (select id from action_log where user_id = new.user_id order by id desc offset 200 limit 1);
+  return null;
+end $$;
+drop trigger if exists trg_action_log_guard on public.action_log;
+create trigger trg_action_log_guard before insert on public.action_log for each row execute function public.action_log_guard();
+drop trigger if exists trg_action_log_trim on public.action_log;
+create trigger trg_action_log_trim after insert on public.action_log for each row execute function public.action_log_trim();
+
+-- Meldungen: höchstens 5 pro Stunde und Spieler
+create or replace function public.reports_guard() returns trigger
+  language plpgsql security definer set search_path = public as $$
+begin
+  if (select count(*) from reports where reporter = new.reporter and created_at > now() - interval '1 hour') >= 5 then
+    raise exception 'Zu viele Meldungen. Bitte später erneut.';
+  end if;
+  new.status := 'offen';
+  new.created_at := now();
+  return new;
+end $$;
+drop trigger if exists trg_reports_guard on public.reports;
+create trigger trg_reports_guard before insert on public.reports for each row execute function public.reports_guard();
+
+-- ---------------------------------------------------------------------
 -- Row Level Security
 -- ---------------------------------------------------------------------
 alter table public.admins enable row level security;
-alter table public.admin_secret enable row level security;
-alter table public.admin_attempts enable row level security;
 alter table public.saves enable row level security;
 alter table public.player_stats enable row level security;
 alter table public.suspicions enable row level security;
@@ -314,6 +430,10 @@ alter table public.ticket_messages enable row level security;
 alter table public.elections enable row level security;
 alter table public.candidates enable row level security;
 alter table public.votes enable row level security;
+alter table public.live_status enable row level security;
+alter table public.action_log enable row level security;
+alter table public.reports enable row level security;
+alter table public.test_accounts enable row level security;
 
 -- Policies sauber neu anlegen (Skript ist mehrfach ausführbar)
 do $$ declare r record; begin
@@ -323,7 +443,7 @@ do $$ declare r record; begin
 end $$;
 
 create policy ps_admins_self on public.admins for select to authenticated using (user_id = auth.uid() or public.is_admin());
--- admin_secret und admin_attempts: kein Zugriff von außen (nur über claim_admin)
+-- admins: Eintrag nur über den Block „ADMIN-KONTO“ oben (SQL-Editor), nie aus dem Spiel
 
 create policy ps_saves_own on public.saves for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
 
@@ -368,13 +488,34 @@ create policy ps_cand_read on public.candidates for select to authenticated usin
 create policy ps_votes_own on public.votes for select to authenticated using (voter = auth.uid() or public.is_admin());
 -- Kandidaturen und Stimmen nur über run_for_office / cast_vote (security definer)
 
+-- Admin-Seite: Live-Status, Aktionen, Meldungen, Testkonten
+create policy ps_live_read on public.live_status for select to authenticated using (user_id = auth.uid() or public.is_admin());
+create policy ps_live_ins on public.live_status for insert to authenticated with check (user_id = auth.uid() and not public.is_banned(auth.uid()));
+create policy ps_live_upd on public.live_status for update to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid() and not public.is_banned(auth.uid()));
+create policy ps_live_del on public.live_status for delete to authenticated using (public.is_admin());
+create policy ps_alog_read on public.action_log for select to authenticated using (user_id = auth.uid() or public.is_admin());
+create policy ps_alog_ins on public.action_log for insert to authenticated with check (user_id = auth.uid() and not public.is_banned(auth.uid()));
+create policy ps_alog_del on public.action_log for delete to authenticated using (public.is_admin());
+create policy ps_rep_read on public.reports for select to authenticated using (reporter = auth.uid() or public.is_admin());
+create policy ps_rep_ins on public.reports for insert to authenticated with check (reporter = auth.uid() and not public.is_banned(auth.uid()));
+create policy ps_rep_upd on public.reports for update to authenticated using (public.is_admin()) with check (public.is_admin());
+create policy ps_test_read on public.test_accounts for select to authenticated using (user_id = auth.uid() or public.is_admin());
+create policy ps_test_admin on public.test_accounts for all to authenticated using (public.is_admin()) with check (public.is_admin());
+-- Verwarnungen und Verdachtsfälle löschen (Admin-Seite)
+create policy ps_warn_del on public.warnings for delete to authenticated using (public.is_admin());
+create policy ps_susp_del on public.suspicions for delete to authenticated using (public.is_admin());
+
 grant execute on function public.is_admin() to authenticated;
-grant execute on function public.claim_admin(text) to authenticated;
+grant execute on function public.is_banned(uuid) to authenticated;
 grant execute on function public.run_for_office(uuid, text, text) to authenticated;
 grant execute on function public.cast_vote(uuid) to authenticated;
 grant execute on function public.open_election(text, text, int) to authenticated;
 grant execute on function public.close_elections() to authenticated;
 revoke execute on function public.check_stats() from public;
+revoke execute on function public.live_status_guard() from public;
+revoke execute on function public.action_log_guard() from public;
+revoke execute on function public.action_log_trim() from public;
+revoke execute on function public.reports_guard() from public;
 
 -- ---------------------------------------------------------------------
 -- Realtime: Änderungen an diese Tabellen live an die Spiele senden
@@ -385,7 +526,7 @@ begin
   if not exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
     create publication supabase_realtime;
   end if;
-  foreach t in array array['server_state','admin_events','ticket_messages','tickets','klipp_posts','trends','suspicions','elections','candidates'] loop
+  foreach t in array array['server_state','admin_events','ticket_messages','tickets','klipp_posts','trends','suspicions','elections','candidates','live_status','action_log','reports','test_accounts','bans','warnings'] loop
     if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t) then
       execute format('alter publication supabase_realtime add table public.%I', t);
     end if;

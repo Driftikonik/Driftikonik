@@ -2,7 +2,8 @@
 //  Lokaler Supabase-Ersatz für automatische Tests (kein Produktivserver!)
 //  Spricht dieselben Protokolle wie Supabase, damit der echte Client
 //  (@supabase/supabase-js) unverändert getestet werden kann:
-//   • Auth:      POST /auth/v1/signup (anonym), /auth/v1/user, /token
+//   • Auth:      POST /auth/v1/signup (anonym oder E-Mail+Passwort), /auth/v1/user,
+//                /token (refresh_token, grant_type=password)
 //   • REST:      /rest/v1/<tabelle> (GET/HEAD/POST/PATCH, Filter, Upsert,
 //                eingebettete Tabellen) und /rest/v1/rpc/<funktion>
 //                – ausgeführt auf echtem PostgreSQL mit supabase/setup.sql,
@@ -24,18 +25,26 @@ const ident = (s) => {
   return `"${s}"`;
 };
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
-const makeToken = (sub) => `${b64({ alg: "HS256", typ: "JWT" })}.${b64({ sub, role: "authenticated", aud: "authenticated", exp: Math.floor(Date.now() / 1000) + 3600 })}.mock`;
+// Konten mit E-Mail (Passwort nur im Speicher dieses Test-Servers, gehasht)
+const ACCOUNTS = new Map(); // email → { id, hash }
+const ANON = new Map(); // id → true/false
+const pwHash = (pw) => crypto.createHash("sha256").update("mock:" + pw).digest("hex");
+const makeToken = (sub) => `${b64({ alg: "HS256", typ: "JWT" })}.${b64({ sub, role: "authenticated", aud: "authenticated", is_anonymous: ANON.get(sub) !== false, exp: Math.floor(Date.now() / 1000) + 3600 })}.mock`;
 const readToken = (h) => {
   const t = String(h || "").replace(/^Bearer\s+/i, "");
   try {
     const p = JSON.parse(Buffer.from(t.split(".")[1], "base64url").toString());
-    if (p.sub) return { role: "authenticated", sub: p.sub };
+    if (p.sub) return { role: "authenticated", sub: p.sub, claims: p };
   } catch {
     /* anon key */
   }
   return { role: "anon", sub: "" };
 };
-const userObj = (id) => ({ id, aud: "authenticated", role: "authenticated", is_anonymous: true, app_metadata: { provider: "anonymous" }, user_metadata: {}, created_at: new Date().toISOString() });
+const userObj = (id) => {
+  const anon = ANON.get(id) !== false;
+  const email = anon ? undefined : [...ACCOUNTS].find(([, a]) => a.id === id)?.[0];
+  return { id, aud: "authenticated", role: "authenticated", is_anonymous: anon, email, app_metadata: { provider: anon ? "anonymous" : "email" }, user_metadata: {}, created_at: new Date().toISOString() };
+};
 const session = (id) => ({ access_token: makeToken(id), refresh_token: "r-" + id, token_type: "bearer", expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, user: userObj(id) });
 
 // Tabellen und Primärschlüssel
@@ -52,6 +61,7 @@ async function asUser(auth, fn) {
     await c.query("begin");
     await c.query(`set local role ${auth.role === "authenticated" ? "authenticated" : "anon"}`);
     await c.query("select set_config('request.jwt.claim.sub', $1, true)", [auth.sub || ""]);
+    await c.query("select set_config('request.jwt.claims', $1, true)", [JSON.stringify(auth.claims || { role: auth.role })]);
     const r = await fn(c);
     await c.query("commit");
     return r;
@@ -212,10 +222,21 @@ const server = http.createServer(async (req, res) => {
   try {
     if (url.pathname === "/auth/v1/signup" && req.method === "POST") {
       const id = crypto.randomUUID();
-      await pool.query("insert into auth.users (id) values ($1)", [id]);
+      const email = body?.email ? String(body.email).toLowerCase() : null;
+      if (email) {
+        if (ACCOUNTS.has(email)) return send(res, 422, { code: "user_already_exists", message: "User already registered" });
+        ACCOUNTS.set(email, { id, hash: pwHash(String(body.password || "")) });
+      }
+      ANON.set(id, !email);
+      await pool.query("insert into auth.users (id, email, is_anonymous) values ($1, $2, $3)", [id, email, !email]);
       return send(res, 200, session(id));
     }
     if (url.pathname === "/auth/v1/token") {
+      if (url.searchParams.get("grant_type") === "password") {
+        const a = ACCOUNTS.get(String(body?.email || "").toLowerCase());
+        if (!a || a.hash !== pwHash(String(body?.password || ""))) return send(res, 400, { error: "invalid_grant", error_description: "Invalid login credentials", code: "invalid_credentials", message: "Invalid login credentials" });
+        return send(res, 200, session(a.id));
+      }
       const id = String(body?.refresh_token || "").replace(/^r-/, "");
       return send(res, 200, session(id));
     }

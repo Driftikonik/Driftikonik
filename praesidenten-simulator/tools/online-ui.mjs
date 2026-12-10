@@ -1,5 +1,5 @@
 // Zwei Geräte gleichzeitig online (Spieler A, Admin B) gegen den lokalen Supabase-Ersatz:
-// Anmeldung, Presence, Positionen, Cloud-Spielstand, Adminrechte per Passwort,
+// Anmeldung, Presence, Positionen, Cloud-Spielstand, Adminrechte nur mit Admin-Konto,
 // alle Live-Admin-Werkzeuge auf einen echten zweiten Spieler, globale Wahl, Tickets.
 import { createRequire } from "node:module";
 import path from "node:path";
@@ -61,7 +61,8 @@ try {
   const B = await device("Bert");
   await until(A, () => window.__praesimNet.netState.get().mode === "online", null, "A kommt nicht online", 45000);
   await until(B, () => window.__praesimNet.netState.get().mode === "online", null, "B kommt nicht online", 45000);
-  const na = await net(A), nb = await net(B);
+  const na = await net(A);
+  let nb = await net(B);
   if (!na.userId || !nb.userId || na.userId === nb.userId) errors.push("Keine eigenen Benutzer-IDs");
   await until(A, (id) => window.__praesimNet.netState.get().players.some((x) => x.id === id), nb.userId, "A sieht B nicht (Presence)");
   await until(B, (id) => window.__praesimNet.netState.get().players.some((x) => x.id === id), na.userId, "B sieht A nicht (Presence)");
@@ -86,14 +87,28 @@ try {
   await A.waitForTimeout(500);
   await A.keyboard.press("Escape");
 
-  step("Admin-Login holt Serverrechte (claim_admin mit Passwort)");
+  step("Admin-Login im Spiel: nur mit dem Admin-Konto (E-Mail), nie mit dem alten Passwort");
+  // Admin-Konto wie im Supabase-Dashboard anlegen und im Block „ADMIN-KONTO“ eintragen
+  const su = await fetch("http://localhost:54321/auth/v1/signup", { method: "POST", headers: { apikey: "lokaler-anon-key", "content-type": "application/json" }, body: JSON.stringify({ email: "admin@test.invalid", password: "Admin-Passwort-2026" }) });
+  if (su.status !== 200) errors.push(`Admin-Konto nicht angelegt (${su.status})`);
+  await q("insert into public.admins (user_id) select id from auth.users where email = 'admin@test.invalid'");
   await B.click("#btn-menu");
   await B.click("#menu-admin");
+  await B.waitForSelector("#admin-email", { timeout: 8000 });
+  // das alte Passwort aus dem Spielcode bringt online nichts mehr
+  await B.fill("#admin-email", "admin@test.invalid");
   await B.fill("#admin-pw", "nidirab23");
   await B.click("#admin-submit");
-  await until(B, () => window.__praesimNet.netState.get().isAdmin, null, "B erhält keine Serverrechte");
-  if (!(await q("select user_id from public.admins")).some((r) => r.user_id === nb.userId)) errors.push("B nicht in public.admins");
-  if ((await q("select user_id from public.admins")).some((r) => r.user_id === na.userId)) errors.push("A hat unberechtigt Adminrechte");
+  await until(B, () => /fehlgeschlagen/.test(document.querySelector("#admin-msg")?.textContent || ""), null, "Altes Passwort ohne Fehlermeldung");
+  if (await B.evaluate(() => window.__praesimNet.netState.get().isAdmin)) errors.push("Altes Passwort gibt online Adminrechte");
+  await B.fill("#admin-pw", "Admin-Passwort-2026");
+  await B.click("#admin-submit");
+  await until(B, () => window.__praesimNet.netState.get().isAdmin && window.__praesimNet.netState.get().mode === "online", null, "B erhält mit dem Admin-Konto keine Serverrechte", 25000);
+  nb = await net(B);
+  if (!(await q("select user_id::text from public.admins")).some((r) => r.user_id === nb.userId)) errors.push("B ist nicht mit dem Admin-Konto angemeldet");
+  if ((await q("select user_id::text from public.admins")).some((r) => r.user_id === na.userId)) errors.push("A hat unberechtigt Adminrechte");
+  await until(A, (id) => window.__praesimNet.netState.get().players.some((x) => x.id === id), nb.userId, "A sieht den Admin nach dem Kontowechsel nicht");
+  await B.waitForSelector("#admin-tab-live", { timeout: 10000 });
   await B.click("#admin-tab-live");
   await B.click("#admin-open-live");
   await B.waitForSelector("#live-admin");
