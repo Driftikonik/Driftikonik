@@ -59,6 +59,10 @@ Der Spielstand wird automatisch im Gerät gespeichert (localStorage).
 | **Pausemenü** | Fortsetzen, Handy, Speichern, Einstellungen, Steuerung, Info & Credits, Admin-Konsole, Hauptmenü. |
 | **Szenen** | Ladebildschirm mit Tipps, Kapitel-Einblendung, Beförderungsszene mit deiner 3D-Figur im neuen Outfit. |
 
+### Neu in Version 1.8.5 – Kamera bleibt vor der Wand
+
+- **Rücken zur Hauswand:** Stand die Figur näher als 1,4 m mit dem Rücken an einer Wand, steckte die Kamera im Haus – man sah die Wand von innen und die Figur als dunklen Block mitten im Bild. Jetzt darf die Kamera bis 0,35 m an die Figur heran und bleibt immer vor der Wand; direkt am Kopf wird die Figur ausgeblendet (kurze Ich-Sicht) und erscheint wieder, sobald Platz ist. Im Auto und beim Admin-Geist ändert sich nichts.
+
 ### Neu in Version 1.8.4 – Breiteres Aktionsfeld am PC
 
 - **Aktionsfeld am PC passt sich der Fensterbreite an:** Bisher war das Feld unten („Dein Zuhause · Notunterkunft …“) fest 380 px schmal – der Titel war abgeschnitten, der dritte Knopf rutschte in eine zweite Zeile. Jetzt wächst es mit dem Fenster bis 520 px (bei 1280 px Breite: Titel ganz lesbar, alle Knöpfe in einer Reihe, 40 px niedriger) und hält immer Abstand zu den Knöpfen unten rechts. Bei offenem Handy rückt es daneben und läuft nie darunter.
