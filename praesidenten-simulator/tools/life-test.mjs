@@ -5,7 +5,7 @@ import * as E from "../src/engine.js";
 import * as A from "../src/actions.js";
 import * as LF from "../src/life.js";
 import * as J from "../src/jobs.js";
-import { mainMission } from "../src/missions.js";
+import { mainMission, dailyGoals as dailyGoalsOf } from "../src/missions.js";
 import { isWeekend, plural } from "../src/util.js";
 import * as RO from "../src/romance.js";
 import * as T from "../src/dialogs.js";
@@ -84,6 +84,7 @@ const nextDay = (g) => {
   const lvl0 = p.job.level;
   for (let d = 0; d < 40; d++) {
     nextDay(g);
+    g.clock = 9; // Arbeitsbeginn Softwareentwicklung: 9 Uhr
     A.doAction(g, "job_arbeiten");
   }
   ok(p.job.days >= 30, `Arbeitstage gezählt (${p.job.days})`);
@@ -104,6 +105,61 @@ const nextDay = (g) => {
   ok(items.some((it) => /Gehalt/.test(it.label) && it.amount > 0), "Gehalt erscheint in der Monatsabrechnung");
   r = A.doAction(g, "job_kuendigen");
   ok(!r.error && !p.job, "Kündigen möglich");
+}
+
+// --- Arbeitszeiten je Beruf: Zeitfenster, Verspätung, Dauer bis Feierabend, Fehltage ---
+{
+  const { weekday } = await import("../src/util.js");
+  const { isOpen } = await import("../src/time.js");
+  const Z = J.JOBS.filter((j) => !j.politik).map((j) => [j, J.jobZeit(j)]);
+  ok(Z.every(([, z]) => z.von >= 8 && z.bis > z.von + 4 && z.tage.length >= 3 && z.tage.length <= 6), "Jeder Beruf hat Arbeitstage und Arbeitszeiten (Beginn ab 8 Uhr)");
+  ok(Z.every(([, z]) => z.proWoche >= 30 && z.proWoche <= 46), "Wochenarbeitszeit realistisch (30–46 Std.)");
+  ok(J.zeitText(J.JOB.bank) === "Mo–Fr 8:30–17:00 Uhr · 40 Std./Woche", "Anzeige Arbeitszeit: " + J.zeitText(J.JOB.bank));
+  ok(J.zeitText(J.JOB.kellner, true) === "Mi–So 16:00–0:00 Uhr", "Gastronomie arbeitet abends und am Wochenende: " + J.zeitText(J.JOB.kellner, true));
+  const g = E.newGame({ vorname: "Mia", nachname: "Roth", alter: 26, bgId: "beruf", diffId: "normal", gender: "w", edu: "ausbildung", fach: "bank" });
+  const p = g.player;
+  p.rank = 0;
+  p.bg.status = "none";
+  ok(mainMission(g).steps.some((s) => s.id === "bg") && dailyGoalsOf(g).some((d) => d.id === "bg"), "Ohne Job: Mission und Tagesziel „Bürgergeld beantragen“");
+  p.job = J.newJob(J.JOB.bank, p, g.day);
+  ok(!mainMission(g).steps.some((s) => s.id === "bg") && !dailyGoalsOf(g).some((d) => d.id === "bg"), "Mit festem Job: kein „Bürgergeld beantragen“ mehr");
+  while (weekday(g.day) !== 2) g.day++; // Dienstag
+  g.today = {};
+  p.energie = 100;
+  g.clock = 7;
+  let r = A.doAction(g, "job_arbeiten");
+  ok(r.error && /Arbeitsbeginn 8:30/.test(r.error), "Zu früh: Arbeit erst ab 1 Stunde vor Beginn (" + r.error + ")");
+  g.clock = 8.4;
+  const perf0 = p.job.perf;
+  r = A.doAction(g, "job_arbeiten");
+  ok(!r.error && /bis 17:00 Uhr/.test(r.msg) && !/zu spät/.test(r.msg), "Pünktlich: Arbeitstag bis Feierabend");
+  ok(p.job.perf > perf0, "Pünktliche Arbeit hebt die Leistung");
+  ok(actionHours("job_arbeiten", null, 8.4, g) === 8.6 && actionHours("job_arbeiten", null, 7.6, g) === 9.4, "Arbeitstag dauert bis Feierabend (8,6 Std. ab 8:24 Uhr) statt 1 Stunde");
+  g.day++;
+  g.today = {};
+  p.energie = 100;
+  g.clock = 9.6;
+  const perf1 = p.job.perf;
+  const rel1 = p.job.team[0].rel;
+  r = A.doAction(g, "job_arbeiten");
+  ok(!r.error && /66 Minuten zu spät/.test(r.msg) && p.job.team[0].rel < rel1, "Verspätung wird bemerkt: " + (r.msg || r.error).slice(0, 60));
+  ok(p.job.perf < perf1 + 6 - 2, "Verspätung kostet Leistung");
+  g.day++;
+  g.today = {};
+  g.clock = 10.7;
+  r = A.doAction(g, "job_arbeiten");
+  ok(r.error && /Zu spät/.test(r.error), "Mehr als 2 Stunden zu spät: Arbeit verpasst (" + r.error + ")");
+  while (weekday(g.day) !== 6) g.day++; // Samstag
+  g.today = {};
+  g.clock = 9;
+  r = A.doAction(g, "job_arbeiten");
+  ok(r.error && /Heute frei/.test(r.error), "Am Wochenende frei bei Mo–Fr-Beruf");
+  // Kellnerin: Mi–So abends; Mitarbeiterzugang vor Öffnung der Gaststätte
+  p.job = J.newJob(J.JOB.kellner, p, g.day);
+  ok(isOpen(g, "kneipe", 15.5).open && isOpen(g, "kneipe", 15.5).staff, "Mitarbeiterzugang am eigenen Arbeitsort vor Öffnung");
+  ok(!isOpen(g, "kneipe", 13).open, "Ohne Schicht bleibt die Gaststätte vor 16 Uhr zu");
+  ok(J.isWorkday(J.JOB.kellner, g.day) && !J.isWorkday(J.JOB.kellner, g.day + 2), "Kellnerin arbeitet samstags, montags frei");
+  ok(/Arbeit heute 16:00–0:00 Uhr im Gasthaus/.test(JSON.stringify(dailyGoalsOf(g))), "Tagesziel zeigt Arbeitszeit und Ort");
 }
 
 // --- Freie Wahl: Bürgergeld statt Job ---
@@ -616,6 +672,11 @@ const nextDay = (g) => {
   const gm = E.newGame({ vorname: "Tim", nachname: "Schulz", alter: 29, bgId: "arbeitslos", diffId: "normal", gender: "m" });
   ok(E.rankTitle(gw, gw.player) === "Arbeitslose Bürgerin", `Spielerin: „${E.rankTitle(gw, gw.player)}“ (vorher „Arbeitsloser Bürger“)`);
   ok(E.rankTitle(gm, gm.player) === "Arbeitsloser Bürger", "Spieler: „Arbeitsloser Bürger“ bleibt");
+  {
+    const pj = structuredClone(gw.player);
+    pj.job = J.newJob(J.JOB.bank, pj, gw.day);
+    ok(E.rankTitle(gw, pj) === J.jobLabel(pj) && !/Arbeitslos/.test(E.rankTitle(gw, pj)), `Mit Job heißt es „${E.rankTitle(gw, pj)}“ statt „Arbeitslose Bürgerin“`);
+  }
   const t = (g, rank, extra = {}) => { Object.assign(g.player, { rank }, extra); return E.rankTitle(g, g.player); };
   ok(t(gw, 6) === "Abgeordnete" && t(gm, 6) === "Abgeordneter", "Abgeordnete / Abgeordneter");
   gw.nation.kanzlerId = gw.player.id;

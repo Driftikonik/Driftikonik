@@ -59,6 +59,16 @@ Der Spielstand wird automatisch im Gerät gespeichert (localStorage).
 | **Pausemenü** | Fortsetzen, Handy, Speichern, Einstellungen, Steuerung, Info & Credits, Admin-Konsole, Hauptmenü. |
 | **Szenen** | Ladebildschirm mit Tipps, Kapitel-Einblendung, Beförderungsszene mit deiner 3D-Figur im neuen Outfit. |
 
+### Neu in Version 1.8.6 – Feste Arbeitszeiten, Sofort spielen, Spielstand als Datei
+
+- **Echte Arbeitszeiten für alle 50 Berufe:** Jeder Job hat jetzt feste Tage und Uhrzeiten (z. B. Bankkaufmann/-frau Mo–Fr 8:30–17:00 Uhr, Kellner/in Mi–So 16–24 Uhr), sichtbar in der Jobbörse und im eigenen Job. Ein Arbeitstag dauert bis Feierabend statt nur einer Spielstunde. Wer zu früh kommt, wird vertröstet; wer zu spät kommt, verliert Leistung und Ansehen beim Chef; mehr als zwei Stunden zu spät heißt: heute nicht mehr. Die Tagesmissionen zeigen „Arbeit heute … Uhr“. Fehltage zählen nur noch an echten Arbeitstagen.
+- **Markierter Arbeitsplatz:** An allen 13 Arbeitsorten gibt es gleich hinter dem Eingang „Dein Arbeitsplatz“ mit Arbeitszeit und „Arbeiten“-Knopf (beim Autohaus direkt am Gebäude). Vorher ging Arbeiten nur übers Handy oder beim zufälligen Ansprechen eines Kollegen.
+- **Verspätung richtig gemessen:** Sie zählt jetzt ab Arbeitsbeginn, nicht erst ab dem Ende der letzten Aufgabe (vorher wurden aus 30 Minuten schnell 60, im schlimmsten Fall verfiel der ganze Tag).
+- **Mit Job nicht mehr „arbeitslos“:** Titel im Handy zeigt den Beruf, und „Bürgergeld beantragen“ verschwindet als Ziel, solange man festen Lohn hat (ein laufender Antrag bleibt sichtbar).
+- **Sofort spielen:** Ein Knopf auf dem Startbildschirm startet direkt mit zufälliger Figur und einem kurzen Tutorial in fünf Schritten.
+- **Spielstand sichern & laden:** Im Pausemenü, in den Einstellungen und auf dem Startbildschirm lässt sich der Spielstand als Datei herunterladen oder als Text-Code kopieren – und auf einem anderen Gerät wieder laden. Vor dem Laden zeigt eine Vorschau Name, Tag, Rang und Geld.
+- **Link-Vorschau:** Beim Teilen des Spiel-Links erscheint ein Vorschaubild mit Titel und Beschreibung.
+
 ### Neu in Version 1.8.5 – Kamera bleibt vor der Wand
 
 - **Rücken zur Hauswand:** Stand die Figur näher als 1,4 m mit dem Rücken an einer Wand, steckte die Kamera im Haus – man sah die Wand von innen und die Figur als dunklen Block mitten im Bild. Jetzt darf die Kamera bis 0,35 m an die Figur heran und bleibt immer vor der Wand; direkt am Kopf wird die Figur ausgeblendet (kurze Ich-Sicht) und erscheint wieder, sobald Platz ist. Im Auto und beim Admin-Geist ändert sich nichts.

@@ -21,6 +21,17 @@ function Swatches({ id, label, list, value, onChange }) {
   );
 }
 
+// „Sofort spielen“: zufällige Figur mit der Biografie „Ganz unten, 29“ – direkt die Kerngeschichte
+// (vom Bürgergeld bis ins Präsidialamt), ohne Charaktererstellung
+export function quickStartOpts() {
+  const gender = Math.random() < 0.5 ? "w" : "m";
+  const b = BIOS.find((x) => x.id === "unten");
+  return {
+    vorname: randomBioName(gender), nachname: pick(D.LAST), alter: b.alter, bgId: b.bgId, diffId: "normal", gender, edu: b.edu, fach: null, bio: b.text,
+    look: { skin: pick(SKINS), hair: pick(NATURAL_HAIRS), top: pick(TOPS), style: gender === "w" ? 2 : 0 }, quick: true,
+  };
+}
+
 export function CreateScreen({ onBack, onStart }) {
   const [gender, setGender] = useState(() => (Math.random() < 0.5 ? "w" : "m"));
   const [vorname, setVorname] = useState(() => randomBioName(gender));

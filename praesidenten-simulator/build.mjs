@@ -31,6 +31,22 @@ execSync("npx tailwindcss -c tailwind.config.cjs -i src/styles.css -o dist/app.c
 const css = fs.readFileSync(path.join(out, "app.css"), "utf8");
 
 const TITLE = "Präsidenten-Simulator";
+// Link-Vorschau (WhatsApp, Instagram, TikTok, Discord …). Viele Dienste zeigen das Bild nur mit voller
+// Adresse – daher beim Veröffentlichen bauen mit: SITE_URL=https://dein-name.netlify.app node build.mjs
+const SITE = (process.env.SITE_URL || "").replace(/\/?$/, (process.env.SITE_URL ? "/" : ""));
+const OG = [
+  '<meta property="og:type" content="website">',
+  '<meta property="og:site_name" content="Präsidenten-Simulator">',
+  '<meta property="og:locale" content="de_DE">',
+  '<meta property="og:title" content="Präsidenten-Simulator – vom Bürgergeld zum Präsidenten">',
+  '<meta property="og:description" content="Kostenlos im Browser spielen, auch auf dem iPhone: Starte ganz unten und arbeite dich bis ins Präsidialamt hoch.">',
+  `<meta property="og:image" content="${SITE}og-vorschau.jpg">`,
+  '<meta property="og:image:width" content="1200">',
+  '<meta property="og:image:height" content="630">',
+  '<meta property="og:image:alt" content="Präsidenten-Simulator: die 3D-Stadt Kesselbach">',
+  SITE ? `<meta property="og:url" content="${SITE}">` : "",
+  '<meta name="twitter:card" content="summary_large_image">',
+].filter(Boolean).join("\n");
 const DESC = "Präsidenten- und Lebenssimulator: vom Bürgergeld-Antrag bis ins Präsidialamt. Spieleentwickler: Niyatim.";
 const FONTS =
   '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>' +
@@ -56,6 +72,7 @@ const pwa = `<!doctype html>
 <title>${TITLE}</title>
 <meta name="description" content="${DESC}">
 <meta name="author" content="Niyatim">
+${OG}
 <meta name="theme-color" content="#0a0e16">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">

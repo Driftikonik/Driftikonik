@@ -10,7 +10,7 @@ import { DATE_SPOTS as DATE_SPOTS_A, canRomance as canRomanceA } from "./romance
 import { PAUSE, energyCost, travelCost } from "./needs.js";
 import { inJail, wearing, handwerkerAuftrag, vipParty, petCare, ausschussAussagen, geheimdienst } from "./extras.js";
 import * as LY from "./world/layout.js";
-import { JOB, jobReq, newJob, jobTitle, jobBrutto, jobSalary, jobLabel, currentJob, promoStatus, clampRel, LEVEL_PAY } from "./jobs.js";
+import { JOB, jobReq, newJob, jobTitle, jobBrutto, jobSalary, jobLabel, currentJob, promoStatus, clampRel, LEVEL_PAY, zeitText, workWindow, jobZeit, fmtHour } from "./jobs.js";
 import { rnd, rint, chance, pick, clamp, round2, uid, fmtEUR, fmtDay, fmtDate, weekday, isWeekend, nextWeekday, plural} from "./util.js";
 import {
   fx, log, addMail, addNews, pushPending, person, fullName, plainName, lawActive, crisisActive, diff, dispo, rentParts, reqsMet,
@@ -1924,24 +1924,34 @@ export function applyChance(p, j) {
   return clamp(0.42 + (p.bildung || 0) / 260 + (p.ansehen || 0) / 400 + fit + (p.quals?.includes("bewerbung") ? 0.1 : 0) + (wearing(p, "business") || wearing(p, "luxus") ? 0.08 : 0) - (p.health < 35 ? 0.1 : 0), 0.2, 0.95);
 }
 def("job_arbeiten", {
-  label: (g, p) => (jobOf(p) ? `Arbeiten: ${jobLabel(p)}` : "Arbeiten"), cat: "beruf", energie: 24, weekday: true,
-  desc: (g, p) => (p.job ? `Leistung ${Math.round(p.job.perf)} % · ${plural(p.job.levelDays, "Tag", "Tage")} auf dieser Stufe` : ""),
-  req: (g, p) => (!jobOf(p) ? "Kein Job" : today(g, "job_arbeiten") ? "Heute schon gearbeitet" : true),
+  label: (g, p) => (jobOf(p) ? `Arbeiten: ${jobLabel(p)}` : "Arbeiten"), cat: "beruf", energie: 24,
+  desc: (g, p) => (p.job ? `${zeitText(jobOf(p), true)} · Leistung ${Math.round(p.job.perf)} % · ${plural(p.job.levelDays, "Tag", "Tage")} auf dieser Stufe` : ""),
+  req: (g, p) => {
+    if (!jobOf(p)) return "Kein Job";
+    if (today(g, "job_arbeiten")) return "Heute schon gearbeitet";
+    const w = workWindow(jobOf(p), g.day, Number.isFinite(g.clock) ? g.clock : 7);
+    return w.ok ? true : w.why;
+  },
   run: (g, p, _, out) => {
     mark(g, "job_arbeiten");
     const j = jobOf(p);
     const J = p.job;
+    const w = workWindow(j, g.day, Number.isFinite(g.clock) ? g.clock : 7);
+    const late = w.ok && w.late > 10 ? w.late : 0;
     J.days += 1;
     J.levelDays += 1;
     J.monthDays = (J.monthDays || 0) + 1;
     J.lastWork = g.day;
     const team = J.team.reduce((a, k) => a + k.rel, 0) / J.team.length;
-    J.perf = clamp(J.perf + rint(2, 6) + (p.stress > 75 ? -3 : 0) + (team > 30 ? 1 : 0), 0, 100);
+    J.perf = clamp(J.perf + rint(2, 6) + (p.stress > 75 ? -3 : 0) + (team > 30 ? 1 : 0) - (late ? Math.min(8, 2 + Math.round(late / 20)) : 0), 0, 100);
+    if (late) J.team[0].rel = clamp(J.team[0].rel - (late > 45 ? 4 : 2), -100, 100);
     fx(p, { stress: 4, erfahrung: 1, bildung: 0.3 }, out, g);
     lifeMark(g, "arbeiten");
     const k = pick(J.team.slice(1));
     const ps = promoStatus(p);
-    return { msg: `Arbeitstag als ${jobLabel(p)}. ${pick([`${k.vorname} bringt dir einen Kaffee mit.`, `Viel zu tun, aber ${k.vorname} hilft dir.`, `Besprechung mit ${J.team[0].vorname} – du hast einen guten Eindruck gemacht.`, "Ruhiger Tag, du kommst gut voran."])}${ps.ok ? " Du könntest jetzt nach einer Beförderung fragen!" : ""}`, tone: "neutral" };
+    const z = jobZeit(j);
+    const lateTxt = late ? `${late} Minuten zu spät – ${J.team[0].vorname} ${J.team[0].nachname} hat es bemerkt (Leistung sinkt). ` : "";
+    return { msg: `${lateTxt}Arbeitstag als ${jobLabel(p)} bis ${fmtHour(z.bis)} Uhr. ${pick([`${k.vorname} bringt dir einen Kaffee mit.`, `Viel zu tun, aber ${k.vorname} hilft dir.`, `Besprechung mit ${J.team[0].vorname} – du hast einen guten Eindruck gemacht.`, "Ruhiger Tag, du kommst gut voran."])}${ps.ok ? " Du könntest jetzt nach einer Beförderung fragen!" : ""}`, tone: "neutral" };
   },
 });
 def("job_befoerderung", {

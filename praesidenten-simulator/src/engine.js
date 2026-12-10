@@ -13,7 +13,7 @@ import { weatherDaily } from "./effects.js";
 import { dynastyDaily } from "./dynasty.js";
 import { MAX_AGE, genderOf, startEdu, eduN, ensureYear, EDU, FAECHER, stageOf } from "./life.js";
 import { inSchool, ensureSchule, schuleVon } from "./school.js";
-import { jobSalary, jobLabel } from "./jobs.js";
+import { jobSalary, jobLabel, isWorkday, currentJob } from "./jobs.js";
 import { romanceDaily } from "./romance.js";
 import {
   rnd, rint, chance, pick, clamp, round2, wpick, uid, fmtEUR, fmtNum, fmtDate, fmtDay, dateOf, weekday, isWeekend,
@@ -50,6 +50,8 @@ export const amtName = (p) => ((p.alter ?? 30) < 18 && p.rank === 0 ? "Zukunft" 
 export const genderOfP = (p) => (p?.gender === "w" || p?.gender === "m" ? p.gender : genderOf(p?.vorname || ""));
 export function rankTitle(g, p) {
   if (p.rank === 0 && (p.alter ?? 30) < 18) return kidTitle(p);
+  // Mit festem Beruf ist man nicht mehr „arbeitslos“: dann zählt die Berufsbezeichnung
+  if (p.rank === 0 && p.job && jobLabel(p)) return jobLabel(p);
   const w = genderOfP(p) === "w";
   if (p.rank === 7) return p.ressort && D.RESSORTS[p.ressort] ? `${w ? "Ministerin" : "Minister"} für ${D.RESSORTS[p.ressort]}` : `${w ? "Ministerin" : "Minister"} ohne Geschäftsbereich`;
   if (p.rank === 5) return `${w ? "Bürgermeisterin" : "Bürgermeister"} von ${p.id === g.nation.buergermeisterId ? "Kesselbach" : p.ort === ORT_K ? "Bad Kesselbrunn" : p.ort}`;
@@ -1679,7 +1681,7 @@ function dailyPlayer(g) {
     fx(p, { psyche: 15, stress: 6 }, null, g);
   }
   // Beruf: unentschuldigt gefehlt → Leistung sinkt, bei Dauer-Fehlen Kündigung
-  if (p.job && p.rank < 4 && !isWeekend(g.day) && !g.today.job_arbeiten && p.blockedUntil <= g.day) {
+  if (p.job && p.rank < 4 && isWorkday(currentJob(p), g.day) && !g.today.job_arbeiten && p.blockedUntil <= g.day) {
     p.job.perf = clamp(p.job.perf - 2.5);
     p.job.missed = (p.job.missed || 0) + 1;
     if (p.job.missed >= 12 && p.job.perf < 25) {

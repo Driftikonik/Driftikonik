@@ -5,7 +5,7 @@
 //  Spieleentwickler: Niyatim
 // =====================================================================
 import { eduN, EDU, FAECHER } from "./life.js";
-import { rint, pick, clamp } from "./util.js";
+import { rint, pick, clamp, weekday } from "./util.js";
 import * as D from "./data.js";
 
 const LV = ["Azubi / Praktikum", "Junior", "Fachkraft", "Abteilungsleitung", "Direktion"];
@@ -73,6 +73,81 @@ const RAW = [
 ];
 export const JOBS = RAW.map(([id, tm, tw, cat, base, minEdu, faecher, place, minAge, x = {}]) => ({ id, tm, tw, cat, base, minEdu, faecher, place, minAge, lv: x.lv || LV, license: x.license || null, followers: x.followers || 0, politik: x.politik || null }));
 export const JOB = Object.fromEntries(JOBS.map((j) => [j.id, j]));
+// ---------------------------------------------------------------------
+// Arbeitszeiten: [Beginn, Feierabend, Arbeitstage (0 = So … 6 = Sa)]
+// Der Spieltag beginnt um 7 Uhr zu Hause – frühester Arbeitsbeginn ist 8 Uhr.
+// Pause: ab 6 Stunden 30 Minuten, ab 9 Stunden 45 Minuten (Arbeitszeitgesetz).
+// ---------------------------------------------------------------------
+const MO_FR = [1, 2, 3, 4, 5];
+const DI_SA = [2, 3, 4, 5, 6];
+const MI_SO = [3, 4, 5, 6, 0];
+const ZEIT_CAT = {
+  Gesundheit: [8, 16.5, MO_FR],
+  "Bildung & Soziales": [8, 16.5, MO_FR],
+  "Recht & Verwaltung": [8, 16.5, MO_FR],
+  Sicherheit: [8, 16, MO_FR],
+  "Technik & IT": [9, 17.5, MO_FR],
+  Handwerk: [8, 16.5, MO_FR],
+  "Gastronomie & Handel": [8, 16.5, DI_SA],
+  "Wirtschaft & Finanzen": [8.5, 17, MO_FR],
+  "Medien & Kreatives": [10, 18.5, MO_FR],
+  Politik: [8, 18, MO_FR],
+};
+const ZEIT_ID = {
+  arzt: [8, 17.5, MO_FR],
+  pflege: [8, 16.5, [1, 2, 4, 5, 6]],
+  lehrer: [8, 14.5, MO_FR],
+  professor: [9, 17, MO_FR],
+  anwalt: [9, 18, MO_FR],
+  richter: [8.5, 16.5, MO_FR],
+  feuerwehr: [8, 20, [1, 3, 5]],
+  polizei: [8, 16, MI_SO],
+  koch: [15, 23.5, MI_SO],
+  kellner: [16, 24, MI_SO],
+  baecker: [8, 14, [1, 2, 3, 4, 5, 6]],
+  kasse: [13, 21, DI_SA],
+  lager: [8, 16.5, MO_FR],
+  lkw: [8, 17.5, MO_FR],
+  bus: [8, 16, [1, 2, 3, 4, 6]],
+  taxi: [16, 24, MI_SO],
+  friseur: [9, 18, DI_SA],
+  influencer: [11, 17, MO_FR],
+  fotograf: [10, 18.5, [2, 3, 4, 5, 6]],
+};
+const TAGE = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
+export const fmtHour = (h) => `${Math.floor(h % 24)}:${String(Math.round((h % 1) * 60)).padStart(2, "0")}`;
+const pauseOf = (len) => (len > 9 ? 0.75 : len > 6 ? 0.5 : 0);
+export function jobZeit(j) {
+  if (!j) return null;
+  const [von, bis, tage] = ZEIT_ID[j.id] || ZEIT_CAT[j.cat] || [8, 16.5, MO_FR];
+  const len = bis - von;
+  const netto = len - pauseOf(len);
+  return { von, bis, tage, len, pause: pauseOf(len), proWoche: Math.round(netto * tage.length * 2) / 2 };
+}
+// „Mo–Fr“, „Di–Sa“, „Mi–So“ oder einzelne Tage („Mo, Mi, Fr“)
+export function tageText(tage) {
+  const order = [1, 2, 3, 4, 5, 6, 0];
+  const idx = tage.map((t) => order.indexOf(t)).sort((a, b) => a - b);
+  const run = idx.every((v, i) => i === 0 || v === idx[i - 1] + 1);
+  return run && idx.length > 2 ? `${TAGE[order[idx[0]]]}–${TAGE[order[idx[idx.length - 1]]]}` : idx.map((i) => TAGE[order[i]]).join(", ");
+}
+export function zeitText(j, short = false) {
+  const z = jobZeit(j);
+  if (!z) return "";
+  const s = `${tageText(z.tage)} ${fmtHour(z.von)}–${fmtHour(z.bis)} Uhr`;
+  return short ? s : `${s} · ${String(z.proWoche).replace(".", ",")} Std./Woche`;
+}
+// Heute Arbeitstag im eigenen Beruf?
+export const isWorkday = (j, day) => !!j && jobZeit(j).tage.includes(weekday(day));
+// Darf man jetzt zur Arbeit? Frühestens 1 Stunde vor Beginn, spätestens 2 Stunden nach Beginn
+export function workWindow(j, day, hours) {
+  const z = jobZeit(j);
+  if (!z.tage.includes(weekday(day))) return { ok: false, why: `Heute frei (Arbeitstage: ${tageText(z.tage)})` };
+  if (hours < z.von - 1) return { ok: false, why: `Arbeitsbeginn ${fmtHour(z.von)} Uhr – komm ab ${fmtHour(z.von - 1)} Uhr` };
+  if (hours > z.von + 2) return { ok: false, why: `Zu spät: Arbeitsbeginn war ${fmtHour(z.von)} Uhr` };
+  return { ok: true, late: Math.max(0, Math.round((hours - z.von) * 60)), z };
+}
+
 export const JOB_CATS = [...new Set(JOBS.map((j) => j.cat))];
 // Gehaltsfaktor je Stufe (Fachkraft = 1)
 export const LEVEL_PAY = [0.42, 0.78, 1, 1.38, 1.9];

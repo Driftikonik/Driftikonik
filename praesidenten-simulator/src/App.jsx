@@ -22,7 +22,7 @@ import { sfx as playSfx, configureSound, unlockAudio, vibrate, loadAssets, playM
 import { configureSpeech, unlockSpeech, say, voiceFor, stopSpeech } from "./speech.js";
 import { lockLandscape, isPortraitTouch } from "./platform.js";
 import { TitleScreen, CreditsModal, SettingsModal } from "./screens/Title.jsx";
-import { CreateScreen } from "./screens/Create.jsx";
+import { CreateScreen, quickStartOpts } from "./screens/Create.jsx";
 import { World3D } from "./world/World3D.jsx";
 import { LetterModal } from "./screens/Post.jsx";
 import { Hud } from "./game/Hud.jsx";
@@ -56,6 +56,7 @@ import { LiveTools } from "./admin/LiveTools.jsx";
 import { applyAdminEvent, acSnapshot, ensureServer } from "./admin/live.js";
 import { ServerOverlays } from "./game/ServerOverlays.jsx";
 import * as net from "./online/net.js";
+import { SaveTransferModal } from "./screens/SaveTransfer.jsx";
 
 const SAVE_KEY = "praesim-save-v3";
 const SET_KEY = "praesim-settings-v1";
@@ -147,6 +148,7 @@ export default function App({ initial }) {
   const [letter, setLetter] = useState(null);
   const [credits, setCredits] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [saveIO, setSaveIO] = useState(false);
   const [adminLogin, setAdminLogin] = useState(false);
   const [admin, setAdmin] = useState(false);
   const [lastSave, setLastSave] = useState(null);
@@ -235,6 +237,8 @@ export default function App({ initial }) {
   }, [toast]);
   // gesetzt, solange die Aktion nach einer fertigen Schicht vor Ort ausgeführt wird
   const shiftDone = useRef(false);
+  // Uhrzeit beim Arbeitsbeginn: Verspätung zählt ab dem Start des Arbeitstags, nicht ab der letzten Aufgabe
+  const shiftStartClock = useRef(null);
   const act = useCallback(
     (id, arg, miniScore) => {
       // Vor-Ort-Aktionen gehen nicht übers Handy: hinführen statt ausführen
@@ -256,8 +260,12 @@ export default function App({ initial }) {
       if (plan && worldStatus.get().mode && !shiftStore.get()) {
         setPhone((ph) => ({ ...ph, open: false }));
         toast({ title: plan.title, msg: plan.kind === "arbeit" ? "Erledige die Aufgaben an den grünen Ringen. Wer vorher geht, bekommt keinen Lohn." : plan.kind === "termin" ? "Geh die Stationen an den grünen Ringen durch." : "Geh zu den grünen Ringen – Platz nehmen, mitarbeiten, abgeben.", tone: "neutral", ms: 4200 });
+        shiftStartClock.current = id === "job_arbeiten" ? Math.max(clockOf(gref.current), worldClock.hours || 0) : null;
         shiftStore.start(plan).then((res) => {
-          if (!res) return;
+          if (!res) {
+            shiftStartClock.current = null;
+            return;
+          }
           shiftDone.current = plan.kind || "arbeit";
           // Schule: Ergebnis der Aufgabenblätter (Heft, Tafel, Klassenarbeit) an die Aktion geben
           actRef.current(id, res.quiz ? { ...(arg && typeof arg === "object" ? arg : {}), schule: res.quiz } : arg, res.score);
@@ -273,10 +281,15 @@ export default function App({ initial }) {
         return { pending: true };
       }
       const r = run((d) => {
+        // Arbeit im Beruf: Zeitfenster (Arbeitsbeginn) mit der aktuellen Uhrzeit der Stadt prüfen
+        if (id === "job_arbeiten") d.clock = round1(shiftDone.current && shiftStartClock.current != null ? shiftStartClock.current : Math.max(clockOf(d), worldClock.hours || 0));
         const res = doAction(d, id, arg);
         if (!res.error) res.trophies = checkAchievements(d);
         // Jede Aktion kostet Zeit; Ausgangspunkt ist die aktuelle Uhrzeit in der Stadt
-        if (!res.error) d.clock = round1(Math.max(clockOf(d), worldClock.hours || 0) + actionHours(id, arg));
+        if (!res.error) {
+          const now = Math.max(clockOf(d), worldClock.hours || 0);
+          d.clock = round1(now + actionHours(id, arg, now, d));
+        }
         if (!res.error && miniScore != null && shiftDone.current !== "unterricht" && shiftDone.current !== "termin") {
           const extra = miniBonus(d, id, miniScore);
           res.deltas = [...(res.deltas || []), ...extra];
@@ -287,6 +300,7 @@ export default function App({ initial }) {
         return res;
       });
       shiftDone.current = false;
+      shiftStartClock.current = null;
       if (!r) return r;
       if (r.error) {
         toast({ msg: r.error, tone: "bad" });
@@ -408,6 +422,8 @@ export default function App({ initial }) {
 
   const startGame = (opts) => {
     const ng = newGame(opts);
+    // „Sofort spielen“: kurzes Tutorial (5 Schritte, ~30 Sekunden); das ausführliche gibt es im Pausemenü
+    if (opts.quick && ng.tutorial) ng.tutorial.short = true;
     gref.current = ng;
     setG(ng);
     setPhone(settings.startView === "leben" ? { open: true, app: "leben" } : { open: false, app: null });
@@ -620,7 +636,7 @@ export default function App({ initial }) {
     }
   }, [guide, wsNow.room, wsNow.near]);
   // Während des Tutorials (Passwort → Zuhause → Laptop) zeigt die Lichtsäule auf den Laptop
-  const tutStep = g?.tutorial && !g.tutorial.done && !g.tutorial.kid ? g.tutorial.step || 0 : -1;
+  const tutStep = g?.tutorial && !g.tutorial.done && !g.tutorial.kid && !g.tutorial.short ? g.tutorial.step || 0 : -1;
   const focus = useMemo(() => (tutStep >= 5 && tutStep <= 7 ? { id: "tut-laptop", kind: "main", text: "Laptop zu Hause entsperren", target: "home", point: "laptop" } : guide || focusBase), [tutStep, focusBase, guide]);
   // Gesprochene Tipps: neues Ziel (mit Wegbeschreibung) und Hinweise bei Erschöpfung/Hunger
   const tipRef = useRef({ id: null, t: 0, low: -1 });
@@ -727,6 +743,45 @@ export default function App({ initial }) {
       window.removeEventListener("orientationchange", on);
     };
   }, []);
+  // Spielstand aus Datei/Code übernehmen: geprüft in saveio.js, hier gespeichert;
+  // danach Hauptmenü, damit die 3D-Welt sauber mit dem neuen Stand startet
+  const importSave = (s) => {
+    // Im Spiel erst die 3D-Welt schließen: sie schreibt beim Beenden ihre Position in den
+    // aktuellen Stand – das darf nicht im neu geladenen Spielstand landen
+    if (screen !== "title") {
+      setSaveIO(false);
+      setPause(false);
+      setPhone({ open: false, app: null });
+      setScreen("title");
+      setTimeout(() => applyImport(s), 80);
+      return;
+    }
+    applyImport(s);
+  };
+  const applyImport = (s) => {
+    try {
+      fixMinor(s, true);
+      syncContacts(s);
+    } catch (e) {
+      toast({ msg: "Dieser Spielstand lässt sich nicht öffnen.", tone: "bad" });
+      return;
+    }
+    if (!store.set(SAVE_KEY, s)) {
+      toast({ msg: "Speichern nicht möglich (Speicher des Browsers blockiert).", tone: "bad" });
+      return;
+    }
+    stopSpeech();
+    gref.current = s;
+    setG(s);
+    setSaveIO(false);
+    setPause(false);
+    setSettingsOpen(false);
+    setPhone({ open: false, app: null });
+    setScreen("title");
+    setLastSave(Date.now());
+    toast({ title: "Spielstand geladen", msg: `${s.player.vorname} ${s.player.nachname || ""} – tippe auf „Fortsetzen“.`, tone: "good", ms: 4200 });
+    playSfx("levelup");
+  };
   const rotateHint = portrait ? <RotateHint /> : null;
 
   if (screen === "title" || !g) {
@@ -735,10 +790,11 @@ export default function App({ initial }) {
         {screen === "create" ? (
           <CreateScreen onBack={() => setScreen("title")} onStart={startGame} />
         ) : (
-          <TitleScreen hasSave={!!g} onNew={() => setScreen("create")} onContinue={() => { prevRank.current = gref.current?.player.rank || 0; enterGame(); }} onCredits={() => setCredits(true)} onSettings={() => setSettingsOpen(true)} onAdmin={openAdmin} onInstall={showInstall() ? () => setInstallOpen(true) : null} backdrop={!intro} />
+          <TitleScreen hasSave={!!g} onNew={() => setScreen("create")} onQuick={() => startGame(quickStartOpts())} onContinue={() => { prevRank.current = gref.current?.player.rank || 0; enterGame(); }} onCredits={() => setCredits(true)} onSettings={() => setSettingsOpen(true)} onAdmin={openAdmin} onInstall={showInstall() ? () => setInstallOpen(true) : null} onSaveIO={() => setSaveIO(true)} backdrop={!intro} />
         )}
         <CreditsModal open={credits} onClose={() => setCredits(false)} onAdmin={openAdmin} />
-        <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} onAdmin={openAdmin} onReset={() => { store.del(SAVE_KEY); gref.current = null; setG(null); }} hasSave={!!g} />
+        <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} onAdmin={openAdmin} onReset={() => { store.del(SAVE_KEY); gref.current = null; setG(null); }} hasSave={!!g} onSaveIO={() => { setSettingsOpen(false); setSaveIO(true); }} />
+        <SaveTransferModal open={saveIO} onClose={() => setSaveIO(false)} g={g} onImport={importSave} />
         <AdminLogin open={adminLogin} onClose={() => setAdminLogin(false)} onOk={adminOk} />
         <InstallModal open={installOpen} onClose={() => setInstallOpen(false)} />
         <Toasts toasts={toasts} />
@@ -843,6 +899,7 @@ export default function App({ initial }) {
           setPhone({ open: true, app: null });
         }}
         onSave={saveNow}
+        onSaveIO={() => setSaveIO(true)}
         onSettings={() => setSettingsOpen(true)}
         onCredits={() => setCredits(true)}
         onAdmin={() => {
@@ -939,13 +996,15 @@ export default function App({ initial }) {
         />
       )}
       <CreditsModal open={credits} onClose={() => setCredits(false)} onAdmin={openAdmin} />
-      <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} onAdmin={openAdmin} onReset={() => { store.del(SAVE_KEY); gref.current = null; setG(null); setScreen("title"); setSettingsOpen(false); }} hasSave />
+      <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} onAdmin={openAdmin} onReset={() => { store.del(SAVE_KEY); gref.current = null; setG(null); setScreen("title"); setSettingsOpen(false); }} hasSave onSaveIO={() => { setSettingsOpen(false); setSaveIO(true); }} />
+      <SaveTransferModal open={saveIO} onClose={() => setSaveIO(false)} g={g} onImport={importSave} />
       <AdminLogin open={adminLogin} onClose={() => setAdminLogin(false)} onOk={adminOk} />
       {admin && <AdminModal onClose={closeAdmin} onLogout={logoutAdmin} nextDay={nextDay} onLive={() => (closeAdmin(), setLive(true))} />}
       {g.tutorial && !g.tutorial.done && !loading && !admin && !promo && (
         <Tutorial
           password={g.laptop?.password}
           kid={!!g.tutorial.kid || (g.player.alter ?? 30) < 16}
+          short={!!g.tutorial.short}
           step={g.tutorial.step || 0}
           onStep={(from, delta) =>
             run((d) => {

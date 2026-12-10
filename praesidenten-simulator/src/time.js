@@ -7,6 +7,7 @@
 import { ACTIONS } from "./actions.js";
 import { weekday } from "./util.js";
 import { PAUSE, travelCost } from "./needs.js";
+import { currentJob, jobZeit, JOB } from "./jobs.js";
 
 export const DAY_START = 7;
 export const LATE = 23; // Warnung
@@ -23,7 +24,13 @@ const BY_ID = {
 const ESSEN = { einkauf: 1, bioeinkauf: 1, kochen: 1, imbiss: 0.5, liefer: 0.3, restaurant: 2, kantine: 0.5, tafel: 1.5, catering: 0.5 };
 const AKT = { joggen: 1, gym: 1.5, kino: 3, kneipe: 3, ehrenamt: 4, meditation: 0.5, freunde: 3, arzt: 2, wochenende: 1, urlaub: 1, therapie: 1.5 };
 
-export function actionHours(id, arg) {
+// now/g (optional): Arbeitstag im Beruf dauert bis Feierabend (mindestens 1 Stunde)
+export function actionHours(id, arg, now, g) {
+  if (id === "job_arbeiten" && g?.player?.job && currentJob(g.player)) {
+    // wer bis zu 1 Stunde früher kommt, wartet auf den Arbeitsbeginn – Ende ist immer der Feierabend
+    const z = jobZeit(currentJob(g.player));
+    return Math.round(Math.max(1, z.bis - (Number.isFinite(now) ? now : z.von)) * 100) / 100;
+  }
   if (id === "essen") return ESSEN[arg] ?? 1;
   if (id === "pause") return PAUSE[arg]?.hours ?? 0.1;
   if (id === "reisen") return travelCost(arg?.mode, arg?.from, arg?.to)?.hours ?? 0.3;
@@ -59,6 +66,8 @@ export function isOpen(g, id, hours) {
   const h = hours ?? g.clock ?? DAY_START;
   const r = g.player.rank;
   if (o.staff?.(r)) return { open: true, staff: true, label: "Mitarbeiterzugang" };
+  const job = g.player.job && JOB[g.player.job.id];
+  if (job && job.place === id && h >= jobZeit(job).von - 1 && h < jobZeit(job).bis + 0.5) return { open: true, staff: true, label: "Mitarbeiterzugang" };
   const wd = weekday(g.day);
   // nach Mitternacht zählt noch der Vortag (Kneipe bis 2 Uhr)
   const ok = o.days.includes(wd) && h >= o.from && h < o.to;

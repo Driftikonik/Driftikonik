@@ -147,7 +147,7 @@ export function PromotionScene({ promo, g, onClose }) {
   );
 }
 
-export function PauseMenu({ open, g, lastSave, onResume, onPhone, onSave, onSettings, onCredits, onAdmin, onTitle, onTutorial, onInstall, onNewLife }) {
+export function PauseMenu({ open, g, lastSave, onResume, onPhone, onSave, onSaveIO, onSettings, onCredits, onAdmin, onTitle, onTutorial, onInstall, onNewLife }) {
   const [help, setHelp] = useState(false);
   const [confirmNew, setConfirmNew] = useState(false);
   const tap = useSecretTaps(onAdmin);
@@ -181,6 +181,11 @@ export function PauseMenu({ open, g, lastSave, onResume, onPhone, onSave, onSett
           <Btn kind="ghost" onClick={onSave} className="w-full" id="menu-save">
             <Icon name="check" /> Speichern
           </Btn>
+          {onSaveIO && (
+            <Btn kind="ghost" onClick={onSaveIO} className="w-full" id="pause-saveio">
+              <Icon name="download" /> Sichern &amp; Laden (Datei/Code)
+            </Btn>
+          )}
           <Btn kind="ghost" onClick={onSettings} className="w-full" id="menu-settings">
             <Icon name="settings" /> Einstellungen
           </Btn>

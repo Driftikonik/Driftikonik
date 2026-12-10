@@ -13,7 +13,7 @@ import { WALL_COLORS, RENO_TASKS, missingForMoveIn } from "../renovation.js";
 import { Color, CanvasTexture, SRGBColorSpace, Float32BufferAttribute } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { pbrSet, pbrRepeat } from "./pbr.js";
-import { JOB } from "../jobs.js";
+import { JOB, zeitText } from "../jobs.js";
 import { klasseOf, klassenName, schuleVon, formOf, fachHeute, themaFor, inSchool, inOberstufe, FACH } from "../school.js";
 import { bodyScale, genderOf } from "../life.js";
 import { plural } from "../util.js";
@@ -1207,8 +1207,36 @@ export function buildInterior(id, ctx) {
       const z = -d / 2 + 2.2 + Math.floor(i / 2) * 2.2;
       r.person({ id: k.id, name: `${k.vorname} ${k.nachname}${k.boss ? " (Chef/in)" : ""}`, look: { ...lookFor(k.id), gender: k.gender, alter: k.alter }, rank: k.boss ? 5 : 2, x, z, ry: side > 0 ? -Math.PI / 2 : Math.PI / 2, info: { colleague: k.id } });
     });
+    // Eigener, markierter Arbeitsplatz gleich hinter dem Eingang: Hier beginnt der Arbeitstag
+    // (vorher ging „Arbeiten“ nur übers Handy oder beim Ansprechen eines Kollegen – schwer zu finden).
+    if (!r.points.some((pt) => pt.actions.some(([a]) => a === "job_arbeiten"))) {
+      const j = JOB[job.id];
+      const spot = freeSpot(r, [1.8, r.d / 2 - 2.6]);
+      if (spot) r.point("arbeitsplatz", `Dein Arbeitsplatz · ${ctx.g.player.gender === "w" ? j.tw : j.tm}`, `Arbeitszeit ${zeitText(j, true)}`, spot[0], spot[1], [A("job_arbeiten")]);
+    }
   }
   return r;
+}
+
+// Freie Stelle im Raum: nicht in Möbeln (Kollisionsboxen + 0,6 m), mind. 1,8 m von anderen Punkten
+// und Personen entfernt; unter den freien die, die am nächsten am Wunschort liegt.
+function freeSpot(r, [px, pz]) {
+  let best = null;
+  let bestScore = -Infinity;
+  const others = [...r.points.map((p) => [p.x, p.z]), ...r.npcs.map((n) => [n.mesh.position.x, n.mesh.position.z])];
+  for (let x = -r.w / 2 + 1.6; x <= r.w / 2 - 1.6; x += 0.4) {
+    for (let z = -r.d / 2 + 1.6; z <= r.d / 2 - 1.5; z += 0.4) {
+      if (r.colliders.some((c) => x > c.minX - 0.6 && x < c.maxX + 0.6 && z > c.minZ - 0.6 && z < c.maxZ + 0.6)) continue;
+      const near = Math.min(9, ...others.map(([ox, oz]) => Math.hypot(ox - x, oz - z)));
+      if (near < 1.8) continue;
+      const score = Math.min(near, 3) - Math.hypot(x - px, z - pz) * 0.3;
+      if (score > bestScore) {
+        bestScore = score;
+        best = [Math.round(x * 10) / 10, Math.round(z * 10) / 10];
+      }
+    }
+  }
+  return best;
 }
 
 export const HAS_INTERIOR = new Set(["kiosk", "jobcenter", "home", "rathaus", "bundestag", "getraenke", "markt", "vhs", "sparkasse", "kneipe", "arzt", "partei", "presse", "ministerien", "praesidialamt"]);

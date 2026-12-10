@@ -169,7 +169,7 @@ try {
     await tap("#w-exit");
     await page.waitForFunction(() => window.__praesimWorld.mode === "city", null, { timeout: 10000 }).catch(() => {});
   }
-  await W("w.teleport(-18, 1.4, 0); w.snapCamera();");
+  await W("w.setClock(10); w.teleport(-18, 1.4, 0); w.snapCamera();");
   // vor der Tür steht oft eine Mitspielerin (ihr Panel liegt dann oben) – E betritt das Gebäude trotzdem
   await page.waitForFunction(() => window.__praesimWorld.nearby?.().near === "jobcenter", null, { timeout: 15000 }).catch(() => errors.push("Jobcenter-Tür nicht erreicht"));
   await page.waitForTimeout(300);
@@ -180,7 +180,15 @@ try {
   await W("w.player.position.set(a[0], 0, a[1]);", sch);
   await page.waitForSelector("#w-panel-point", { timeout: 8000 }).catch(() => errors.push("Schalter-Panel fehlt"));
   if (!(await has('[data-act="bg_nachreichen"]'))) await tap("#w-more");
-  await page.waitForSelector('[data-act="bg_nachreichen"]', { timeout: 8000 }).catch(() => errors.push("Knopf „Unterlagen nachreichen“ fehlt"));
+  await page.waitForSelector('[data-act="bg_nachreichen"]', { timeout: 8000 }).catch(async () => {
+    // Diagnose: was war zu sehen? (Uhrzeit der Stadt, Wochentag, Antragsstatus, Feldinhalt)
+    const diag = await page.evaluate(() => {
+      const w = window.__praesimWorld;
+      const s = JSON.parse(localStorage.getItem("praesim-save-v3"));
+      return { stadtUhr: w && +w.hours.toFixed(2), raum: w && w.roomId, punkt: w && w.nearby?.().point, tag: s.day, uhrHud: document.querySelector("#w-clock")?.textContent || "", bg: s.player.bg.status, feld: (document.querySelector("#w-panel-point")?.textContent || "").slice(0, 160) };
+    });
+    errors.push("Knopf „Unterlagen nachreichen“ fehlt – " + JSON.stringify(diag));
+  });
   await page.evaluate(() => document.querySelector('[data-act="bg_nachreichen"]')?.click());
   await page.waitForSelector("#w-shift", { timeout: 8000 }).catch(() => errors.push("Behördengang startet nicht"));
   let g3 = 0, sawNr = false;

@@ -21,7 +21,7 @@ const GUIDE = [
   { id: "more", target: ".w-mini-wrap", title: "Selbst hingehen", text: "Einkaufen, Kochen, Arzt, Schule, Kredit und vieles mehr machst du selbst vor Ort. Geldautomat, Briefkasten, Mülleimer und Parkbank kannst du direkt in der Stadt benutzen. Steht im Handy „Nur vor Ort“, tippe auf „Weg zeigen“. Über die Minikarte fährst du mit Bus oder Taxi." },
 ];
 
-export function tutorialSteps(touch, password = "Kesselbach2026", kid = false) {
+export function tutorialSteps(touch, password = "Kesselbach2026", kid = false, short = false) {
   const all = [
     { id: "welcome", title: "Willkommen in Kesselbach!", text: "Du startest ganz unten: kein Job, kaum Geld, ein Bett in der Notunterkunft. Dein Ziel: dich hocharbeiten – über Minijob, Rathaus und Bundestag bis ins Präsidialamt. Dieses Tutorial zeigt dir in zwei Minuten, wie alles funktioniert." },
     { id: "player", target: "#hud-player", title: "Das bist du", text: "Oben links siehst du Name, Rang und Kontostand. Die fünf Balken: Energie, Sättigung, Gesundheit, Stress und Psyche. Wird ein Balken rot, wird es gefährlich (z. B. Burnout oder Hunger)." },
@@ -44,6 +44,18 @@ export function tutorialSteps(touch, password = "Kesselbach2026", kid = false) {
     ...GUIDE,
     { id: "done", title: "Los geht’s!", text: "Kapitel 1: Ganz unten. Dein erstes Ziel: Bürgergeld beantragen – am Laptop im Jobcenter-Portal oder persönlich: Folge der goldenen Lichtsäule zum Jobcenter, zieh eine Nummer und geh zu Schalter 1. Viel Erfolg!" },
   ];
+  // Kurzfassung für „Sofort spielen“: fünf Schritte in etwa 30 Sekunden – Ziel, Laufen, Pfeil, Handy, los.
+  // Alles Weitere erklärt das ausführliche Tutorial (Pausemenü → „Tutorial wiederholen“).
+  if (short && !kid) {
+    const by = Object.fromEntries(all.map((x) => [x.id, x]));
+    return [
+      { ...by.welcome, text: "Du startest ganz unten: kein Job, kaum Geld, ein Bett in der Notunterkunft. Dein Ziel: dich bis ins Präsidialamt hocharbeiten. In 30 Sekunden weißt du, wie es geht." },
+      by.move,
+      { ...by.quest, text: "Hier steht dein aktuelles Ziel. Folge dem goldenen Pfeil und der Lichtsäule – dort wartet die nächste Aufgabe." },
+      { ...by.phone, wait: undefined, text: "Im Handy findest du Post, Konto, Missionen und alle Apps. Tipp es an, wann immer du willst." },
+      { ...by.done, text: "Kapitel 1: Ganz unten. Erstes Ziel: Bürgergeld beantragen – folge der goldenen Lichtsäule zum Jobcenter. Das ausführliche Tutorial findest du jederzeit im Pausemenü unter „Tutorial wiederholen“." },
+    ];
+  }
   if (!kid) return all;
   // Start als Kind: ohne Laptop-Passwort und Jobcenter, dafür Kinder-Texte
   const skip = new Set(["password", "home", "laptop", "desktop", "klipp"]);
@@ -62,9 +74,9 @@ export function tutorialSteps(touch, password = "Kesselbach2026", kid = false) {
 // Vorlesetext eines Schritts
 export const spokenStep = (s) => [s.title, s.text, s.code ? `Das Passwort lautet: ${s.code}.` : "", s.after || ""].filter(Boolean).join(". ").replace(/\.\./g, ".");
 
-export function Tutorial({ step, onStep, onSkip, onDone, password, kid = false }) {
+export function Tutorial({ step, onStep, onSkip, onDone, password, kid = false, short = false }) {
   const touch = useRef(isTouch()).current;
-  const steps = tutorialSteps(touch, password, kid);
+  const steps = tutorialSteps(touch, password, kid, short);
   const s = steps[step];
   const [rect, setRect] = useState(null);
   const startPos = useRef(null);

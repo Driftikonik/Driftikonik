@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import * as D from "../data.js";
 import { Btn, Icon, Modal, useGame } from "../ui.jsx";
 import { assetImage, hasMusic } from "../sound.js";
@@ -35,8 +35,17 @@ export function Seal({ size = 120 }) {
   );
 }
 
-export function TitleScreen({ hasSave, onNew, onContinue, onCredits, onSettings, onAdmin, onInstall, backdrop = true }) {
+export function TitleScreen({ hasSave, onNew, onQuick, onContinue, onCredits, onSettings, onAdmin, onInstall, onSaveIO, backdrop = true }) {
   const tap = useSecretTaps(onAdmin);
+  // Mit vorhandenem Spielstand fragt „Sofort spielen“ einmal nach (zweites Tippen startet),
+  // damit ein Fehltipp keinen Fortschritt löscht
+  const [sure, setSure] = useState(false);
+  useEffect(() => {
+    if (!sure) return;
+    const t = setTimeout(() => setSure(false), 4000);
+    return () => clearTimeout(t);
+  }, [sure]);
+  const quick = () => (hasSave && !sure ? setSure(true) : onQuick?.());
   const bg = assetImage("images.title");
   return (
     <div className="title-screen" style={bg ? { backgroundImage: `linear-gradient(180deg, rgba(8,11,18,.55), rgba(8,11,18,.95)), url(${bg})` } : undefined}>
@@ -58,9 +67,25 @@ export function TitleScreen({ hasSave, onNew, onContinue, onCredits, onSettings,
               <Icon name="play" /> Fortsetzen
             </Btn>
           )}
-          <Btn onClick={onNew} kind={hasSave ? "ghost" : "primary"} className="w-full" id="btn-new">
-            <Icon name="plus" /> Neues Spiel
-          </Btn>
+          {hasSave ? (
+            <div className="grid grid-cols-2 gap-2">
+              <Btn kind={sure ? "primary" : "ghost"} onClick={quick} id="btn-quick">
+                <Icon name="play" /> {sure ? "Spielstand ersetzen?" : "Sofort spielen"}
+              </Btn>
+              <Btn kind="ghost" onClick={onNew} id="btn-new">
+                <Icon name="plus" /> Neues Spiel
+              </Btn>
+            </div>
+          ) : (
+            <>
+              <Btn onClick={quick} className="w-full" id="btn-quick">
+                <Icon name="play" /> Sofort spielen
+              </Btn>
+              <Btn onClick={onNew} kind="ghost" className="w-full" id="btn-new">
+                <Icon name="plus" /> Neues Spiel (Figur gestalten)
+              </Btn>
+            </>
+          )}
           <div className="grid grid-cols-2 gap-2">
             <Btn kind="ghost" onClick={onSettings} id="btn-settings">
               <Icon name="settings" /> Einstellungen
@@ -73,6 +98,11 @@ export function TitleScreen({ hasSave, onNew, onContinue, onCredits, onSettings,
             <Btn kind="ghost" onClick={onInstall} className="w-full" id="btn-install">
               <Icon name="download" /> App installieren (iPhone &amp; Android)
             </Btn>
+          )}
+          {onSaveIO && (
+            <button className="title-link" onClick={onSaveIO} id="btn-saveio">
+              {hasSave ? "Spielstand sichern oder laden" : "Spielstand laden (Datei oder Code)"}
+            </button>
           )}
         </div>
         <div className="title-ladder" aria-hidden="true">
@@ -127,7 +157,7 @@ export function CreditsModal({ open, onClose, onAdmin }) {
   );
 }
 
-export function SettingsModal({ open, onClose, onAdmin, onReset, hasSave }) {
+export function SettingsModal({ open, onClose, onAdmin, onReset, hasSave, onSaveIO }) {
   const { settings, setSettings, g, run } = useGame();
   const [confirm, setConfirm] = useState(false);
   const set = (k, v) => setSettings((s) => ({ ...s, [k]: v }));
@@ -191,6 +221,11 @@ export function SettingsModal({ open, onClose, onAdmin, onReset, hasSave }) {
             ))}
           </select>
         </label>
+        {onSaveIO && (
+          <Btn kind="ghost" small onClick={onSaveIO} id="set-saveio">
+            <Icon name="download" size={14} /> Spielstand sichern &amp; laden (Datei/Code)
+          </Btn>
+        )}
         {hasSave && (
           <div className="card-flat">
             {!confirm ? (

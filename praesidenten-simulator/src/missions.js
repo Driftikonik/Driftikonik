@@ -8,6 +8,8 @@ import * as D from "./data.js";
 import { reqStatus, openBills, crisisDecider, dispo, electionFor, tierForRank, TIER_LABEL } from "./engine.js";
 import { fmtDay, fmtDate, fmtEUR, weekday, isWeekend, plural} from "./util.js";
 import { lifeStatus } from "./life.js";
+import { currentJob, isWorkday, jobZeit, fmtHour } from "./jobs.js";
+import { PLACE } from "./places.js";
 
 export const CHAPTERS = [
   { title: "Ganz unten", intro: "Kesselbach, Januar 2027. Kein Job, kaum Geld, ein Bett in der Notunterkunft. Erst einmal musst du über die Runden kommen." },
@@ -89,7 +91,8 @@ export function mainMission(g) {
   const ch = CHAPTERS[rank];
   const steps = [];
   if (rank === 0) {
-    steps.push({ id: "bg", text: "Bürgergeld beantragen", hint: "Jobcenter, Schalter 1", done: p.bg.status !== "none", target: "jobcenter", point: "schalter1", form: true });
+    // Mit festem Beruf (eigener Lohn) ist der Bürgergeld-Antrag kein Ziel mehr – ein laufender Antrag bleibt sichtbar
+    if (!(p.job && p.bg.status === "none")) steps.push({ id: "bg", text: "Bürgergeld beantragen", hint: "Jobcenter, Schalter 1", done: p.bg.status !== "none", target: "jobcenter", point: "schalter1", form: true });
     if (p.bg.status === "nachforderung") steps.push({ id: "nachreichen", text: `Fehlende Unterlagen nachreichen (bis ${fmtDate(p.bg.deadline)})`, hint: "Jobcenter, Schalter 1", done: false, target: "jobcenter", point: "schalter1", tab: "amt" });
   }
   if (rank < 9) {
@@ -116,10 +119,12 @@ export function dailyGoals(g) {
   const add = (o) => out.push(o);
   if (p.hunger < 35) add({ id: "hunger", icon: "utensils", tone: "bad", text: p.vorrat ? `Hunger! Iss etwas (${plural(p.vorrat, "Mahlzeit", "Mahlzeiten")} im Vorrat).` : "Hunger und kein Vorrat. Einkaufen gehen!", target: p.vorrat ? "home" : "markt", point: p.vorrat ? "kueche" : "regal-frisch", tab: "leben", sub: "essen" });
   if (p.energie < 15) add({ id: "energie", icon: "bed", tone: "warn", text: "Du bist erschöpft. Schlafen gehen.", target: "home", point: "bett", tab: "leben" });
-  if (p.bg.status === "none" && p.rank === 0 && (p.alter ?? 30) >= 18) add({ id: "bg", icon: "file", tone: "warn", text: "Du hast noch keinen Bürgergeld-Antrag gestellt.", target: "jobcenter", point: "schalter1", form: true });
+  if (p.bg.status === "none" && p.rank === 0 && !p.job && (p.alter ?? 30) >= 18) add({ id: "bg", icon: "file", tone: "warn", text: "Du hast noch keinen Bürgergeld-Antrag gestellt.", target: "jobcenter", point: "schalter1", form: true });
   if (p.bg.status === "nachforderung") add({ id: "nachf", icon: "file", tone: "bad", text: `Jobcenter wartet auf Unterlagen (Frist ${fmtDate(p.bg.deadline)}).`, target: "jobcenter", point: "schalter1", tab: "amt" });
   if (p.bg.termin && p.bg.status === "bewilligt" && p.bg.termin.day === g.day) add({ id: "termin", icon: "calendar", tone: "bad", text: `Heute Jobcenter-Termin um ${p.bg.termin.zeit} Uhr!`, target: "jobcenter", point: "zimmer", tab: "amt" });
   if (p.bg.needsVM) add({ id: "vm", icon: "alert", tone: "bad", text: "Veränderungsmitteilung fehlt! Melde deinen Job beim Jobcenter.", target: "jobcenter", point: "schalter1", tab: "amt" });
+  const job = currentJob(p);
+  if (job && isWorkday(job, g.day) && !g.today.job_arbeiten && (g.clock ?? 7) <= jobZeit(job).von + 2) add({ id: "arbeit", icon: "briefcase", tone: (g.clock ?? 7) > jobZeit(job).von ? "bad" : "warn", text: `Arbeit heute ${fmtHour(jobZeit(job).von)}–${fmtHour(jobZeit(job).bis)} Uhr ${PLACE[job.place] || ""}.`, target: job.place, tab: "leben", sub: "jobs" });
   if (p.rank === 1 && p.flags.schichten?.includes(weekday(g.day)) && !g.today.schicht) add({ id: "schicht", icon: "briefcase", tone: "warn", text: "Heute ist Schichttag im Getränkemarkt.", target: "getraenke", point: "kasse", tab: "amt" });
   if (p.rank === 2 && g.tasks.some((t) => t.due <= g.day)) add({ id: "tasks", icon: "briefcase", tone: "warn", text: "Aufgaben im Rathaus sind heute fällig.", target: "rathaus", point: "praktikum", tab: "amt" });
   if (p.rank === 3 && g.akten.length) add({ id: "akten", icon: "file", tone: "neutral", text: `${g.akten.length} Akten auf deinem Schreibtisch.`, target: "jobcenter", point: "schreibtisch", tab: "amt" });

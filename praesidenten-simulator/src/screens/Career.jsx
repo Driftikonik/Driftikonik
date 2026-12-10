@@ -8,7 +8,7 @@
 import React, { useState } from "react";
 import { fmtEUR, plural} from "../util.js";
 import { useGame, Card, Icon, ActionBtn, Chip, Bar, Avatar, Btn, Seg } from "../ui.jsx";
-import { JOBS, JOB, JOB_CATS, jobTitle, jobBrutto, jobReq, jobSalary, jobLabel, currentJob, promoStatus, LEVEL_DAYS } from "../jobs.js";
+import { JOBS, JOB, JOB_CATS, jobTitle, jobBrutto, jobReq, jobSalary, jobLabel, currentJob, promoStatus, LEVEL_DAYS, zeitText } from "../jobs.js";
 import { TALK_KINDS } from "../actions.js";
 import { EDU, FAECHER, eduN, stageOf } from "../life.js";
 import { inSchool, inOberstufe, klasseOf, klassenName, schuleVon, formOf, faecherFor, stundenplan, fachSchnitt, versetzungGefaehrdet, FACH, NOTE_WORT } from "../school.js";
@@ -33,6 +33,10 @@ export function JobsPanel() {
             <b className="num text-[18px]" id="job-salary">{fmtEUR(jobSalary(p))}</b>
           </div>
           <div className="grid gap-1.5 mb-2">
+            <div className="flex items-baseline gap-2 text-[12.5px]" id="job-zeit">
+              <span className="w-24 text-mute shrink-0">Arbeitszeit</span>
+              <span className="flex-1">{zeitText(j)}</span>
+            </div>
             <div className="flex items-center gap-2 text-[12.5px]">
               <span className="w-24 text-mute">Leistung</span>
               <Bar value={p.job.perf} toneName={p.job.perf >= 62 ? "good" : p.job.perf >= 40 ? "warn" : "bad"} h={6} className="flex-1" />
@@ -129,8 +133,9 @@ function JobRow({ j }) {
       <div className="min-w-0 flex-1">
         <b className="block text-[13.5px]">{jobTitle(j, p.gender)}</b>
         <span className="block text-[11.5px] text-mute">
-          {j.cat} · {fmtEUR(jobBrutto(j, 0))}–{fmtEUR(jobBrutto(j, 4))} · {j.lv[0]} → {j.lv[4]}
+          {j.cat} · {fmtEUR(jobBrutto(j, 0))}–{fmtEUR(jobBrutto(j, 4))} brutto/Monat · {j.lv[0]} → {j.lv[4]}
         </span>
+        {!j.politik && <span className="block text-[11.5px] text-mute job-zeit">{zeitText(j)}</span>}
         {ok !== true && <span className="block text-[11.5px] text-warn">{ok}</span>}
       </div>
       {mine ? (

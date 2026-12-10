@@ -12,7 +12,7 @@ import { fullName, rankTitle, person, seats } from "../engine.js";
 import { CityWorld, resolveQuality, webglAvailable } from "./CityWorld.js";
 import { fmtClock } from "./sky.js";
 import { attachControls } from "./controls.js";
-import { JOBS } from "../jobs.js";
+import { JOBS, currentJob } from "../jobs.js";
 import { lookFor } from "./characters.js";
 import * as L from "./layout.js";
 import { shopCart } from "../game/cart.js";
@@ -1236,6 +1236,12 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
               {visibleActions(B.actions).map(([id, arg]) => (
                 <ActionBtn key={id + (arg || "")} id={id} arg={arg} compact icon="right" />
               ))}
+            </div>
+          )}
+          {!canEnter && currentJob(p)?.place === B.id && (
+            // Arbeitsort ohne Innenraum (Autohaus): Der Arbeitstag beginnt direkt hier am Gebäude
+            <div className="grid gap-1.5 mb-2" id="w-work">
+              <ActionBtn id="job_arbeiten" icon="briefcase" compact />
             </div>
           )}
           <div className="w-btnwrap">
