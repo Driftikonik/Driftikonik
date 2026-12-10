@@ -714,13 +714,20 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 .mstep.done .mstep-check { background: var(--c-good); border-color: var(--c-good); color: #06120b; }
 .mstep.tn-bad .mstep-check { border-color: var(--c-bad); color: var(--c-bad); }
 .mstep.tn-warn .mstep-check { border-color: var(--c-warn); color: var(--c-warn); }
-.ladder { display: grid; gap: 4px; }
-.ladder-row { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 10px; }
-.ladder-row.now { background: color-mix(in srgb, var(--ring) 14%, transparent); box-shadow: inset 0 0 0 1px var(--ring); }
-.ladder-row.done { opacity: 0.6; }
-.ladder-num { width: 28px; height: 28px; flex-shrink: 0; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 800; border: 2px solid var(--ring); color: var(--ring); }
-.ladder-row.done .ladder-num { background: var(--ring); color: #121212; }
-.ladder-now { font-size: 11px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ring); }
+/* Karriereleiter im Handy: eigene Klassen, damit sie nicht die waagerechte .ladder (Amt) mit 10 Spalten erbt */
+.career-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.career-row { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 10px; min-width: 0; }
+.career-row.now { background: color-mix(in srgb, var(--ring) 14%, transparent); box-shadow: inset 0 0 0 1px var(--ring); }
+.career-row.done { opacity: 0.6; }
+.career-num { width: 28px; height: 28px; flex-shrink: 0; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 800; border: 2px solid var(--ring); color: var(--ring); }
+.career-row.done .career-num { background: var(--ring); color: #121212; }
+.career-now { flex-shrink: 0; font-size: 11px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ring); }
+/* Breites Handy (Querformat-Handy, Tablet): zwei Spalten, oben nach unten gelesen (1–5 links, 6–10 rechts).
+   Maßstab ist die Breite des Handys selbst (Container), nicht das Fenster: am PC ist das Handy schmal. */
+.career-wrap { container-type: inline-size; }
+@container (min-width: 560px) {
+  .career-list { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(5, auto); grid-auto-flow: column; gap: 4px 14px; }
+}
 
 /* Studio-Logo „Developer Niyatim“ */
 .studio-logo { display: inline-flex; align-items: center; gap: calc(var(--s) * 0.18); }

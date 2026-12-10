@@ -8,7 +8,7 @@ import React from "react";
 import * as D from "../data.js";
 import { fmtEUR, fmtDay } from "../util.js";
 import { Icon, Btn, Card, Bar, useGame } from "../ui.jsx";
-import { openBills, rankTitle, reqStatus, amtName } from "../engine.js";
+import { openBills, rankTitle, reqStatus, amtName, genderOfP } from "../engine.js";
 import { LifeTab } from "../screens/Life.jsx";
 import { AmtTab } from "../screens/Amt.jsx";
 import { StaatTab } from "../screens/Staat.jsx";
@@ -128,19 +128,21 @@ function MissionsApp({ mission, dailies, onTrack, tracked }) {
         </Card>
       )}
       <Card title="Karriereleiter" icon="trophy">
-        <div className="ladder">
-          {D.RANKS.map((r, i) => (
-            <div key={r.id} className={`ladder-row ${i < p.rank ? "done" : i === p.rank ? "now" : ""}`} style={{ "--ring": TIER_RING[r.tier] }}>
-              <span className="ladder-num num">{i + 1}</span>
-              <span className="flex-1 min-w-0">
-                <b className="block text-[13.5px]">{r.name}</b>
-                <span className="block text-[11.5px] text-mute truncate">
-                  Kapitel {i + 1}: {CHAPTERS[i].title} · Arbeitsort: {L.byId[WORKPLACE[i]]?.name}
+        <div className="career-wrap">
+          <div className="career-list">
+            {D.RANKS.map((r, i) => (
+              <div key={r.id} className={`career-row ${i < p.rank ? "done" : i === p.rank ? "now" : ""}`} style={{ "--ring": TIER_RING[r.tier] }}>
+                <span className="career-num num">{i + 1}</span>
+                <span className="flex-1 min-w-0">
+                  <b className="block text-[13.5px]">{D.rankName(i, genderOfP(p))}</b>
+                  <span className="block text-[11.5px] text-mute truncate">
+                    Kapitel {i + 1}: {CHAPTERS[i].title} · Arbeitsort: {L.byId[WORKPLACE[i]]?.name}
+                  </span>
                 </span>
-              </span>
-              {i === p.rank && <span className="ladder-now">Jetzt</span>}
-            </div>
-          ))}
+                {i === p.rank && <span className="career-now">Jetzt</span>}
+              </div>
+            ))}
+          </div>
         </div>
       </Card>
     </div>

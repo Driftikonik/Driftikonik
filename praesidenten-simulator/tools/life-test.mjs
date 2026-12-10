@@ -6,7 +6,7 @@ import * as A from "../src/actions.js";
 import * as LF from "../src/life.js";
 import * as J from "../src/jobs.js";
 import { mainMission } from "../src/missions.js";
-import { isWeekend } from "../src/util.js";
+import { isWeekend, plural } from "../src/util.js";
 import * as RO from "../src/romance.js";
 import * as T from "../src/dialogs.js";
 import * as Y from "../src/dynasty.js";
@@ -607,6 +607,36 @@ const nextDay = (g) => {
   ok(looks.every((l) => l.alter >= 45 || l.hair !== CH.GREY_HAIR), "Passanten unter 45 haben keine grauen Haare (vorher 40 von 400)");
   ok(looks.some((l) => l.alter >= 45 && l.hair === CH.GREY_HAIR), "Ältere Passanten können grau sein");
   ok(!CH.NATURAL_HAIRS.includes(CH.GREY_HAIR) && CH.HAIRS.includes(CH.GREY_HAIR), "Grau bleibt im Editor wählbar, aber nicht als Zufallsstart");
+}
+
+// ---------- Amtsbezeichnungen passend zum Geschlecht (1.8.3) ----------
+{
+  console.log("\n· Amtsbezeichnungen");
+  const gw = E.newGame({ vorname: "Marie", nachname: "Schulz", alter: 29, bgId: "arbeitslos", diffId: "normal", gender: "w" });
+  const gm = E.newGame({ vorname: "Tim", nachname: "Schulz", alter: 29, bgId: "arbeitslos", diffId: "normal", gender: "m" });
+  ok(E.rankTitle(gw, gw.player) === "Arbeitslose Bürgerin", `Spielerin: „${E.rankTitle(gw, gw.player)}“ (vorher „Arbeitsloser Bürger“)`);
+  ok(E.rankTitle(gm, gm.player) === "Arbeitsloser Bürger", "Spieler: „Arbeitsloser Bürger“ bleibt");
+  const t = (g, rank, extra = {}) => { Object.assign(g.player, { rank }, extra); return E.rankTitle(g, g.player); };
+  ok(t(gw, 6) === "Abgeordnete" && t(gm, 6) === "Abgeordneter", "Abgeordnete / Abgeordneter");
+  gw.nation.kanzlerId = gw.player.id;
+  ok(t(gw, 8) === "Bundeskanzlerin", "Bundeskanzlerin im Amt");
+  gw.nation.kanzlerId = "x";
+  ok(t(gw, 8) === "Kanzlerin a. D.", "Kanzlerin a. D. nach dem Amt");
+  const res = Object.keys(D.RESSORTS)[0];
+  ok(t(gw, 7, { ressort: res }) === `Ministerin für ${D.RESSORTS[res]}`, "Ministerin für …");
+  gw.nation.buergermeisterId = gw.player.id;
+  ok(t(gw, 5) === "Bürgermeisterin von Kesselbach", "Bürgermeisterin von Kesselbach");
+  ok(D.RANK_NAMES_W.length === D.RANKS.length && D.RANKS.every((r, i) => D.rankName(i, "m") === r.name && D.rankName(i, "w") !== r.name), "alle zehn Stufen haben eine weibliche Form");
+  ok(E.rankTitle(gw, { ...gw.player, gender: undefined, vorname: "Anna", rank: 9, id: gw.nation.praesidentId }) === "Präsidentin", "ohne gespeichertes Geschlecht: aus dem Vornamen (KI-Mitspielerin)");
+  ok(D.rankShort(4, "w") === "Stadträtin" && D.rankShort(8, "w") === "Kanzlerin" && D.rankShort(8, "m") === "Kanzler" && D.RANK_SHORT_W.length === 10, "Kurzformen der Leiste im Amt: Stadträtin, Kanzlerin …");
+}
+
+// ---------- Einzahl/Mehrzahl (1.8.3) ----------
+{
+  console.log("\n· Einzahl und Mehrzahl");
+  ok(plural(1, "Mahlzeit", "Mahlzeiten") === "1 Mahlzeit" && plural(2, "Mahlzeit", "Mahlzeiten") === "2 Mahlzeiten" && plural(0, "Tag", "Tage") === "0 Tage", "„1 Mahlzeit“, „2 Mahlzeiten“, „0 Tage“");
+  const g1 = E.newGame({ vorname: "Ben", nachname: "Lang", alter: 1, bgId: "arbeitslos", diffId: "normal", gender: "m" });
+  ok(g1.log.some((l) => /\(1 Jahr[,)]/.test(l.text)) && !g1.log.some((l) => /\b1 Jahre\b/.test(l.text)), "Neues Leben mit 1: „(1 Jahr …)“ statt „1 Jahre“");
 }
 
 console.log(`\n${n - fails}/${n} Prüfungen bestanden`);

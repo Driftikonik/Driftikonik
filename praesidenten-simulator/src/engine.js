@@ -17,8 +17,7 @@ import { jobSalary, jobLabel } from "./jobs.js";
 import { romanceDaily } from "./romance.js";
 import {
   rnd, rint, chance, pick, clamp, round2, wpick, uid, fmtEUR, fmtNum, fmtDate, fmtDay, dateOf, weekday, isWeekend,
-  nextWeekday, lastDayOfMonth, makeIBAN, makeSteuerId, makeAusweisNr, validIBAN, validSteuerId, cleanIBAN, norm, num, MONTHS,
-} from "./util.js";
+  nextWeekday, lastDayOfMonth, makeIBAN, makeSteuerId, makeAusweisNr, validIBAN, validSteuerId, cleanIBAN, norm, num, MONTHS, plural } from "./util.js";
 
 // ---------------------------------------------------------------------
 // Grundlagen
@@ -47,14 +46,16 @@ export function kidTitle(p) {
 }
 // Name der Karriere-App: für Kinder „Zukunft“ statt „Jobcenter“
 export const amtName = (p) => ((p.alter ?? 30) < 18 && p.rank === 0 ? "Zukunft" : D.RANKS[p.rank].amt);
+// Geschlecht einer Person: gespeichert (Spieler/in, Kinder, Kolleg/innen) oder aus dem Vornamen (KI-Mitspieler)
+export const genderOfP = (p) => (p?.gender === "w" || p?.gender === "m" ? p.gender : genderOf(p?.vorname || ""));
 export function rankTitle(g, p) {
-  const r = D.RANKS[p.rank];
   if (p.rank === 0 && (p.alter ?? 30) < 18) return kidTitle(p);
-  if (p.rank === 7) return p.ressort && D.RESSORTS[p.ressort] ? `Minister für ${D.RESSORTS[p.ressort]}` : "Minister ohne Geschäftsbereich";
-  if (p.rank === 5) return p.id === g.nation.buergermeisterId ? "Bürgermeister von Kesselbach" : `Bürgermeister von ${p.ort === ORT_K ? "Bad Kesselbrunn" : p.ort}`;
-  if (p.rank === 9 && p.id !== g.nation.praesidentId) return "Präsident a. D.";
-  if (p.rank === 8 && p.id !== g.nation.kanzlerId) return "Kanzler a. D.";
-  return r.name;
+  const w = genderOfP(p) === "w";
+  if (p.rank === 7) return p.ressort && D.RESSORTS[p.ressort] ? `${w ? "Ministerin" : "Minister"} für ${D.RESSORTS[p.ressort]}` : `${w ? "Ministerin" : "Minister"} ohne Geschäftsbereich`;
+  if (p.rank === 5) return `${w ? "Bürgermeisterin" : "Bürgermeister"} von ${p.id === g.nation.buergermeisterId ? "Kesselbach" : p.ort === ORT_K ? "Bad Kesselbrunn" : p.ort}`;
+  if (p.rank === 9 && p.id !== g.nation.praesidentId) return w ? "Präsidentin a. D." : "Präsident a. D.";
+  if (p.rank === 8 && p.id !== g.nation.kanzlerId) return w ? "Kanzlerin a. D." : "Kanzler a. D.";
+  return D.rankName(p.rank, w ? "w" : "m");
 }
 const ORT_K = D.ORT;
 
@@ -315,7 +316,7 @@ export function newGame({ vorname, nachname, alter, bgId, diffId, look, gender, 
   }
   if (bgId === "gruender") issueBill(g, p, { from: "Inkasso Treuhand Nord", title: "Restforderung Büroleasing", amount: 640, key: null, dueIn: 21 });
 
-  log(g, "system", `${vorname} ${nachname} beginnt ein neues Leben in Kesselbach (${alter} Jahre${p.edu.level !== "keine" ? ", " + EDU[p.edu.level].name : ""}${p.edu.fach ? " " + FAECHER[p.edu.fach] : ""}). Schwierigkeit: ${D.DIFFS[g.diff].name}.`, "good");
+  log(g, "system", `${vorname} ${nachname} beginnt ein neues Leben in Kesselbach (${plural(alter, "Jahr", "Jahre")}${p.edu.level !== "keine" ? ", " + EDU[p.edu.level].name : ""}${p.edu.fach ? " " + FAECHER[p.edu.fach] : ""}). Schwierigkeit: ${D.DIFFS[g.diff].name}.`, "good");
   addNews(g, "Präsidentin Demir: „Die Republik steht vor großen Aufgaben.“", "kanalk");
   addNews(g, "Kesselbach: Freibad bleibt auch diesen Sommer geschlossen", "tagesblatt", "bad");
   addNews(g, "Jobcenter meldet Rekord bei Wartezeiten – Personal fehlt", "beobachter", "bad");
@@ -481,7 +482,7 @@ export function monthItems(g, p, final = false) {
   if (p.rank === 1) {
     const soll = Math.max(1, p.flags.schichtSoll || 0);
     const ratio = final ? Math.min(1, (p.flags.schichtIst || 0) / soll) : 1;
-    items.push({ label: "Minijob Kessel-Quelle (603-€-Basis)", amount: Math.round(603 * ratio), hint: final ? `${p.flags.schichtIst || 0} von ${soll} Schichten` : "bei allen Schichten" });
+    items.push({ label: "Minijob Kessel-Quelle (603-€-Basis)", amount: Math.round(603 * ratio), hint: final ? `${p.flags.schichtIst || 0} von ${plural(soll, "Schicht", "Schichten")}` : "bei allen Schichten" });
   } else if (R.gehalt) {
     const br = gehaltBrutto(g, p);
     items.push({ label: `Gehalt ${R.name} (netto)`, amount: netto(br, g), hint: `brutto ${fmtEUR(br)}` });
@@ -684,7 +685,7 @@ export function setRank(g, who, rank, opts = {}) {
       const up = rank > old;
       log(g, "karriere", up ? `Beförderung! Du bist jetzt ${rankTitle(g, p)}.` : `Abstieg: Du bist jetzt ${rankTitle(g, p)}.`, up ? "good" : "bad");
       addMail(g, {
-        from: rank >= 6 ? "Bundesverwaltung" : "Personalamt Stadt Kesselbach", subject: up ? `Ernennung: ${D.RANKS[rank].name}` : `Mitteilung: ${D.RANKS[rank].name}`, important: true,
+        from: rank >= 6 ? "Bundesverwaltung" : "Personalamt Stadt Kesselbach", subject: up ? `Ernennung: ${D.rankName(rank, genderOfP(p))}` : `Mitteilung: ${D.rankName(rank, genderOfP(p))}`, important: true,
         body: up ? `Guten Tag ${plainName(p)},\n\nmit Wirkung vom ${fmtDate(g.day)} sind Sie ${rankTitle(g, p)}.\nMonatliches Grundgehalt: ${fmtEUR(gehaltBrutto(g, p))} brutto.\n\nWir gratulieren und wünschen viel Erfolg.` : `Guten Tag ${plainName(p)},\n\nmit Wirkung vom ${fmtDate(g.day)} endet Ihr bisheriges Amt. Sie sind nun ${rankTitle(g, p)}.`,
       });
       if (up && rank >= 5) addNews(g, `${fullName(p)} ist neu ${rankTitle(g, p)}`, rank >= 8 ? "kanalk" : "tagesblatt", "good", "p");
@@ -1127,7 +1128,7 @@ export function submitBG(g, form) {
       addMail(g, bgLetterNachf(g, p, v.errors, true));
       log(g, "jobcenter", `Korrektur eingereicht – es fehlen weiterhin ${v.errors.length} Angaben.`, "bad");
       fx(p, { stress: 5 }, null, g);
-      return { msg: `Korrektur eingegangen. Leider sind noch ${v.errors.length} Punkte offen.`, tone: "bad" };
+      return { msg: `Korrektur eingegangen. Leider sind noch ${plural(v.errors.length, "Punkt", "Punkte")} offen.`, tone: "bad" };
     }
     b.status = "pruefung";
     b.decisionDay = g.day + Math.max(2, Math.round(bgDuration(g, p).days * 0.45));
@@ -1214,7 +1215,7 @@ function bgTick(g) {
       b.deadline = d + 14;
       b.nachfCount++;
       addMail(g, bgLetterNachf(g, p, b.errors));
-      log(g, "jobcenter", `Mitwirkungsaufforderung: ${b.errors.length} Punkte fehlen. Frist bis ${fmtDate(b.deadline)}.`, "bad");
+      log(g, "jobcenter", `Mitwirkungsaufforderung: ${b.errors.length === 1 ? "1 Punkt fehlt" : `${b.errors.length} Punkte fehlen`}. Frist bis ${fmtDate(b.deadline)}.`, "bad");
       fx(p, { stress: 6 }, null, g);
     } else if (chance(0.22 * bureau * (lawActive(g, "buerokratie") ? 0.5 : 1))) {
       b.status = "nachforderung";

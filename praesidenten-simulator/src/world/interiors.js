@@ -16,6 +16,7 @@ import { pbrSet, pbrRepeat } from "./pbr.js";
 import { JOB } from "../jobs.js";
 import { klasseOf, klassenName, schuleVon, formOf, fachHeute, themaFor, inSchool, inOberstufe, FACH } from "../school.js";
 import { bodyScale, genderOf } from "../life.js";
+import { plural } from "../util.js";
 
 // Katze (bzw. Hund) wartet zu Hause auf dem Teppich
 function makeCat(color = "#8a8580") {
@@ -724,7 +725,7 @@ function home(r, ctx) {
       r.picture(r.w / 2 - 0.02, 1.8, r.d / 2 - 2.4, -Math.PI / 2, 1.1, 0.75, 23);
     }
     r.point("bett", "Bett", "Schlafen beendet den Tag", -r.w / 2 + 1.6, -r.d / 2 + 3.1, [], { nav: { label: "Schlafen · Tag beenden", sleep: true } });
-    r.point("kueche", `Küche · ${p.vorrat} Mahlzeiten im Vorrat`, "Kochen oder bestellen", r.w / 2 - 1.6, -r.d / 2 + 1.6, [A("essen", "kochen"), A("essen", "liefer")], { nav: { label: "Essen und Vorrat", tab: "leben", sub: "essen" } });
+    r.point("kueche", `Küche · ${plural(p.vorrat, "Mahlzeit", "Mahlzeiten")} im Vorrat`, "Kochen oder bestellen", r.w / 2 - 1.6, -r.d / 2 + 1.6, [A("essen", "kochen"), A("essen", "liefer")], { nav: { label: "Essen und Vorrat", tab: "leben", sub: "essen" } });
     r.point("laptop", "Laptop", "E-Mails, Online-Banking, Jobcenter-Portal, Klipp Studio", -r.w / 2 + 2.4, 0.8, [A("bewerbung"), A("social_post", "sachlich"), A("lotto")], { nav: { label: "Laptop öffnen", laptop: true } });
     r.point("sofa", "Sofa", "Abschalten", 1.75, r.d / 2 - 3.5, [A("hobby", "gaming"), A("akt", "meditation"), A("hobby", "gitarre")]);
   }

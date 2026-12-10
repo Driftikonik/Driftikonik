@@ -39,6 +39,8 @@ export const fmtEUR = (v, cents = false) => (cents ? eur2 : eur0).format(v || 0)
 export const fmtNum = (v, d = 0) =>
   new Intl.NumberFormat("de-DE", { maximumFractionDigits: d, minimumFractionDigits: d }).format(v || 0);
 export const fmtSigned = (v, d = 0) => (v > 0 ? "+" : v < 0 ? "−" : "±") + fmtNum(Math.abs(v), d);
+// „1 Mahlzeit“ statt „1 Mahlzeiten“: Zahl mit passender Einzahl/Mehrzahl.
+export const plural = (n, one, many) => `${n} ${Math.abs(Number(n)) === 1 ? one : many}`;
 export function fmtBig(v) {
   const a = Math.abs(v);
   if (a >= 1e6) return fmtNum(v / 1e6, 2) + " Mio. €";

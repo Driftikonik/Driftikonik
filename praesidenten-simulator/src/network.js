@@ -47,7 +47,7 @@ export function meet(g, id, kind) {
   const p = g.player;
   if (!c || !M) return { error: "Unbekannt" };
   if (c.last === g.day) return { error: `${c.name} hast du heute schon getroffen` };
-  if (M.minRank && p.rank < M.minRank) return { error: `Ab Rang ${D.RANKS[M.minRank].name}` };
+  if (M.minRank && p.rank < M.minRank) return { error: `Ab Rang ${D.rankName(M.minRank, p.gender)}` };
   if (p.energie < M.energie) return { error: "Zu wenig Energie" };
   if (M.cost && p.money - M.cost < -500) return { error: "Zu wenig Geld" };
   // Höherer Rang öffnet Türen

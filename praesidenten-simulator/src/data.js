@@ -5,7 +5,7 @@
 
 export const DEVELOPER = "Niyatim";
 export const GAME_TITLE = "Präsidenten-Simulator";
-export const VERSION = "1.8.2";
+export const VERSION = "1.8.3";
 
 // ---------------------------------------------------------------------
 // Ränge
@@ -22,6 +22,13 @@ export const RANKS = [
   { id: 8, name: "Bundeskanzler", short: "Kanzler", gehalt: 24000, macht: 85, portal: "Kanzleramt", amt: "Kanzleramt", tier: 4, desc: "Regierungschef. Haushalt, Steuern, Bürgergeld-Satz, Kabinett, Koalition." },
   { id: 9, name: "Präsident", short: "Präsident", gehalt: 29500, macht: 100, portal: "Präsidialamt", amt: "Präsidialamt", tier: 4, desc: "Staatsoberhaupt mit Oberbefehl. Dekrete, Veto, Notstand, Militär, Begnadigungen." },
 ];
+
+// Weibliche Amtsbezeichnungen: Vorher hieß auch eine Spielerin „Arbeitsloser Bürger“, „Abgeordneter“
+// oder „Bundeskanzler“. Berufe (jobs.js) waren schon gegendert, die zehn Karrierestufen nicht.
+export const RANK_NAMES_W = ["Arbeitslose Bürgerin", "Minijobberin", "Praktikantin", "Sachbearbeiterin", "Stadträtin", "Bürgermeisterin", "Abgeordnete", "Ministerin", "Bundeskanzlerin", "Präsidentin"];
+export const rankName = (rank, gender) => (gender === "w" ? RANK_NAMES_W[rank] : RANKS[rank].name);
+export const RANK_SHORT_W = ["Arbeitslos", "Minijob", "Praktikum", "Sachbearb.", "Stadträtin", "Bürgermstr.", "Abgeordn.", "Ministerin", "Kanzlerin", "Präsidentin"];
+export const rankShort = (rank, gender) => (gender === "w" ? RANK_SHORT_W[rank] : RANKS[rank].short);
 
 export const RANK_STRESS = [0.5, 0.8, 1.1, 1.4, 1.8, 2.6, 3.0, 3.5, 4.2, 4.6];
 export const EXP_PER_DAY = [0, 0.2, 0.6, 0.9, 1.2, 1.8, 2.1, 2.5, 3, 3.2];

@@ -1,8 +1,8 @@
 import React, { useState } from "react";
 import * as D from "../data.js";
-import { fmtEUR, fmtNum, fmtDay, fmtDate, fmtIBAN, validIBAN, weekday, WD } from "../util.js";
+import { fmtEUR, fmtNum, fmtDay, fmtDate, fmtIBAN, validIBAN, weekday, WD, plural} from "../util.js";
 import { useGame, Card, Meter, Icon, ActionBtn, Chip, Row, Bar, Btn, Empty, Modal, Lock, Avatar, PartyChip } from "../ui.jsx";
-import { reqStatus, electionFor, tierForRank, TIER_LABEL, electionScore, fraktionsLinie, voteForecast, person, fullName, rankTitle, bgDuration, bgCalc, seats, crisisDecider, diff, gehaltBrutto, netto, freibetrag } from "../engine.js";
+import { reqStatus, electionFor, tierForRank, TIER_LABEL, electionScore, fraktionsLinie, voteForecast, person, fullName, rankTitle, bgDuration, bgCalc, seats, crisisDecider, diff, gehaltBrutto, netto, freibetrag, genderOfP } from "../engine.js";
 import { courseCost, courseTermine } from "../actions.js";
 import { ReformEditor } from "./Staat.jsx";
 
@@ -139,12 +139,12 @@ function Ladder() {
   const reqs = next <= 9 ? reqStatus(g, p, next) : [];
   const done = reqs.filter((r) => r.ok).length;
   return (
-    <Card title="Karriereleiter" icon="trending" sub={next <= 9 ? `Nächster Schritt: ${D.RANKS[next].name}` : g.terms >= 2 ? "Wiedergewählt – du hast alles erreicht." : "Ziel: Wiederwahl bei der nächsten Präsidentenwahl."}>
+    <Card title="Karriereleiter" icon="trending" sub={next <= 9 ? `Nächster Schritt: ${D.rankName(next, genderOfP(p))}` : g.terms >= 2 ? "Wiedergewählt – du hast alles erreicht." : "Ziel: Wiederwahl bei der nächsten Präsidentenwahl."}>
       <div className="ladder" role="list">
         {D.RANKS.map((r) => (
           <div key={r.id} role="listitem" className={`ladder-step ${r.id < p.rank ? "done" : r.id === p.rank ? "now" : ""}`}>
             <span className="ladder-dot">{r.id < p.rank ? <Icon name="check" size={12} /> : r.id + 1}</span>
-            <span className="ladder-name">{r.short}</span>
+            <span className="ladder-name">{D.rankShort(r.id, genderOfP(p))}</span>
           </div>
         ))}
       </div>
@@ -384,7 +384,7 @@ function Akten() {
             <div className="card-flat">
               <h4 className="h4 mb-1">Hauptantrag</h4>
               <Row label="Name" value={`${a.vorname} ${a.nachname}`} />
-              <Row label="Alter" value={`${a.alter} Jahre`} />
+              <Row label="Alter" value={plural(a.alter, "Jahr", "Jahre")} />
               <Row label="Unterschrift" value={a.unterschrift ? "vorhanden" : <span className="text-bad">fehlt</span>} />
             </div>
             <div className="card-flat">
@@ -852,7 +852,7 @@ function Wahlkampf() {
   const score = Math.round(electionScore(g, p, g.election.campaign, false));
   const need = tier === "stadtrat" ? Math.round(40 * f) : tier === "bundestag" ? Math.round(46 * f) : null;
   return (
-    <Card title={reg ? `Wahlkampf: ${TIER_LABEL[tier]}` : `Nächste Wahl: ${TIER_LABEL[tier]}`} icon="vote" sub={`Wahltag ${fmtDay(day)} · noch ${day - g.day} Tage`} right={reg ? <Chip toneName="good">angemeldet</Chip> : null}>
+    <Card title={reg ? `Wahlkampf: ${TIER_LABEL[tier]}` : `Nächste Wahl: ${TIER_LABEL[tier]}`} icon="vote" sub={`Wahltag ${fmtDay(day)} · noch ${plural(day - g.day, "Tag", "Tage")}`} right={reg ? <Chip toneName="good">angemeldet</Chip> : null}>
       {reg ? (
         <>
           <Meter k="beliebtheit" value={g.election.campaign} label={`Wahlkampf-Punkte (${Math.round(g.election.campaign)} / 45)`} />
@@ -893,7 +893,7 @@ function Bildung() {
         {Object.entries(D.COURSES)
           .filter(([id, C]) => !p.quals.includes(id) && (!C.only || p.flags[C.only]))
           .map(([id, C]) => (
-            <ActionBtn key={id} id="kurs_anmelden" arg={id} icon="grad" label={C.name} desc={`${C.desc} ${courseTermine(g, id)} Termine · ${courseCost(g, p, id) ? fmtEUR(courseCost(g, p, id)) : "kostenlos"}.`} />
+            <ActionBtn key={id} id="kurs_anmelden" arg={id} icon="grad" label={C.name} desc={`${C.desc} ${plural(courseTermine(g, id), "Termin", "Termine")} · ${courseCost(g, p, id) ? fmtEUR(courseCost(g, p, id)) : "kostenlos"}.`} />
           ))}
       </div>
     </Card>

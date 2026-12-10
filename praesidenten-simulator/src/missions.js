@@ -6,7 +6,7 @@
 // =====================================================================
 import * as D from "./data.js";
 import { reqStatus, openBills, crisisDecider, dispo, electionFor, tierForRank, TIER_LABEL } from "./engine.js";
-import { fmtDay, fmtDate, fmtEUR, weekday, isWeekend } from "./util.js";
+import { fmtDay, fmtDate, fmtEUR, weekday, isWeekend, plural} from "./util.js";
 import { lifeStatus } from "./life.js";
 
 export const CHAPTERS = [
@@ -32,7 +32,7 @@ function reqStep(g, r, rank) {
     alter: { text: `Mindestalter ${r.need} Jahre (jetzt ${r.have})`, hint: "Lebensjahr-Missionen erledigen, dann +1 Jahr", tab: null },
     gesundheit: { text: `Gesundheit auf ${r.need} bringen`, hint: "Arzt, Essen, Schlaf, Sport", target: "arzt", point: "anmeldung", tab: "leben", sub: "freizeit" },
     bildung: { text: `Bildung auf ${r.need} steigern`, hint: "Kurse an der Volkshochschule", target: "vhs", point: "kurs", tab: "amt" },
-    daysInRank: { text: `${r.need} Tage Erfahrung im Amt (${r.have}/${r.need})`, hint: "Tage vergehen lassen, weiter arbeiten", ...w },
+    daysInRank: { text: `${plural(r.need, "Tag", "Tage")} Erfahrung im Amt (${r.have}/${r.need})`, hint: "Tage vergehen lassen, weiter arbeiten", ...w },
     erfahrung: { text: `Erfahrung auf ${r.need} steigern`, hint: "Am Arbeitsplatz arbeiten", ...w },
     ansehen: { text: `Ansehen auf ${r.need} steigern`, hint: "Gute Arbeit, Pressearbeit", target: "presse", point: "redaktion", tab: "amt" },
     beliebtheit: { text: `Beliebtheit auf ${r.need} steigern`, hint: "Social Media, Bürgernähe, Presse", target: "presse", point: "redaktion", tab: "amt" },
@@ -84,7 +84,7 @@ export function mainMission(g) {
   // Kindheit und Jugend: die Lebensjahr-Missionen sind die Hauptmission
   if ((p.alter ?? 30) < 18) {
     const L = lifeStatus(g);
-    return { chapter: L.alter, title: `${L.stage.name} · ${L.alter} Jahre`, intro: "Erledige die Aufgaben dieses Lebensjahres, dann wirst du ein Jahr älter.", steps: L.steps, current: L.current, progress: L.steps.filter((s) => s.done).length, total: L.steps.length, life: true };
+    return { chapter: L.alter, title: `${L.stage.name} · ${plural(L.alter, "Jahr", "Jahre")}`, intro: "Erledige die Aufgaben dieses Lebensjahres, dann wirst du ein Jahr älter.", steps: L.steps, current: L.current, progress: L.steps.filter((s) => s.done).length, total: L.steps.length, life: true };
   }
   const ch = CHAPTERS[rank];
   const steps = [];
@@ -114,7 +114,7 @@ export function dailyGoals(g) {
   const p = g.player;
   const out = [];
   const add = (o) => out.push(o);
-  if (p.hunger < 35) add({ id: "hunger", icon: "utensils", tone: "bad", text: p.vorrat ? `Hunger! Iss etwas (${p.vorrat} Mahlzeiten im Vorrat).` : "Hunger und kein Vorrat. Einkaufen gehen!", target: p.vorrat ? "home" : "markt", point: p.vorrat ? "kueche" : "regal-frisch", tab: "leben", sub: "essen" });
+  if (p.hunger < 35) add({ id: "hunger", icon: "utensils", tone: "bad", text: p.vorrat ? `Hunger! Iss etwas (${plural(p.vorrat, "Mahlzeit", "Mahlzeiten")} im Vorrat).` : "Hunger und kein Vorrat. Einkaufen gehen!", target: p.vorrat ? "home" : "markt", point: p.vorrat ? "kueche" : "regal-frisch", tab: "leben", sub: "essen" });
   if (p.energie < 15) add({ id: "energie", icon: "bed", tone: "warn", text: "Du bist erschöpft. Schlafen gehen.", target: "home", point: "bett", tab: "leben" });
   if (p.bg.status === "none" && p.rank === 0 && (p.alter ?? 30) >= 18) add({ id: "bg", icon: "file", tone: "warn", text: "Du hast noch keinen Bürgergeld-Antrag gestellt.", target: "jobcenter", point: "schalter1", form: true });
   if (p.bg.status === "nachforderung") add({ id: "nachf", icon: "file", tone: "bad", text: `Jobcenter wartet auf Unterlagen (Frist ${fmtDate(p.bg.deadline)}).`, target: "jobcenter", point: "schalter1", tab: "amt" });

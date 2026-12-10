@@ -173,13 +173,14 @@ export function talkScript(g, who) {
     if (!b) return null;
     const fit = p.party && b.party ? -(D.PARTY_DIST?.[p.party]?.[b.party] ?? 1) + 1 : 0;
     const voice = { gender: genderOf(b.vorname), alter: b.alter };
-    const role = b.rank >= 4 && b.party ? `${D.RANKS[b.rank].name} · ${D.PARTIES[b.party]?.short}` : D.RANKS[b.rank].name;
+    const rn = D.rankName(b.rank, voice.gender);
+    const role = b.rank >= 4 && b.party ? `${rn} · ${D.PARTIES[b.party]?.short}` : rn;
     if ((p.alter ?? 30) < 3) return { who, name: fullName(b), role, nodes: babyNodes(g), voice };
     if ((p.alter ?? 30) < 14) return { who, name: fullName(b), role, nodes: kidBotNodes(g, b), voice };
-    if (b.rank >= 4) return { who, name: fullName(b), role: b.party ? `${D.RANKS[b.rank].name} · ${D.PARTIES[b.party]?.short}` : D.RANKS[b.rank].name, nodes: politicianNodes(g, b), voice };
+    if (b.rank >= 4) return { who, name: fullName(b), role, nodes: politicianNodes(g, b), voice };
     const status = b.bg?.status;
     const topic = status === "nachforderung" ? { id: "jobcenter", say: "Das Jobcenter will schon wieder Unterlagen von mir. Ich blicke da nicht mehr durch." } : pickW(citizenTopics(g), (g.day * 13 + Number(b.id.slice(1)) * 7) >>> 0);
-    return { who, name: fullName(b), role: D.RANKS[b.rank].name, nodes: citizenNodes(g, topic, { fit }), voice };
+    return { who, name: fullName(b), role: rn, nodes: citizenNodes(g, topic, { fit }), voice };
   }
   // Passant: feste Identität (passend zur 3D-Figur), Gesprächsmenü mit Flirten, Dates, Politik …
   const c = citizenProfile(who.i);

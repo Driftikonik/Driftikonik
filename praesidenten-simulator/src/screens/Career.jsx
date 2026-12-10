@@ -6,7 +6,7 @@
 //  Spieleentwickler: Niyatim
 // =====================================================================
 import React, { useState } from "react";
-import { fmtEUR } from "../util.js";
+import { fmtEUR, plural} from "../util.js";
 import { useGame, Card, Icon, ActionBtn, Chip, Bar, Avatar, Btn, Seg } from "../ui.jsx";
 import { JOBS, JOB, JOB_CATS, jobTitle, jobBrutto, jobReq, jobSalary, jobLabel, currentJob, promoStatus, LEVEL_DAYS } from "../jobs.js";
 import { TALK_KINDS } from "../actions.js";
@@ -223,7 +223,7 @@ export function EduPanel() {
   return (
     <>
       {(inSchool(p) || inOberstufe(p) || p.schule?.zeugnisse?.length > 0) && <SchoolBook />}
-      <Card title="Bildungsweg" icon="grad" sub={`${st.name} · ${p.alter} Jahre`}>
+      <Card title="Bildungsweg" icon="grad" sub={`${st.name} · ${plural(p.alter, "Jahr", "Jahre")}`}>
         <div className="flex flex-wrap gap-1 mb-2" id="edu-level">
           <Chip toneName="good">{EDU[lvl].name}</Chip>
           {p.edu?.fach && <Chip toneName="mute">{FAECHER[p.edu.fach]}</Chip>}

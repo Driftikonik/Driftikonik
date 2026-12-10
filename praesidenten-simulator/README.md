@@ -59,6 +59,13 @@ Der Spielstand wird automatisch im Gerät gespeichert (localStorage).
 | **Pausemenü** | Fortsetzen, Handy, Speichern, Einstellungen, Steuerung, Info & Credits, Admin-Konsole, Hauptmenü. |
 | **Szenen** | Ladebildschirm mit Tipps, Kapitel-Einblendung, Beförderungsszene mit deiner 3D-Figur im neuen Outfit. |
 
+### Neu in Version 1.8.3 – Spielerinnen, saubere Texte und klare Sicht
+
+- **Amtsbezeichnungen für Spielerinnen:** Wer eine Frau spielt, ist „Arbeitslose Bürgerin“, „Minijobberin“, „Stadträtin“, „Bürgermeisterin von Kesselbach“, „Ministerin für …“, „Bundeskanzlerin“ und „Präsidentin“ – im HUD, im Handy, in der Karriereleiter, in Briefen, Beförderungen, Dialogen und im Staat. Alte Spielstände ohne gespeichertes Geschlecht leiten es aus dem Vornamen ab.
+- **Einzahl und Mehrzahl:** „1 Mahlzeit“ statt „1 Mahlzeiten“, „1 Jahr“, „1 Tag“, „1 Punkt fehlt“, „1 Termin“, „1 Schicht“ – an allen Stellen, an denen die Zahl 1 werden kann.
+- **Karriereleiter im Handy repariert:** Im Querformat lagen alle zehn Stufen übereinander in einer Zeile (Namensgleichheit mit der Leiste im Amt). Jetzt eine eigene, saubere Liste – auf breiten Handys in zwei Spalten (1–5 links, 6–10 rechts), auf schmalen in einer.
+- **Laternen vor der Linse lösen sich weich auf:** Laternen zwischen Kamera und Figur blenden mit einem feinen Raster aus, statt als dunkler Block im Bild zu stehen. Der Bereich wandert mit dem Kamera-Abstand – beim Hineinzoomen bleibt die Laterne neben der Figur sichtbar.
+
 ### Neu in Version 1.8.2 – Lebendigere Stadt und aufgeräumtes HUD
 
 - **Gemischte Passanten:** Vorher sahen die ersten zehn Passanten fast gleich aus (alle weiblich, alle 23 Jahre, gleiche Frisur), weil die Zufallszahl aus der Figuren-ID schlecht gemischt wurde. Jetzt gibt es Frauen und Männer, Jugendliche, Erwachsene und Senioren mit unterschiedlichen Haaren, Hautfarben und Oberteilen.

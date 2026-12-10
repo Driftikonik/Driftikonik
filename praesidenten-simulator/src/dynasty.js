@@ -7,7 +7,7 @@
 // =====================================================================
 import * as D from "./data.js";
 import { fx, log, addMail, addNews, pushPending, emptyBG, setRank, lawActive, portfolioValue, propsValue, fullName } from "./engine.js";
-import { pick, rint, round2, fmtEUR } from "./util.js";
+import { pick, rint, round2, fmtEUR, plural} from "./util.js";
 
 const KIDS = ["Mia", "Leon", "Emilia", "Noah", "Lina", "Paul", "Ella", "Ben", "Clara", "Jakob", "Ida", "Matteo"];
 
@@ -31,7 +31,7 @@ export function inheritanceTax(g, estate, child) {
 export function heirs(g) {
   const p = g.player;
   const d = ensureDynasty(p);
-  const list = d.kids.map((k, i) => ({ idx: i, vorname: k.vorname, gender: k.gender, alter: k.alter, child: true, label: k.alter != null ? `Kind, ${k.alter} Jahre` : "Kind" }));
+  const list = d.kids.map((k, i) => ({ idx: i, vorname: k.vorname, gender: k.gender, alter: k.alter, child: true, label: k.alter != null ? `Kind, ${plural(k.alter, "Jahr", "Jahre")}` : "Kind" }));
   if (!list.length) list.push({ idx: -1, vorname: pick(KIDS), child: false, label: "Neffe/Nichte" });
   return list;
 }
@@ -62,7 +62,7 @@ export function succession(g, heirIdx, reason = "freiwillig") {
   const heir = heirs(g).find((h) => h.idx === heirIdx) || heirs(g)[0];
   const pv = successionPreview(g, heir);
   const years = Math.max(0, 22 - Math.max(0, (p.alter || 40) - 26 - (heir.idx >= 0 ? heir.idx * 2 : 0)));
-  const ancestor = { name: fullName(p), alter: p.alter, rank: p.rank, title: D.RANKS[p.rank].name, reason, day: g.day, wealth: pv.estate, gesetze: p.stats.gesetze, skandale: p.stats.skandale };
+  const ancestor = { name: fullName(p), alter: p.alter, rank: p.rank, title: D.rankName(p.rank, p.gender), reason, day: g.day, wealth: pv.estate, gesetze: p.stats.gesetze, skandale: p.stats.skandale };
   // Steuer vom Barvermögen (notfalls ins Minus)
   p.money = round2(p.money - pv.tax);
   const old = { ...p };
@@ -134,7 +134,7 @@ export function succession(g, heirIdx, reason = "freiwillig") {
     body: `Sehr geehrte/r ${nv} ${p.nachname},\n\nim Nachlass von ${ancestor.name} wurde Ihnen als ${heir.label === "Kind" ? "Kind" : "Neffe/Nichte"} das gesamte Vermögen vermacht.\n\nNachlasswert: ${fmtEUR(pv.estate)}\nFreibetrag: ${fmtEUR(pv.frei)}\nErbschaftsteuer (${pv.rate} %): ${fmtEUR(pv.tax)}\n\nZum Erbe gehören die Wohnung bzw. das Haus (${D.HOUSING[p.housing]?.name}), ${(p.garage || []).length} Fahrzeug(e) und alle Wertpapiere. Kredite gehen ebenfalls über.\n\nMit freundlichen Grüßen\nNotariat Dr. Kessler & Partner`,
   });
   log(g, "leben", `Generation ${d.gen}: ${nv} ${p.nachname} übernimmt (${reasonText}). Erbschaftsteuer ${fmtEUR(pv.tax)}.`, "neutral");
-  pushPending(g, { type: "info", title: years > 0 ? `${years} Jahre später …` : "Ein neues Kapitel", text: `${ancestor.name} ${reasonText}. Du spielst jetzt als ${nv} ${p.nachname} (${p.alter} Jahre) weiter – mit dem Haus, ${fmtEUR(Math.max(0, p.money))} auf dem Konto und dem guten (oder schlechten) Namen der Familie.`, tone: "neutral" });
+  pushPending(g, { type: "info", title: years > 0 ? `${plural(years, "Jahr", "Jahre")} später …` : "Ein neues Kapitel", text: `${ancestor.name} ${reasonText}. Du spielst jetzt als ${nv} ${p.nachname} (${plural(p.alter, "Jahr", "Jahre")}) weiter – mit dem Haus, ${fmtEUR(Math.max(0, p.money))} auf dem Konto und dem guten (oder schlechten) Namen der Familie.`, tone: "neutral" });
   return { msg: `${nv} ${p.nachname} übernimmt.`, tone: "good", title: "Generationswechsel", sfx: "levelup" };
 }
 
@@ -151,7 +151,7 @@ export function dynastyDaily(g) {
   // Abwahl/Absturz aus einem höheren Amt erkennen
   if ((f.lastRank ?? p.rank) >= 4 && p.rank < (f.lastRank ?? 0) && !f.dynastyAsked) {
     f.dynastyAsked = g.day;
-    offer("abwahl", "Ende einer Ära?", `Du hast dein Amt als ${D.RANKS[f.lastRank].name} verloren. Willst du weitermachen oder übernimmt die nächste Generation der Familie?`);
+    offer("abwahl", "Ende einer Ära?", `Du hast dein Amt als ${D.rankName(f.lastRank, p.gender)} verloren. Willst du weitermachen oder übernimmt die nächste Generation der Familie?`);
   }
   f.lastRank = p.rank;
   if (p.alter >= 67 && (!f.renteAsk || g.day - f.renteAsk > 180)) {

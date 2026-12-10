@@ -9,6 +9,7 @@ import { useGame, Modal, Icon, Btn, Chip } from "../ui.jsx";
 import { CATS, itemsFor, SHOPS, checkout, ITEM } from "../shop.js";
 import { say, voiceFor } from "../speech.js";
 import { shopCart, useCart } from "./cart.js";
+import { plural } from "../util.js";
 
 const euro = (v) => v.toFixed(2).replace(".", ",") + " €";
 
@@ -52,7 +53,7 @@ export function ShopPanel({ shop, onClose }) {
       toast({ title: `${S.kassierer.name} an der Kasse`, msg: `„${r.say}“ Nicht verkauft: ${r.refused.map((x) => x.name).join(", ")}.`, tone: "bad", ms: 5200 });
       sfx?.("fail");
     } else {
-      toast({ title: "Eingekauft", msg: `${r.sold} Artikel für ${euro(r.total)}${r.vorrat ? ` · +${r.vorrat} Mahlzeiten im Vorrat` : ""}${r.losCount ? ` · Rubbellos: ${r.wins ? r.wins + " € gewonnen!" : "leider Niete"}` : ""}`, tone: r.wins ? "good" : "neutral", deltas: r.deltas });
+      toast({ title: "Eingekauft", msg: `${r.sold} Artikel für ${euro(r.total)}${r.vorrat ? ` · +${plural(r.vorrat, "Mahlzeit", "Mahlzeiten")} im Vorrat` : ""}${r.losCount ? ` · Rubbellos: ${r.wins ? r.wins + " € gewonnen!" : "leider Niete"}` : ""}`, tone: r.wins ? "good" : "neutral", deltas: r.deltas });
       sfx?.(r.wins ? "coin" : "cash");
     }
     setResult(r);

@@ -11,7 +11,7 @@ import { PAUSE, energyCost, travelCost } from "./needs.js";
 import { inJail, wearing, handwerkerAuftrag, vipParty, petCare, ausschussAussagen, geheimdienst } from "./extras.js";
 import * as LY from "./world/layout.js";
 import { JOB, jobReq, newJob, jobTitle, jobBrutto, jobSalary, jobLabel, currentJob, promoStatus, clampRel, LEVEL_PAY } from "./jobs.js";
-import { rnd, rint, chance, pick, clamp, round2, uid, fmtEUR, fmtDay, fmtDate, weekday, isWeekend, nextWeekday } from "./util.js";
+import { rnd, rint, chance, pick, clamp, round2, uid, fmtEUR, fmtDay, fmtDate, weekday, isWeekend, nextWeekday, plural} from "./util.js";
 import {
   fx, log, addMail, addNews, pushPending, person, fullName, plainName, lawActive, crisisActive, diff, dispo, rentParts, reqsMet,
   setRank, electionFor, tierForRank, TIER_MULT, TIER_LABEL, startVote, reformAlign, applyReform, applyBudget, passLaw, voteForecast,
@@ -49,9 +49,9 @@ export function canDo(g, id, arg) {
   const minAge = a.minAge ?? (ADULT_CATS.has(a.cat) ? 18 : null);
   if (minAge != null && age < minAge) return `Ab ${minAge} Jahren`;
   if (a.maxAge != null && age > a.maxAge) return `Nur bis ${a.maxAge} Jahre`;
-  if (a.minRank != null && p.rank < a.minRank) return `Ab Rang ${D.RANKS[a.minRank].name}`;
+  if (a.minRank != null && p.rank < a.minRank) return `Ab Rang ${D.rankName(a.minRank, p.gender)}`;
   if (a.maxRank != null && p.rank > a.maxRank) return "In deinem Rang nicht mehr möglich";
-  if (a.ranks && !a.ranks.includes(p.rank)) return `Nur als ${a.ranks.map((r) => D.RANKS[r].name).join(" / ")}`;
+  if (a.ranks && !a.ranks.includes(p.rank)) return `Nur als ${a.ranks.map((r) => D.rankName(r, p.gender)).join(" / ")}`;
   if (inJail(g) && !JAIL_OK.has(id)) return "Du sitzt in der JVA Kesselbach (Kaution im Handy unter „Action“)";
   if (val(a.weekday, g, p, arg) && isWeekend(g.day)) return "Nur werktags (Mo–Fr)";
   const e = energyCost(p, val(a.energie, g, p, arg));
@@ -1168,7 +1168,7 @@ def("essen", {
     const f = D.FOOD[id];
     if (!f) return "Unbekannt";
     if (f.minAge && (p.alter ?? 30) < f.minAge) return f.tafel ? "Die Tafel-Berechtigung bekommen Erwachsene – Kinder versorgen die Eltern" : `Ab ${f.minAge} Jahren`;
-    if (f.minRank != null && p.rank < f.minRank) return `Ab Rang ${D.RANKS[f.minRank].name}`;
+    if (f.minRank != null && p.rank < f.minRank) return `Ab Rang ${D.rankName(f.minRank, p.gender)}`;
     if (f.maxRank != null && p.rank > f.maxRank) return "Nicht mehr für dich";
     if (f.needVorrat && p.vorrat < 1) return "Kein Vorrat – erst einkaufen";
     if (f.tafel && ![2, 5].includes(weekday(g.day))) return "Ausgabe nur dienstags und freitags";
@@ -1181,7 +1181,7 @@ def("essen", {
     if (f.tafel) mark(g, "tafel");
     if (f.needVorrat) p.vorrat -= f.needVorrat;
     fx(p, { hunger: f.hunger || 0, vorrat: f.vorrat || 0, gesundheit: f.gesundheit || 0, stress: f.stress || 0, psyche: f.psyche || 0 }, out, g);
-    return { msg: f.vorrat ? `${f.name}: ${f.vorrat} Mahlzeiten im Vorrat.` : `${f.name}. Satt!`, tone: "good" };
+    return { msg: f.vorrat ? `${f.name}: ${plural(f.vorrat, "Mahlzeit", "Mahlzeiten")} im Vorrat.` : `${f.name}. Satt!`, tone: "good" };
   },
 });
 const canRent = (g, p, hid) => {
@@ -1925,7 +1925,7 @@ export function applyChance(p, j) {
 }
 def("job_arbeiten", {
   label: (g, p) => (jobOf(p) ? `Arbeiten: ${jobLabel(p)}` : "Arbeiten"), cat: "beruf", energie: 24, weekday: true,
-  desc: (g, p) => (p.job ? `Leistung ${Math.round(p.job.perf)} % · ${p.job.levelDays} Tage auf dieser Stufe` : ""),
+  desc: (g, p) => (p.job ? `Leistung ${Math.round(p.job.perf)} % · ${plural(p.job.levelDays, "Tag", "Tage")} auf dieser Stufe` : ""),
   req: (g, p) => (!jobOf(p) ? "Kein Job" : today(g, "job_arbeiten") ? "Heute schon gearbeitet" : true),
   run: (g, p, _, out) => {
     mark(g, "job_arbeiten");

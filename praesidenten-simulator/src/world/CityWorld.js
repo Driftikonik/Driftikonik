@@ -6,7 +6,7 @@
 //  Spieleentwickler: Niyatim
 // =====================================================================
 import { Scene, PerspectiveCamera, WebGLRenderer, Color, FogExp2, HemisphereLight, DirectionalLight, PointLight, SpotLight, PCFSoftShadowMap, PCFShadowMap, SRGBColorSpace, ACESFilmicToneMapping, Vector3, Group, Mesh, CylinderGeometry, ConeGeometry, MeshBasicMaterial, AdditiveBlending, DoubleSide, RingGeometry, MeshStandardMaterial, Shape, ExtrudeGeometry, BoxGeometry } from "three";
-import { setMaterialTier, paintReflections } from "./materials.js";
+import { setMaterialTier, paintReflections, setNearFade } from "./materials.js";
 import { SkyEnvironment, PostFX, roomEnvironment } from "./render.js";
 import * as L from "./layout.js";
 import { genderOf } from "../life.js";
@@ -1481,7 +1481,14 @@ export class CityWorld {
     this.camera.position.z += (cz - this.camera.position.z) * k;
     this.camTarget.set(tx, ty, tz);
     this.camera.lookAt(this.camTarget);
-    if (this.mode === "city") this.city.hideLampsNear?.(this.camera.position, this.camTarget);
+    if (this.mode === "city") {
+      // Laternen zwischen Kamera und Figur weich auflösen – Band wandert mit dem Kamera-Abstand,
+      // damit beim Hineinzoomen keine Laterne neben der Figur verschwindet
+      const h = Math.hypot(this.camTarget.x - this.camera.position.x, this.camTarget.z - this.camera.position.z);
+      const far = Math.min(5.6, h - 2.2);
+      setNearFade(far - 1, far);
+      this.city.hideLampsNear?.(this.camera.position, this.camTarget);
+    }
     if (this.mode === "interior") {
       // Puppenhaus-Ansicht: Wände zwischen Kamera und Figur ausblenden
       const c = this.camera.position;

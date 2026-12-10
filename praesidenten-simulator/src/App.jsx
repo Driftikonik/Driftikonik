@@ -9,7 +9,7 @@
 // =====================================================================
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as D from "./data.js";
-import { fmtEUR, fmtDay, fmtLong } from "./util.js";
+import { fmtEUR, fmtDay, fmtLong, plural} from "./util.js";
 import { newGame, endDay, skipDays, liveTick, rankTitle, fullName, log, fixMinor } from "./engine.js";
 import { doAction, actionInfo, canDo } from "./actions.js";
 import { syncContacts } from "./romance.js";
@@ -415,7 +415,7 @@ export default function App({ initial }) {
     setTracked(null);
     setPause(false);
     prevRank.current = 0;
-    pendingBanner.current = ng.player.alter < 18 ? { life: true, num: ng.player.alter === 0 ? "Willkommen auf der Welt" : `${ng.player.alter} Jahre`, title: ng.player.alter === 0 ? "Ein neues Leben beginnt" : "Kindheit in Kesselbach", intro: "Erledige die Aufgaben dieses Lebensjahres (oben in der Mitte) – dann wirst du mit „+1 Jahr“ älter." } : { rank: 0 };
+    pendingBanner.current = ng.player.alter < 18 ? { life: true, num: ng.player.alter === 0 ? "Willkommen auf der Welt" : plural(ng.player.alter, "Jahr", "Jahre"), title: ng.player.alter === 0 ? "Ein neues Leben beginnt" : "Kindheit in Kesselbach", intro: "Erledige die Aufgaben dieses Lebensjahres (oben in der Mitte) – dann wirst du mit „+1 Jahr“ älter." } : { rank: 0 };
     enterGame();
     playSfx("levelup");
     if (ng.player.alter === 0) setTimeout(() => say("Willkommen auf der Welt! Lerne laufen und sprechen – oben in der Mitte stehen deine Aufgaben.", "sprecher"), 1500);
@@ -585,7 +585,7 @@ export default function App({ initial }) {
     }
     const r = run((d) => {
       const res = ageUp(d);
-      if (!res.error) log(d, "leben", `Herzlichen Glückwunsch! ${d.player.vorname} ist jetzt ${res.alter} Jahre alt (${res.stage.name}).`, "good");
+      if (!res.error) log(d, "leben", `Herzlichen Glückwunsch! ${d.player.vorname} ist jetzt ${plural(res.alter, "Jahr", "Jahre")} alt (${res.stage.name}).`, "good");
       return res;
     });
     if (r?.error) return toast({ msg: r.error, tone: "bad" });

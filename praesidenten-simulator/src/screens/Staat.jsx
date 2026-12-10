@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import * as D from "../data.js";
 import { fmtEUR, fmtNum, fmtDay, fmtDate } from "../util.js";
 import { useGame, Card, Meter, Icon, ActionBtn, Seg, Chip, Row, Bar, Spark, Btn, Empty, Lock, PartyChip, StatTile } from "../ui.jsx";
-import { person, fullName, rankTitle, budgetCalc, seats, nextKommunal, nextBundestag, nextPraesident, crisisDecider, REFORM_FIELDS, reformPop, bgCalc, lawActive } from "../engine.js";
+import { person, fullName, rankTitle, genderOfP, budgetCalc, seats, nextKommunal, nextBundestag, nextPraesident, crisisDecider, REFORM_FIELDS, reformPop, bgCalc, lawActive } from "../engine.js";
 import { VoteList } from "./Amt.jsx";
 
 export function StaatTab() {
@@ -89,7 +89,9 @@ function Lage() {
       <Card title="Machtzentrum" icon="crown">
         {office.map(([l, id]) => {
           const x = id ? person(g, id) : null;
-          return <Row key={l} label={l} value={x ? `${fullName(x)}${x.isPlayer ? " (du)" : ""}` : "vakant"} sub={x?.party ? D.PARTIES[x.party].name : ""} />;
+          // Amtsbezeichnung passend zur Person (Präsidentin, Bundeskanzlerin)
+          const lab = x && genderOfP(x) === "w" ? { Präsident: "Präsidentin", Bundeskanzler: "Bundeskanzlerin" }[l] || l : l;
+          return <Row key={l} label={lab} value={x ? `${fullName(x)}${x.isPlayer ? " (du)" : ""}` : "vakant"} sub={x?.party ? D.PARTIES[x.party].name : ""} />;
         })}
         <h4 className="h4 mt-3 mb-1">Kabinett</h4>
         {Object.entries(D.RESSORTS).map(([r, name]) => {

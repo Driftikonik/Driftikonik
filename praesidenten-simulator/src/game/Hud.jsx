@@ -12,7 +12,7 @@ import { Icon, Bar, tone } from "../ui.jsx";
 import { useWorldStatus } from "./status.js";
 import * as L from "../world/layout.js";
 import { jobLabel } from "../jobs.js";
-import { kidTitle } from "../engine.js";
+import { kidTitle, genderOfP } from "../engine.js";
 
 const VITALS = [
   ["energie", "zap"],
@@ -40,11 +40,12 @@ export { useSecretTaps };
 export function PlayerCard({ g, onOpen, flash }) {
   const p = g.player;
   const R = D.RANKS[p.rank];
+  const rName = D.rankName(p.rank, genderOfP(p));
   const ring = TIER_RING[R.tier];
   const ini = (p.vorname[0] + p.nachname[0]).toUpperCase();
   const showFlash = flash && Math.abs(flash.dm) >= 1 && Date.now() - flash.id < 2600;
   return (
-    <button className="hud-card hud-player" onClick={onOpen} id="hud-player" aria-label={`${p.vorname} ${p.nachname}, ${R.name}. Status öffnen`}>
+    <button className="hud-card hud-player" onClick={onOpen} id="hud-player" aria-label={`${p.vorname} ${p.nachname}, ${rName}. Status öffnen`}>
       <span className="hud-ava" style={{ "--ring": ring }}>
         <span>{ini}</span>
         {(p.alter ?? 30) >= 18 && <span className="hud-rank num">{p.rank + 1}</span>}
@@ -57,7 +58,7 @@ export function PlayerCard({ g, onOpen, flash }) {
           </span>
         </span>
         <span className="hud-title" style={{ color: ring }} id="hud-job">
-          {jobLabel(p) || ((p.alter ?? 30) < 18 ? kidTitle(p) : R.name)}
+          {jobLabel(p) || ((p.alter ?? 30) < 18 ? kidTitle(p) : rName)}
           {(p.wanted || 0) > 0 && (
             <span className="hud-wanted" id="hud-wanted" title={`Fahndungsstufe ${p.wanted}`}>
               {"★".repeat(p.wanted)}

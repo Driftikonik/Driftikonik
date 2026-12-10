@@ -6,7 +6,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import * as D from "../data.js";
 import { fmtLong } from "../util.js";
 import { Icon, Btn } from "../ui.jsx";
-import { fullName, rankTitle } from "../engine.js";
+import { fullName, rankTitle, genderOfP } from "../engine.js";
 import { AvatarCanvas } from "../world/Backdrop.jsx";
 import { lookFor } from "../world/characters.js";
 import { CHAPTERS } from "../missions.js";
@@ -129,9 +129,9 @@ export function PromotionScene({ promo, g, onClose }) {
       <div className="promo-rays" aria-hidden="true" />
       <div className="promo-in">
         <span className="promo-eyebrow">Beförderung</span>
-        <h2 className="promo-title">{R.name}</h2>
+        <h2 className="promo-title">{D.rankName(promo.to, genderOfP(p))}</h2>
         <p className="promo-sub">
-          Rang {promo.to + 1} von 10 · {D.RANKS[promo.from].name} → {R.name}
+          Rang {promo.to + 1} von 10 · {D.rankName(promo.from, genderOfP(p))} → {D.rankName(promo.to, genderOfP(p))}
         </p>
         <AvatarCanvas look={look} rank={promo.to} name={p.vorname + p.nachname} className="promo-ava" />
         <p className="promo-desc">{R.desc}</p>

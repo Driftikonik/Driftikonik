@@ -508,7 +508,7 @@ export function DynastyModal({ item, onClose }) {
           <div className="flex justify-between"><span className="text-mute">Haus</span><b>{D.HOUSING[p.housing]?.name}</b></div>
           <div className="flex justify-between"><span className="text-mute">Politischer Ruf (Ansehen / Beliebtheit / Netzwerk)</span><b className="num">{pv.ansehen} / {pv.beliebtheit} / {pv.netzwerk}</b></div>
           <div className="flex justify-between"><span className="text-mute">Follower</span><b className="num">{pv.followers.toLocaleString("de-DE")}</b></div>
-          <div className="flex justify-between"><span className="text-mute">Startrang</span><b>{D.RANKS[pv.startRank].name}</b></div>
+          <div className="flex justify-between"><span className="text-mute">Startrang</span><b>{D.rankName(pv.startRank, heir.gender)}</b></div>
         </div>
         {d.ancestors?.length > 0 && (
           <div>

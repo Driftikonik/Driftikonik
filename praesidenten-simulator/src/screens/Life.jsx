@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import * as D from "../data.js";
-import { fmtEUR, fmtNum, fmtDay, fmtDate, fmtIBAN, fmtSteuerId, weekday, isWeekend } from "../util.js";
+import { fmtEUR, fmtNum, fmtDay, fmtDate, fmtIBAN, fmtSteuerId, weekday, isWeekend, plural} from "../util.js";
 import { useGame, Card, Meter, Icon, ActionBtn, Seg, Chip, Row, Bar, Spark, Avatar, Btn, Empty, Modal, Copy, tone } from "../ui.jsx";
 import { rankTitle, amtName, fullName, monthItems, expectedBills, rentParts, wealth, portfolioValue, propsValue, openBills, billTotal, bgCalc, livingCost, dispo, person, crisisDecider } from "../engine.js";
 import { canRent, financing, DATES, courseCost } from "../actions.js";
@@ -113,7 +113,7 @@ function Overview() {
           <Meter k="psyche" value={p.psyche} label="Psyche" />
           <Meter k="stress" value={p.stress} />
           <Meter k="energie" value={p.energie} />
-          <Meter k="hunger" value={p.hunger} sub={`${p.vorrat} Mahlzeiten Vorrat`} />
+          <Meter k="hunger" value={p.hunger} sub={`${plural(p.vorrat, "Mahlzeit", "Mahlzeiten")} Vorrat`} />
           <Meter k="familie" value={p.familie} />
           <Meter k="ansehen" value={p.ansehen} sub="Bei Eliten, Presse, Partei" />
           <Meter k="beliebtheit" value={p.beliebtheit} sub="Beim Volk" />
@@ -182,7 +182,7 @@ function Food() {
           <Meter k="hunger" value={p.hunger} label="Sättigung" />
           <div className="kpi">
             <span className="kpi-l">Vorrat</span>
-            <span className="kpi-v">{p.vorrat} Mahlzeiten</span>
+            <span className="kpi-v">{plural(p.vorrat, "Mahlzeit", "Mahlzeiten")}</span>
           </div>
         </div>
         <label className="toggle-row mt-3" htmlFor="auto-eat">

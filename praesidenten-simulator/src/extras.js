@@ -11,7 +11,7 @@
 //  Spieleentwickler: Niyatim
 // =====================================================================
 import { fx, log, addMail } from "./engine.js";
-import { clamp, round2, pick, rint, uid, dateOf, weekday } from "./util.js";
+import { clamp, round2, pick, rint, uid, dateOf, weekday, plural} from "./util.js";
 import { lifeMark } from "./life.js";
 
 const euro = (v) => Math.round(v).toLocaleString("de-DE") + " €";
@@ -423,7 +423,7 @@ function arrest(g, days) {
   fx(p, { psyche: -12, ansehen: -8, beliebtheit: -10, stress: 12 }, null, g);
   if (p.job) p.job.perf = Math.max(0, p.job.perf - 25);
   addMail(g, { from: "Amtsgericht Kesselbach", subject: "Haftbefehl vollstreckt", important: true, body: `Sie befinden sich bis ${days === 1 ? "morgen" : `in ${days} Tagen`} in der JVA Kesselbach. Eine Kaution von ${euro(p.jail.kaution)} ist möglich.` });
-  log(g, "leben", `Festnahme! ${days} Tage JVA Kesselbach.`, "bad");
+  log(g, "leben", `Festnahme! ${plural(days, "Tag", "Tage")} JVA Kesselbach.`, "bad");
 }
 export function kaution(g) {
   const p = g.player;

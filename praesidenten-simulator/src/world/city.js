@@ -7,7 +7,7 @@ import {
   CapsuleGeometry, TubeGeometry, QuadraticBezierCurve3, Vector3, TorusGeometry, Matrix4,
   MeshLambertMaterial, MeshBasicMaterial, InstancedMesh, Object3D, Color, DoubleSide, AdditiveBlending, CanvasTexture, SRGBColorSpace,
 } from "three";
-import { surface, metal, paint, glass } from "./materials.js";
+import { surface, metal, paint, glass, nearFade } from "./materials.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { Reflector } from "three/addons/objects/Reflector.js";
 import * as L from "./layout.js";
@@ -1259,7 +1259,8 @@ export class City {
     for (let i = 0; i < this.lampPts.length && hide.size < 3; i++) {
       const [x, z] = this.lampPts[i], hd = this.lampHeads[i];
       if (Math.abs(x - cam.x) > 8 || Math.abs(z - cam.z) > 8) continue;
-      const lim = this.lampHidden.has(i) ? 3.4 : 3.0;
+      // nie weiter als bis kurz vor die Figur (beim Hineinzoomen bleibt die Laterne neben ihr stehen)
+      const lim = Math.min(this.lampHidden.has(i) ? 3.4 : 3.0, len - 2.2);
       const d = Math.min(Math.hypot(x - cam.x, z - cam.z), Math.hypot(hd[0] - cam.x, hd[1] - cam.z));
       // vor der Kamera: Mast oder Leuchtenkopf liegt in Blickrichtung (nicht hinter der Linse)
       const ahead = Math.max((x - cam.x) * vx + (z - cam.z) * vz, (hd[0] - cam.x) * vx + (hd[1] - cam.z) * vz) / len > -0.3;
@@ -1323,8 +1324,9 @@ export class City {
     housing.translate(0, 4.7, 1.0);
     parts.push(housing);
     const postGeo = mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)));
-    const poles = new InstancedMesh(postGeo, metal("#3a3f47", { roughness: 0.55, metalness: 0.6 }), n);
-    this.lampMat = lam("#f6edd2", { emissive: "#ffd98c", emissiveIntensity: 0 });
+    // Mast und Leuchtfläche lösen sich nahe der Kamera weich auf (nearFade), statt das Bild zu verdecken
+    const poles = new InstancedMesh(postGeo, nearFade(metal("#3a3f47", { roughness: 0.55, metalness: 0.6 })), n);
+    this.lampMat = nearFade(lam("#f6edd2", { emissive: "#ffd98c", emissiveIntensity: 0 }));
     // nur die Lichtfläche unter dem Gehäuse leuchtet
     const panel = new PlaneGeometry(0.26, 0.54);
     panel.rotateX(Math.PI / 2);

@@ -7,7 +7,7 @@
 //  Spieleentwickler: Niyatim
 // =====================================================================
 import React, { useEffect, useRef, useState } from "react";
-import { fmtEUR } from "../util.js";
+import { fmtEUR, plural} from "../util.js";
 import { useGame, Card, Icon, Btn, Chip, Bar, Seg, ActionBtn, Spark } from "../ui.jsx";
 import * as X from "../extras.js";
 import { say, stopSpeech } from "../speech.js";
@@ -366,7 +366,7 @@ export function MarketsApp() {
             <div key={it.uid} className="x-row">
               <span className="min-w-0 flex-1">
                 <b className="block text-[13.5px]">{X.VALUABLES[it.item].name}</b>
-                <span className="block text-[11.5px] text-mute">{it.pawned ? `Verpfändet für ${fmtEUR(it.pawned.loan)} · Frist noch ${it.pawned.due - g.day} Tage` : `Wert ca. ${fmtEUR(it.value)}`}</span>
+                <span className="block text-[11.5px] text-mute">{it.pawned ? `Verpfändet für ${fmtEUR(it.pawned.loan)} · Frist noch ${plural(it.pawned.due - g.day, "Tag", "Tage")}` : `Wert ca. ${fmtEUR(it.value)}`}</span>
               </span>
               {it.pawned ? (
                 <Btn small onClick={() => go((d) => X.ausloesen(d, it.uid), "Ausgelöst – wieder deins.")} id={"redeem-" + it.uid}>

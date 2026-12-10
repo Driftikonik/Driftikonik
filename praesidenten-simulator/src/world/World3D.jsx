@@ -6,7 +6,7 @@
 // =====================================================================
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import * as D from "../data.js";
-import { fmtDay, fmtEUR } from "../util.js";
+import { fmtDay, fmtEUR, plural} from "../util.js";
 import { useGame, Icon, ActionBtn, Btn, Avatar } from "../ui.jsx";
 import { fullName, rankTitle, person, seats } from "../engine.js";
 import { CityWorld, resolveQuality, webglAvailable } from "./CityWorld.js";
@@ -842,7 +842,7 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
   const pointLabel = (x) => {
     if (!x) return "";
     if (x.id === "post") return `Briefkasten · ${g.mail.filter((m) => !m.read).length} ungelesen`;
-    if (x.id === "kueche") return `Küche · ${p.vorrat} Mahlzeiten im Vorrat`;
+    if (x.id === "kueche") return `Küche · ${plural(p.vorrat, "Mahlzeit", "Mahlzeiten")} im Vorrat`;
     return x.label;
   };
 

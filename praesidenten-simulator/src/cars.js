@@ -33,7 +33,7 @@ export function carReq(g, model) {
   const p = g.player;
   if (!C) return "Unbekanntes Modell";
   if ((p.alter ?? 30) < 18) return "Einen Kaufvertrag fürs Auto kannst du erst ab 18 unterschreiben";
-  if (C.minRank != null && p.rank < C.minRank) return `Ab Rang ${D.RANKS[C.minRank].name}`;
+  if (C.minRank != null && p.rank < C.minRank) return `Ab Rang ${D.rankName(C.minRank, p.gender)}`;
   if (garage(p).some((c) => c.model === model)) return "Steht schon in deiner Garage";
   if (garage(p).length >= 3) return "Garage voll (max. 3 Autos)";
   const price = carPrice(g, model);

@@ -8,6 +8,7 @@ import { clamp, round2, pick, uid, fmtEUR, fmtNum, nextWeekday } from "../util.j
 import {
   person, everyone, fullName, fx, log, setRank, makeAZ, emptyBG, bgDecide, bgReject, spawnCrisis, EVENTS, triggerEvent,
   diff, bgDuration, tierForRank, electionScore, bewerbungChance, voteForecast, refreshBudget, applyOverrides,
+  genderOfP,
 } from "../engine.js";
 
 // Werte, die der Inspektor für jede Person anzeigt
@@ -92,7 +93,7 @@ export function adminRank(g, id, rank) {
   setRank(g, x, Number(rank), { kesselbach: Number(rank) === 5, force: true });
   // Eingriffe der Admin-Konsole sind keine Abwahl (kein Generationswechsel-Angebot)
   if (x.isPlayer) x.flags.lastRank = Number(rank);
-  adminLog(g, `${fullName(x)}: Rang → ${D.RANKS[rank].name}`);
+  adminLog(g, `${fullName(x)}: Rang → ${D.rankName(rank, genderOfP(x))}`);
 }
 
 export function adminBG(g, id, op) {
