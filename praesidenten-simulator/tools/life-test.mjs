@@ -532,6 +532,17 @@ const nextDay = (g) => {
   ok(!r7.error && k7.player.money - m0 > 0 && k7.player.money - m0 <= 24, `7 Jahre: Extra-Taschengeld ${(k7.player.money - m0).toFixed(0)} € statt Hunderter`);
   ok(E.rankTitle(k7, k7.player) === "Schülerin", "7 Jahre: Titel „Schülerin“");
   ok(A.canDo(k7, "akt", "kino") === true && A.canDo(k7, "hobby", "fussball") === true, "7 Jahre: Kino und Fußballverein erlaubt");
+  // Gespräche passend zum Alter
+  const lbl = (sc) => sc.nodes.start.options.map((o) => o.label).join(" | ");
+  const bsc = T.talkScript(baby, { kind: "buerger", i: 3 });
+  ok(/Anlächeln/.test(lbl(bsc)) && !/Politik|Weg/.test(lbl(bsc)), "Baby: lächeln und brabbeln statt über Politik diskutieren");
+  const polBot = k7.bots.find((x) => x.rank >= 4);
+  const ksc = T.talkScript(k7, { kind: "bot", id: polBot.id });
+  ok(/Autogramm|Wunsch/.test(lbl(ksc)) && !/Gegenleistung|Gegenfrage|Unterstützung zusagen|werben/.test(lbl(ksc)), "Kind trifft Politiker: Fragen und Autogramm statt Stimmen-Deals");
+  let kidNpcI = 0;
+  while (RO.citizenProfile(kidNpcI).alter >= 14 && kidNpcI < 400) kidNpcI++;
+  const csc = T.talkScript(k7, { kind: "buerger", i: kidNpcI });
+  ok(!/Politik/.test(lbl(csc)) && !/Geschenk|Flirten/.test(lbl(csc)), "Kind und Kind: kein Politik-Streit, kein Flirten, kein Geschenk für 15 €");
   const k6 = kid(6);
   ok(A.canDo(k6, "schultag") === true && A.canDo(k6, "kita_tag") !== true && A.canDo(kid(5), "kita_tag") === true, "Mit 6 eingeschult: Schule statt Kita (Kita bis 5)");
   // 13: Klipp und Schülerjob, aber keine Werbeverträge, kein Gewerbe
