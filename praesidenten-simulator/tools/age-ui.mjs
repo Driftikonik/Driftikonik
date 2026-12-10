@@ -34,6 +34,9 @@ const openPhone = async () => {
   if (!(await has("#phone"))) await tap("#btn-phone");
   await page.waitForSelector("#phone", { timeout: 8000 }).catch(() => fail("Handy öffnet nicht"));
   await page.waitForTimeout(400);
+  // Das Handy merkt sich die letzte App – für die Tests immer vom Startbildschirm aus
+  if (await has("#phone-back")) await tap("#phone-back");
+  await page.waitForTimeout(300);
 };
 const closePhone = async () => {
   if (await has("#phone")) await page.keyboard.press("m");
@@ -85,6 +88,16 @@ try {
   if (!/Ab wann darf ich was/.test(amt)) fail("Liste „Ab wann darf ich was?“ fehlt");
   if (!/Kleinkind/.test(amt)) fail("Titel „Kleinkind“ fehlt in der Zukunft-App");
   await shot("alter-3-zukunft");
+  await closePhone();
+
+  step("Wohnen: Kinderzimmer ohne Kostgeld und ohne Bewerbungsfragen");
+  await openPhone();
+  await tap("#app-wohnen");
+  await page.waitForTimeout(600);
+  const wohnen = await text("#phone");
+  if (!/Dein Kinderzimmer/.test(wohnen) || !(await has("#kinderzimmer-hinweis"))) fail("Wohnen: „Dein Kinderzimmer“ fehlt");
+  if (/Kostgeld|Bewerbungen/.test(wohnen)) fail("Wohnen: Baby soll Kostgeld zahlen / nach Bewerbungen gefragt werden");
+  await shot("alter-3b-kinderzimmer");
   await closePhone();
 
   step("Jobcenter, Schalter 1: „Bürgergeld erst ab 18“");
