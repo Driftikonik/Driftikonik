@@ -1204,11 +1204,11 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
                 <Icon name="building" size={14} /> Hineingehen {!touch && <span className="w-key">E</span>}
               </Btn>
             ) : (
-              <Btn small onClick={() => go(B.nav)} id="w-enter">
-                {B.nav.label} {!touch && <span className="w-key">E</span>}
+              <Btn small onClick={() => go(B.nav)} id="w-enter" disabled={B.nav.form && (p.alter ?? 30) < 18}>
+                {B.nav.form && (p.alter ?? 30) < 18 ? "Bürgergeld erst ab 18" : B.nav.label} {!touch && <span className="w-key">E</span>}
               </Btn>
             )}
-            {canEnter && (
+            {canEnter && !(B.nav.form && (p.alter ?? 30) < 18) && (
               <Btn small kind="ghost" onClick={() => go(B.nav)} id="w-nav">
                 {B.nav.label}
               </Btn>

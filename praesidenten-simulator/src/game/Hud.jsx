@@ -12,7 +12,7 @@ import { Icon, Bar, tone } from "../ui.jsx";
 import { useWorldStatus } from "./status.js";
 import * as L from "../world/layout.js";
 import { jobLabel } from "../jobs.js";
-import { stageOf } from "../life.js";
+import { kidTitle } from "../engine.js";
 
 const VITALS = [
   ["energie", "zap"],
@@ -57,7 +57,7 @@ export function PlayerCard({ g, onOpen, flash }) {
           </span>
         </span>
         <span className="hud-title" style={{ color: ring }} id="hud-job">
-          {jobLabel(p) || ((p.alter ?? 30) < 18 ? stageOf(p.alter).name : R.name)}
+          {jobLabel(p) || ((p.alter ?? 30) < 18 ? kidTitle(p) : R.name)}
           {(p.wanted || 0) > 0 && (
             <span className="hud-wanted" id="hud-wanted" title={`Fahndungsstufe ${p.wanted}`}>
               {"★".repeat(p.wanted)}
