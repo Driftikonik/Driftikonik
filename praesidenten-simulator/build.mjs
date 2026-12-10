@@ -1,5 +1,5 @@
 // Build: bündelt React + Spiel in eine Datei (Artifact) und erzeugt die installierbare PWA in dist/pwa.
-// Spieleentwickler: Niyatim
+// Spieleentwickler: Niyadim
 import { build } from "esbuild";
 import { execSync } from "node:child_process";
 import fs from "node:fs";
@@ -47,7 +47,7 @@ const OG = [
   SITE ? `<meta property="og:url" content="${SITE}">` : "",
   '<meta name="twitter:card" content="summary_large_image">',
 ].filter(Boolean).join("\n");
-const DESC = "Präsidenten- und Lebenssimulator: vom Bürgergeld-Antrag bis ins Präsidialamt. Spieleentwickler: Niyatim.";
+const DESC = "Präsidenten- und Lebenssimulator: vom Bürgergeld-Antrag bis ins Präsidialamt. Spieleentwickler: Niyadim.";
 const FONTS =
   '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>' +
   '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;700&display=swap">';
@@ -104,6 +104,46 @@ const sw = fs.readFileSync(path.join(pwaDir, "sw.js"), "utf8").replace("__BUILD_
 fs.writeFileSync(path.join(pwaDir, "sw.js"), sw);
 fs.rmSync(path.join(out, "app.css"));
 
+// 3) Geschützte Admin-Seite (admin.html): eigenes kleines Bundle, gleiche config.js wie das Spiel.
+//    Die Rechte prüft der Server (Admin-Konto + RLS) – die Seite selbst enthält keine Geheimnisse.
+const adm = await build({
+  entryPoints: [path.join(root, "src/adminpage/main.jsx")],
+  bundle: true,
+  minify: !process.env.NOMIN,
+  format: "iife",
+  target: ["es2020", "safari15", "chrome100"],
+  write: false,
+  jsx: "automatic",
+  define: { "process.env.NODE_ENV": '"production"', __SUPABASE_URL__: JSON.stringify(process.env.SUPABASE_URL || ""), __SUPABASE_ANON_KEY__: JSON.stringify(process.env.SUPABASE_ANON_KEY || "") },
+  legalComments: "none",
+  logLevel: "warning",
+});
+const admCode = adm.outputFiles[0].text.replace(/<\/script/gi, "<\\/script");
+const admCss = fs.readFileSync(path.join(root, "src/adminpage/admin.css"), "utf8");
+const admin = `<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kesselbach · Admin</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0a0e16">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+${FONTS}
+<style>${admCss}</style>
+</head>
+<body>
+<div id="root"></div>
+<script>window.__VERSION__ = ${JSON.stringify(pkg.version)};</script>
+<script src="config.js"></script>
+<script>${admCode}</script>
+</body>
+</html>
+`;
+fs.writeFileSync(path.join(pwaDir, "admin.html"), admin);
+
 const kb = (f) => Math.round(fs.statSync(f).size / 1024);
 console.log(`Artifact: dist/praesidenten-simulator.html (${kb(path.join(out, "praesidenten-simulator.html"))} KB)`);
 console.log(`PWA:      dist/pwa/index.html (${kb(path.join(pwaDir, "index.html"))} KB)`);
+console.log(`Admin:    dist/pwa/admin.html (${kb(path.join(pwaDir, "admin.html"))} KB)`);

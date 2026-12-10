@@ -3,7 +3,7 @@
 //  der Klassenarbeit und bei den Hausaufgaben – mit Zahlenfeld oder
 //  Antwortknöpfen, sofortiger Korrektur und Note. Dazu das Zeugnis am
 //  Ende des Schuljahres (Noten in Worten, Fehltage, Versetzung).
-//  Spieleentwickler: Niyatim
+//  Spieleentwickler: Niyadim
 // =====================================================================
 import React, { useEffect, useRef, useState } from "react";
 import { Icon, Btn } from "../ui.jsx";

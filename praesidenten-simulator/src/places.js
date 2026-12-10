@@ -3,7 +3,7 @@
 //  am Ort bist – im Gebäude oder direkt davor (am Eingang). Das Handy
 //  zeigt dann „Nur vor Ort“ und führt dich mit der Lichtsäule hin.
 //  Online-Banking, Post, Nachrichten, Lieferdienst bleiben am Handy.
-//  Spieleentwickler: Niyatim
+//  Spieleentwickler: Niyadim
 // =====================================================================
 
 import { currentJob } from "./jobs.js";

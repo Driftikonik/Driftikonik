@@ -35,7 +35,7 @@ async function setup(opts, quality = "niedrig") {
   await page.reload({ waitUntil: "commit" });
   await page.waitForSelector("#studio-intro", { timeout: 8000 }).catch(() => errors.push("Studio-Intro fehlt"));
   const introTxt = await page.textContent("#studio-intro").catch(() => "");
-  if (!/Developer/i.test(introTxt) || !/Niyatim/.test(introTxt)) errors.push("Studio-Logo „Developer Niyatim“ fehlt");
+  if (!/Developer/i.test(introTxt) || !/Niyadim/.test(introTxt)) errors.push("Studio-Logo „Developer Niyadim“ fehlt");
   await page.waitForSelector("#studio-intro", { state: "detached", timeout: 10000 });
   await shot(page, "w0-title-" + quality);
   await page.click("#btn-new");

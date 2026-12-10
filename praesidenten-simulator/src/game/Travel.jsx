@@ -1,7 +1,7 @@
 // =====================================================================
 //  Schnellreise: Stadtplan von Kesselbach mit allen Zielen.
 //  An der Haltestelle per Bus (Ticket 2,90 €), sonst per Taxi.
-//  Spieleentwickler: Niyatim
+//  Spieleentwickler: Niyadim
 // =====================================================================
 import React from "react";
 import { Modal, Icon } from "../ui.jsx";

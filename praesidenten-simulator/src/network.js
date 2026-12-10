@@ -3,7 +3,7 @@
 //  Kontakte zu Journalisten, Richtern und Unternehmern pflegen. Wer gute
 //  Beziehungen hat, bekommt Aktientipps, Parteispenden oder lässt
 //  Skandale verschwinden – mit Risiko, dass alles herauskommt.
-//  Spieleentwickler: Niyatim
+//  Spieleentwickler: Niyadim
 // =====================================================================
 import * as D from "./data.js";
 import { fx, log, addMail, addNews, lawActive, applyStockShock } from "./engine.js";

@@ -2,7 +2,7 @@
 //  Renovierung: Sanierungsobjekt Lindenweg 7
 //  Gewerke selbst erledigen (Minispiel, Material, Zeit) oder Handwerker
 //  beauftragen (teuer, fertig nach einigen Tagen). Danach einziehen.
-//  Spieleentwickler: Niyatim
+//  Spieleentwickler: Niyadim
 // =====================================================================
 import { fx, addMail, log, moveTo } from "./engine.js";
 import { round2 } from "./util.js";

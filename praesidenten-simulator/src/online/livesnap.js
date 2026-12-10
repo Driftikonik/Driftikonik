@@ -1,6 +1,6 @@
 // Momentaufnahme für den Live-Status der Admin-Seite: nur Spieldaten
 // (Spielname, Rang, Spielgeld, Ort im Spiel, Spielzeit, Tätigkeit, Position in der Spielwelt).
-// Spieleentwickler: Niyatim
+// Spieleentwickler: Niyadim
 import { byId, zoneName } from "../world/layout.js";
 import { worldStatus, worldClock } from "../game/status.js";
 import { shiftStore } from "../game/shift.js";

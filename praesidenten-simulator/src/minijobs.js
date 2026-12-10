@@ -2,7 +2,7 @@
 //  Nebenjobs mit 10-Sekunden-Minispiel
 //  Vor bestimmten Arbeitsaktionen läuft ein kurzes Minispiel. Das Ergebnis
 //  bringt Leistungsprämie/Trinkgeld, Erfahrung und eine bessere Beurteilung.
-//  Spieleentwickler: Niyatim
+//  Spieleentwickler: Niyadim
 // =====================================================================
 import { fx } from "./engine.js";
 

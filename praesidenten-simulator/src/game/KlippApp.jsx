@@ -1,6 +1,6 @@
 // =====================================================================
 //  Klipp-App im Ingame-Handy: Clips drehen, Statistik, Geld, Ausrüstung
-//  Spieleentwickler: Niyatim
+//  Spieleentwickler: Niyadim
 // =====================================================================
 import React, { useEffect, useMemo, useState } from "react";
 import { fmtEUR, fmtDay } from "../util.js";

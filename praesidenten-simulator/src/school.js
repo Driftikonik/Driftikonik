@@ -3,7 +3,7 @@
 //  Klassenstufe (Mathe immer neu berechnet, dazu Fragen in Deutsch,
 //  Englisch, Sachkunde, Biologie, Geschichte, Erdkunde, Physik, Chemie
 //  und Politik), Noten 1–6, Zeugnis, Versetzung und Fehltage.
-//  Spieleentwickler: Niyatim
+//  Spieleentwickler: Niyadim
 // =====================================================================
 import { weekday } from "./util.js";
 

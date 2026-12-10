@@ -1,6 +1,6 @@
 // =====================================================================
 //  Präsidenten-Simulator · Aktionen des Spielers
-//  Spieleentwickler: Niyatim
+//  Spieleentwickler: Niyadim
 // =====================================================================
 import * as D from "./data.js";
 import { newReno } from "./renovation.js";

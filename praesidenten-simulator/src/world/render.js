@@ -4,7 +4,7 @@
 //    Lack, Metall und Wasser spiegeln Himmel und Horizont
 //  • Post-Processing (Stufe Hoch): RenderPass → UnrealBloom (Laternen,
 //    Scheinwerfer, Fenster bei Nacht) → OutputPass (ACES-Filmic, sRGB)
-//  Spieleentwickler: Niyatim
+//  Spieleentwickler: Niyadim
 // =====================================================================
 import { PMREMGenerator, Scene, Mesh, SphereGeometry, ShaderMaterial, BackSide, Color, Vector2, Vector3, HalfFloatType, WebGLRenderTarget } from "three";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";

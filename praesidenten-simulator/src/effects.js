@@ -3,7 +3,7 @@
 //  Steuererhöhungen und Sozialkürzungen → Demos und Müll, Sicherheits-
 //  gesetze → Polizeistreifen, Klimagesetze → Ladesäulen. Dazu Wetter
 //  (Regen, Gewitter, Schnee, Nebel) und Stadtereignisse (Stadtfest, Krise).
-//  Spieleentwickler: Niyatim
+//  Spieleentwickler: Niyadim
 // =====================================================================
 import * as D from "./data.js";
 import { lawActive, crisisActive, addNews, fx } from "./engine.js";

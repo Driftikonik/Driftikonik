@@ -2,7 +2,7 @@
 //  Uhrzeit als Ressource: Dauer von Aktionen, Öffnungszeiten, Nachtruhe
 //  Ein Spieltag beginnt um 7:00 Uhr. Laufen in der Stadt kostet Zeit
 //  (1 Spielstunde = 30 Sekunden), jede Aktion kostet zusätzlich Stunden.
-//  Spieleentwickler: Niyatim
+//  Spieleentwickler: Niyadim
 // =====================================================================
 import { ACTIONS } from "./actions.js";
 import { weekday } from "./util.js";

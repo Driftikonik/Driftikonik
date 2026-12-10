@@ -1,7 +1,7 @@
 // =====================================================================
 //  Ingame-Handy: alle Menüs des Spiels als Apps
 //  Handy: Vollbild. PC/Tablet: Seitenleiste, die Stadt bleibt sichtbar.
-//  Spieleentwickler: Niyatim
+//  Spieleentwickler: Niyadim
 // =====================================================================
 import { inSchool, inOberstufe } from "../school.js";
 import React from "react";

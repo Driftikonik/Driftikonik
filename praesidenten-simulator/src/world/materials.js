@@ -2,7 +2,7 @@
 //  3D-Stadt · Materialien je Grafikstufe
 //  Hoch/Mittel: physikalisch basiert (MeshStandard/MeshPhysical) mit
 //  Umgebungs-Spiegelungen. Niedrig: Lambert (spart Akku auf Handys).
-//  Spieleentwickler: Niyatim
+//  Spieleentwickler: Niyadim
 // =====================================================================
 import { MeshLambertMaterial, MeshStandardMaterial, MeshPhysicalMaterial } from "three";
 

@@ -3,7 +3,7 @@
 //  Wird die Figur alt, abgewählt oder verurteilt, kann ein Kind (oder
 //  Neffe/Nichte) übernehmen: Haus, Autos, Vermögen (nach Erbschaftsteuer)
 //  und ein Teil des politischen Rufs gehen über.
-//  Spieleentwickler: Niyatim
+//  Spieleentwickler: Niyadim
 // =====================================================================
 import * as D from "./data.js";
 import { fx, log, addMail, addNews, pushPending, emptyBG, setRank, lawActive, portfolioValue, propsValue, fullName } from "./engine.js";

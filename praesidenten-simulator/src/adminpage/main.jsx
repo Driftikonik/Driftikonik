@@ -7,7 +7,7 @@
 //  • Zuschauer-Modus: Testkonten live auf der Stadtkarte verfolgen
 //  Angezeigt werden ausschließlich Spieldaten – keine Passwörter,
 //  E-Mail-Adressen, IP-Adressen oder Gerätedaten.
-//  Spieleentwickler: Niyatim
+//  Spieleentwickler: Niyadim
 // =====================================================================
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";

@@ -2,7 +2,7 @@
 //  Einkaufswagen im Laden: Waren aus den Regalen sammeln, an der Kasse
 //  bezahlen. Der Wagen gehört zum Laden – wer ihn verlässt, stellt ihn ab.
 //  Die 3D-Welt zeigt ihn als Einkaufswagen vor der Figur.
-//  Spieleentwickler: Niyatim
+//  Spieleentwickler: Niyadim
 // =====================================================================
 import { useSyncExternalStore } from "react";
 

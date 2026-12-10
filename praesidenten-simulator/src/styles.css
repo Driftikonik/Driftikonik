@@ -3,7 +3,7 @@
    Layout: einspaltige Smartphone-App (max. 760 px), feste Kopfzeile oben,
    Tab-Leiste unten. Bewusst nur Dunkelmodus; die Akzentfarbe wechselt mit
    der Ebene des Rangs (Bürgerportal → Verwaltung → Kommune → Bund → Staatsspitze).
-   Spieleentwickler: Niyatim
+   Spieleentwickler: Niyadim
    ===================================================================== */
 @tailwind base;
 @tailwind components;
@@ -1525,3 +1525,8 @@ body:has(.w-panel) .hud-credit { opacity: 0; pointer-events: none; }
 .ab-alter.ok { color: var(--c-fg); border-color: color-mix(in srgb, var(--c-good) 45%, var(--c-line)); background: color-mix(in srgb, var(--c-good) 10%, var(--c-s2)); }
 .ab-alter-n { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 12px; background: var(--c-s3, var(--c-line)); color: var(--c-fg); }
 .ab-alter.ok .ab-alter-n { background: var(--c-good); color: #0b1a10; }
+
+/* 1.8.7 · Testkonto (Zuschauer-Modus): immer sichtbarer, aber kleiner Hinweis oben mittig */
+.net-testmode { align-self: flex-start; max-width: 100%; display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 999px; font: 600 12px/1.3 "Barlow", sans-serif; letter-spacing: .02em; color: #dce9ff; background: rgba(28, 58, 110, .82); border: 1px solid rgba(111, 168, 255, .65); box-shadow: 0 4px 14px rgba(0, 0, 0, .35); pointer-events: none; white-space: nowrap; }
+.online-id { font-size: 12px; padding: 4px 8px; border-radius: 8px; background: color-mix(in srgb, var(--c-acc) 10%, transparent); border: 1px solid color-mix(in srgb, var(--c-acc) 35%, transparent); word-break: break-all; user-select: all; }
+.online-testmode { font-size: 12.5px; line-height: 1.4; padding: 8px 10px; border-radius: 12px; background: rgba(111, 168, 255, .12); border: 1px solid rgba(111, 168, 255, .45); }

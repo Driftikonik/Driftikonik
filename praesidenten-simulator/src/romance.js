@@ -3,7 +3,7 @@
 //  Jeder Passant in Kesselbach hat eine feste Identität (passend zur
 //  3D-Figur: Geschlecht, Alter). Aus Gesprächen werden Kontakte mit
 //  Sympathie (rel) und Flirt (flirt); daraus Beziehung, Ehe, Familie.
-//  Spieleentwickler: Niyatim
+//  Spieleentwickler: Niyadim
 // =====================================================================
 import * as D from "./data.js";
 import { clamp, pick, rint, mixHash } from "./util.js";

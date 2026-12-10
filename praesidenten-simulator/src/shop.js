@@ -2,7 +2,7 @@
 //  Supermarkt & Kiosk: Regale, Warenkorb, Kasse mit Alterskontrolle
 //  Zigaretten, Alkohol und Rubbellose gibt es strikt erst ab 18 Jahren –
 //  sonst verweigert die Kasse den Verkauf (mit gesprochener Warnung).
-//  Spieleentwickler: Niyatim
+//  Spieleentwickler: Niyadim
 // =====================================================================
 import { fx, log } from "./engine.js";
 import { clamp, round2, rint, pick } from "./util.js";

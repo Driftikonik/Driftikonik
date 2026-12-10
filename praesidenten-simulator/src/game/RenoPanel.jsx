@@ -1,6 +1,6 @@
 // =====================================================================
 //  Renovierungs-Planer: Gewerke, Wandfarbe, Möbelhaus, Einziehen
-//  Spieleentwickler: Niyatim
+//  Spieleentwickler: Niyadim
 // =====================================================================
 import React from "react";
 import { fmtEUR } from "../util.js";

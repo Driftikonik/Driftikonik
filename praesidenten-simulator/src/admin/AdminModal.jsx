@@ -1,7 +1,7 @@
 // =====================================================================
 //  Admin-Konsole: eigenständiges Vollbild-Overlay, außerhalb des Spielfelds
 //  in einen eigenen DOM-Knoten (#admin-root) gerendert.
-//  Spieleentwickler: Niyatim
+//  Spieleentwickler: Niyadim
 // =====================================================================
 import React, { useMemo, useState } from "react";
 import { createPortal } from "react-dom";

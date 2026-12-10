@@ -3,7 +3,7 @@
 //  Demos mit Schildern, Müll auf den Gehwegen, Polizeistreifen,
 //  E-Ladesäulen, Stadtfest-Buden und Lichterketten, Wetter (Regen,
 //  Gewitter, Schnee, Nebel) und die Wahlkampf-Bühne mit Publikum.
-//  Spieleentwickler: Niyatim
+//  Spieleentwickler: Niyadim
 // =====================================================================
 import {
   Group, Mesh, BoxGeometry, CylinderGeometry, SphereGeometry, PlaneGeometry, ConeGeometry, InstancedMesh, Object3D, Color,

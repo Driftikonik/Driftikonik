@@ -156,7 +156,7 @@ try {
   await page.evaluate(() => document.querySelector('.admin button[aria-label="Schließen"], .admin .admin-close, #admin-close')?.click());
   await page.waitForTimeout(500);
 
-  step("Admin-Konsole: 5× Tippen auf „Spieleentwickler: Niyatim“");
+  step("Admin-Konsole: 5× Tippen auf „Spieleentwickler: Niyadim“");
   if (!(await vis("#pause"))) await tapEl("#btn-menu");
   await must("#pause", "Pausemenü 2");
   for (let i = 0; i < 5; i++) await page.evaluate(() => document.querySelector(".pause-credit")?.click());

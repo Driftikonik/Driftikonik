@@ -2,7 +2,7 @@
 //  3D-Stadt Kesselbach · Bedienoberfläche
 //  Draußen: Gebäude betreten, Mitspieler ansprechen. Drinnen: Schalter,
 //  Bett, Küche, Rednerpult … benutzen. Tageszeit läuft mit.
-//  Spieleentwickler: Niyatim
+//  Spieleentwickler: Niyadim
 // =====================================================================
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import * as D from "../data.js";

@@ -1,7 +1,7 @@
 // =====================================================================
 //  Server-Einblendungen: Breaking News, Wartungs-Countdown und -Sperre,
 //  eingefroren, gekickt, gebannt (online und offline)
-//  Spieleentwickler: Niyatim
+//  Spieleentwickler: Niyadim
 // =====================================================================
 import React, { useEffect, useRef, useState } from "react";
 import { useGame, Icon, Btn } from "../ui.jsx";

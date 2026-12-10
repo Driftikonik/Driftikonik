@@ -1,7 +1,7 @@
 // =====================================================================
 //  Faire Bedürfnisse: Snacks, Kaffee und Powernaps unterwegs,
 //  Motivationsbonus (über 75 % Psyche), Schnellreise mit Bus und Taxi.
-//  Spieleentwickler: Niyatim
+//  Spieleentwickler: Niyadim
 // =====================================================================
 import * as L from "./world/layout.js";
 

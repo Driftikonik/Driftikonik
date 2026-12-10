@@ -2,7 +2,7 @@
 //  Aufgabenblatt (Schule): Heft, Tafel, Klassenarbeit, Hausaufgaben.
 //  Die Welt (Unterricht) oder die App (Hausaufgaben) öffnet ein Blatt
 //  und erhält das Ergebnis { correct, total, fach, byFach, … } zurück.
-//  Spieleentwickler: Niyatim
+//  Spieleentwickler: Niyadim
 // =====================================================================
 import { useSyncExternalStore } from "react";
 

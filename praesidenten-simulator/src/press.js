@@ -2,7 +2,7 @@
 //  Live-Pressekonferenz: Journalisten fragen, du antwortest unter Zeitdruck
 //  Fragen entstehen aus der aktuellen Lage (Wirtschaft, Gesetze, Skandale,
 //  Krisen, eigenes Leben). Am Ende: Schlagzeile, Medienecho, Werte.
-//  Spieleentwickler: Niyatim
+//  Spieleentwickler: Niyadim
 // =====================================================================
 import * as D from "./data.js";
 import { fx, log, addNews, addMail, lawActive } from "./engine.js";

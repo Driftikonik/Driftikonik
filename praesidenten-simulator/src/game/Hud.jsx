@@ -2,10 +2,11 @@
 //  Spiel-HUD über der 3D-Welt
 //  Spielerkarte (Werte), Missions-Tracker mit Zielrichtung, Aktionsknöpfe
 //  (Handy, Tag beenden, +7), Entwickler-Credit.
-//  Spieleentwickler: Niyatim
+//  Spieleentwickler: Niyadim
 // =====================================================================
 import { motivated } from "../needs.js";
-import React, { useRef, useState } from "react";
+import React, { useRef, useState, useSyncExternalStore } from "react";
+import { netState } from "../online/net.js";
 import * as D from "../data.js";
 import { fmtEUR, fmtDay } from "../util.js";
 import { Icon, Bar, tone } from "../ui.jsx";
@@ -231,6 +232,7 @@ export function Hud({ g, mission, dailies, focus, tracked, setTracked, onOpenGoa
       </div>
       <div className="hud-tl">
         <PlayerCard g={g} onOpen={onStatus} flash={flash} />
+        <TestModeChip />
         {blocked && (
           <div className="hud-card hud-blocked" id="hud-blocked">
             <Icon name="bed" size={14} />
@@ -250,6 +252,17 @@ export function Hud({ g, mission, dailies, focus, tracked, setTracked, onOpenGoa
           Spieleentwickler: {D.DEVELOPER}
         </button>
       )}
+    </div>
+  );
+}
+
+// Testkonto (online): gut sichtbar unter der Spielerkarte, damit klar ist, dass der Admin zusieht
+function TestModeChip() {
+  const n = useSyncExternalStore(netState.sub, netState.get, netState.get);
+  if (n.mode !== "online" || !n.testMode) return null;
+  return (
+    <div className="net-testmode" role="status" id="net-testmode" title="Der Admin sieht deinen Ort und deine Aktionen im Spiel. Nur Spieldaten.">
+      <Icon name="eye" size={13} /> Testkonto · Admin sieht live zu
     </div>
   );
 }

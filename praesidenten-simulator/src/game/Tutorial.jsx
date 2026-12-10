@@ -2,7 +2,7 @@
 //  Tutorial: führt Schritt für Schritt durch das Spiel
 //  Hebt das jeweilige Bedienelement hervor; einige Schritte warten,
 //  bis du es selbst ausprobiert hast (laufen, Handy öffnen …).
-//  Spieleentwickler: Niyatim
+//  Spieleentwickler: Niyadim
 // =====================================================================
 import React, { useEffect, useRef, useState } from "react";
 import { Icon, Btn } from "../ui.jsx";

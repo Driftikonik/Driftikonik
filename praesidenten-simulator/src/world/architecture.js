@@ -9,7 +9,7 @@
 //    Flachdach mit Attika
 //  • Ladenlokale: vorgebaute, beleuchtete Schaufenster mit Regalen
 //  Alle Fenster einer Stadt sind wenige InstancedMeshes (schnell).
-//  Spieleentwickler: Niyatim
+//  Spieleentwickler: Niyadim
 // =====================================================================
 import { Group, Mesh, InstancedMesh, Object3D, BoxGeometry, PlaneGeometry, CylinderGeometry, LatheGeometry, Vector2, Shape, ExtrudeGeometry, MeshBasicMaterial, Color, CanvasTexture, SRGBColorSpace, DoubleSide } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";

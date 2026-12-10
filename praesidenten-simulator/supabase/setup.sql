@@ -1,6 +1,6 @@
 -- =====================================================================
 --  Präsidenten-Simulator · Supabase-Einrichtung (Online-Mehrspieler)
---  Spieleentwickler: Niyatim
+--  Spieleentwickler: Niyadim
 --
 --  So geht's:
 --   1. Neues Projekt auf supabase.com anlegen.

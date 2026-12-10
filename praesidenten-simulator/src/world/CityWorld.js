@@ -3,7 +3,7 @@
 //  Stadt, Himmel mit Tageszeit, Sonne mit Schatten, Verkehr, Passanten,
 //  KI-Mitspieler, begehbare Innenräume und Kamera mit Kollision.
 //  Für Multiplayer vorbereitet: upsertRemote / remoteState / removeRemote.
-//  Spieleentwickler: Niyatim
+//  Spieleentwickler: Niyadim
 // =====================================================================
 import { Scene, PerspectiveCamera, WebGLRenderer, Color, FogExp2, HemisphereLight, DirectionalLight, PointLight, SpotLight, PCFSoftShadowMap, PCFShadowMap, SRGBColorSpace, ACESFilmicToneMapping, Vector3, Group, Mesh, CylinderGeometry, ConeGeometry, MeshBasicMaterial, AdditiveBlending, DoubleSide, RingGeometry, MeshStandardMaterial, Shape, ExtrudeGeometry, BoxGeometry } from "three";
 import { setMaterialTier, paintReflections, setNearFade } from "./materials.js";

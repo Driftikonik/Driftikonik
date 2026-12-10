@@ -1,7 +1,7 @@
 // =====================================================================
 //  3D-Stadt · eigene Fahrzeuge: Modelle je Klasse (aus carmodel.js),
 //  Polizeimotorräder, Begleitfahrzeug mit Blaulicht (Eskorte)
-//  Spieleentwickler: Niyatim
+//  Spieleentwickler: Niyadim
 // =====================================================================
 import { Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, BoxGeometry, CylinderGeometry, SphereGeometry, PlaneGeometry, CapsuleGeometry, TorusGeometry, DoubleSide, CanvasTexture, SRGBColorSpace, Shape, ExtrudeGeometry } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";

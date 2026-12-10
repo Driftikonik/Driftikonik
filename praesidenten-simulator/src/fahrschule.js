@@ -4,7 +4,7 @@
 //  Klasse ein eigener Bogen mit 30 Fragen, Fehlerpunkte wie in der echten
 //  Prüfung: bestanden bis 10 Fehlerpunkte, aber nicht zwei 5-Punkte-Fehler),
 //  Fahrstunden mit gesprochenen Anweisungen und 3D-Praxisprüfung.
-//  Spieleentwickler: Niyatim
+//  Spieleentwickler: Niyadim
 // =====================================================================
 import { fx, log } from "./engine.js";
 import { lifeMark } from "./life.js";

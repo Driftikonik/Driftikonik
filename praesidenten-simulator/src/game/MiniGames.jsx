@@ -1,7 +1,7 @@
 // =====================================================================
 //  10-Sekunden-Minispiele: Kabel verbinden, Streichen, Dielen verlegen,
 //  Pakete sortieren, Regale einräumen. Ergebnis: Punkte 0–100.
-//  Spieleentwickler: Niyatim
+//  Spieleentwickler: Niyadim
 // =====================================================================
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Icon, Btn } from "../ui.jsx";

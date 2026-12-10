@@ -170,7 +170,8 @@ try {
   await M.evaluate(() => window.__praesimWorld.teleport(18, 3, 0));
   await until(P, () => /translate\(1[6-9]/.test(document.querySelector("#adm-map-dot")?.getAttribute("transform") || ""), null, "Punkt folgt Muse nicht (live)", 15000);
   // wie ein Spieler: vor die Tür der Sparkasse gehen und „Betreten“ tippen
-  await M.evaluate(() => { window.__praesimWorld.teleport(-18, -4.4, Math.PI); window.__praesimWorld.snapCamera?.(); });
+  // Öffnungszeiten beachten: um 10 Uhr hat die Sparkasse geöffnet
+  await M.evaluate(() => { window.__praesimWorld.setClock?.(10); window.__praesimWorld.teleport(-18, -4.4, Math.PI); window.__praesimWorld.snapCamera?.(); });
   await M.waitForFunction(() => (document.querySelector("#w-panel-building")?.textContent || "").includes("Sparkasse"), null, { timeout: 15000 }).catch(() => errors.push("Sparkassen-Tür nicht erreicht"));
   await M.evaluate(() => document.querySelector("#w-enter")?.click());
   await M.waitForFunction(() => window.__praesimWorld?.mode === "interior", null, { timeout: 20000 }).catch(() => errors.push("Sparkasse nicht betreten"));
@@ -180,9 +181,15 @@ try {
   await shot(P, "a4-zuschauen-karte");
   await shot(M, "a5-muse-testkonto-hinweis");
   await M.evaluate(() => window.__praesimWorld.exit?.());
+  await M.waitForFunction(() => window.__praesimWorld?.mode !== "interior", null, { timeout: 15000 }).catch(() => {});
+  await M.waitForTimeout(1200);
 
   step("Meldung aus dem Spiel → Admin-Seite → erledigt");
-  await M.keyboard.press("m");
+  for (let i = 0; i < 3 && !(await M.$("#app-online")); i++) {
+    await M.keyboard.press("m");
+    await M.waitForTimeout(900);
+    if (await M.$("#phone-back")) await M.click("#phone-back").catch(() => {});
+  }
   await M.click("#app-online");
   await M.waitForSelector("#rep-body", { timeout: 8000 });
   await M.selectOption("#rep-kind", "fehler");

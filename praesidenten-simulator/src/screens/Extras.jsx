@@ -4,7 +4,7 @@
 //  Pfandhaus, Auktionen), Kesselbacher Bote & Kesselbach FM, Erfolge
 //  (3D-Trophäenregal) und Action (Polizei, Rivale, Spielhalle, VIP,
 //  Partei, Geheimdienst, Leibwächter, Ausschuss, Anmelde-Serie).
-//  Spieleentwickler: Niyatim
+//  Spieleentwickler: Niyadim
 // =====================================================================
 import React, { useEffect, useRef, useState } from "react";
 import { fmtEUR, plural} from "../util.js";

@@ -177,7 +177,8 @@ try {
   const name0 = (await save()).player.vorname + (await save()).player.nachname;
   await tap("#btn-quick");
   await must("#create-quick-hint", "Charaktererstellung (mit Spielstand)");
-  if (!new RegExp(name0.slice(0, 4)).test(await text("#create-replace-hint"))) errors.push("Kein Hinweis, dass „Leben starten“ den Spielstand ersetzt");
+  const hint = await text("#create-replace-hint");
+  if (!/ersetzt deinen Spielstand/.test(hint) || !hint.includes(name0.slice(0, 3))) errors.push(`Kein Hinweis, dass „Leben starten“ den Spielstand ersetzt (Hinweis: „${hint.slice(0, 80)}“, Spielstand: ${name0})`);
   if ((await save()).player.vorname + (await save()).player.nachname !== name0) errors.push("„Sofort spielen“ hat den Spielstand schon ersetzt");
   await shot("q7-charaktererstellung-mit-spielstand");
   await page.evaluate(() => document.querySelector('.create [aria-label="Zurück"]')?.click());

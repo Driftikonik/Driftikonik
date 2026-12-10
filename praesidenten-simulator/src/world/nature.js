@@ -6,7 +6,7 @@
 //  • 3D-Gras: instanzierte Grasbüschel mit Halm-Textur
 //  • See: Schilf mit Kolben, Ufersteine, Stockenten mit Ring und Spiegel
 //  Alles instanziert: wenige Zeichenaufrufe für hunderte Objekte.
-//  Spieleentwickler: Niyatim
+//  Spieleentwickler: Niyadim
 // =====================================================================
 import { InstancedMesh, Object3D, Mesh, Group, RepeatWrapping, BufferGeometry, MeshDepthMaterial, RGBADepthPacking, IcosahedronGeometry, CylinderGeometry, ConeGeometry, LatheGeometry, SphereGeometry, CapsuleGeometry, PlaneGeometry, BoxGeometry, Vector2, Vector3, Euler, Quaternion, Color, Float32BufferAttribute, CanvasTexture, SRGBColorSpace, DoubleSide } from "three";
 import { mergeGeometries, mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";

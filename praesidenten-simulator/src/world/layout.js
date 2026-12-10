@@ -1,7 +1,7 @@
 // =====================================================================
 //  3D-Stadt Kesselbach · Stadtplan
 //  Einheiten = Meter. x nach rechts (Osten), z nach unten (Süden).
-//  Spieleentwickler: Niyatim
+//  Spieleentwickler: Niyadim
 // =====================================================================
 
 export const HALF = 80; // Stadtgrenze: -80 … +80

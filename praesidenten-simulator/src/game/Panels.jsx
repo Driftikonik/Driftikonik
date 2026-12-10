@@ -1,7 +1,7 @@
 // =====================================================================
 //  Spielfenster: Autohaus, Gespräche, Pressekonferenz, Marktplatz-Rede,
 //  Generationswechsel (Dynastie)
-//  Spieleentwickler: Niyatim
+//  Spieleentwickler: Niyadim
 // =====================================================================
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import * as D from "../data.js";

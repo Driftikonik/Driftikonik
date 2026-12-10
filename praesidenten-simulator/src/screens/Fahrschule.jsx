@@ -2,7 +2,7 @@
 //  Fahrschule Kesselbach (Leben-App „Fahrschule“ und Autohaus)
 //  Klassen AM, A1, A, B, C, D: Anmeldung, Theorie üben, Theorieprüfung
 //  (30 Fragen, Fehlerpunkte), Fahrstunden und 3D-Praxisprüfung.
-//  Spieleentwickler: Niyatim
+//  Spieleentwickler: Niyadim
 // =====================================================================
 import React, { useEffect, useState } from "react";
 import { fmtEUR } from "../util.js";

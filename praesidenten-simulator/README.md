@@ -1,6 +1,6 @@
 # Präsidenten-Simulator
 
-**Spieleentwickler: Niyatim**
+**Spieleentwickler: Niyadim**
 
 Ein deutschsprachiger Lebens- und Politiksimulator für Smartphones. Du startest als arbeitsloser Mensch in der fiktiven Stadt Kesselbach, kämpfst dich durch Bürgergeld-Anträge, Rechnungen, Minijobs und Weiterbildungen und steigst über zehn Ränge bis ins Präsidialamt auf. Zehn simulierte Mitspieler verfolgen eigene Karrieren, stellen eigene Anträge und reagieren auf deine Politik.
 
@@ -58,6 +58,15 @@ Der Spielstand wird automatisch im Gerät gespeichert (localStorage).
 | **Ingame-Handy** | Alle Menüs als Apps: Missionen, Status, Karriere (Jobcenter / Schichtplan / … / Präsidialamt), Bank, Börse, Essen, Wohnen, Beziehung, Freizeit, Unterlagen, Staat, Mitspieler, News, Live, Rangliste, Post. Am Handy Vollbild, am PC als Seitenleiste neben der Stadt. |
 | **Pausemenü** | Fortsetzen, Handy, Speichern, Einstellungen, Steuerung, Info & Credits, Admin-Konsole, Hauptmenü. |
 | **Szenen** | Ladebildschirm mit Tipps, Kapitel-Einblendung, Beförderungsszene mit deiner 3D-Figur im neuen Outfit. |
+
+### Neu in Version 1.8.7 – Geschützte Admin-Seite und Zuschauer-Modus
+
+- **Admin-Seite statt Extra-App:** `admin.html` liegt neben dem Spiel (z. B. `https://deine-seite.netlify.app/admin.html`). Anmeldung nur mit Niyatims Admin-Konto (E-Mail + Passwort bei Supabase). Zu sehen: Online-Spieler mit Rang, Spielgeld, Ort und aktueller Tätigkeit, die letzten Aktionen, Warnungen, Sperren, Meldungen, Anti-Cheat-Verdacht und Testkonten. Verwarnen, Rauswerfen, Sperren (1 h bis dauerhaft) und Entsperren gehen mit zwei Tipps.
+- **Zuschauer-Modus:** Ein Spieler-Konto kann als Testkonto markiert werden (z. B. Muse). Dann sieht der Admin live auf einer Stadtkarte, wo die Figur ist (mit Spur), in welchem Gebäude, was sie gerade macht und jede Aktion. Im Spiel steht dabei immer sichtbar „Testkonto · Admin sieht live zu“ (links unter der Spielerkarte).
+- **Spieler-ID und Melden im Spiel:** Handy → Online zeigt die eigene Spieler-ID (zum Kopieren) und ein Formular „Melden“ für Spielfehler, Schummeln, Beleidigung oder Spam.
+- **Sicherheit:** Server-Adminrechte gibt es nur noch für das eingetragene Admin-Konto – nie für anonyme Spieler. Das alte Admin-Passwort stand im Spielcode und war damit öffentlich; es öffnet jetzt nur noch offline die lokalen Werkzeuge. Alle Rechte prüft die Datenbank (Row Level Security), nicht die Seite.
+- **Datenschutz:** Übertragen werden nur Spieldaten (Spielname, Rang, Spielgeld, Ort im Spiel, Spielzeit, Aktionen im Spiel). Keine Passwörter, E-Mail-Adressen von Spielern, IP-Adressen oder Gerätedaten. Koordinaten nur bei Testkonten – bei allen anderen löscht der Server sie. Grenzen gegen Missbrauch: 30 Aktionen pro Minute, 5 Meldungen pro Stunde, höchstens 200 gespeicherte Aktionen je Spieler; gesperrte Spieler können nichts mehr schreiben.
+- **Einrichtung:** Schritt für Schritt in [`supabase/ADMIN-ANLEITUNG.md`](supabase/ADMIN-ANLEITUNG.md).
 
 ### Neu in Version 1.8.6 – Feste Arbeitszeiten, Sofort spielen, Spielstand als Datei
 
@@ -205,7 +214,7 @@ Der Spielstand wird automatisch im Gerät gespeichert (localStorage).
 ### Neu in Version 1.6
 
 - **Nie mehr feststecken:** Startpunkt in Zimmern immer frei, schlankere Figur (Radius 0,35), Sicherheitsnetz gegen Hängenbleiben, Joystick wird beim Raumwechsel zurückgesetzt; Kletter-Parcours mit leuchtendem Zielkreis im Kinderzimmer.
-- **Pausemenü:** „Neues Leben starten (Zurücksetzen)“; Admin-Konsole (Passwort `nidirab23`) per Knopf oder 5× Tippen auf „Spieleentwickler: Niyatim“.
+- **Pausemenü:** „Neues Leben starten (Zurücksetzen)“; Admin-Konsole (Passwort `nidirab23`) per Knopf oder 5× Tippen auf „Spieleentwickler: Niyadim“.
 - **Flüssiger auf Handys:** Pixeldichte höchstens 1,25, leichtere Schatten, ohne SSAO.
 - **Echte Gaming-Sounds:** Schritte, Klicks, Motor, Hupe, Handy-Pling, Münzen und Kasse, dezente Hintergrundmusik; Ton- und Sprachfreigabe beim ersten Tippen (iOS-tauglich).
 - **Sprechendes Tutorial:** Eine deutsche Stimme liest alles vor – Laufen, Bedürfnisse, Älterwerden, Jobs oder Bürgergeld, Renovieren, Weg ins Präsidialamt (eigene Fassung für den Start als Baby).
@@ -241,7 +250,7 @@ Der Spielstand wird automatisch im Gerät gespeichert (localStorage).
 
 ### Neu: Studio-Intro, Laptop-Login und Grafik-Upgrade
 
-- **Studio-Intro und Ladebildschirm:** Beim Start erscheint das Studio-Logo „Developer Niyatim“ mit Lichtreflex (antippen überspringt, einmal pro App-Start). Der Ladebildschirm zeigt das Logo, einen Ladebalken von 0 bis 100 % und wechselnde Statustexte („Lade Stadt Kesselbach …“, „Synchronisiere Bundeshaushalt & Klipp-Algorithmus …“). Im Spiel, im Handy und im Pausemenü steht durchgehend „Spieleentwickler: Niyatim“.
+- **Studio-Intro und Ladebildschirm:** Beim Start erscheint das Studio-Logo „Developer Niyadim“ mit Lichtreflex (antippen überspringt, einmal pro App-Start). Der Ladebildschirm zeigt das Logo, einen Ladebalken von 0 bis 100 % und wechselnde Statustexte („Lade Stadt Kesselbach …“, „Synchronisiere Bundeshaushalt & Klipp-Algorithmus …“). Im Spiel, im Handy und im Pausemenü steht durchgehend „Spieleentwickler: Niyadim“.
 - **Laptop mit Sperrbildschirm:** In jeder Wohnung steht ein Laptop (in der Notunterkunft ein Gemeinschafts-PC). Nach der Anmeldung mit dem persönlichen Passwort (`Kesselbach` + Geburtsjahr, z. B. `Kesselbach1997`) gibt es Posteingang, Online-Banking, Jobcenter-Portal (mit Bürgergeld-Antrag), Jobbörse und Klipp Studio. Drei falsche Eingaben sperren den Laptop für 30 Sekunden; „Passwort vergessen?“ gibt einen Hinweis; die Zugangsdaten stehen auch unter Handy → Status → Unterlagen. Das Tutorial (jetzt 17 Schritte) nennt das Passwort und führt bis zur ersten Anmeldung.
 - **3D-Grafik:** Figuren mit natürlicher Körperform, Knie- und Ellbogengelenken, beweglichem Kopf (schauen sich im Stand um, verlagern das Gewicht), Lippen und Kinn; abgerundete Autos mit Glaskabine und Felgen, nachts mit Scheinwerferkegeln; Relief-Texturen für Asphalt (Risse, Flicken), Gehwegplatten (Fugen) und Fassaden (Ziegel, Putz, vertiefte Fenster, Fensterbänke); See mit Wellen, Himmelsspiegelung, Sonnenglitzern und Ringen um die Enten; weichere Schatten; Lichtkegel unter den Laternen und wärmere Fensterlichter bei Nacht.
 - **Grafikstufen:** *Hoch* – alles inklusive, Schatten 2048 px mit weichem Rand, feinere Wellen. *Mittel* – Relief-Texturen und Schatten 1024 px. *Niedrig* – ohne Schatten, Relief und Lichtkegel, Figuren mit weniger Gelenken (spart Rechenleistung und Akku). *Automatisch* – Mittel am Handy, Hoch am PC.
@@ -294,7 +303,7 @@ praesidenten-simulator/
 │   ├── screens/         Titel, Charaktererstellung und die App-Inhalte (Leben, Amt, Staat, Welt, Post, Antrag)
 │   └── admin/           Admin-Konsole, komplett getrennt vom Spielfeld
 │       ├── adminApi.js      alle Eingriffe in den Spielzustand
-│       ├── AdminLogin.jsx   Passwort-Login (gilt für die Browsersitzung)
+│       ├── AdminLogin.jsx   Login: online Admin-Konto (E-Mail), offline lokales Passwort
 │       ├── AdminModal.jsx   Vollbild-Overlay in eigenem DOM-Knoten #admin-root
 │       ├── QuickControl.jsx Schnellsteuerung: Geld, Staatswerte, Krisen, Zeit, Speichern
 │       ├── Inspector.jsx    Spieler-Inspektor mit geheimen Werten
@@ -473,10 +482,12 @@ Die Konsole ist ein eigenes Vollbild-Overlay außerhalb des Spielfelds (eigener 
 
 - im Spiel über **Pause (Esc oder ⏸ oben rechts) → Admin-Konsole**,
 - im Titelbildschirm fünfmal schnell auf **„Entwickelt von Niyatim“** tippen,
-- im Spiel fünfmal auf **„Spieleentwickler: Niyatim“** tippen (unten in der Mitte des Bildschirms, im Handy unter der App-Leiste oder im Pausemenü),
+- im Spiel fünfmal auf **„Spieleentwickler: Niyadim“** tippen (unten in der Mitte des Bildschirms, im Handy unter der App-Leiste oder im Pausemenü),
 - unter **Einstellungen → Systemdiagnose** (kleine graue Zeile ganz unten) oder in **Info & Credits** fünfmal auf den Namen.
 
-Nach drei falschen Passwörtern sperrt sich die Konsole für 30 Sekunden. Nach erfolgreicher Anmeldung bleibt sie bis zum Schließen des Browsers (oder „Abmelden“ in der Konsole) freigeschaltet. Das Passwort steht in `src/admin/AdminLogin.jsx` (Konstante `KEY`). Hinweis: Weil das Spiel komplett auf dem Gerät läuft, ist das ein Spielmechanik-Schutz, keine echte Sicherheit.
+Nach drei falschen Passwörtern sperrt sich die Konsole für 30 Sekunden. Nach erfolgreicher Anmeldung bleibt sie bis zum Schließen des Browsers (oder „Abmelden“ in der Konsole) freigeschaltet. Das Passwort steht in `src/admin/AdminLogin.jsx` (Konstante `KEY`) und gilt **nur offline** für die lokalen Werkzeuge (eigenes Spiel und KI-Mitspieler) – weil es im Spielcode steht, ist es kein echter Schutz.
+
+**Online (ab 1.8.7):** Die Konsole fragt nach E-Mail und Passwort des Admin-Kontos. Die Anmeldung wird erst mit einem getrennten Zugang geprüft; nur wenn der Server bestätigt, dass es das Admin-Konto ist (`is_admin`), übernimmt das Gerät diese Sitzung. Für die Übersicht aller Spieler gibt es die Admin-Seite `admin.html` (siehe [`supabase/ADMIN-ANLEITUNG.md`](supabase/ADMIN-ANLEITUNG.md)).
 
 **Schnellsteuerung** (Startseite der Konsole): eigenes Geld, Energie, Gesundheit, Stress, Sättigung, Psyche, Ansehen, Beliebtheit und Rang sowie Staatskasse, Zufriedenheit, Arbeitslosigkeit, Inflation, Wachstum, Schulden, Bürgergeld-Satz, Sicherheit, Spannung, Koalitionsstabilität und Stadtkasse. Jeder Wert hat einen Schieberegler und ein Zahlenfeld (übernehmen mit Enter oder durch Verlassen des Feldes). Mit dem Schloss-Symbol fixierst du einen Staatswert, sonst entwickelt er sich ab dem nächsten Tag nach der Spiellogik weiter. Dazu: alle elf Krisen auslösen und beenden, Ereignisse auslösen, 1/7/30 Tage vorspulen, Zeitfluss, „Jetzt speichern“.
 
@@ -533,7 +544,7 @@ npm test                                # zwei Test-Spieler
 Ohne Konfiguration läuft das Spiel im **Offline-Modus**: Die zehn Mitspieler sind KI-Bots, alle Admin-Werkzeuge wirken lokal. Sobald ein Supabase-Projekt eingetragen ist, verbindet sich das Spiel automatisch; fällt die Verbindung aus, spielt es offline weiter und versucht es später erneut (Statusanzeige in der App „Online“).
 
 1. Projekt auf [supabase.com](https://supabase.com) anlegen, unter *Authentication → Providers* **Anonymous sign-ins** aktivieren.
-2. [`supabase/setup.sql`](supabase/setup.sql) im SQL-Editor ausführen (mehrfach ausführbar). Das Admin-Passwort steht dort im Abschnitt „ADMIN-PASSWORT“ – vor dem Ausführen ändern.
+2. Admin-Konto anlegen (Authentication → Users → Add user), dessen E-Mail in [`supabase/setup.sql`](supabase/setup.sql) im Block „ADMIN-KONTO“ eintragen und das Skript im SQL-Editor ausführen (mehrfach ausführbar). Ausführlich: [`supabase/ADMIN-ANLEITUNG.md`](supabase/ADMIN-ANLEITUNG.md).
 3. *Project Settings → API*: **Project URL** (`SUPABASE_URL`) und **anon public key** (`SUPABASE_ANON_KEY`) eintragen – wahlweise
    - im Spiel: Handy → App **Online**,
    - in `dist/pwa/config.js` (bzw. `public/config.js` vor dem Build),

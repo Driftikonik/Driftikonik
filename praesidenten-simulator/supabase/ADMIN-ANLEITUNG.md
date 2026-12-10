@@ -33,7 +33,7 @@ Diese Anleitung ist für Niyadim. Sie erklärt Schritt für Schritt, wie der Onl
 
 1. Muse spielt online und öffnet im Spiel **Handy → App „Online“**. Dort steht ihre **Spieler-ID** (mit Knopf zum Kopieren).
 2. Du trägst die ID auf der Admin-Seite unter **Testkonten** ein, z. B. mit der Bezeichnung „Muse (Test)“. Alternativ tippst du sie in der Spielerliste an und dann auf „Als Testkonto (Zuschauen)“.
-3. In Muses Spiel erscheint sofort sichtbar der Hinweis **„Testkonto · Admin sieht live zu“**. Ab jetzt sendet ihr Spiel alle 2 Sekunden Ort und Position statt alle 30 Sekunden.
+3. In Muses Spiel erscheint sofort sichtbar der Hinweis **„Testkonto · Admin sieht live zu“** (links unter der Spielerkarte). Ab jetzt sendet ihr Spiel alle 2 Sekunden Ort und Position statt alle 30 Sekunden.
 4. Unter **Zuschauen** das Testkonto wählen: Karte, Ort, Tätigkeit und Aktionen kommen live.
 5. Zum Beenden auf „Testkonto beenden“ tippen. Der Hinweis im Spiel verschwindet, und es werden wieder keine Koordinaten gesendet.
 

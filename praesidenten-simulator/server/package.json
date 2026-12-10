@@ -2,7 +2,7 @@
   "name": "praesidenten-sim-server",
   "version": "0.1.0",
   "private": true,
-  "description": "Echtzeit-Server für die 3D-Stadt des Präsidenten-Simulators (Socket.io). Spieleentwickler: Niyatim",
+  "description": "Echtzeit-Server für die 3D-Stadt des Präsidenten-Simulators (Socket.io). Spieleentwickler: Niyadim",
   "type": "module",
   "author": "Niyatim",
   "license": "UNLICENSED",

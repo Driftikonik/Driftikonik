@@ -1,7 +1,7 @@
 // =====================================================================
 //  Admin-API: alle Eingriffe in den Spielzustand an einer Stelle.
 //  Wird nur von der Admin-Konsole (src/admin/) benutzt, nie vom Spielfeld.
-//  Spieleentwickler: Niyatim
+//  Spieleentwickler: Niyadim
 // =====================================================================
 import * as D from "../data.js";
 import { clamp, round2, pick, uid, fmtEUR, fmtNum, nextWeekday } from "../util.js";

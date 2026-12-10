@@ -2,7 +2,7 @@
 //  Lebensspanne 0–150 Jahre: Bildung, Biografien, Alters-Missionen
 //  Man wird erst ein Jahr älter, wenn die Pflicht-Missionen des aktuellen
 //  Lebensjahres erledigt sind (Knopf „+1 Jahr älter werden“).
-//  Spieleentwickler: Niyatim
+//  Spieleentwickler: Niyadim
 // =====================================================================
 import { clamp, rint, pick } from "./util.js";
 import { inSchool, klasseOf, klassenName, closeSchoolYear, inOberstufe, ensureSchule } from "./school.js";

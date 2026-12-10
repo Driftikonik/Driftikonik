@@ -2,7 +2,7 @@
 //  Sprachausgabe (window.speechSynthesis) mit deutschen Stimmen
 //  Stimmlagen: mann, frau, kind, senior, seniorin, junge, maedchen
 //  Wird beim ersten Tippen entsperrt (iOS/Android verlangen eine Geste).
-//  Spieleentwickler: Niyatim
+//  Spieleentwickler: Niyadim
 // =====================================================================
 import { TextToSpeech } from "@capacitor-community/text-to-speech";
 

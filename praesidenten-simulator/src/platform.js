@@ -1,7 +1,7 @@
 // =====================================================================
 //  Plattform: Querformat-Sperre (Web/PWA), Erkennung Hochkant am Handy
 //  Android/iOS sperren das Querformat bereits nativ (Manifest/Info.plist).
-//  Spieleentwickler: Niyatim
+//  Spieleentwickler: Niyadim
 // =====================================================================
 export const isNative = () => typeof window !== "undefined" && !!window.Capacitor?.isNativePlatform?.();
 export const isCoarse = () => typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse)").matches;

@@ -115,7 +115,7 @@ const overflow = () => page.evaluate(() => document.documentElement.scrollWidth 
 try {
 await page.goto(url);
 await page.waitForSelector("#btn-new");
-if (!(await page.textContent("body")).includes("Niyatim")) errors.push("Credit fehlt auf Titelbildschirm");
+if (!(await page.textContent("body")).includes("Niyadim")) errors.push("Credit fehlt auf Titelbildschirm");
 await shot("01-title");
 await page.click("#btn-new");
 // Erwachsenen-Start „Ganz unten“ (Standard ist seit 1.5 der Start bei 0 Jahren)

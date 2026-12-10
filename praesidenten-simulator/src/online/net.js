@@ -3,14 +3,17 @@
 //  • Anonyme Anmeldung, Cloud-Spielstände (Tabelle saves)
 //  • Echtzeit-Positionen über Realtime-Channels (Presence + Broadcast)
 //  • Globale Wahlen (elections/candidates/votes, RPC cast_vote)
-//  • Adminrechte (admins, RPC claim_admin) und Admin-Ereignisse
-//    (admin_events, server_state) – nur Admins dürfen schreiben (RLS)
+//  • Adminrechte NUR mit dem Admin-Konto (E-Mail + Passwort, is_admin)
+//    und Admin-Ereignisse (admin_events, server_state) – RLS prüft alles
+//  • Live-Status, Aktionsprotokoll, Meldungen und Testkonten für die
+//    Admin-Seite (admin.html) – nur Spieldaten, keine Gerätedaten
 //  • Support-Tickets, Klipp-Beiträge, Trends, Anti-Cheat (player_stats)
 //  Ohne Konfiguration oder ohne Verbindung läuft das Spiel offline weiter:
 //  Mitspieler sind dann die lokalen KI-Bots, Admin-Werkzeuge wirken lokal.
-//  Spieleentwickler: Niyatim
+//  Spieleentwickler: Niyadim
 // =====================================================================
 import { createClient } from "@supabase/supabase-js";
+import { VERSION } from "../data.js";
 
 const CFG_KEY = "praesim-online-v1";
 const LOCAL_TICKETS = "praesim-tickets-v1";
@@ -48,7 +51,7 @@ const withTimeout = (p, ms, what) => Promise.race([p, new Promise((_, rej) => se
 
 // ---------------- Zustand (für React per useSyncExternalStore) ----------------
 const listeners = new Set();
-let state = { mode: "offline", reason: "Nicht verbunden", userId: null, isAdmin: false, players: [], server: null, banned: null, lastSync: null };
+let state = { mode: "offline", reason: "Nicht verbunden", userId: null, isAdmin: false, testMode: false, players: [], server: null, banned: null, lastSync: null };
 const set = (patch) => {
   state = { ...state, ...patch };
   for (const l of listeners) l();
@@ -103,13 +106,19 @@ export async function connect(p) {
       await disconnect(true);
       return state;
     }
-    const { data: adm } = await sb.from("admins").select("user_id").eq("user_id", user.id).maybeSingle();
+    // Adminrechte entscheidet der Server (nur das eingetragene, nicht anonyme Admin-Konto)
+    const admRes = user.is_anonymous ? { data: false } : await sb.rpc("is_admin").then((r) => r, () => ({ data: false }));
     const srv = srvRes.data;
-    set({ userId: user.id, isAdmin: !!adm, server: srv || null });
+    set({ userId: user.id, isAdmin: admRes.data === true, server: srv || null });
     subscribeWorld(user.id);
     subscribeDb(user.id);
     set({ mode: "online", reason: "Verbunden", lastSync: Date.now() });
     emit("server", srv);
+    lastLive = 0;
+    await checkTestMode();
+    clearInterval(testPoll);
+    testPoll = setInterval(checkTestMode, 60000);
+    if (liveSnap) publishLive(liveSnap, true);
     return state;
   } catch (e) {
     console.warn("Online-Modus nicht verfügbar:", e);
@@ -121,6 +130,8 @@ export async function connect(p) {
 }
 export async function disconnect(silent = false) {
   clearTimeout(retryTimer);
+  clearInterval(testPoll);
+  if (state.testMode) set({ testMode: false });
   try {
     if (world) await sb?.removeChannel(world);
     if (db) await sb?.removeChannel(db);
@@ -171,6 +182,10 @@ function subscribeDb(uid) {
     .on("postgres_changes", { event: "INSERT", schema: "public", table: "admin_events" }, ({ new: ev }) => {
       // eigene Admin-Aktionen wurden lokal schon angewendet
       if (ev.payload?._by === uid) return;
+      if (ev.type === "testmode") {
+        if (ev.target === uid) checkTestMode();
+        return;
+      }
       if (!ev.target || ev.target === uid || ev.target === "all") emit("admin", { type: ev.type, payload: ev.payload || {}, target: ev.target === uid ? "p" : ev.target, at: ev.created_at });
     })
     .on("postgres_changes", { event: "*", schema: "public", table: "server_state" }, ({ new: srv }) => {
@@ -252,11 +267,39 @@ export async function castVote(candidateId) {
 }
 
 // ---------------- Admin ----------------
-export async function claimAdmin(secret) {
-  if (!isOnline()) return { ok: false, reason: "Offline: Admin-Rechte nur lokal" };
-  const { data, error } = await sb.rpc("claim_admin", { p_secret: secret });
-  if (!error && data) set({ isAdmin: true });
-  return { ok: !error && !!data, reason: error?.message };
+// Anmeldung mit dem Admin-Konto. Zuerst mit einem eigenen, nicht gespeicherten Zugang prüfen –
+// so bleibt bei falschen Daten oder einem Nicht-Admin-Konto die eigene Spieler-Sitzung unberührt.
+export async function adminAccountLogin(email, password) {
+  if (!isOnline()) return { ok: false, reason: "Für das Admin-Konto braucht es eine Server-Verbindung." };
+  const cfg = onlineConfig();
+  const probe = createClient(cfg.url, cfg.key, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: "praesim-auth-pruefung" } });
+  try {
+    const { data, error } = await withTimeout(probe.auth.signInWithPassword({ email: String(email || "").trim(), password: String(password || "") }), 10000, "Anmeldung");
+    if (error || !data?.session) return { ok: false, reason: "Anmeldung fehlgeschlagen. E-Mail oder Passwort stimmt nicht." };
+    const { data: ok } = await probe.rpc("is_admin");
+    if (ok !== true) {
+      await probe.auth.signOut().catch(() => {});
+      return { ok: false, reason: "Dieses Konto hat keine Admin-Rechte." };
+    }
+    // Sitzung des Admin-Kontos übernehmen und neu verbinden (Presence, Kanäle, Rechte)
+    const { error: e2 } = await sb.auth.setSession({ access_token: data.session.access_token, refresh_token: data.session.refresh_token });
+    if (e2) return { ok: false, reason: e2.message };
+    await connect();
+    return { ok: state.isAdmin, reason: state.isAdmin ? null : state.reason };
+  } catch (e) {
+    return { ok: false, reason: `Server nicht erreichbar (${String(e.message || e).slice(0, 60)})` };
+  }
+}
+// Admin-Konto abmelden: danach spielt dieses Gerät wieder als anonymer Spieler
+export async function adminAccountLogout() {
+  if (!sb || !state.isAdmin) return;
+  try {
+    await sb.auth.signOut();
+  } catch {
+    /* egal */
+  }
+  set({ isAdmin: false });
+  await connect();
 }
 // Admin-Ereignis an einen Spieler (target = userId) oder alle ("all")
 export async function adminSend(type, payload = {}, target = "all") {
@@ -312,6 +355,85 @@ export async function adminElection(office, title, hours) {
   if (!isOnline() || !state.isAdmin) return { ok: false, local: true };
   const { error } = await sb.rpc("open_election", { p_office: office, p_title: title, p_hours: hours });
   return { ok: !error, reason: error?.message };
+}
+
+// ---------------- Live-Status, Aktionsprotokoll, Meldungen, Testkonten ----------------
+// Nur Spieldaten: Spielname, Rang, Spielgeld, Ort im Spiel, Spieltag/-uhrzeit, Tätigkeit.
+// Koordinaten nur bei Testkonten (Zuschauer-Modus) – der Server löscht sie sonst ohnehin.
+const LIVE_MS = 30000;
+const LIVE_TEST_MS = 2000;
+let liveSnap = null;
+let lastLive = 0;
+let lastLiveKey = "";
+let testPoll = null;
+let actTimes = [];
+const cut = (v, n) => (v == null || v === "" ? null : String(v).slice(0, n));
+const clampN = (v, lo, hi) => (Number.isFinite(+v) ? Math.max(lo, Math.min(hi, +v)) : null);
+export async function checkTestMode() {
+  if (!isOnline() || !state.userId) return state.testMode;
+  const { data, error } = await sb.from("test_accounts").select("user_id").eq("user_id", state.userId).maybeSingle().then((r) => r, () => ({ error: true }));
+  if (error) return state.testMode;
+  const on = !!data;
+  if (on !== state.testMode) {
+    set({ testMode: on });
+    emit("testmode", { on });
+    lastLive = 0;
+    if (liveSnap) publishLive(liveSnap, true);
+  }
+  return on;
+}
+export function publishLive(snap, force = false) {
+  if (snap) liveSnap = snap;
+  if (!isOnline() || ghost || !liveSnap) return;
+  const now = Date.now();
+  const s = liveSnap;
+  const key = `${s.ort}|${s.aktion}`;
+  const every = state.testMode ? LIVE_TEST_MS : LIVE_MS;
+  // im Takt; Ortswechsel oder neue Tätigkeit sofort (aber höchstens alle 2 s)
+  if (!force && now - lastLive < every && !(key !== lastLiveKey && now - lastLive >= LIVE_TEST_MS)) return;
+  lastLive = now;
+  lastLiveKey = key;
+  const pos = state.testMode && Number.isFinite(s.x) && Number.isFinite(s.z);
+  const row = {
+    user_id: state.userId,
+    name: cut(s.name, 40) || "Gast",
+    rank: clampN(s.rank, 0, 9) | 0,
+    money: Math.round(clampN(s.money, -1e12, 1e12) || 0),
+    ort: cut(s.ort, 40),
+    x: pos ? Math.round(clampN(s.x, -400, 400) * 100) / 100 : null,
+    z: pos ? Math.round(clampN(s.z, -400, 400) * 100) / 100 : null,
+    tag: clampN(s.tag, 0, 1000000) | 0,
+    uhr: s.uhr == null ? null : Math.round(clampN(s.uhr, 0, 48) * 100) / 100,
+    aktion: cut(s.aktion, 80),
+    version: cut(VERSION, 16),
+    updated_at: new Date().toISOString(),
+  };
+  sb.from("live_status").upsert(row).then(() => {}, () => {});
+}
+export function logAction(aktion, detail, snap) {
+  if (!isOnline() || ghost || !aktion) return;
+  const now = Date.now();
+  actTimes = actTimes.filter((t) => now - t < 60000);
+  if (actTimes.length >= 25) return; // der Server erlaubt 30 pro Minute
+  actTimes.push(now);
+  const s = snap || liveSnap || {};
+  sb.from("action_log").insert({ aktion: cut(aktion, 80), detail: cut(detail, 160), ort: cut(s.ort, 40), tag: clampN(s.tag, 0, 1000000), uhr: s.uhr == null ? null : Math.round(clampN(s.uhr, 0, 48) * 100) / 100 }).then(() => {}, () => {});
+  if (liveSnap) publishLive({ ...liveSnap, ...(snap || {}), aktion: cut(aktion, 80) }, state.testMode);
+}
+export const REPORT_KINDS = [
+  ["fehler", "Spielfehler"],
+  ["cheat", "Jemand schummelt"],
+  ["beleidigung", "Beleidigung"],
+  ["spam", "Spam"],
+  ["sonstiges", "Sonstiges"],
+];
+export async function sendReport(kind, body, target = null) {
+  if (!isOnline()) return { ok: false, reason: "Melden geht nur mit Server-Verbindung." };
+  const text = String(body || "").trim();
+  if (text.length < 3) return { ok: false, reason: "Bitte kurz beschreiben, was passiert ist." };
+  const { error } = await sb.from("reports").insert({ kind, body: text.slice(0, 500), target: target || null });
+  if (error) return { ok: false, reason: /Zu viele/.test(error.message) ? "Zu viele Meldungen – bitte in einer Stunde noch einmal." : error.message };
+  return { ok: true };
 }
 
 // ---------------- Support-Tickets (online: Tabellen, offline: lokal) ----------------

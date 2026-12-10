@@ -3,7 +3,7 @@
 //  Clips drehen, Algorithmus, Trends, Ausrüstung, Creator-Programm,
 //  Kooperationen mit Werbekennzeichnung, Live-Geschenke, Auszahlung,
 //  Steuer und Meldung beim Jobcenter.
-//  Spieleentwickler: Niyatim
+//  Spieleentwickler: Niyadim
 // =====================================================================
 import { rnd, rint, chance, pick, round2, uid, clamp, dateOf, fmtEUR, weekday } from "./util.js";
 import { fx, log, addMail, addNews, issueBill } from "./engine.js";

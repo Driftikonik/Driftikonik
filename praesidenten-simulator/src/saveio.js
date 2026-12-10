@@ -6,7 +6,7 @@
 //  Code:  „PS1.“ + gzip + Base64 (kurz, zum Kopieren in Notizen/Chat),
 //         ohne Komprimierung im Browser „PS0.“ + Base64.
 //  Beim Laden wird alles geprüft, bevor der aktuelle Stand ersetzt wird.
-//  Spieleentwickler: Niyatim
+//  Spieleentwickler: Niyadim
 // =====================================================================
 export const SAVE_FORMAT = "praesidenten-simulator-spielstand";
 const MAX_TEXT = 8 * 1024 * 1024; // 8 MB – ein echter Spielstand ist viel kleiner

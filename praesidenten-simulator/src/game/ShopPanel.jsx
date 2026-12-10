@@ -2,7 +2,7 @@
 //  Einkaufen im Supermarkt oder Kiosk: Regale, Warenkorb, Kasse
 //  Unter 18: Zigaretten, Alkohol und Rubbellose verweigert die Kasse
 //  (mit gesprochener Warnung).
-//  Spieleentwickler: Niyatim
+//  Spieleentwickler: Niyadim
 // =====================================================================
 import React, { useState } from "react";
 import { useGame, Modal, Icon, Btn, Chip } from "../ui.jsx";

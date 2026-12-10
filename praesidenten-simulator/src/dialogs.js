@@ -2,7 +2,7 @@
 //  Echte Gespräche: Bürgerinnen, Bürger und Abgeordnete
 //  Jedes Gespräch ist ein kleiner Dialogbaum mit Antwortmöglichkeiten.
 //  Wirkung: Beziehung, Beliebtheit, Ansehen, Netzwerk, Umfragen.
-//  Spieleentwickler: Niyatim
+//  Spieleentwickler: Niyadim
 // =====================================================================
 import * as D from "./data.js";
 import { fx, log, person, fullName, lawActive } from "./engine.js";

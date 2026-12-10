@@ -3,7 +3,7 @@
 //  Putz, Sandstein, Backstein, Dachziegel, Beton, Asphalt mit Rissen,
 //  Gehwegplatten mit Fugen, Gras, Holz, gebürstetes Metall.
 //  Die Höhenkarte wird per Sobel-Filter in eine Normalenkarte umgerechnet.
-//  Spieleentwickler: Niyatim
+//  Spieleentwickler: Niyadim
 // =====================================================================
 import { CanvasTexture, SRGBColorSpace, NoColorSpace, RepeatWrapping, LinearMipmapLinearFilter } from "three";
 import { rng } from "./textures.js";

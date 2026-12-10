@@ -1,12 +1,12 @@
 // =====================================================================
 //  Handy-Apps „Online“ (Supabase-Verbindung, Cloud-Spielstand, globale
 //  Wahlen) und „Support“ (Ticket-Chat mit dem Admin-Team)
-//  Spieleentwickler: Niyatim
+//  Spieleentwickler: Niyadim
 // =====================================================================
 import React, { useEffect, useState, useSyncExternalStore } from "react";
 import * as D from "../data.js";
 import { useGame, Card, Btn, Icon, Chip, Field, Empty } from "../ui.jsx";
-import { netState, netBus, onlineConfig, saveOnlineConfig, connect, disconnect, cloudSave, cloudLoad, openElections, runForOffice, castVote, listTickets, openTicket, replyTicket } from "../online/net.js";
+import { netState, netBus, onlineConfig, saveOnlineConfig, connect, disconnect, cloudSave, cloudLoad, openElections, runForOffice, castVote, listTickets, openTicket, replyTicket, sendReport, REPORT_KINDS } from "../online/net.js";
 
 export const useNet = () => useSyncExternalStore(netState.sub, netState.get, netState.get);
 
@@ -81,6 +81,23 @@ export function OnlineApp() {
             </div>
             {n.lastSync && <p className="text-[11.5px] text-mute mt-1">Zuletzt synchronisiert: {new Date(n.lastSync).toLocaleTimeString("de-DE")}</p>}
           </Card>
+          <Card title="Dein Konto" icon="user">
+            <p className="text-[12.5px] text-mute mb-1">Spieler-ID (für Support oder ein Testkonto beim Admin):</p>
+            <div className="flex items-center gap-2 flex-wrap">
+              <code className="online-id num" id="online-player-id">{n.userId}</code>
+              <Btn small kind="ghost" onClick={() => copyId(n.userId, toast)} id="online-copy-id">
+                <Icon name="copy" size={14} /> Kopieren
+              </Btn>
+            </div>
+            {n.testMode ? (
+              <p className="online-testmode mt-2" id="online-testmode" role="status">
+                <Icon name="eye" size={14} /> <b>Testkonto:</b> Der Admin sieht live, wo deine Figur in Kesselbach ist und was sie im Spiel macht. Übertragen werden nur Spieldaten – keine Passwörter, keine Gerätedaten.
+              </p>
+            ) : (
+              <p className="text-[11.5px] text-mute mt-2">Gespeichert werden nur Spieldaten: Spielname, Rang, Spielgeld, Ort im Spiel und deine Aktionen im Spiel – keine Passwörter, keine Gerätedaten, kein Standort.</p>
+            )}
+          </Card>
+          <ReportCard players={n.players} toast={toast} />
           <Card title={`Spieler online (${n.players.length + 1})`} icon="users">
             <div className="grid gap-1 text-[13px]">
               <span>• {profile.name} (du)</span>
@@ -124,6 +141,70 @@ export function OnlineApp() {
         </>
       )}
     </div>
+  );
+}
+
+async function copyId(id, toast) {
+  try {
+    await navigator.clipboard.writeText(id);
+    toast({ msg: "Spieler-ID kopiert.", tone: "good", ms: 1600 });
+  } catch {
+    toast({ msg: `Deine Spieler-ID: ${id}`, tone: "neutral", ms: 6000 });
+  }
+}
+
+// Spieler melden oder Fehler melden – landet auf der Admin-Seite unter „Meldungen“
+function ReportCard({ players, toast }) {
+  const [kind, setKind] = useState("fehler");
+  const [target, setTarget] = useState("");
+  const [body, setBody] = useState("");
+  const [busy, setBusy] = useState(false);
+  const aboutPlayer = kind !== "fehler" && kind !== "sonstiges";
+  const send = async () => {
+    setBusy(true);
+    const r = await sendReport(kind, body, aboutPlayer ? target || null : null);
+    setBusy(false);
+    if (r.ok) {
+      setBody("");
+      setTarget("");
+      toast({ title: "Meldung gesendet", msg: "Danke! Das Admin-Team schaut sich das an.", tone: "good" });
+    } else toast({ msg: r.reason, tone: "bad" });
+  };
+  return (
+    <Card title="Melden" icon="alert">
+      <div className="grid gap-2">
+        <label className="field" htmlFor="rep-kind">
+          <span className="field-label">Worum geht es?</span>
+          <select id="rep-kind" className="input" value={kind} onChange={(e) => setKind(e.target.value)}>
+            {REPORT_KINDS.map(([k, l]) => (
+              <option key={k} value={k}>
+                {l}
+              </option>
+            ))}
+          </select>
+        </label>
+        {aboutPlayer && (
+          <label className="field" htmlFor="rep-target">
+            <span className="field-label">Welcher Spieler?</span>
+            <select id="rep-target" className="input" value={target} onChange={(e) => setTarget(e.target.value)}>
+              <option value="">– nicht dabei / weiß nicht –</option>
+              {players.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <label className="field" htmlFor="rep-body">
+          <span className="field-label">Was ist passiert?</span>
+          <textarea id="rep-body" className="input" rows={3} maxLength={500} value={body} onChange={(e) => setBody(e.target.value)} placeholder="Kurz beschreiben – wo und wann?" />
+        </label>
+        <Btn small onClick={send} disabled={busy || body.trim().length < 3} id="rep-send">
+          <Icon name="send" size={14} /> {busy ? "Sende …" : "Meldung senden"}
+        </Btn>
+      </div>
+    </Card>
   );
 }
 

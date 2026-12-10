@@ -1,6 +1,6 @@
 // =====================================================================
 //  Präsidenten-Simulator · Simulations-Engine
-//  Spieleentwickler: Niyatim
+//  Spieleentwickler: Niyadim
 // =====================================================================
 import { extrasDaily, extrasMonthly, extraMonthItems } from "./extras.js";
 import { HUNGER_PER_DAY, motivated } from "./needs.js";

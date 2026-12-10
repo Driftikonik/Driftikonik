@@ -2,7 +2,7 @@
 //  Missionen · Story-Kapitel je Rang und Tagesziele
 //  Jedes Ziel kennt seinen Ort in der 3D-Stadt (target = Gebäude,
 //  point = Interaktionspunkt drinnen) und die passende Handy-App.
-//  Spieleentwickler: Niyatim
+//  Spieleentwickler: Niyadim
 // =====================================================================
 import * as D from "./data.js";
 import { reqStatus, openBills, crisisDecider, dispo, electionFor, tierForRank, TIER_LABEL } from "./engine.js";

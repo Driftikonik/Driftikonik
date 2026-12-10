@@ -8,7 +8,7 @@
 //  Geheimdienst · Leibwächter · Untersuchungsausschuss · Erfolge.
 //  Alle Funktionen arbeiten auf dem Spielstand (g) und sind ohne
 //  Oberfläche testbar.
-//  Spieleentwickler: Niyatim
+//  Spieleentwickler: Niyadim
 // =====================================================================
 import { fx, log, addMail } from "./engine.js";
 import { clamp, round2, pick, rint, uid, dateOf, weekday, plural} from "./util.js";

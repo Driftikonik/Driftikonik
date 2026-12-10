@@ -5,7 +5,7 @@
 //   6 Anti-Cheat · 7 Wetter & Ereignisse · 8 Klipp-Zensur & Trends ·
 //   9 Support-Chat · 10 Wartungsmodus
 //  Offline wirken sie auf die KI-Mitspieler, online über Supabase.
-//  Spieleentwickler: Niyatim
+//  Spieleentwickler: Niyadim
 // =====================================================================
 import React, { useEffect, useRef, useState } from "react";
 import * as D from "../data.js";
@@ -85,7 +85,7 @@ export function LiveTools({ open, onClose, ghost, setGhost, onSpectate }) {
       <div className="live-head">
         <Icon name="terminal" size={15} />
         <b>LIVE-ADMIN</b>
-        <span className={`net-badge ${n.mode}`}>{online ? `online · ${n.players.length} Spieler` : n.mode === "online" ? "online (ohne Serverrechte)" : "offline · KI-Mitspieler"}</span>
+        <span className={`net-badge ${n.mode}`}>{online ? `online · ${n.players.length} Spieler` : n.mode === "online" ? "online · nur mit Admin-Konto" : "offline · KI-Mitspieler"}</span>
         <span className="flex-1" />
         <button className="icon-btn" onClick={onClose} aria-label="Schließen" id="live-close">
           <Icon name="x" size={16} />

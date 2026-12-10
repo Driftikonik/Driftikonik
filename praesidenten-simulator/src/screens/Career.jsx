@@ -3,7 +3,7 @@
 //  Aktueller Job mit Stufe, Gehalt, Leistung, Team (Kollegen, Chef/in),
 //  Jobbörse mit 50 Berufen – oder frei: Bürgergeld beim Jobcenter.
 //  Bildungsweg: Schule, Ausbildung, Studium.
-//  Spieleentwickler: Niyatim
+//  Spieleentwickler: Niyadim
 // =====================================================================
 import React, { useState } from "react";
 import { fmtEUR, plural} from "../util.js";

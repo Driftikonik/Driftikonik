@@ -2,7 +2,7 @@
 //  Wahlkampf auf dem Marktplatz: Rednerpult aufbauen, Wahlgeschenke
 //  verteilen, Reden halten. Die Menge jubelt oder buht – je nach Thema,
 //  Lage im Land, eigener Partei und Glaubwürdigkeit.
-//  Spieleentwickler: Niyatim
+//  Spieleentwickler: Niyadim
 // =====================================================================
 import * as D from "./data.js";
 import { fx, log, addNews, lawActive } from "./engine.js";

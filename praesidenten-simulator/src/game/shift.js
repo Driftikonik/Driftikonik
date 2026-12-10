@@ -3,7 +3,7 @@
 //  beginnt, erledigt im Gebäude echte Aufgaben – hinlaufen, anpacken,
 //  Ware tragen. Die Uhr läuft weiter; wer vorher geht, bricht ab und
 //  bekommt keinen Lohn. Das Tempo bestimmt die Leistungsprämie.
-//  Spieleentwickler: Niyatim
+//  Spieleentwickler: Niyadim
 // =====================================================================
 import { useSyncExternalStore } from "react";
 import { currentJob } from "../jobs.js";

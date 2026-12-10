@@ -2,7 +2,7 @@
 //  50 Berufe mit Karrierestufen, Gehalt, Voraussetzungen und Kollegen
 //  Stufen: Azubi/Praktikum → Junior → Fachkraft → Abteilungsleitung → Direktion
 //  Politik-Berufe laufen über Partei und Wahlen (bestehende Laufbahn).
-//  Spieleentwickler: Niyatim
+//  Spieleentwickler: Niyadim
 // =====================================================================
 import { eduN, EDU, FAECHER } from "./life.js";
 import { rint, pick, clamp, weekday } from "./util.js";

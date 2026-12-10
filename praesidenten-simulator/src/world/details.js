@@ -2,7 +2,7 @@
 //  3D-Stadt · Straßendetails
 //  Gullydeckel, Hydranten, Briefkästen, Straßenschilder, Leuchtreklame,
 //  geparkte Fahrräder an Bügeln. Instanziert, wo es viele gleiche gibt.
-//  Spieleentwickler: Niyatim
+//  Spieleentwickler: Niyadim
 // =====================================================================
 import { InstancedMesh, Object3D, Mesh, Group, CylinderGeometry, LatheGeometry, TorusGeometry, BoxGeometry, SphereGeometry, PlaneGeometry, Vector2, Color, CanvasTexture, SRGBColorSpace, MeshBasicMaterial, DoubleSide } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";

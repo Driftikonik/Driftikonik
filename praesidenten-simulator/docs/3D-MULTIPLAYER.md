@@ -1,6 +1,6 @@
 # 3D-Stadt und Echtzeit-Multiplayer: Schritt für Schritt
 
-**Präsidenten-Simulator · Spieleentwickler: Niyatim**
+**Präsidenten-Simulator · Spieleentwickler: Niyadim**
 
 Diese Anleitung beschreibt, wie wir eine begehbare 3D-Stadt (Three.js) mit echten Mitspielern (Socket.io) an das Spiel anbinden. Das Server-Gerüst aus Schritt 1 liegt fertig und getestet im Ordner `server/`.
 

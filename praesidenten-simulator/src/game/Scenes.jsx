@@ -1,6 +1,6 @@
 // =====================================================================
 //  Szenen: Ladebildschirm, Kapitel-Einblendung, Beförderung, Pausemenü
-//  Spieleentwickler: Niyatim
+//  Spieleentwickler: Niyadim
 // =====================================================================
 import React, { useEffect, useMemo, useState } from "react";
 import * as D from "../data.js";

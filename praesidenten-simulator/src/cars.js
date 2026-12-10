@@ -1,7 +1,7 @@
 // =====================================================================
 //  Autos: Autohaus Kesselbach, eigener Fuhrpark, laufende Kosten
 //  Vom Gebrauchtwagen bis zur gepanzerten Präsidenten-Limousine mit Eskorte.
-//  Spieleentwickler: Niyatim
+//  Spieleentwickler: Niyadim
 // =====================================================================
 import * as D from "./data.js";
 import { fx, addMail, log, lawActive } from "./engine.js";

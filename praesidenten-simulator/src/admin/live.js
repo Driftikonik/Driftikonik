@@ -2,7 +2,7 @@
 //  Live-Admin: Spielzustand für die zehn Live-Werkzeuge
 //  Offline wirken alle Werkzeuge auf die lokalen KI-Mitspieler und dich,
 //  online zusätzlich über Supabase auf alle verbundenen Spieler.
-//  Spieleentwickler: Niyatim
+//  Spieleentwickler: Niyadim
 // =====================================================================
 import { fx, addNews, addMail, log, person, fullName, spawnCrisis } from "../engine.js";
 import { uid, round2 } from "../util.js";

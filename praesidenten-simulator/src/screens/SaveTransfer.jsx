@@ -3,7 +3,7 @@
 //  Sichern: Datei (Teilen-Menü auf dem Handy, Download am PC) oder Code
 //  kopieren (geht überall, auch in der Android-App). Laden: Datei wählen
 //  oder Code einfügen → Vorschau → erst nach Bestätigung ersetzen.
-//  Spieleentwickler: Niyatim
+//  Spieleentwickler: Niyadim
 // =====================================================================
 import React, { useEffect, useRef, useState } from "react";
 import * as D from "../data.js";

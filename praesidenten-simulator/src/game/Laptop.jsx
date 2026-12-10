@@ -2,7 +2,7 @@
 //  Laptop in der eigenen Wohnung
 //  Sperrbildschirm mit Benutzerkonto und Passwort, danach Desktop mit
 //  Posteingang, Online-Banking, Jobcenter-Portal, Klipp-Studio, Jobbörse.
-//  Spieleentwickler: Niyatim
+//  Spieleentwickler: Niyadim
 // =====================================================================
 import React, { useEffect, useRef, useState } from "react";
 import * as D from "../data.js";

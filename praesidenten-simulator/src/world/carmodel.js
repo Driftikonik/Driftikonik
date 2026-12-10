@@ -7,7 +7,7 @@
 //  Kennzeichen, Reifen mit Profil und Speichenfelgen.
 //  Ergebnis: Geometrien je Material (Lack, dunkel, Glas, Metall, Licht
 //  vorn/hinten, Kennzeichen) – ideal für InstancedMesh im Verkehr.
-//  Spieleentwickler: Niyatim
+//  Spieleentwickler: Niyadim
 // =====================================================================
 import { Shape, ExtrudeGeometry, BoxGeometry, CylinderGeometry, CapsuleGeometry, LatheGeometry, TorusGeometry, SphereGeometry, PlaneGeometry, Vector2 } from "three";
 import { mergeGeometries, toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js";

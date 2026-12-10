@@ -1,6 +1,6 @@
 // =====================================================================
 //  Handy-Apps: Netzwerk (Kontakte), Garage, Familie & Dynastie
-//  Spieleentwickler: Niyatim
+//  Spieleentwickler: Niyadim
 // =====================================================================
 import React from "react";
 import * as D from "../data.js";

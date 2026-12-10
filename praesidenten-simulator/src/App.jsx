@@ -5,7 +5,7 @@
 //    →  Ingame-Handy (alle Menüs als Apps)  →  Pausemenü (Esc)
 //  Missionen: src/missions.js · HUD/Handy/Szenen: src/game/
 //  Admin-Konsole: eigenes Overlay in #admin-root (src/admin/).
-//  Spieleentwickler: Niyatim
+//  Spieleentwickler: Niyadim
 // =====================================================================
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as D from "./data.js";
@@ -56,6 +56,7 @@ import { LiveTools } from "./admin/LiveTools.jsx";
 import { applyAdminEvent, acSnapshot, ensureServer } from "./admin/live.js";
 import { ServerOverlays } from "./game/ServerOverlays.jsx";
 import * as net from "./online/net.js";
+import { liveSnapshot } from "./online/livesnap.js";
 import { SaveTransferModal } from "./screens/SaveTransfer.jsx";
 
 const SAVE_KEY = "praesim-save-v3";
@@ -221,6 +222,7 @@ export default function App({ initial }) {
     window.__praesimNet = net;
     window.__praesimExam = (cls) => examSheet(cls).map((q) => q.ok);
     window.__praesimAudio = musicState;
+    window.__praesimAct = (id, arg) => actRef.current(id, arg);
   }
   // Wegführung zu einem Ort (Lichtsäule + Pfeil), z. B. „Weg zeigen“ bei Vor-Ort-Aktionen
   const [guide, setGuide] = useState(null);
@@ -282,6 +284,7 @@ export default function App({ initial }) {
         });
         return { pending: true };
       }
+      const actLabel = gref.current ? actionInfo(gref.current, id, arg)?.label : null;
       const r = run((d) => {
         // Arbeit im Beruf: Zeitfenster (Arbeitsbeginn) mit der aktuellen Uhrzeit der Stadt prüfen
         if (id === "job_arbeiten") d.clock = round1(shiftDone.current && shiftStartClock.current != null ? shiftStartClock.current : Math.max(clockOf(d), worldClock.hours || 0));
@@ -310,6 +313,7 @@ export default function App({ initial }) {
       } else {
         toast({ title: r.title, msg: r.msg, tone: r.tone, deltas: r.deltas });
         playSfx(r.sfx || (r.tone === "bad" ? "fail" : "tap"));
+        if (net.isOnline()) net.logAction(typeof actLabel === "string" && actLabel ? actLabel : r.title || id, r.msg, liveSnapshot(gref.current));
         // Figuren sprechen ihre Antwort laut aus (Stimmlage nach Geschlecht und Alter)
         if (r.say) say(r.say.text, voiceFor(r.say));
         for (const a of r.trophies || []) setTimeout(() => toast({ title: "🏆 Erfolg freigeschaltet", msg: `${a.name} – ${a.desc}`, tone: "good", ms: 4200 }), 600);
@@ -375,6 +379,26 @@ export default function App({ initial }) {
     );
     return () => clearInterval(t);
   }, [screen, run, pause]);
+
+  // Live-Status für die Admin-Seite: Momentaufnahme alle 2 s; gesendet wird normal alle 30 s,
+  // bei Testkonten (Zuschauer-Modus) alle 2 s. Ortswechsel erscheinen bei Testkonten als Aktion.
+  const phoneOpenRef = useRef(false);
+  phoneOpenRef.current = !!phone?.open;
+  const lastOrt = useRef(null);
+  useEffect(() => {
+    if (screen !== "game") return;
+    const tick = () => {
+      if (!net.isOnline() || !gref.current) return;
+      const s = liveSnapshot(gref.current, { phone: phoneOpenRef.current });
+      if (!s) return;
+      if (lastOrt.current && s.ort !== lastOrt.current && net.netState.get().testMode) net.logAction(s.room ? `Geht hinein: ${s.label}` : `Geht nach draußen: ${s.label}`, null, s);
+      lastOrt.current = s.ort;
+      net.publishLive(s);
+    };
+    tick();
+    const t = setInterval(tick, 2000);
+    return () => clearInterval(t);
+  }, [screen]);
 
   // Online-Modus: verbinden, sobald gespielt wird (ohne Konfiguration sofort offline)
   useEffect(() => {
@@ -518,8 +542,10 @@ export default function App({ initial }) {
   }, [g?.clock]);
 
   // Admin-Zugang: Login nur, wenn in dieser Sitzung noch nicht angemeldet
+  // Online braucht es das Admin-Konto (Server prüft) – das lokale Passwort gilt nur offline
+  const adminAllowed = () => adminSession.active() && (net.netState.get().mode !== "online" || net.netState.get().isAdmin);
   const openAdmin = useCallback(() => {
-    if (adminSession.active()) {
+    if (adminAllowed()) {
       if (gref.current) {
         setScreen("game");
         setAdmin(true);
@@ -528,7 +554,7 @@ export default function App({ initial }) {
   }, [toast]);
   const adminOk = () => {
     setAdminLogin(false);
-    if (net.isOnline()) net.claimAdmin("nidirab23").then((r) => r.ok && toast({ msg: "Server-Adminrechte erteilt.", tone: "good" }));
+    if (net.netState.get().isAdmin) toast({ msg: "Mit dem Admin-Konto angemeldet – Serverrechte aktiv.", tone: "good" });
     if (gref.current) {
       setScreen("game");
       setAdmin(true);
@@ -540,6 +566,7 @@ export default function App({ initial }) {
   };
   const logoutAdmin = () => {
     adminSession.end();
+    net.adminAccountLogout();
     closeAdmin();
     toast({ msg: "Admin abgemeldet.", tone: "neutral" });
   };
@@ -587,7 +614,7 @@ export default function App({ initial }) {
       }
     }
   };
-  const ctx = { g, run, act, openFahrschule: () => setFahr(true), openTheory: (cls) => setTheory(cls), startDrive, onLesson, info, toast, sfx, settings, setSettings, openForm: () => ((g?.player.alter ?? 30) < 18 ? toast({ title: "Erst ab 18", msg: "Bürgergeld beantragen kann man erst als Volljährige/r. Bis dahin sorgen deine Eltern für dich.", tone: "neutral" }) : setFormOpen(true)), openLetter: setLetter, setTab, sub, setSub, openAdmin, saveNow, lastSave, nextDay, checkNight, openLaptop: () => setLaptopOpen(true), startMini, openReno: (focus) => setReno({ focus: focus || null }), openAutohaus: () => setAutohaus(true), openTalk: (who) => setTalk(who), openShop: (kind) => setShop(kind), guideTo, openPress: () => setPress(true), openRally: () => setRally(true), openDynasty: (item) => setDynasty(item), openZeugnis: (z) => setZeugnis({ z, name: `${gref.current.player.vorname} ${gref.current.player.nachname}` }), openLive: () => (adminSession.active() ? (setAdmin(false), setLive(true)) : setAdminLogin(true)) };
+  const ctx = { g, run, act, openFahrschule: () => setFahr(true), openTheory: (cls) => setTheory(cls), startDrive, onLesson, info, toast, sfx, settings, setSettings, openForm: () => ((g?.player.alter ?? 30) < 18 ? toast({ title: "Erst ab 18", msg: "Bürgergeld beantragen kann man erst als Volljährige/r. Bis dahin sorgen deine Eltern für dich.", tone: "neutral" }) : setFormOpen(true)), openLetter: setLetter, setTab, sub, setSub, openAdmin, saveNow, lastSave, nextDay, checkNight, openLaptop: () => setLaptopOpen(true), startMini, openReno: (focus) => setReno({ focus: focus || null }), openAutohaus: () => setAutohaus(true), openTalk: (who) => setTalk(who), openShop: (kind) => setShop(kind), guideTo, openPress: () => setPress(true), openRally: () => setRally(true), openDynasty: (item) => setDynasty(item), openZeugnis: (z) => setZeugnis({ z, name: `${gref.current.player.vorname} ${gref.current.player.nachname}` }), openLive: () => (adminAllowed() ? (setAdmin(false), setLive(true)) : setAdminLogin(true)) };
 
   // Missionen
   const mission = useMemo(() => (g ? mainMission(g) : null), [g]);

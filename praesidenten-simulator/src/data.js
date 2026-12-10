@@ -1,11 +1,11 @@
 // =====================================================================
 //  Präsidenten-Simulator · Spieldaten
-//  Spieleentwickler: Niyatim
+//  Spieleentwickler: Niyadim
 // =====================================================================
 
-export const DEVELOPER = "Niyatim";
+export const DEVELOPER = "Niyadim";
 export const GAME_TITLE = "Präsidenten-Simulator";
-export const VERSION = "1.8.6";
+export const VERSION = "1.8.7";
 
 // ---------------------------------------------------------------------
 // Ränge

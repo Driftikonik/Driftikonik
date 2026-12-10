@@ -7,7 +7,7 @@
 //  Auf dem iPhone sorgt die „playback“-Audiositzung bzw. ein stummes
 //  <audio>-Element dafür, dass der Ton auch bei aktivem Lautlos-Schalter
 //  aus dem Lautsprecher kommt.
-//  Spieleentwickler: Niyatim
+//  Spieleentwickler: Niyadim
 // =====================================================================
 
 let ctx = null;
