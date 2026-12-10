@@ -208,6 +208,16 @@ function Housing() {
   const p = g.player;
   const H = D.HOUSING[p.housing];
   const rp = rentParts(g, p);
+  // Kinder wohnen bei den Eltern: keine Kosten, kein Mietvertrag, keine Bewerbungsfragen
+  if ((p.alter ?? 30) < 18 && p.housing === "eltern")
+    return (
+      <Card title="Dein Kinderzimmer" icon="home" sub="Du wohnst bei Mama und Papa. Miete, Strom und Essen bezahlen deine Eltern." accent>
+        <Row label="Adresse" value={`${p.docs.strasse}, ${D.PLZ} ${D.ORT}`} />
+        <Row label="Kosten für dich" value="keine" />
+        <Row label="Erholung pro Nacht" value={`${H.regen} Energie`} />
+        <p className="text-[12.5px] text-mute mt-2" id="kinderzimmer-hinweis">Ausziehen kannst du ab 18 – dann brauchst du einen eigenen Mietvertrag.</p>
+      </Card>
+    );
   return (
     <>
       <Card title={H.name} icon="home" sub={H.desc} accent>

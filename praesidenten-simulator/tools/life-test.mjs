@@ -543,6 +543,7 @@ const nextDay = (g) => {
   while (RO.citizenProfile(kidNpcI).alter >= 14 && kidNpcI < 400) kidNpcI++;
   const csc = T.talkScript(k7, { kind: "buerger", i: kidNpcI });
   ok(!/Politik/.test(lbl(csc)) && !/Geschenk|Flirten/.test(lbl(csc)), "Kind und Kind: kein Politik-Streit, kein Flirten, kein Geschenk für 15 €");
+  ok(E.rentParts(baby, baby.player).kostgeld === 0 && E.rentParts(kid(17), kid(17).player).kostgeld === 0, "Kinder zahlen kein Kostgeld fürs Kinderzimmer");
   const k6 = kid(6);
   ok(A.canDo(k6, "schultag") === true && A.canDo(k6, "kita_tag") !== true && A.canDo(kid(5), "kita_tag") === true, "Mit 6 eingeschult: Schule statt Kita (Kita bis 5)");
   // 13: Klipp und Schülerjob, aber keine Werbeverträge, kein Gewerbe

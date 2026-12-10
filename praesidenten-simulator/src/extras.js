@@ -804,9 +804,12 @@ function hospitalDaily(g) {
   const p = g.player;
   if ((p.health ?? 100) < 8) {
     p.health = 42;
-    fx(p, { geld: -30, stress: 6, energie: -20 }, null, g);
-    addMail(g, { from: "Klinikum Kesselbach", subject: "Entlassungsbrief", body: "Sie wurden mit Erschöpfung und Kreislaufproblemen eingeliefert und drei Tage stationär behandelt. Zuzahlung: 30 € (10 € pro Tag). Bitte schonen Sie sich." });
-    log(g, "leben", "Zusammenbruch – drei Tage im Klinikum Kesselbach.", "bad");
+    // Kinder und Jugendliche zahlen keine Zuzahlung (§ 39 Abs. 4 SGB V); der Brief geht an die Eltern
+    const kind = age(p) < 18;
+    fx(p, { geld: kind ? 0 : -30, stress: 6, energie: -20 }, null, g);
+    if (kind) addMail(g, { from: "Kinderklinik Kesselbach", subject: "Entlassungsbrief", body: `Liebe Eltern,\n\n${p.vorname} wurde mit Erschöpfung und Kreislaufproblemen aufgenommen und drei Tage bei uns behandelt. Für Kinder und Jugendliche fällt keine Zuzahlung an.\n\nBitte achten Sie auf genug Schlaf, regelmäßige Mahlzeiten und Pausen.` });
+    else addMail(g, { from: "Klinikum Kesselbach", subject: "Entlassungsbrief", body: "Sie wurden mit Erschöpfung und Kreislaufproblemen eingeliefert und drei Tage stationär behandelt. Zuzahlung: 30 € (10 € pro Tag). Bitte schonen Sie sich." });
+    log(g, "leben", kind ? "Zusammenbruch – drei Tage in der Kinderklinik. Mama und Papa waren die ganze Zeit da." : "Zusammenbruch – drei Tage im Klinikum Kesselbach.", "bad");
   }
 }
 export function extrasDaily(g) {

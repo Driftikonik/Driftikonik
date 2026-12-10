@@ -33,8 +33,8 @@ export const UNLOCKS = {
 export const AB_ALTER = [
   [6, "Einschulung – ab jetzt Schulpflicht", "grad"],
   [13, "Schülerjob (leichte Arbeit, max. 2 Std.), Schülerpraktikum, Klipp", "briefcase"],
-  [15, "Ferienjob, Bewerbungen, Psychotherapie selbst beantragen", "file"],
-  [16, "Ausbildung, Fitnessstudio, Führerschein AM/A1, Kurse an der VHS", "steer"],
+  [15, "Roller-Führerschein (Klasse AM), Psychotherapie selbst beantragen", "steer"],
+  [16, "Ausbildung, Nebenjob über die Jobbörse, Fitnessstudio, Motorrad-Führerschein A1, VHS-Kurse", "briefcase"],
   [17, "Begleitetes Fahren (Klasse B)", "car"],
   [18, "Volljährig: Bürgergeld, eigene Wohnung, Autokauf, Party, Politik, Wahlrecht", "star"],
 ];

@@ -346,7 +346,8 @@ export function rentParts(g, p) {
   if (H.buy) return { kalt: 0, nk: 0, warm: 0, hausgeld: H.hausgeld, kostgeld: 0 };
   let f = p.mietFaktor * (lawActive(g, "mietbremse") ? 0.9 : 1) * (g.city.projects.sozialwohnungen?.done ? 0.95 : 1);
   const kalt = Math.round(H.kalt * f);
-  return { kalt, nk: H.nk, warm: kalt + H.nk, kostgeld: H.kostgeld || 0, hausgeld: 0 };
+  // Kinder zahlen kein Kostgeld – das Kinderzimmer bezahlen die Eltern
+  return { kalt, nk: H.nk, warm: kalt + H.nk, kostgeld: (p.alter ?? 30) < 18 ? 0 : H.kostgeld || 0, hausgeld: 0 };
 }
 export function stromAbschlag(p) {
   return { einzimmer: 38, zweizimmer: 52, altbau: 74, penthouse: 120, etw: 85, villa: 240, sanierung: 45, eigenheim: 68 }[p.housing] || 0;
