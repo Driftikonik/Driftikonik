@@ -778,11 +778,13 @@ export function makeHumanoid({ id, name, look, rank = 0, accent = "#e7c463", tag
   blob.renderOrder = 1;
   root.add(blob);
 
-  // Namensschild
+  // Namensschild (400 × 90 px: auf dem Handy etwa 1:1 – scharfe Buchstaben). Voll deckender
+  // Grund: auf „Hoch“ wird im linearen HDR-Puffer gemischt – schon 10 % Durchsicht auf hellen
+  // Innenraumböden (Helligkeit über 1) ließen das dunkle Schild grau und blass wirken.
   let tagSprite = null;
   if (name) {
     const player = tag === "player";
-    tagSprite = new Sprite(new SpriteMaterial({ map: textTexture(name, { w: 320, h: 72, size: 40, bg: player ? "rgba(231,196,99,0.94)" : "rgba(12,16,26,0.78)", fg: player ? "#171204" : "#ffffff", radius: 30 }), depthTest: true, depthWrite: false, transparent: true, toneMapped: false }));
+    tagSprite = new Sprite(new SpriteMaterial({ map: textTexture(name, { w: 400, h: 90, size: 52, bg: player ? "#e7c463" : "#101521", fg: player ? "#171204" : "#ffffff", radius: 38 }), depthTest: true, depthWrite: false, transparent: true, toneMapped: false }));
     if (player) tagSprite.scale.set(1.2, 0.27, 1);
     else tagSprite.scale.set(1.8, 0.4, 1);
     tagSprite.position.y = 2.18;

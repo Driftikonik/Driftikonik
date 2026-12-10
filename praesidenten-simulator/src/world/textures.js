@@ -557,3 +557,57 @@ export function blobTexture() {
   _blob = new CanvasTexture(c);
   return _blob;
 }
+
+// Fahrbahnfarbe mit Abrieb: Weiß ist nie ganz weiß – Reifen schleifen die Farbe ab,
+// der Asphalt scheint in Körnern und an den Rändern durch. So leuchten Zebrastreifen
+// nachts unter der Laterne nicht mehr wie Lampen, und tagsüber wirken sie nicht aufgeklebt.
+export function paintWearTexture(seed = 7) {
+  return make(256, 64, (x, w, h) => {
+    const r = rng(seed);
+    x.fillStyle = "#ffffff";
+    x.fillRect(0, 0, w, h);
+    // feine Körnung (Glasperlen, Staub)
+    for (let i = 0; i < 2600; i++) {
+      const v = 200 + Math.floor(r() * 55);
+      x.fillStyle = `rgb(${v},${v},${v - 4})`;
+      x.fillRect(r() * w, r() * h, 1 + r() * 2, 1 + r() * 2);
+    }
+    // abgefahrene Stellen: Asphalt schaut durch (mehr in der Mitte der Fahrspur)
+    for (let i = 0; i < 80; i++) {
+      const px = r() * w, py = r() * h;
+      const a = 0.12 + r() * 0.3;
+      x.fillStyle = `rgba(70,70,72,${a})`;
+      x.beginPath();
+      x.ellipse(px, py, 1 + r() * 5, 0.6 + r() * 2.2, r() * Math.PI, 0, Math.PI * 2);
+      x.fill();
+    }
+    // ausgefranste Ränder
+    for (const y0 of [0, h]) {
+      for (let px = 0; px < w; px += 2) {
+        const d = r() * 5;
+        x.fillStyle = `rgba(60,60,62,${0.25 + r() * 0.35})`;
+        x.fillRect(px, y0 === 0 ? 0 : h - d, 2, d);
+      }
+    }
+  });
+}
+
+// Spiegelkegel in der Glaskuppel: senkrechte Spiegel-Facetten, oben heller
+export function mirrorConeTexture() {
+  const t = make(128, 64, (x, w, h) => {
+    const n = 8;
+    for (let i = 0; i < n; i++) {
+      const g = x.createLinearGradient(0, 0, 0, h);
+      const hi = i % 2 ? 235 : 168;
+      g.addColorStop(0, `rgb(${hi},${hi - 6},${hi - 22})`);
+      g.addColorStop(1, `rgb(${hi - 70},${hi - 74},${hi - 86})`);
+      x.fillStyle = g;
+      x.fillRect((i * w) / n, 0, w / n, h);
+      x.fillStyle = "rgba(40,40,44,0.9)";
+      x.fillRect((i * w) / n, 0, 1.5, h);
+    }
+  });
+  t.wrapS = RepeatWrapping;
+  t.repeat.set(3, 1);
+  return t;
+}

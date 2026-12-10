@@ -11,7 +11,7 @@ import { surface, metal, paint, glass } from "./materials.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { Reflector } from "three/addons/objects/Reflector.js";
 import * as L from "./layout.js";
-import { facade, textTexture, posterTexture, rng, hash, glowTexture, beamTexture, washTexture, lampPoolTexture, lobbyTexture } from "./textures.js";
+import { facade, textTexture, posterTexture, rng, hash, glowTexture, beamTexture, washTexture, lampPoolTexture, lobbyTexture, paintWearTexture, mirrorConeTexture } from "./textures.js";
 import { makeWaterMaterial, updateWater, makeWaterPBR, updateWaterPBR } from "./water.js";
 import { pbrSet, pbrRepeat } from "./pbr.js";
 import { wind, buildForest, buildBushField, buildGrass, buildShore, makeDuck, buildTreeline } from "./nature.js";
@@ -299,8 +299,10 @@ export class City {
       im.receiveShadow = this.q.shadows;
       this.group.add(im);
     };
-    inst(dashes, new PlaneGeometry(2.2, 0.2), lam("#e8e3cf"), 0.045);
-    inst(zebras, new PlaneGeometry(2.4, 0.55), lam("#ecebe4"), 0.046);
+    // Fahrbahnfarbe mit Abrieb (statt reinweißer Aufkleber): leicht grau, körnig, ausgefranst
+    const wear = paintWearTexture(11);
+    inst(dashes, new PlaneGeometry(2.2, 0.2), lam("#dedacb", { map: wear, roughness: 0.82 }), 0.045);
+    inst(zebras, new PlaneGeometry(2.4, 0.55), lam("#e2e0d8", { map: wear, roughness: 0.82 }), 0.046);
   }
 
   // ---------------- Gebäude ----------------
@@ -713,16 +715,37 @@ export class City {
       this.clockHand = hand;
     }
     if (b.id === "bundestag") {
-      const dome = new Mesh(new SphereGeometry(7, 30, 14, 0, Math.PI * 2, 0, Math.PI / 2), lam("#bcd8e8", { transparent: true, opacity: 0.78, emissive: "#ffe2a8", emissiveIntensity: 0 }));
-      dome.position.y = h + 0.5;
-      this.nightMats.push(dome.material);
-      grp.add(dome);
-      for (let i = 0; i < 6; i++) {
-        const rib = new Mesh(new BoxGeometry(0.12, 0.12, 14.2), lam("#9aa9b2"));
-        rib.position.y = h + 0.5;
-        rib.rotation.y = (i / 6) * Math.PI;
-        grp.add(rib);
+      // Glaskuppel: getöntes Glas auf gebogenen Stahlrippen, innen der Spiegelkegel.
+      // Nachts leuchtet der Kegel warm durch das Glas – die Kuppel selbst bleibt Glas
+      // (früher glühte die ganze Halbkugel als flache weiße Scheibe).
+      const R = 7, y0 = h + 0.5;
+      const dome = new Mesh(new SphereGeometry(R, 36, 16, 0, Math.PI * 2, 0, Math.PI / 2), glass("#7f9fb4", { opacity: 0.42, roughness: 0.08, metalness: 0.55, depthWrite: false }));
+      dome.position.y = y0;
+      dome.renderOrder = 2;
+      const steel = metal("#8f9ba4", { roughness: 0.45, metalness: 0.8 });
+      const ribGeos = [];
+      for (let i = 0; i < 12; i++) {
+        const g = new TorusGeometry(R + 0.02, 0.07, 5, 28, Math.PI);
+        g.rotateY((i / 12) * Math.PI);
+        ribGeos.push(g);
       }
+      for (const lat of [0.04, 0.3, 0.58, 0.86]) {
+        const g = new TorusGeometry(R * Math.cos(lat) + 0.02, 0.06, 5, 48);
+        g.rotateX(Math.PI / 2);
+        g.translate(0, R * Math.sin(lat), 0);
+        ribGeos.push(g);
+      }
+      const ribs = new Mesh(mergeGeometries(ribGeos), steel);
+      ribs.position.y = y0;
+      // Spiegelkegel in der Mitte (von oben nach unten schmaler) mit Aussichtsplattform
+      const mt = mirrorConeTexture();
+      const coneMat = lam("#d6d8d4", { map: mt, roughness: 0.22, metalness: 0.55, emissive: "#ffcf86", emissiveMap: mt, emissiveIntensity: 0, flatShading: true });
+      const cone = new Mesh(new CylinderGeometry(2.3, 0.35, 5.2, 24, 1, true), coneMat);
+      cone.position.y = y0 + 3.4;
+      this.nightMats.push(coneMat);
+      const deck = new Mesh(new CylinderGeometry(R * 0.82, R * 0.82, 0.12, 36), steel);
+      deck.position.y = y0 + 0.9;
+      grp.add(deck, cone, ribs, dome);
     }
     if (b.id === "praesidialamt" || b.id === "bundestag") {
       const n = b.id === "bundestag" ? 8 : 6;

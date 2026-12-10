@@ -125,7 +125,9 @@ export class PostFX {
       this.ao.camera = camera;
     }
     this.bloom.strength = interior ? 0.14 : 0.16 + night * 0.38;
-    this.bloom.threshold = interior ? 1.7 : 0.92 - night * 0.12;
+    // Nachts leuchten nur echte Lichtquellen (Laternen, Scheinwerfer, Schaufenster) nach –
+    // angestrahlte helle Flächen wie Zebrastreifen oder Fassaden bleiben ohne Glühen
+    this.bloom.threshold = interior ? 1.7 : 0.92 + night * 0.18;
     this.composer.render(dt);
   }
   dispose() {

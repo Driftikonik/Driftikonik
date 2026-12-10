@@ -773,7 +773,20 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 
 /* Meldungen oben statt über dem Dock */
 .toasts { top: calc(12px + env(safe-area-inset-top, 0px)); bottom: auto; }
-@media (max-width: 899px) { body:has(.hud) .toasts { top: calc(222px + env(safe-area-inset-top, 0px)); } }
+@media (max-width: 899px) and (orientation: portrait) { body:has(.hud) .toasts { top: calc(222px + env(safe-area-inset-top, 0px)); } }
+/* Handy quer: Vorher griff die Hochformat-Regel (top: 222 px) auch hier – die Meldungen lagen
+   mitten auf „Tag beenden“ und dem Gebäude-Panel, im Handy auf Begrüßung und Missionskarte.
+   Jetzt: in der Welt links unter der Spielerkarte (dort ist bis zum Joystick frei), kompakt und
+   höchstens zwei gleichzeitig; bei offenem Handy unten über der Datumsleiste. */
+@media (orientation: landscape) and (max-height: 560px) {
+  body:has(.hud) .toasts { top: calc(112px + env(safe-area-inset-top, 0px)); bottom: auto; left: calc(10px + env(safe-area-inset-left, 0px)); right: auto; width: min(280px, 36vw); padding: 0; align-items: stretch; gap: 6px; }
+  body:has(.hud) .toast { padding: 7px 10px; border-radius: 10px; }
+  body:has(.hud) .toast .text-\[13\.5px\] { font-size: 12.5px; }
+  body:has(.hud) .toast .text-\[13px\] { font-size: 12px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+  body:has(.hud) .toast:nth-last-child(n + 3) { display: none; }
+  body:has(#phone) .toasts { top: auto; bottom: calc(52px + env(safe-area-inset-bottom, 0px)); left: calc(74px + env(safe-area-inset-left, 0px)); right: 0; width: auto; padding: 0 16px; align-items: center; }
+  body:has(#phone) .toast { max-width: 440px; }
+}
 @media (prefers-reduced-motion: reduce) { .promo-rays, .chapter, .loading-bar span, .loading-bar span::after, .phone, .loading-bg, .studio-glow, .studio-logo *, .studio-logo.sweep .studio-name::after { animation: none !important; } }
 
 /* Grafik wird nach einem Absturz neu aufgebaut (statt weißem Bild) */
@@ -1262,11 +1275,20 @@ body.prolog-flight .hud, body.prolog-flight .w-panel, body.prolog-flight .w-thum
   .world-game.world-touch .w-panel-ico { width: 30px; height: 30px; border-radius: 9px; }
   /* Knöpfe in einer Reihe (seitlich wischbar) statt Umbruch – ein einzelner Knopf allein in
      der zweiten Zeile machte das Panel unnötig hoch */
-  .world-game.world-touch .w-btnrow { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-mask-image: linear-gradient(90deg, #000 88%, transparent); mask-image: linear-gradient(90deg, #000 88%, transparent); padding-right: 18px; }
+  /* Ausblenden und Pfeil nur, wenn die Leiste wirklich überläuft und noch nicht ans Ende
+     gewischt wurde – vorher war der letzte Knopf immer halb ausgeblendet („Jobs hie…“) */
+  .world-game.world-touch .w-btnrow { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; }
+  .world-game.world-touch .w-btnwrap[data-ovf="1"]:not([data-end="1"]) .w-btnrow { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 46px), transparent calc(100% - 6px)); mask-image: linear-gradient(90deg, #000 calc(100% - 46px), transparent calc(100% - 6px)); }
   .world-game.world-touch .w-btnrow::-webkit-scrollbar { display: none; }
-  .world-game.world-touch .w-btnrow > .btn { flex-shrink: 0; }
+  .world-game.world-touch .w-btnrow > .btn { flex-shrink: 0; scroll-snap-align: start; }
+  /* etwas schmalere Knöpfe: vier typische Knöpfe passen ohne Wischen in die Leiste */
+  .world-game.world-touch .w-btnrow > .btn-sm { padding: 0 8px; gap: 5px; }
+  .world-game.world-touch .w-btnwrap[data-ovf="1"]:not([data-end="1"]) .w-btnmore { display: grid; }
 }
 body:has(.w-panel) .hud-credit { opacity: 0; pointer-events: none; }
+.w-btnwrap { position: relative; }
+.w-btnmore { display: none; position: absolute; right: 0; top: 50%; transform: translateY(-50%); width: 24px; height: 24px; border-radius: 99px; place-items: center; pointer-events: none; color: var(--c-acc); background: rgba(12, 16, 26, 0.92); border: 1px solid color-mix(in srgb, var(--c-acc) 45%, transparent); animation: btnmore 1.4s ease-in-out infinite; }
+@keyframes btnmore { 0%, 100% { transform: translate(0, -50%); } 50% { transform: translate(3px, -50%); } }
 /* Beförderung quer: vorher lagen Beschreibung, Kapitel und „Weiter“ unter dem Bildschirmrand.
    Jetzt Figur links, Text und Knopf rechts – alles auf einen Blick. */
 @media (orientation: landscape) and (max-height: 560px) {

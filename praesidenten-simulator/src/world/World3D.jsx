@@ -38,6 +38,33 @@ const TIER_LABEL = { stadtrat: "Stadtrat", buergermeister: "Bürgermeisteramt", 
 
 export const isTouch = () => (window.matchMedia && window.matchMedia("(pointer: coarse)").matches) || "ontouchstart" in window;
 
+// Knopfleiste im Panel: Merkt, ob sie seitlich überläuft (data-ovf) und ob schon ans Ende
+// gewischt wurde (data-end). Nur dann blendet sie rechts aus und zeigt den „mehr“-Pfeil –
+// passt alles hinein, bleibt der letzte Knopf voll sichtbar.
+function useRowOverflow(ref, key) {
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const wrap = el.parentElement;
+    const upd = () => {
+      const ovf = el.scrollWidth > el.clientWidth + 2;
+      const end = !ovf || el.scrollLeft + el.clientWidth >= el.scrollWidth - 4;
+      wrap.dataset.ovf = ovf ? "1" : "0";
+      wrap.dataset.end = end ? "1" : "0";
+    };
+    upd();
+    const t = setTimeout(upd, 300);
+    el.addEventListener("scroll", upd, { passive: true });
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(upd) : null;
+    ro?.observe(el);
+    return () => {
+      clearTimeout(t);
+      el.removeEventListener("scroll", upd);
+      ro?.disconnect();
+    };
+  }, [ref, key]);
+}
+
 function drawMinimap(cv, world) {
   if (!cv || !world) return;
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -195,6 +222,7 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
   const lossesRef = useRef([]);
   const noteRef = useRef(null);
   const [open, setOpen] = useState(false);
+  const btnRowRef = useRef(null);
   const [travel, setTravel] = useState(null);
   const [flying, setFlying] = useState(false);
   // Prolog-Flug: Bedienelemente ausblenden (Kinobild)
@@ -362,10 +390,21 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
   const [painted, setPainted] = useState(false);
   useEffect(() => {
     let t = 0;
+    let gone = false;
     const r = requestAnimationFrame(() => {
-      t = setTimeout(() => setPainted(true), 0);
+      t = setTimeout(() => {
+        // Schilder, Namensschilder und Displays werden einmalig auf Canvas gezeichnet:
+        // vorher die Spielschrift laden, sonst steht dort dauerhaft die gequetschte
+        // Ersatzschrift. Höchstens 1,5 s warten (ohne Internet bleibt die Ersatzschrift).
+        const F = document.fonts;
+        const wait = F?.load ? Promise.all(['700 40px "Barlow Condensed"', '400 22px "Barlow Condensed"', '700 20px "IBM Plex Mono"'].map((f) => F.load(f).catch(() => null))) : Promise.resolve();
+        Promise.race([wait, new Promise((ok) => setTimeout(ok, 1500))]).then(() => {
+          if (!gone) setPainted(true);
+        });
+      }, 0);
     });
     return () => {
+      gone = true;
       cancelAnimationFrame(r);
       clearTimeout(t);
     };
@@ -787,6 +826,7 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
   const stop = !inside && !driving && hud.stop != null ? L.BUS_STOPS[hud.stop] : null;
   const spot = !inside && !driving && hud.spot ? L.STREET_SPOTS.find((x) => x.id === hud.spot) : null;
   const B = !inside && hud.near ? L.byId[hud.near] : null;
+  useRowOverflow(btnRowRef, `${B?.id || ""}|${open}|${p.rank}|${p.alter}`);
   const bot = hud.npc ? person(g, hud.npc) : null;
   const pt = inside && hud.point && !shiftStore.get() ? worldRef.current?.roomPoint(hud.point) : null;
   const guest = inside && hud.guest != null ? worldRef.current?.roomGuest(hud.guest) : null;
@@ -1198,7 +1238,8 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
               ))}
             </div>
           )}
-          <div className="flex gap-1.5 flex-wrap w-btnrow">
+          <div className="w-btnwrap">
+          <div className="flex gap-1.5 flex-wrap w-btnrow" ref={btnRowRef}>
             {canEnter ? (
               <Btn small onClick={() => enterBuilding(B.id)} id="w-enter">
                 <Icon name="building" size={14} /> Hineingehen {!touch && <span className="w-key">E</span>}
@@ -1238,6 +1279,8 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
                 <Icon name="hammer" size={14} /> Renovierung {Math.round(renoProgress(p.reno) * 100)} %
               </Btn>
             )}
+          </div>
+          <span className="w-btnmore" aria-hidden="true"><Icon name="right" size={14} /></span>
           </div>
         </div>
       ) : null}

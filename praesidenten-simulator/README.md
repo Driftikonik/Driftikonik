@@ -59,6 +59,14 @@ Der Spielstand wird automatisch im Gerät gespeichert (localStorage).
 | **Pausemenü** | Fortsetzen, Handy, Speichern, Einstellungen, Steuerung, Info & Credits, Admin-Konsole, Hauptmenü. |
 | **Szenen** | Ladebildschirm mit Tipps, Kapitel-Einblendung, Beförderungsszene mit deiner 3D-Figur im neuen Outfit. |
 
+### Neu in Version 1.8.1 – Grafik- und Bedienungs-Politur
+
+- **Meldungen am richtigen Platz:** Im Querformat lagen Meldungen („Erfolg freigeschaltet“, „Spielstand gespeichert“) mitten auf „Tag beenden“ und dem Gebäude-Panel, bei offenem Handy über Begrüßung und Missionskarte. Jetzt erscheinen sie in der Stadt links unter der Spielerkarte (kompakt, höchstens zwei gleichzeitig) und im Handy unten über der Datumsleiste.
+- **Keine abgeschnittenen Knöpfe:** Die Knopfleiste im Gebäude-Panel passt bei vier Knöpfen ohne Wischen; bei mehr Knöpfen zeigt ein kleiner Pfeil, dass man seitlich wischen kann – statt „Jobs hie…“ halb ausgeblendet.
+- **Fahrbahnmarkierungen bei Nacht:** Zebrastreifen und Mittellinien glühen nachts nicht mehr wie Leuchtröhren. Sie haben jetzt abgefahrene, körnige Farbe, und nachts leuchten nur noch echte Lichtquellen nach.
+- **Neue Bundestagskuppel:** Statt einer flachen weißen Halbkugel eine Glaskuppel mit Stahlrippen und dem verspiegelten Trichter in der Mitte, der nachts warm leuchtet.
+- **Scharfe Namensschilder:** Höher aufgelöst und mit voll deckendem Grund – auf „Hoch“ wirkten Schilder wie „Kasse“ über hellen Ladenböden vorher grau und blass. Die Stadt wartet beim Start kurz auf die Spielschrift, damit Schilder nicht in einer gequetschten Ersatzschrift gezeichnet werden.
+
 ### Neu in Version 1.8.0 – Altersgrenzen wie im echten Leben
 
 - **Kein Bürgergeld für Kinder:** Einen eigenen Antrag gibt es erst ab 18 – vorher gehört man zur Bedarfsgemeinschaft der Eltern (§ 7 Abs. 3 SGB II). Das gilt im Formular, am Laptop, am Schalter 1 und in der Spiellogik selbst. Alte Spielstände, in denen ein Kind schon einen Antrag laufen hatte, werden beim Laden bereinigt (Brief vom Jobcenter).
