@@ -5,7 +5,7 @@
 
 export const DEVELOPER = "Niyadim";
 export const GAME_TITLE = "Präsidenten-Simulator";
-export const VERSION = "1.8.7";
+export const VERSION = "1.8.8";
 
 // ---------------------------------------------------------------------
 // Ränge

@@ -83,7 +83,7 @@ export async function connect(p) {
   clearTimeout(retryTimer);
   const cfg = onlineConfig();
   if (!cfg.enabled) return set({ mode: "offline", reason: "Online-Modus ausgeschaltet" });
-  if (!cfg.url || !cfg.key) return set({ mode: "offline", reason: "Kein Supabase-Projekt eingetragen (Offline-Modus mit KI-Mitspielern)" });
+  if (!cfg.url || !cfg.key) return set({ mode: "offline", reason: "Offline: Für diese Version ist kein Online-Server eingerichtet. Du spielst mit zehn KI-Mitspielern." });
   if (!validUrl(cfg.url)) return set({ mode: "offline", reason: "Ungültige SUPABASE_URL" });
   await disconnect(true);
   set({ mode: "connecting", reason: "Verbinde mit Kesselbach-Server …" });

@@ -1,6 +1,6 @@
 // Service Worker: Offline-Betrieb und Caching eigener Assets.
 // Spieleentwickler: Niyadim
-const VERSION = "praesim-1796928001458";
+const VERSION = "praesim-1796940409093";
 const CORE = ["./", "./index.html", "./manifest.webmanifest", "./icons/icon-192.png", "./icons/icon-512.png", "./assets/manifest.json"];
 
 self.addEventListener("install", (e) => {

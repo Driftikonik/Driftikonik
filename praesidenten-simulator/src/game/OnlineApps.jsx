@@ -6,7 +6,7 @@
 import React, { useEffect, useState, useSyncExternalStore } from "react";
 import * as D from "../data.js";
 import { useGame, Card, Btn, Icon, Chip, Field, Empty } from "../ui.jsx";
-import { netState, netBus, onlineConfig, saveOnlineConfig, connect, disconnect, cloudSave, cloudLoad, openElections, runForOffice, castVote, listTickets, openTicket, replyTicket, sendReport, REPORT_KINDS } from "../online/net.js";
+import { netState, netBus, onlineConfig, saveOnlineConfig, connect, disconnect, cloudSave, cloudLoad, openElections, runForOffice, castVote, listTickets, openTicket, replyTicket, isOnline, sendReport, REPORT_KINDS } from "../online/net.js";
 
 export const useNet = () => useSyncExternalStore(netState.sub, netState.get, netState.get);
 
@@ -55,7 +55,7 @@ export function OnlineApp() {
     <div className="stack" id="online-app">
       <Card title="Verbindung" icon="wifi" accent right={<OnlineBadge />}>
         <p className="text-[13px] mb-2">{n.reason}</p>
-        {n.mode !== "online" && <p className="text-[12px] text-mute mb-2">Offline spielst du mit den zehn KI-Mitspielern. Alle Admin-Werkzeuge wirken dann lokal. Sobald ein Supabase-Projekt eingetragen ist, verbindet sich das Spiel automatisch.</p>}
+        {n.mode !== "online" && <p className="text-[12px] text-mute mb-2">Offline läuft alles wie gewohnt: Die zehn KI-Mitspieler sind dabei und dein Spielstand bleibt auf diesem Gerät. Nur wer einen eigenen Online-Server betreibt, trägt ihn unten ein – dann verbindet sich das Spiel von selbst.</p>}
         <div className="grid gap-2">
           <Field label="SUPABASE_URL" id="sb-url" value={url} onChange={setUrl} placeholder={cfg.url && cfg.source !== "Spiel" ? `${cfg.url} (${cfg.source})` : "https://dein-projekt.supabase.co"} />
           <Field label="SUPABASE_ANON_KEY" id="sb-key" value={key} onChange={setKey} placeholder={cfg.key ? "•••••• (gespeichert)" : "eyJhbGciOi…"} />
@@ -227,12 +227,13 @@ export function SupportApp() {
     if (r.error) return toast({ msg: r.error, tone: "bad" });
     setSubject("");
     setBody("");
-    toast({ msg: "Ticket gesendet. Das Support-Team meldet sich hier im Chat.", tone: "good" });
+    toast({ msg: isOnline() ? "Ticket gesendet. Das Support-Team meldet sich hier im Chat." : "Offline gespeichert: Das Ticket bleibt auf diesem Gerät, bis das Spiel online ist.", tone: "good" });
     load();
   };
   return (
     <div className="stack" id="support-app">
       <Card title="Neues Ticket" icon="chat" accent>
+        {!isOnline() && <p className="text-[12px] text-mute mb-2" id="support-offline">Du spielst offline. Tickets werden auf diesem Gerät gespeichert. Eine Antwort vom Support-Team gibt es erst, wenn das Spiel mit einem Online-Server verbunden ist.</p>}
         <div className="grid gap-2">
           <Field label="Betreff" id="ticket-subject" value={subject} onChange={setSubject} placeholder="z. B. Mein Bescheid kommt nicht" />
           <label className="field" htmlFor="ticket-body">

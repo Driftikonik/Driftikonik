@@ -22,6 +22,8 @@ Diese Anleitung ist für Niyadim. Sie erklärt Schritt für Schritt, wie der Onl
 5. **Project Settings → API:** „Project URL“ und „anon public key“ kopieren und in `pwa/config.js` eintragen. Danach das Spiel neu hochladen (z. B. Netlify).
 6. **Admin-Seite öffnen:** `<deine Spieladresse>/admin.html`, mit der E-Mail und dem Passwort aus Schritt 3 anmelden.
 
+**Update auf 1.8.8 (wichtig, wenn dein Projekt schon läuft):** `setup.sql` aus Version 1.8.8 noch einmal komplett im SQL-Editor ausführen („Run“, vorher wieder deine Admin-E-Mail eintragen). Neue Supabase-Projekte geben den Tabellen keine automatischen Rechte mehr. Ohne den neuen GRANT-Block im Skript meldet die Datenbank „permission denied for table saves“, und Online-Speichern, Rangliste und Admin-Seite bleiben leer (Bericht V-14). Das Skript darf mehrfach laufen, gespeicherte Daten bleiben erhalten.
+
 **Wichtig:**
 
 - Niemals den geheimen `service_role`-Schlüssel in `config.js` oder auf die Admin-Seite schreiben. Dort gehört nur der öffentliche `anon`-Schlüssel hin.
