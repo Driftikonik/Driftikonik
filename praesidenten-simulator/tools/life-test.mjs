@@ -469,7 +469,7 @@ const nextDay = (g) => {
   ok(FS.classStatus(p, "AM").step === "theorie", "Danach: Theorie");
   ok(FS.practiceTheory(g, "AM").ok && LF.lifeStatus(g).steps.find((x) => x.id === "life-fs_am")?.done, "Theorie üben erfüllt die Mission mit 15");
   ok(!FS.submitTheory(g, "AM", FS.examSheet("AM").map(() => 99)).passed, "Falsche Antworten: Theorie nicht bestanden");
-  ok(FS.submitTheory(g, "AM", FS.examSheet("AM").map((q) => q.ok)).passed && FS.classStatus(p, "AM").step === "stunde", "Theorie bestanden, jetzt Fahrstunden");
+  ok(FS.submitTheory(g, "AM", FS.examSheet("AM", FS.fsOf(p, "AM").bogen).map((q) => q.ok)).passed && FS.classStatus(p, "AM").step === "stunde", "Theorie bestanden, jetzt Fahrstunden (mit dem aktuellen Bogen)");
   for (let k = 0; k < FS.CLASSES.AM.stunden; k++) FS.finishDrive(g, "AM", false, { completed: true, faults: [] });
   ok(FS.classStatus(p, "AM").step === "pruefung", "Nach den Pflichtstunden: Praxisprüfung");
   let r = FS.finishDrive(g, "AM", true, { completed: true, faults: [{ text: "Rote Ampel überfahren", serious: true }] });

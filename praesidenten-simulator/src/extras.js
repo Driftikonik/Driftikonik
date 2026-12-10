@@ -776,7 +776,9 @@ export function pendingAchievements(g) {
     }
   });
 }
-export function checkAchievements(g) {
+// silent: beim Spielstart – was die Biografie schon mitbringt (volljährig, Abschluss …) gilt als
+// erreicht, wird aber nicht gefeiert (Bericht T1-29: Erfolge-Feuerwerk an Tag 1)
+export function checkAchievements(g, { silent = false } = {}) {
   const p = g.player;
   const got = (g.trophies ||= {});
   const fresh = [];
@@ -789,10 +791,11 @@ export function checkAchievements(g) {
       ok = false;
     }
     if (ok) {
-      got[a.id] = g.day;
+      got[a.id] = g.day || 1;
       fresh.push(a);
     }
   }
+  if (silent) return [];
   if (fresh.length) for (const a of fresh) log(g, "leben", `Erfolg freigeschaltet: ${a.name} – ${a.desc}`, "good");
   return fresh;
 }

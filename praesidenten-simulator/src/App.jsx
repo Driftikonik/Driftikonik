@@ -220,7 +220,7 @@ export default function App({ initial }) {
   if (store.get("praesim-test")) {
     window.__praesimRun = run;
     window.__praesimNet = net;
-    window.__praesimExam = (cls) => examSheet(cls).map((q) => q.ok);
+    window.__praesimExam = (cls) => examSheet(cls, gref.current?.player?.fahrschule?.[cls]?.bogen || 0).map((q) => q.ok);
     window.__praesimAudio = musicState;
     window.__praesimAct = (id, arg) => actRef.current(id, arg);
   }
@@ -448,6 +448,7 @@ export default function App({ initial }) {
 
   const startGame = (opts) => {
     const ng = newGame(opts);
+    checkAchievements(ng, { silent: true });
     // „Sofort spielen“: kurzes Tutorial (5 Schritte, ~30 Sekunden); das ausführliche gibt es im Pausemenü
     if (opts.quick && ng.tutorial) ng.tutorial.short = true;
     gref.current = ng;
@@ -614,7 +615,7 @@ export default function App({ initial }) {
       }
     }
   };
-  const ctx = { g, run, act, openFahrschule: () => setFahr(true), openTheory: (cls) => setTheory(cls), startDrive, onLesson, info, toast, sfx, settings, setSettings, openForm: () => ((g?.player.alter ?? 30) < 18 ? toast({ title: "Erst ab 18", msg: "Bürgergeld beantragen kann man erst als Volljährige/r. Bis dahin sorgen deine Eltern für dich.", tone: "neutral" }) : setFormOpen(true)), openLetter: setLetter, setTab, sub, setSub, openAdmin, saveNow, lastSave, nextDay, checkNight, openLaptop: () => setLaptopOpen(true), startMini, openReno: (focus) => setReno({ focus: focus || null }), openAutohaus: () => setAutohaus(true), openTalk: (who) => setTalk(who), openShop: (kind) => setShop(kind), guideTo, openPress: () => setPress(true), openRally: () => setRally(true), openDynasty: (item) => setDynasty(item), openZeugnis: (z) => setZeugnis({ z, name: `${gref.current.player.vorname} ${gref.current.player.nachname}` }), openLive: () => (adminAllowed() ? (setAdmin(false), setLive(true)) : setAdminLogin(true)) };
+  const ctx = { g, run, act, openFahrschule: () => setFahr(true), openTheory: (cls) => (setToasts([]), setTheory(cls)), startDrive, onLesson, info, toast, sfx, settings, setSettings, openForm: () => ((g?.player.alter ?? 30) < 18 ? toast({ title: "Erst ab 18", msg: "Bürgergeld beantragen kann man erst als Volljährige/r. Bis dahin sorgen deine Eltern für dich.", tone: "neutral" }) : setFormOpen(true)), openLetter: setLetter, setTab, sub, setSub, openAdmin, saveNow, lastSave, nextDay, checkNight, openLaptop: () => setLaptopOpen(true), startMini, openReno: (focus) => setReno({ focus: focus || null }), openAutohaus: () => setAutohaus(true), openTalk: (who) => setTalk(who), openShop: (kind) => setShop(kind), guideTo, openPress: () => setPress(true), openRally: () => setRally(true), openDynasty: (item) => setDynasty(item), openZeugnis: (z) => setZeugnis({ z, name: `${gref.current.player.vorname} ${gref.current.player.nachname}` }), openLive: () => (adminAllowed() ? (setAdmin(false), setLive(true)) : setAdminLogin(true)) };
 
   // Missionen
   const mission = useMemo(() => (g ? mainMission(g) : null), [g]);

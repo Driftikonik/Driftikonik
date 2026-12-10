@@ -4,7 +4,7 @@
 //  (30 Fragen, Fehlerpunkte), Fahrstunden und 3D-Praxisprüfung.
 //  Spieleentwickler: Niyadim
 // =====================================================================
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { fmtEUR } from "../util.js";
 import { useGame, Card, Icon, Btn, Chip, Modal, Bar } from "../ui.jsx";
 import { CLASSES, CLASS_IDS, classStatus, fsOf, register, examSheet, submitTheory, practiceTheory } from "../fahrschule.js";
@@ -114,7 +114,10 @@ export function FahrschuleModal({ open, onClose }) {
 
 // Theorieprüfung: 30 Fragen nacheinander, dann Auswertung mit Fehlerpunkten
 export function TheoryExam({ cls, onClose }) {
-  const { run, sfx, toast } = useGame();
+  const { g, run, sfx, toast } = useGame();
+  // Der Bogen bleibt fest, solange die Prüfung offen ist (nach dem Abgeben würfelt das Spiel schon den nächsten)
+  const bogen = cls ? fsOf(g.player, cls)?.bogen || 0 : 0;
+  const sheet = useMemo(() => (cls ? examSheet(cls, bogen) : []), [cls]); // eslint-disable-line react-hooks/exhaustive-deps
   const [i, setI] = useState(0);
   const [answers, setAnswers] = useState([]);
   const [result, setResult] = useState(null);
@@ -124,7 +127,6 @@ export function TheoryExam({ cls, onClose }) {
     setResult(null);
   }, [cls]);
   if (!cls) return null;
-  const sheet = examSheet(cls);
   const q = sheet[i];
   const pickAns = (k) => {
     const a = [...answers];

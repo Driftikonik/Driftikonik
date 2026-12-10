@@ -8,6 +8,8 @@ import * as SH from "../src/shop.js";
 import * as C from "../src/cars.js";
 import * as L from "../src/life.js";
 import * as M from "../src/missions.js";
+import * as FS from "../src/fahrschule.js";
+import * as X from "../src/extras.js";
 import { isWeekend, weekday } from "../src/util.js";
 
 let fails = 0, n = 0;
@@ -125,12 +127,14 @@ const game = (extra = {}) => E.newGame({ vorname: "Test", nachname: "Lauf", alte
   q.bg.needsVM = true;
   q.bg.vmSince = g2.day + 60; // Datenabgleich (Zufall) soll im Test nicht vorher zuschlagen
   q.bg.bis = g2.day + 180;
-  const full = E.bgCalc(g2, q, 0).total;
+  // volle Leistung am Tag vor dem Monatswechsel (Zufallsereignisse können Miete/Mehrbedarf ändern)
+  let full = E.bgCalc(g2, q, 0).total;
   for (let i = 0; i < 40 && !(q.bg.ueberzahlung > 0); i++) {
     q.energie = 100;
     q.blockedUntil = 0;
     g2.pending = [];
     g2.today.job_arbeiten = true; // sie geht arbeiten, meldet es aber nicht
+    full = E.bgCalc(g2, q, 0).total;
     E.endDay(g2);
   }
   ok(q.bg.ueberzahlung > 100 && q.bg.ueberzahlung <= full + 0.01, `Nicht gemeldeter Job: Überzahlung ${q.bg.ueberzahlung.toFixed(0)} € (volle Leistung ${full.toFixed(0)} €, vorher nur der Minijob-Anteil)`);
@@ -241,6 +245,47 @@ const game = (extra = {}) => E.newGame({ vorname: "Test", nachname: "Lauf", alte
   ];
   for (const [t, want] of cases) ok(L.parseBio(t).gender === want, `„${t.split(",")[0]}“ → ${want === "m" ? "männlich" : "weiblich"} (${L.parseBio(t).gender || "offen"})`);
   ok(!L.parseBio("Xandor Quell, 30 Jahre, Abitur").gender, "Unbekannter Vorname ohne er/sie bleibt offen (Spiel fragt nach)");
+}
+
+// ---------- T1-27 / V-08: Theoriebogen gemischt ----------
+{
+  console.log("\n· T1-27 Theorieprüfung");
+  const pos = [0, 0, 0];
+  const firstQ = new Set();
+  for (let b = 1; b <= 200; b++) {
+    const sh = FS.examSheet("B", b * 7919);
+    for (const q of sh) pos[q.ok]++;
+    firstQ.add(sh[0].q);
+  }
+  const share = pos[0] / (pos[0] + pos[1] + pos[2]);
+  ok(share > 0.28 && share < 0.39, `Richtige Antwort oben nur noch in ${Math.round(share * 100)} % (vorher 25 von 30 = 83 %)`);
+  ok(firstQ.size > 15, `Bögen unterscheiden sich (${firstQ.size} verschiedene erste Fragen in 200 Bögen)`);
+  const sh = FS.examSheet("B", 4242);
+  ok(sh.length === 30 && new Set(sh.map((q) => q.q)).size === 30 && sh.every((q) => q.a.length === 3 && q.ok >= 0), "Bogen: 30 verschiedene Fragen, Antworten gültig");
+  const g = game({ alter: 20 });
+  const p = g.player;
+  p.money = 9000;
+  FS.register(g, "B");
+  const b1 = FS.fsOf(p, "B").bogen;
+  const r1 = FS.submitTheory(g, "B", FS.examSheet("B", 1).map((q) => q.ok));
+  const b2 = FS.fsOf(p, "B").bogen;
+  ok(b1 !== b2, "Nach jedem Versuch ein neuer Bogen");
+  ok(FS.submitTheory(g, "B", FS.examSheet("B", b2).map((q) => q.ok)).passed, `Mit dem angezeigten Bogen bestanden (ein fremder Bogen: ${r1.punkte} Fehlerpunkte)`);
+  ok(/^An der nächsten Kreuzung (rechts|links) abbiegen/.test(FS.instruction([[0, 0], [10, 0], [10, 10]], 1)), `Fahrlehrerin: „${FS.instruction([[0, 0], [10, 0], [10, 10]], 1)}“`);
+}
+
+// ---------- Texte: T1-22, T1-23, T1-29 ----------
+{
+  console.log("\n· Texte und Start-Erfolge");
+  ok(J.jobTitle(J.JOB.kellner, "m", 0) === "Kellner (Azubi/Praktikum)", `T1-23: Einstiegsstufe nennt den Beruf („${J.jobTitle(J.JOB.kellner, "m", 0)}“)`);
+  const g = game({ alter: 30 });
+  g.pending = [];
+  const r = A.doAction(g, "gym_abo");
+  ok(r.title === "Fitnessstudio: Mitglied" && /Willkommen/.test(r.msg), `T1-22: Beitritt heißt „${r.title}“ (vorher „Fitnessstudio kündigen“)`);
+  const g2 = game({ alter: 38, edu: "bachelor", fach: "bwl" });
+  X.checkAchievements(g2, { silent: true });
+  const fresh = X.checkAchievements(g2);
+  ok(g2.trophies.alter18 && !fresh.some((a) => a.id === "alter18"), `T1-29: „Volljährig“ zählt beim Start still, kein Feuerwerk an Tag 1 (${fresh.length} neue)`);
 }
 
 console.log(`\n${n - fails}/${n} Prüfungen bestanden`);

@@ -119,26 +119,45 @@ const ZUSATZ = {
     Q("Darf ein Busfahrer während der Fahrt mit Fahrgästen diskutieren?", ["Nein, nur das Nötigste – die Aufmerksamkeit gilt dem Verkehr", "Ja, beliebig lange", "Ja, wenn er dabei telefoniert"], 0, 3),
   ],
 };
-// Prüfungsbogen: 20 Grundstoff-Fragen (je Klasse eine andere Auswahl) + 10 Zusatzstoff-Fragen
-export function examSheet(cls) {
-  const off = { AM: 0, A1: 3, A: 7, B: 11, C: 15, D: 19 }[cls] || 0;
-  const seen = new Set();
-  const grund = [];
-  for (let i = 0; grund.length < 20 && i < GRUND.length * 2; i++) {
-    const q = GRUND[(off + i) % GRUND.length];
-    if (!seen.has(q.q)) {
-      seen.add(q.q);
-      grund.push(q);
-    }
+// Prüfungsbogen: 20 Grundstoff-Fragen + 10 Zusatzstoff-Fragen. Wie in der echten Prüfung wird jeder
+// Bogen gemischt (Bericht T1-27: vorher fester Bogen, die richtige Antwort stand fast immer oben).
+// „bogen“ ist die Nummer des Bogens (fahrschule[cls].bogen); gleiche Nummer = gleicher Bogen,
+// damit Anzeige und Auswertung übereinstimmen. Nach jedem Versuch gibt es einen neuen Bogen.
+function seeded(seed) {
+  let a = (seed >>> 0) || 0x9e3779b9;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function shuffled(list, rnd) {
+  const out = [...list];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(rnd() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
   }
-  const pool = cls === "A1" ? ZUSATZ.MOTO.slice(0, 10) : cls === "A" ? ZUSATZ.MOTO.slice(2, 12) : ZUSATZ[cls];
-  return [...grund, ...pool].map((x, i) => ({ ...x, nr: i + 1 }));
+  return out;
+}
+export const newBogen = () => 1 + Math.floor(Math.random() * 2147483646);
+export function examSheet(cls, bogen = 0) {
+  const clsNr = CLASS_IDS.indexOf(cls) + 1;
+  const rnd = seeded(Math.imul(bogen || 1, 31) + clsNr * 7919);
+  const grund = shuffled(GRUND, rnd).slice(0, 20);
+  const pool = shuffled(cls === "A1" || cls === "A" ? ZUSATZ.MOTO : ZUSATZ[cls] || [], rnd).slice(0, 10);
+  return [...grund, ...pool].map((x, i) => {
+    // Antworten mischen, die richtige merkt sich ihren neuen Platz
+    const order = shuffled(x.a.map((_, k) => k), rnd);
+    return { ...x, a: order.map((k) => x.a[k]), ok: order.indexOf(x.ok), nr: i + 1 };
+  });
 }
 export const QUESTION_COUNT = GRUND.length + Object.values(ZUSATZ).reduce((s, l) => s + l.length, 0);
 
 // Auswertung wie in der echten Prüfung
-export function gradeExam(cls, answers) {
-  const sheet = examSheet(cls);
+export function gradeExam(cls, answers, bogen = 0) {
+  const sheet = examSheet(cls, bogen);
   let punkte = 0, fuenfer = 0;
   const wrong = [];
   sheet.forEach((q, i) => {
@@ -174,7 +193,7 @@ export function register(g, cls) {
   if (fsOf(p, cls)) return { error: "Schon angemeldet." };
   if (p.money < C.kosten) return { error: `Kosten ${C.kosten} € – zu wenig Geld.` };
   fx(p, { geld: -C.kosten }, null, g);
-  p.fahrschule[cls] = { theorie: false, theorieVersuche: 0, stunden: 0, praxisVersuche: 0, since: g.day };
+  p.fahrschule[cls] = { theorie: false, theorieVersuche: 0, stunden: 0, praxisVersuche: 0, since: g.day, bogen: newBogen() };
   log(g, "leben", `Angemeldet in der Fahrschule Kesselbach: ${C.name} (${C.kosten} €).`, "neutral");
   return { ok: true };
 }
@@ -197,8 +216,9 @@ export function submitTheory(g, cls, answers) {
   const p = g.player;
   const s = fsOf(p, cls);
   if (!s) return { error: "Erst anmelden." };
-  const r = gradeExam(cls, answers);
+  const r = gradeExam(cls, answers, s.bogen || 0);
   s.theorieVersuche++;
+  s.bogen = newBogen(); // nächster Versuch: neuer Bogen
   lifeMark(g, "fahrschule");
   if (r.passed) s.theorie = true;
   else if (s.theorieVersuche > 1) fx(p, { geld: -22 }, null, g); // Wiederholungsgebühr
@@ -251,7 +271,7 @@ export function turnAt(route, i, start = ROUTES.start) {
 export function instruction(route, i) {
   const t = turnAt(route, i);
   if (t === "ziel") return "Am Fahrbahnrand anhalten – wir sind am Ziel.";
-  const tip = ["auf die Ampel achten!", "Schulterblick nicht vergessen!", "Blinker rechtzeitig setzen!", "Tempo 50 einhalten!"][i % 4];
-  return t === "geradeaus" ? `An der nächsten Kreuzung geradeaus, ${tip}` : `Nächste ${t} abbiegen, ${tip}`;
+  const tip = ["Auf die Ampel achten!", "Schulterblick nicht vergessen!", "Blinker rechtzeitig setzen!", "Tempo 50 einhalten!"][i % 4];
+  return t === "geradeaus" ? `An der nächsten Kreuzung geradeaus – ${tip}` : `An der nächsten Kreuzung ${t} abbiegen – ${tip}`;
 }
 export const INSTRUCTOR = { name: "Fahrlehrerin Petra Schwarz", gender: "w", alter: 48 };

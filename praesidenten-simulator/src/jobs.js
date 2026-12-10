@@ -158,6 +158,8 @@ export const jobTitle = (j, gender, level = 2) => {
   const t = gender === "w" ? j.tw : j.tm;
   if (level === 2 || !j.lv) return t;
   const l = j.lv[level];
+  // Einstiegsstufe ohne eigenen Titel: Beruf nennen („Kellner (Azubi/Praktikum)“ statt nur „Azubi / Praktikum“, T1-23)
+  if (l === LV[0]) return `${t} (Azubi/Praktikum)`;
   return l.includes("/") || l.length > 22 ? l : `${l} · ${t}`;
 };
 export const jobBrutto = (j, level) => Math.round(j.base * LEVEL_PAY[level]);

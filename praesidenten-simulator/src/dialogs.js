@@ -10,6 +10,8 @@ import { clamp, pick } from "./util.js";
 import { citizenProfile, contactOf, meet, canRomance, DATE_SPOTS } from "./romance.js";
 import { genderOf, lifeMark } from "./life.js";
 import * as L from "./world/layout.js";
+// „Zum Jobcenter“, „Zur Sparkasse“, „Zu den Ministerien“ (vorher immer „Zur …“, Bericht V-12)
+const zuOrt = (name) => (/^Ministerien/.test(name) ? "Zu den" : /^(Sparkasse|Schule|Redaktion|Fahrschule|Kita|Bibliothek|Polizei|Wache|Kirche|Werkstatt|Bäckerei|Apotheke|Post|Bank|Klinik|Praxis|Universität|Hochschule|Börse|Tafel|Kneipe|Bar|Halle|Tankstelle)/.test(name) ? "Zur" : "Zum");
 
 
 // Passant/in für das Panel über der Figur: dieselbe Person wie im Gespräch und als 3D-Figur
@@ -206,7 +208,7 @@ function citizenSocial(g, c, topic) {
   const O = {
     small: { label: "Smalltalk", reply: pick(kidNpc ? ["Ich hab heute ein Tor geschossen!", "Kennst du schon das neue Spiel? Voll cool!"] : c.alter >= 66 ? ["Früher war hier noch ein Kino, wissen Sie? Schöne Zeiten.", "Das Wetter macht meinen Knien zu schaffen, aber sonst geht's gut."] : ["Ganz gut, danke! Viel los auf der Arbeit gerade.", "Ich freu mich aufs Wochenende – Grillen am See!", "Kesselbach wird echt schöner, oder?"]), eff: { contact: { rel: 6 }, me: { psyche: 1, stress: -1 }, life: "freunde" } },
     kompliment: { label: "Ein Kompliment machen", reply: pick(["Oh, danke! Das ist lieb von dir.", "Das hat heute noch niemand gesagt – danke!", "Na, du weißt, wie man jemandem den Tag versüßt."]), eff: { contact: { rel: 7, flirt: romantic ? 5 : 0 }, me: { psyche: 1 }, life: "freunde" } },
-    weg: { label: "Nach dem Weg fragen", reply: `Zur ${target.name.replace(/ Kesselbach$/, "")}? ${pick(["Immer geradeaus und an der Ampel links.", "Zwei Straßen weiter, gegenüber vom Park.", "Folgen Sie einfach der Hauptstraße – nicht zu verfehlen!"])}`, eff: { contact: { rel: 2 }, me: {} } },
+    weg: { label: "Nach dem Weg fragen", reply: `${zuOrt(target.name)} ${target.name.replace(/ Kesselbach$/, "")}? ${pick(["Immer geradeaus und an der Ampel links.", "Zwei Straßen weiter, gegenüber vom Park.", "Folgen Sie einfach der Hauptstraße – nicht zu verfehlen!"])}`, eff: { contact: { rel: 2 }, me: {} } },
     politik: { label: "Über Politik diskutieren", reply: pick(topic.id === "steuern" ? ["Die Steuern sind zu hoch, Punkt.", "Wer viel hat, soll auch mehr geben."] : ["Die da oben interessieren sich nicht für uns.", "Ich finde, das Bürgergeld muss gerechter werden.", "Mehr Busse und Radwege – dann wähle ich jeden!"]), eff: { contact: { rel: (c.seed % 3) - 1 >= 0 ? 4 : -4 }, me: { beliebtheit: p.rank >= 4 ? 0.6 : 0.1, netzwerk: 0.3 } } },
     zuhoeren: { label: "Fragen, was sie/ihn bewegt", reply: topic.say, eff: { contact: { rel: 5 }, me: { beliebtheit: p.rank >= 4 ? 0.8 : 0.2 }, life: "freunde" } },
   };

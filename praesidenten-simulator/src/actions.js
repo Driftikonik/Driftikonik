@@ -1435,7 +1435,7 @@ def("akt", {
     return { msg: `${name}.${extra}`, tone: extra ? "bad" : "good" };
   },
 });
-def("gym_abo", { label: (g, p) => (p.gym ? "Fitnessstudio kündigen" : "Mitglied im Fitnessstudio werden (29 €/Monat)"), cat: "leben", minAge: 16, free: true, run: (g, p) => ((p.gym = !p.gym), { msg: p.gym ? "Willkommen bei FitPoint Kesselbach." : "Mitgliedschaft gekündigt.", tone: "neutral" }) });
+def("gym_abo", { label: (g, p) => (p.gym ? "Fitnessstudio kündigen" : "Mitglied im Fitnessstudio werden (29 €/Monat)"), cat: "leben", minAge: 16, free: true, run: (g, p) => ((p.gym = !p.gym), { title: p.gym ? "Fitnessstudio: Mitglied" : "Fitnessstudio gekündigt", msg: p.gym ? "Willkommen bei FitPoint Kesselbach! 29 € im Monat, Training ab jetzt im Studio." : "Mitgliedschaft gekündigt.", tone: "neutral" }) });
 def("haftpflicht", { label: (g, p) => (p.flags.haftpflicht ? "Haftpflicht kündigen" : "Haftpflichtversicherung abschließen (5,90 €/Monat)"), cat: "finanzen", free: true, run: (g, p) => ((p.flags.haftpflicht = !p.flags.haftpflicht), { msg: p.flags.haftpflicht ? "Haftpflicht abgeschlossen." : "Haftpflicht gekündigt.", tone: "neutral" }) });
 def("therapie_suchen", {
   label: "Psychotherapieplatz suchen", cat: "leben", minAge: 15, energie: 10,
