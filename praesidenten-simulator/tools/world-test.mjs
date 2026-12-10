@@ -377,6 +377,21 @@ const lampCheck = await pc.evaluate(() => {
 if (!lampCheck.hid) errors.push("Laterne direkt vor der Kamera wird nicht ausgeblendet");
 if (!lampCheck.back) errors.push("Ausgeblendete Laterne erscheint nicht wieder");
 console.log(`Laterne vor der Linse: ausgeblendet ${lampCheck.hid}, wieder sichtbar ${lampCheck.back}`);
+// Rücken an der Hauswand: Kamera bleibt vor der Wand (nicht im Haus), Figur wird bei Kamera am Kopf ausgeblendet
+const jc = await pc.evaluate(() => { const c = window.__praesimWorld.city.colliders.find((q) => q.id === "jobcenter"); return c && [c.maxX + 0.8, (c.minZ + c.maxZ) / 2]; });
+if (!jc) errors.push("Jobcenter-Kollision für den Wand-Test fehlt");
+else {
+  await pc.evaluate(([x, z]) => { const w = window.__praesimWorld; w.dist = 9; w.teleport(x, z, Math.PI / 2); }, jc);
+  await pc.waitForTimeout(1200);
+  const wc = await pc.evaluate(() => { const w = window.__praesimWorld, c = w.camera.position; return { inside: w.city.colliders.some((q) => c.y < (q.h || 10) && c.x > q.minX && c.x < q.maxX && c.z > q.minZ && c.z < q.maxZ), hidden: !w.player.visible }; });
+  if (wc.inside) errors.push("Kamera steckt im Haus, wenn die Figur mit dem Rücken zur Wand steht");
+  if (!wc.hidden) errors.push("Figur wird bei Kamera direkt am Kopf nicht ausgeblendet");
+  await teleport(pc, 6, 3, Math.PI);
+  await pc.waitForTimeout(1200);
+  const back = await pc.evaluate(() => window.__praesimWorld.player.visible);
+  if (!back) errors.push("Figur erscheint nach der Wand nicht wieder");
+  console.log(`Rücken zur Wand: Kamera im Haus ${wc.inside}, Figur ausgeblendet ${wc.hidden}, wieder sichtbar ${back}`);
+}
 // Tastatur: M öffnet das Handy, Esc schließt es, Esc öffnet die Pause
 await pc.keyboard.press("m");
 await pc.waitForSelector("#phone", { timeout: 15000 }).catch(() => errors.push("M öffnet das Handy nicht"));

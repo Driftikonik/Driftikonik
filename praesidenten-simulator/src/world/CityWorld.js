@@ -1464,9 +1464,11 @@ export class CityWorld {
     const dir = new Vector3(Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), Math.cos(this.yaw) * Math.cos(this.pitch));
     let want = this.dist;
     if (this.mode === "city") {
-      for (let s = 0.6; s <= this.dist; s += 0.35) {
+      // Wand hinter der Figur: die Kamera darf bis an die Figur heran. Vorher galt mindestens 1,4 m –
+      // stand man mit dem Rücken näher an einer Hauswand, steckte die Kamera im Haus.
+      for (let s = 0.3; s <= this.dist; s += 0.25) {
         if (this.camBlocked(tx + dir.x * s, ty + dir.y * s, tz + dir.z * s)) {
-          want = Math.max(1.4, s - 0.45);
+          want = Math.max(0.35, s - 0.4);
           break;
         }
       }
@@ -1474,6 +1476,14 @@ export class CityWorld {
     // Hineinzoomen sofort (sonst steckt die Kamera in der Wand), herauszoomen weich
     this.camDist = want < this.camDist || this.camSnap ? want : this.camDist + (want - this.camDist) * Math.min(1, dt * 3);
     const cx = tx + dir.x * this.camDist, cy = ty + dir.y * this.camDist, cz = tz + dir.z * this.camDist;
+    // Kamera ganz nah an der Figur (Rücken an der Wand): Figur ausblenden statt in ihren Hinterkopf zu
+    // schauen – wie eine kurze Ich-Sicht. Nur zu Fuß in der Stadt; Auto/Admin-Geist regeln das selbst.
+    const camEligible = this.mode === "city" && !this.driving && !sm && !this.ghostHidden;
+    const camClose = camEligible && this.camDist < (this.camHidPlayer ? 1.0 : 0.85);
+    if (camClose !== !!this.camHidPlayer) {
+      if (camEligible) this.player.visible = !camClose;
+      this.camHidPlayer = camClose;
+    }
     const k = this.camSnap ? 1 : 1 - Math.exp(-dt * 12);
     this.camSnap = false;
     this.camera.position.x += (cx - this.camera.position.x) * k;
