@@ -30,6 +30,8 @@ export function CreateScreen({ onBack, onStart, quick = false, replaces = "" }) 
   const [nachname, setNachname] = useState(pick(D.LAST));
   const [bioId, setBioId] = useState(quick ? QUICK_BIO.id : "geburt");
   const [bioText, setBioText] = useState("");
+  const [bioName, setBioName] = useState("");
+  const [bioKnown, setBioKnown] = useState(true);
   const [alter, setAlter] = useState(quick ? QUICK_BIO.alter : 0);
   const [edu, setEdu] = useState(quick ? QUICK_BIO.edu : "keine");
   const [fach, setFach] = useState(quick ? QUICK_BIO.fach || "" : "");
@@ -42,14 +44,18 @@ export function CreateScreen({ onBack, onStart, quick = false, replaces = "" }) 
   const B = D.BACKGROUNDS[effBg];
   const Df = D.DIFFS[diffId];
   const money = child ? (alter >= 6 ? 5 * Math.min(alter, 12) : 0) : Math.round(B.stats.money < 0 ? B.stats.money * (2 - Df.moneyMul) : B.stats.money * Df.moneyMul + Df.moneyAdd);
-  const ok = vorname.trim().length >= 2 && nachname.trim().length >= 2;
+  // Eigene Biografie mit unbekanntem Vornamen: erst Geschlecht wählen (sonst zufällig, z. B. „Omar“ als Bürgermeisterin)
+  const genderOpen = bioId === "custom" && !!bioName && !bioKnown;
+  const ok = vorname.trim().length >= 2 && nachname.trim().length >= 2 && !genderOpen;
   const jobs = unlockedJobs({ alter, edu: { level: edu, fach: fach || null } }).slice(0, 10);
   const stage = stageOf(alter);
   // Geschlecht wechseln: Frisur und (wenn noch nicht geändert) Vorname passen sich an
   const pickGender = (gd) => {
     setGender(gd);
+    setBioKnown(true);
     setLook((l) => ({ ...l, style: gd === "w" ? 2 : 0 }));
-    if (bioId === "geburt" || bioId === "custom") setVorname(randomBioName(gd));
+    // Eigene Biografie mit Namen im Text: der Name bleibt, nur das Geschlecht ändert sich
+    if (bioId === "geburt" || (bioId === "custom" && !parseBio(bioText).vorname)) setVorname(randomBioName(gd));
   };
   // Biografie wählen: Name, Alter, Abschluss, Fach und Herkunft übernehmen
   const chooseBio = (b) => {
@@ -71,9 +77,15 @@ export function CreateScreen({ onBack, onStart, quick = false, replaces = "" }) 
     setBioText(t);
     setBioId("custom");
     const r = parseBio(t);
+    // Geschlecht offen (unbekannter Vorname, kein „er/sie“): nachfragen statt Zufall übernehmen
+    const neuerName = r.vorname !== bioName;
+    if (neuerName) setBioKnown(!!r.gender);
+    else if (r.gender) setBioKnown(true);
+    setBioName(r.vorname || "");
     if (r.vorname) setVorname(r.vorname);
     if (r.nachname) setNachname(r.nachname);
-    if (r.gender) {
+    // Aus dem Vornamen erkannt: nur beim neuen Namen übernehmen, damit eine eigene Wahl beim Weitertippen bleibt
+    if (r.gender && (r.genderVon !== "name" || neuerName)) {
       setGender(r.gender);
       setLook((l) => ({ ...l, style: r.gender === "w" ? 2 : 0 }));
     }
@@ -150,6 +162,22 @@ export function CreateScreen({ onBack, onStart, quick = false, replaces = "" }) 
               <span className="font-semibold text-[14.5px]">Eigene Biografie</span>
               <span className="text-[12px] text-mute leading-snug">Beispiel: „Lea Koch, 29 Jahre alt, war auf der Hochschule, hat Psychologie-Abschluss“</span>
               <textarea id="bio-text" className="input mt-1.5" rows={2} value={bioText} placeholder="Name, Alter, Schule/Ausbildung/Studium …" onChange={(e) => applyText(e.target.value)} />
+              {bioId === "custom" && bioName && (
+                <span className="text-[12px] leading-snug mt-1.5 flex flex-wrap items-center gap-1.5" id="bio-gender">
+                  {bioKnown ? (
+                    <span className="text-mute">Erkannt: {bioName} · {gender === "w" ? "weiblich" : "männlich"} (oben änderbar)</span>
+                  ) : (
+                    <>
+                      <span className="text-warn">Geschlecht von „{bioName}“ nicht erkannt – bitte wählen:</span>
+                      {[["m", "Männlich"], ["w", "Weiblich"]].map(([k, n]) => (
+                        <button key={k} type="button" className="chip-btn" onClick={() => pickGender(k)} id={`bio-gender-${k}`}>
+                          {n}
+                        </button>
+                      ))}
+                    </>
+                  )}
+                </span>
+              )}
             </div>
           </div>
           <div className="grid gap-3 mt-3 sm:grid-cols-3">
@@ -269,6 +297,7 @@ export function CreateScreen({ onBack, onStart, quick = false, replaces = "" }) 
         <Btn onClick={start} disabled={!ok} className="w-full" id="btn-start">
           <Icon name="play" /> Leben starten {alter === 0 ? "(Geburt)" : `mit ${alter} Jahren`}
         </Btn>
+        {genderOpen && <p className="text-center text-[11.5px] text-warn mt-1.5">Bitte bei „Eigene Biografie“ wählen, ob {bioName} männlich oder weiblich ist.</p>}
         <p className="text-center text-[11.5px] text-mute mt-1.5">Spieleentwickler: {D.DEVELOPER}</p>
       </div>
     </div>

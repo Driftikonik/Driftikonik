@@ -148,8 +148,9 @@ export function oneFullTimeJob(g, p, old = p.rank) {
 
 export function fixMinor(g, load = false) {
   const p = g?.player;
-  // alte Spielstände: Job und Amt (Rang ≥ 2) gleichzeitig → Job ruht
+  // alte Spielstände: Job und Amt (Rang ≥ 2) gleichzeitig → Job ruht; Bundestag ohne festes Wahlergebnis
   if (load && p && p.rank >= 2 && p.job) oneFullTimeJob(g, p);
+  if (load && g?.nation?.polls && !g.nation.sitze) g.nation.sitze = pollSeats(g);
   if (!p || (p.alter ?? 30) >= 18) return false;
   let fixed = false;
   // Offene Rechnungen (Handy, Krankenkasse, Zahnarzt …) übernehmen die Eltern
@@ -350,6 +351,7 @@ export function newGame({ vorname, nachname, alter, bgId, diffId, look, gender, 
   addNews(g, "Präsidentin Demir: „Die Republik steht vor großen Aufgaben.“", "kanalk");
   addNews(g, "Kesselbach: Freibad bleibt auch diesen Sommer geschlossen", "tagesblatt", "bad");
   addNews(g, "Jobcenter meldet Rekord bei Wartezeiten – Personal fehlt", "beobachter", "bad");
+  g.nation.sitze = pollSeats(g); // Ergebnis der letzten Bundestagswahl
   snapshot(g);
   refreshBudget(g);
   return g;
@@ -779,7 +781,14 @@ export function electionScore(g, p, campaign = 0, noise = true) {
 // ---------------------------------------------------------------------
 // Parlament
 // ---------------------------------------------------------------------
+// Sitzverteilung des Bundestags: wird bei der Bundestagswahl festgeschrieben (nation.sitze) und gilt
+// bis zur nächsten Wahl. Vorher wurde sie bei jeder Abstimmung aus den aktuellen Umfragen berechnet –
+// abgestimmt hat ein Parlament, das nie gewählt wurde (Bericht T2-04).
 export function seats(g) {
+  const s = g.nation.sitze;
+  return s && Object.keys(s).length ? { ...s } : pollSeats(g);
+}
+export function pollSeats(g) {
   const polls = g.nation.polls;
   const ok = Object.keys(polls).filter((k) => polls[k] >= 5);
   const sum = ok.reduce((s, k) => s + polls[k], 0);
@@ -2252,6 +2261,8 @@ function runBundestag(g) {
   // Umfragen leicht durchschütteln
   for (const k of Object.keys(n.polls)) n.polls[k] = clamp(n.polls[k] + rnd(-1.5, 1.5), 2, 60);
   normalizePolls(g);
+  n.sitze = pollSeats(g);
+  n.sitzeTag = g.day;
   const S = seats(g);
   races.push({ title: "Bundestag: Sitzverteilung (630 Sitze)", rows: Object.entries(n.polls).map(([k, v]) => ({ id: k, name: D.PARTIES[k].name, party: k, pct: Math.round(v * 10) / 10, score: v, won: (S[k] || 0) > 0, seats: S[k] || 0 })), note: "Parteien unter 5 % ziehen nicht ein." });
   // Wahlkreis 147

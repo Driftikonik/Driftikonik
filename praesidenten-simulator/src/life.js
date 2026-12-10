@@ -14,10 +14,13 @@ const FEMALE_NAMES = new Set("Lea Nele Emma Mila Sophie Ida Marie Hanna Jule Ayl
 export const FIRST_W = ["Lea", "Emma", "Mila", "Sophie", "Ida", "Marie", "Hanna", "Jule", "Nele", "Laura", "Lena", "Sarah", "Julia", "Mia", "Clara", "Greta", "Elif", "Paula", "Charlotte", "Johanna"];
 export const FIRST_M = ["Noah", "Jan", "Ben", "Elias", "Paul", "Can", "Luca", "Finn", "Leon", "Felix", "Jonas", "Lukas", "Tim", "Max", "David", "Emir", "Moritz", "Erik", "Anton", "Malte"];
 // Geschlecht aus dem Vornamen (unbekannte/neutrale Namen → Vorgabe)
+// Häufige Vornamen für die Erkennung in der eigenen Biografie (nur Erkennung, nicht für Zufallsnamen)
+const MORE_W = new Set("Anja Annika Antonia Ayse Barbara Bettina Carina Carolin Christina Christine Daniela Diana Doris Elena Elisabeth Emilia Emine Eva Fatima Franziska Gabriele Gisela Hannah Heike Helena Ines Irina Isabel Jasmin Jennifer Jessica Josephine Judith Karla Kerstin Kim Lara Lina Lotta Luise Maja Mareike Maria Marina Marlene Martina Maya Merve Miriam Nadja Natalie Nicole Olga Pia Rebecca Rosa Ronja Sandra Selin Silke Simone Sofia Sonja Stefanie Susanne Tanja Theresa Ulrike Vanessa Vera Verena Yasemin Yvonne".split(" "));
+const MORE_M = new Set("Ahmed Ali Alexander Alexej Arne Benjamin Bernd Björn Burak Carl Christian Christoph Daniel Dennis Dieter Dirk Dominik Emil Emre Fabian Florian Frank Georg Gerhard Günter Hakan Hamza Hannes Harald Heinz Helmut Henrik Henry Hugo Igor Ibrahim Jakob Jens Johann Johannes Jörg Josef Julian Jürgen Kai Karl Kevin Kerem Lars Lennard Linus Louis Ludwig Maik Manfred Marcel Marco Mario Martin Matthias Mats Maximilian Mohammed Muhammad Murat Mustafa Nico Niklas Nils Ole Oliver Omar Oskar Patrick Philipp Rafael Ralf Rainer René Robert Robin Rolf Sami Samuel Sascha Sebastian Simon Stephan Sven Theo Thorsten Till Tom Torsten Volker Walter Werner Wolfgang Yusuf".split(" "));
 export function genderOf(vorname, fallback = "m") {
   const n = String(vorname || "").split(/[\s-]/)[0];
-  if (FEMALE_NAMES.has(n)) return "w";
-  if (FIRST_M.includes(n) || /^(Uwe|Konrad|Tobias|Friedrich|Jonas|Mehmet|Klaus|Peter|Hans|Thomas|Michael|Stefan|Markus|Andreas)$/.test(n)) return "m";
+  if (FEMALE_NAMES.has(n) || MORE_W.has(n)) return "w";
+  if (FIRST_M.includes(n) || MORE_M.has(n) || /^(Uwe|Konrad|Tobias|Friedrich|Jonas|Mehmet|Klaus|Peter|Hans|Thomas|Michael|Stefan|Markus|Andreas)$/.test(n)) return "m";
   return fallback;
 }
 
@@ -88,6 +91,14 @@ export function parseBio(text = "") {
   if (out.fach && !out.edu && /abschluss/i.test(t)) out.edu = ["kfz", "koch", "bank", "elektro", "handwerk", "pflege"].includes(out.fach) ? "ausbildung" : "master";
   if (/\b(sie|frau|psychologin|ärztin|lehrerin|anwältin|studentin|schülerin)\b/i.test(t)) out.gender = "w";
   else if (/\b(er|herr|psychologe|lehrer|anwalt|student|schüler)\b/i.test(t)) out.gender = "m";
+  // Kein Wort zum Geschlecht im Text: am Vornamen erkennen (unbekannter Name → offen lassen)
+  else if (out.vorname) {
+    const g = genderOf(out.vorname, null);
+    if (g) {
+      out.gender = g;
+      out.genderVon = "name";
+    }
+  }
   // Mindestalter passend zum Abschluss
   const minAge = { promotion: 27, master: 23, bachelor: 21, ausbildung: 19, abitur: 18, realschule: 16, hauptschule: 15 }[out.edu];
   if (minAge && out.alter != null && out.alter < minAge) out.alter = minAge;

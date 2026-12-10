@@ -444,7 +444,7 @@ function Parlament() {
   const order = Object.keys(S).sort((a, b) => D.PARTY_DIST.SU[a] - D.PARTY_DIST.SU[b] || S[b] - S[a]);
   return (
     <>
-      <Card title="Bundestag" icon="landmark" sub="630 Sitze · Mehrheit ab 316">
+      <Card title="Bundestag" icon="landmark" sub="630 Sitze · Mehrheit ab 316 · Sitze aus der letzten Bundestagswahl (Umfragen ändern sie erst bei der nächsten Wahl)">
         <div className="seats" aria-label="Sitzverteilung">
           {order.map((k) => (
             <span key={k} style={{ width: (S[k] / 630) * 100 + "%", background: D.PARTIES[k].color }} title={`${D.PARTIES[k].name}: ${S[k]}`} />

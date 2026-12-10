@@ -216,5 +216,32 @@ const game = (extra = {}) => E.newGame({ vorname: "Test", nachname: "Lauf", alte
   ok(r.fatal && r.field === "unterschrift" && p.energie === 95, `Ohne Unterschrift: klare Meldung („${r.fatal}“), nur 5 Energie (Energie ${p.energie})`);
 }
 
+// ---------- T2-04: Bundestagssitze aus der Wahl, nicht aus Umfragen ----------
+{
+  console.log("\n· T2-04 Bundestagssitze");
+  const g = game();
+  const s0 = E.seats(g);
+  const sum = Object.values(s0).reduce((a, b) => a + b, 0);
+  ok(g.nation.sitze && sum >= 620 && sum <= 640, `Spielstart legt Sitze fest (${sum} Sitze)`);
+  g.nation.polls.SU += 14;
+  g.nation.polls.VdM -= 14;
+  const s1 = E.seats(g), sp = E.pollSeats(g);
+  ok(JSON.stringify(s0) === JSON.stringify(s1) && sp.SU !== s0.SU, `Umfrage-Sprung ändert die Sitze nicht (SU bleibt ${s1.SU}, nach Umfrage wären es ${sp.SU})`);
+}
+
+// ---------- T2-11: Eigene Biografie erkennt das Geschlecht ----------
+{
+  console.log("\n· T2-11 Geschlecht aus eigener Biografie");
+  const cases = [
+    ["Omar Yilmaz, 38 Jahre, Bachelor BWL", "m"],
+    ["Ben Krüger, 24, gescheitertes Start-up", "m"],
+    ["Felix Braun, 22 Jahre, Abitur", "m"],
+    ["Greta Sommer, 88, Master Lehramt", "w"],
+    ["Alex Weber, sie ist 30 Jahre, Abitur", "w"],
+  ];
+  for (const [t, want] of cases) ok(L.parseBio(t).gender === want, `„${t.split(",")[0]}“ → ${want === "m" ? "männlich" : "weiblich"} (${L.parseBio(t).gender || "offen"})`);
+  ok(!L.parseBio("Xandor Quell, 30 Jahre, Abitur").gender, "Unbekannter Vorname ohne er/sie bleibt offen (Spiel fragt nach)");
+}
+
 console.log(`\n${n - fails}/${n} Prüfungen bestanden`);
 if (fails) process.exit(1);

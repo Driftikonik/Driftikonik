@@ -1782,13 +1782,36 @@ export class CityWorld {
   }
   // Alle Shader der Szene parallel kompilieren (KHR_parallel_shader_compile), ohne den
   // Hauptthread zu blockieren; ohne Erweiterung wird synchron kompiliert
+  // Eigene Warteschleife statt renderer.compileAsync: dessen Timer fragt nach einem Neuaufbau
+  // (Größe/Grafikstufe geändert, Welt verworfen) noch Programme ab, die es nicht mehr gibt,
+  // und wirft dann „isReady of undefined“ außerhalb jedes try (Absturz V-01)
   precompile() {
-    if (!this.renderer.compileAsync) return Promise.resolve();
+    const r = this.renderer;
+    if (!r.compile || !r.properties) return Promise.resolve();
+    let mats;
     try {
-      return this.renderer.compileAsync(this.scene, this.camera).catch(() => {});
+      mats = r.compile(this.scene, this.camera);
     } catch {
       return Promise.resolve();
     }
+    if (!mats || typeof mats.forEach !== "function") return Promise.resolve();
+    const t0 = performance.now();
+    return new Promise((resolve) => {
+      const check = () => {
+        if (this.disposed || performance.now() - t0 > 8000) return resolve();
+        try {
+          mats.forEach((m) => {
+            const prog = r.properties.get(m)?.currentProgram;
+            if (!prog || typeof prog.isReady !== "function" || prog.isReady()) mats.delete(m);
+          });
+        } catch {
+          return resolve();
+        }
+        if (mats.size === 0) resolve();
+        else setTimeout(check, 10);
+      };
+      check();
+    });
   }
   // Dynamische Auflösung gegen Ruckeln auf Handys: unter 38 fps schrittweise
   // weniger Pixel, über 55 fps wieder zurück zur vollen Schärfe
@@ -1830,6 +1853,7 @@ export class CityWorld {
     this.camera.updateProjectionMatrix();
   }
   dispose() {
+    this.disposed = true;
     if (this.room) disposeTree(this.room.group);
     this.fx?.dispose();
     this.post?.dispose();
