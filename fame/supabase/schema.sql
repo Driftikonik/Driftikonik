@@ -158,7 +158,7 @@ create trigger profiles_check before insert or update of username, display_name 
 create or replace function public.private_check() returns trigger language plpgsql set search_path = '' as $$
 begin
   if new.birth_date > (current_date - interval '16 years')::date then
-    raise exception 'Du musst mindestens 16 Jahre alt sein, um FAME zu nutzen.';
+    raise exception 'Du musst mindestens 16 Jahre alt sein.';
   end if;
   if new.birth_date < date '1900-01-01' then
     raise exception 'Bitte gib ein gültiges Geburtsdatum ein.';
@@ -912,7 +912,7 @@ begin
   perform public.rate_limit('profil', 20, interval '1 hour');
   if p_birth_date is null then raise exception 'Bitte gib dein Geburtsdatum ein.'; end if;
   if p_birth_date > (current_date - interval '16 years')::date then
-    raise exception 'Du musst mindestens 16 Jahre alt sein, um FAME zu nutzen.';
+    raise exception 'Du musst mindestens 16 Jahre alt sein.';
   end if;
   if exists (select 1 from public.profiles where username = lower(btrim(p_username))) then
     raise exception 'Dieser Benutzername ist schon vergeben.';

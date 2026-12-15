@@ -23,7 +23,13 @@ const config: ExpoConfig = {
     },
     predictiveBackGestureEnabled: false,
     // Nur was die App wirklich braucht
-    blockedPermissions: ["android.permission.RECORD_AUDIO", "android.permission.ACCESS_FINE_LOCATION", "android.permission.ACCESS_COARSE_LOCATION"],
+    blockedPermissions: [
+      "android.permission.RECORD_AUDIO",
+      "android.permission.ACCESS_FINE_LOCATION",
+      "android.permission.ACCESS_COARSE_LOCATION",
+      "android.permission.SYSTEM_ALERT_WINDOW",
+      "android.permission.WRITE_EXTERNAL_STORAGE",
+    ],
   },
   web: { favicon: "./assets/favicon.png", bundler: "metro", output: "single" },
   plugins: [

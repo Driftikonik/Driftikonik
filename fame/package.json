@@ -40,7 +40,8 @@
     "web": "expo start --web",
     "export:web": "expo export -p web",
     "typecheck": "tsc --noEmit",
-    "test:db": "node tools/db-test.mjs"
+    "test:db": "node tools/db-test.mjs",
+    "test:ui": "node tools/ui-test.mjs"
   },
   "private": true
 }

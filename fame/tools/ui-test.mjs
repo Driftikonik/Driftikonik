@@ -115,6 +115,10 @@ console.log("\n1) Server verbinden (erster Start der Test-App)");
   await T(p, "server-save").click();
   check(await visible(p, "welcome"), "Mit öffentlichem Schlüssel verbunden → Startseite");
   await shot(p, "willkommen");
+  for (const seite of ["impressum", "datenschutz", "nutzungsbedingungen", "community-regeln", "urheberrecht"]) {
+    await p.goto(`${WEB}/rechtliches/${seite}`);
+    check((await visible(p, "legal")) && (await hasText(p, "PLATZHALTER")), `Rechtstext-Seite „${seite}“ öffnet sich (als Platzhalter markiert)`);
+  }
   await p.context().close();
 }
 
@@ -138,6 +142,8 @@ const pA = await newPage(browser);
   const t0 = Date.now() - 1000;
   await T(p, "reg-submit").click();
   check(await visible(p, "confirm"), "Code-Seite erscheint");
+  const resend = T(p, "confirm-resend");
+  check((await resend.isDisabled()) && /\(\d+ s\)/.test(await resend.innerText()), "„Neuen Code senden“ erst nach Wartezeit (Countdown)");
   const code = await latestCode(A.email, t0);
   check(/^\d{6}$/.test(code), "Echte E-Mail mit 6-stelligem Code kam an");
   await T(p, "confirm-code").fill(code === "000000" ? "111111" : "000000");
