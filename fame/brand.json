@@ -1,0 +1,12 @@
+{
+  "_hinweis": "Zentrale Stelle für Name und Kennung der App. Name ändern = nur hier (plus eine Zeile in Supabase, siehe README).",
+  "name": "FAME",
+  "slogan": "Jeder bekommt eine echte Chance.",
+  "slug": "fame",
+  "scheme": "fame",
+  "androidPackage": "de.niyadim.fame",
+  "iosBundleId": "de.niyadim.fame",
+  "ownerName": "Niyadim",
+  "version": "0.1.0",
+  "androidVersionCode": 1
+}
