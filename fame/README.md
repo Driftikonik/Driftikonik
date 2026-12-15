@@ -55,6 +55,11 @@ Zum Testen reichen die kostenlosen Stufen.
 3. Auf **Run** klicken. Es sollte „Success“ erscheinen.
 
 Die Datei darf mehrfach ausgeführt werden (z. B. nach einem Update). Vorhandene Daten bleiben erhalten.
+
+**Am Handy:** Der ganze Text ist zu lang. Das Eingabefeld von Supabase friert damit am Handy ein.
+Nimm stattdessen die **7 kleinen Teile** im Ordner [`supabase/handy/`](supabase/handy/) und führe sie **der Reihe nach** aus:
+jeweils *New query* → Teil einfügen → *Run* → nächster Teil. Zusammen ergeben sie genau dieselbe Datenbank.
+Nach jeder Änderung an `schema.sql` die Teile neu erzeugen: `npm run schema:handy`.
 Sie legt alles an: Tabellen, Sicherheitsregeln, den Speicher für Videos und Bilder (`medien`, `avatare`), Feed-Logik und Admin-Funktionen.
 
 ### Schritt 3: Anmeldung einstellen
