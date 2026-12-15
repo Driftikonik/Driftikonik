@@ -81,6 +81,16 @@ try {
   const apps = await page.evaluate(() => [...document.querySelectorAll("#phone .app-ico")].map((x) => x.textContent.trim()));
   if (!apps.some((a) => /Zukunft/.test(a))) fail("Handy-App „Zukunft“ fehlt: " + apps.join(", "));
   if (apps.some((a) => /Jobcenter/.test(a))) fail("Baby hat eine Jobcenter-App");
+  // Bericht 1.8.8, T1-08: keine Erwachsenen-Apps für ein Baby
+  for (const id of ["bank", "boerse", "klipp", "kontakte", "fahrschule", "garage", "imperium", "maerkte", "action"]) if (await has(`#app-${id}`)) fail(`Baby hat die App „${id}“`);
+  await tap("#app-status");
+  await page.waitForTimeout(500);
+  const segBaby = await text("#seg-leben");
+  if (/Finanzen|Börse|Beziehungen|Fahrschule/.test(segBaby)) fail("Leben-Bereich zeigt einem Baby Finanzen/Börse/Beziehungen/Fahrschule: " + segBaby);
+  if (!/Übersicht/.test(segBaby)) fail("Leben-Bereich ohne „Übersicht“");
+  await shot("alter-2b-leben-baby");
+  await tap("#phone-back");
+  await page.waitForTimeout(300);
   await tap("#app-karriere");
   await page.waitForTimeout(600);
   const amt = await text("#phone");
@@ -136,6 +146,8 @@ try {
   await page.waitForTimeout(600);
   await closeAll();
   await openPhone();
+  for (const id of ["bank", "klipp", "garage", "kontakte", "fahrschule"]) if (!(await has(`#app-${id}`))) fail(`16 Jahre: App „${id}“ fehlt`);
+  for (const id of ["boerse", "imperium"]) if (await has(`#app-${id}`)) fail(`16 Jahre: App „${id}“ sichtbar (erst ab 18)`);
   await tap("#app-karriere");
   await page.waitForTimeout(600);
   const ok16 = await page.evaluate(() => document.querySelectorAll(".ab-alter.ok").length);
@@ -160,4 +172,4 @@ if (errors.length) {
   console.log("FEHLER:\n" + errors.join("\n"));
   process.exit(1);
 }
-console.log(OLD ? "Vorher-Fotos aufgenommen." : "Altersgrenzen-Test bestanden: kein Bürgergeld für Kinder, App „Zukunft“, Schalter 1 gesperrt.");
+console.log(OLD ? "Vorher-Fotos aufgenommen." : "Altersgrenzen-Test bestanden: kein Bürgergeld für Kinder, keine Erwachsenen-Apps, App „Zukunft“, Schalter 1 gesperrt.");

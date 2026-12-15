@@ -21,6 +21,7 @@ import {
 
 const A = {};
 const def = (id, o) => (A[id] = { id, ...o });
+export const PRAESIDENT_MIN_ALTER = D.PRAESIDENT_MIN_ALTER;
 const ADULT_CATS = new Set(["jobcenter", "politik", "karriere", "finanzen", "geheim", "arbeit", "krise"]);
 // Welche Handlungen zählen für die Lebensjahr-Missionen?
 const LIFE_HOOK = { akt: "akt", partner_date: "beziehung", familie_besuch: "beziehung", familie_anruf: "beziehung", kind_zeit: "beziehung", date_app: "beziehung", schicht: "nebenjob", extraschicht: "nebenjob", jc_termin: "jobcenter", bewerbung: "jobcenter", bewerbung_sb: "jobcenter", minijob_suchen: "jobcenter", bg_nachreichen: "jobcenter" };
@@ -491,6 +492,8 @@ def("wahl_anmelden", {
   req: (g, p, t) => {
     if (g.election.reg) return "Du bist bereits angemeldet";
     if (tierForRank(p.rank) !== t) return "Passt nicht zu deinem Rang";
+    // Wie beim Bundespräsidenten (Art. 54 GG): wählbar erst ab 40 Jahren
+    if (t === "praesident" && (p.alter ?? 30) < PRAESIDENT_MIN_ALTER) return `Für das Präsidentenamt musst du mindestens ${PRAESIDENT_MIN_ALTER} Jahre alt sein`;
     const need = { stadtrat: 4, buergermeister: 5, bundestag: 6, praesident: 9 }[t];
     if (!reqsMet(g, p, need)) return "Voraussetzungen noch nicht erfüllt";
     if (electionFor(g, t) - g.day < 1) return "Anmeldeschluss vorbei – nächster Termin abwarten";
@@ -1836,10 +1839,10 @@ lifeDef("schuelerpraktikum", {
   },
 });
 lifeDef("nebenjob", {
-  label: "Schülerjob: Regale einräumen", minAge: 13, maxAge: 17, energie: 18, desc: "Zwei Stunden im Getränkemarkt, 12 € pro Stunde (Jugendarbeitsschutz beachtet).",
+  label: "Schülerjob: Regale einräumen", minAge: 13, maxAge: 17, energie: 18, desc: "Zwei Stunden im Getränkemarkt, 14 € pro Stunde (Jugendarbeitsschutz beachtet).",
   run2: (g, p, _, out) => {
-    fx(p, { geld: 24, stress: 3, erfahrung: 1 }, out, g);
-    return { msg: "Zwei Stunden Leergut sortiert und Regale eingeräumt: +24 € Taschengeld.", tone: "good", sfx: "coin" };
+    fx(p, { geld: 28, stress: 3, erfahrung: 1 }, out, g);
+    return { msg: "Zwei Stunden Leergut sortiert und Regale eingeräumt: +28 € Taschengeld.", tone: "good", sfx: "coin" };
   },
 });
 lifeDef("ausbildung_tag", {

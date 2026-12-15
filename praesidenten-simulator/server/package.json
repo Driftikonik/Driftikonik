@@ -4,7 +4,7 @@
   "private": true,
   "description": "Echtzeit-Server für die 3D-Stadt des Präsidenten-Simulators (Socket.io). Spieleentwickler: Niyadim",
   "type": "module",
-  "author": "Niyatim",
+  "author": "Niyadim",
   "license": "UNLICENSED",
   "engines": { "node": ">=18" },
   "scripts": {

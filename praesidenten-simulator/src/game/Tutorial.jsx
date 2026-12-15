@@ -66,6 +66,8 @@ export function tutorialSteps(touch, password = "Kesselbach2026", kid = false, s
         ? { ...x, text: "Du beginnst dein Leben als Baby bei deinen Eltern. Lerne laufen und sprechen, geh in die Kita und zur Schule – und entscheide später selbst, welchen Weg du gehst. Ich erkläre dir jetzt alles Schritt für Schritt." }
         : x.id === "player"
           ? { ...x, text: "Oben links siehst du Name, Alter und Kontostand. Die vier Balken zeigen Energie, Sättigung, Gesundheit und Stress. Als Kind sorgen deine Eltern fürs Essen – trotzdem: Wird ein Balken rot, wird es gefährlich." }
+          : x.id === "apps"
+            ? { ...x, text: "Jede App ist ein Bereich des Spiels. „Missionen“ zeigt dein Kapitel, „Status“ wie es dir geht. Je älter du wirst, desto mehr Apps kommen dazu – Bank, Börse, Klipp und die anderen gibt es erst ab dem passenden Alter." }
           : x.id === "done"
             ? { ...x, text: "Deine erste Aufgabe: Laufen lernen. Folge dem goldenen Pfeil in dein Kinderzimmer zum Kletter-Parcours und tippe dort auf „Laufen üben“. Viel Spaß in Kesselbach!" }
             : x

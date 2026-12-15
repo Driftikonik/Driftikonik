@@ -22,6 +22,8 @@ import { CHAPTERS, WORKPLACE } from "../missions.js";
 import { useWorldStatus } from "./status.js";
 import { useSecretTaps, TIER_RING } from "./Hud.jsx";
 import * as L from "../world/layout.js";
+import { appErlaubt, tabGesperrt } from "../agegate.js";
+import { AgeLock } from "./AgeLock.jsx";
 
 // Apps auf dem Startbildschirm: [id, Name, Icon, Farbe, tab, sub]
 function appList(g) {
@@ -58,7 +60,7 @@ function appList(g) {
     { id: "familie", label: "Familie", icon: "crown", color: "#b56fd1", tab: "familie" },
     { id: "online", label: "Online", icon: "wifi", color: "#2fa0c8", tab: "online" },
     { id: "support", label: "Support", icon: "chat", color: "#7a8699", tab: "support" },
-  ];
+  ].filter((a) => appErlaubt(p, a.id)); // Kinder sehen keine Erwachsenen-Apps (Bericht 1.8.8, T1-08)
 }
 const TITLES = { kleidung: "Kleiderschrank", haustier: "Haustier", imperium: "Imperium", maerkte: "Flohmarkt · Pfandhaus · Auktionen", bote: "Kesselbacher Bote · Kesselbach FM", erfolge: "Erfolge", action: "Action", leben: "Leben", amt: null, staat: "Staat", welt: "Welt", post: "Post", missionen: "Missionen", klipp: "Klipp", netzwerk: "Netzwerk", garage: "Garage", familie: "Familie & Dynastie", online: "Online-Modus", support: "Support" };
 const DOCK = [
@@ -203,6 +205,8 @@ export function Phone({ open, app, onApp, onHome, onClose, mission, dailies, foc
   if (!open) return null;
   const p = g.player;
   const title = app ? (app === "amt" ? amtName(p) : TITLES[app]) : `Hallo, ${p.vorname}`;
+  // Auch über andere Wege (Gebäude, Hinweise) keine App, für die die Figur zu jung ist
+  const zuJung = app ? tabGesperrt(p, app) : null;
   const badges = { leben: openBills(g).length, amt: p.rank === 3 ? g.akten.length : p.rank === 2 ? g.tasks.length : 0, staat: g.crises.length, post: g.mail.filter((m) => !m.read).length };
   return (
     <aside className="phone phone-open" role="dialog" aria-label="Handy" id="phone">
@@ -241,19 +245,20 @@ export function Phone({ open, app, onApp, onHome, onClose, mission, dailies, foc
         {app === "staat" && <StaatTab />}
         {app === "welt" && <WeltTab />}
         {app === "post" && <PostTab />}
-        {app === "klipp" && <KlippApp />}
+        {zuJung != null && <AgeLock min={zuJung} />}
+        {app === "klipp" && zuJung == null && <KlippApp />}
         {app === "netzwerk" && <NetworkApp />}
-        {app === "garage" && <GarageApp />}
+        {app === "garage" && zuJung == null && <GarageApp />}
         {app === "familie" && <FamilyApp />}
         {app === "online" && <OnlineApp />}
         {app === "support" && <SupportApp />}
         {app === "kleidung" && <div className="stack"><WardrobeApp /></div>}
         {app === "haustier" && <div className="stack"><PetApp /></div>}
-        {app === "imperium" && <div className="stack"><EmpireApp /></div>}
-        {app === "maerkte" && <div className="stack"><MarketsApp /></div>}
+        {app === "imperium" && zuJung == null && <div className="stack"><EmpireApp /></div>}
+        {app === "maerkte" && zuJung == null && <div className="stack"><MarketsApp /></div>}
         {app === "bote" && <div className="stack"><MediaApp /></div>}
         {app === "erfolge" && <div className="stack"><TrophyApp /></div>}
-        {app === "action" && <div className="stack"><ActionApp /></div>}
+        {app === "action" && zuJung == null && <div className="stack"><ActionApp /></div>}
         {app && (
           <footer className="credits-foot">
             {D.GAME_TITLE} · Spieleentwickler: <b>{D.DEVELOPER}</b> · v{D.VERSION}

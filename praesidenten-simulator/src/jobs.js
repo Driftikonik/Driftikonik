@@ -162,7 +162,13 @@ export const jobTitle = (j, gender, level = 2) => {
   if (l === LV[0]) return `${t} (Azubi/Praktikum)`;
   return l.includes("/") || l.length > 22 ? l : `${l} · ${t}`;
 };
-export const jobBrutto = (j, level) => Math.round(j.base * LEVEL_PAY[level]);
+// Spiel-Mindestlohn: kein Beruf und keine Stufe zahlt weniger (Bericht 1.8.8, T1-11).
+// Monat = 13/3 Wochen. Untere Stufen bekommen den Mindestlohn plus einen kleinen Stufen-Aufschlag,
+// damit jede Beförderung trotzdem mehr Geld bringt.
+export const SPIEL_MINDESTLOHN = 13.9;
+const MIN_STUFE = [1, 1.05, 1.1, 1.15, 1.2];
+export const mindestBrutto = (j, level = 0) => Math.ceil(SPIEL_MINDESTLOHN * jobZeit(j).proWoche * (13 / 3) * MIN_STUFE[level]);
+export const jobBrutto = (j, level) => Math.max(Math.round(j.base * LEVEL_PAY[level]), mindestBrutto(j, level));
 
 // Voraussetzungen prüfen: true oder Grund als Text
 export function jobReq(j, p) {

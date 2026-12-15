@@ -7,6 +7,7 @@ import React, { useEffect, useState, useSyncExternalStore } from "react";
 import * as D from "../data.js";
 import { useGame, Card, Btn, Icon, Chip, Field, Empty } from "../ui.jsx";
 import { netState, netBus, onlineConfig, saveOnlineConfig, connect, disconnect, cloudSave, cloudLoad, openElections, runForOffice, castVote, listTickets, openTicket, replyTicket, isOnline, sendReport, REPORT_KINDS } from "../online/net.js";
+import { PRAESIDENT_MIN_ALTER } from "../actions.js";
 
 export const useNet = () => useSyncExternalStore(netState.sub, netState.get, netState.get);
 
@@ -130,7 +131,7 @@ export function OnlineApp() {
                     ))}
                   </div>
                   {e.status === "open" && (
-                    <Btn small className="mt-1.5" onClick={async () => { const r = await runForOffice(e.id, profile.name, p.party); toast({ msg: r.error || "Du kandidierst!", tone: r.error ? "bad" : "good" }); refresh(); }}>
+                    <Btn small className="mt-1.5" onClick={async () => { const alter = p.alter ?? 30; const min = e.office === "praesident" ? PRAESIDENT_MIN_ALTER : 18; if (alter < min) return toast({ msg: `Kandidieren kannst du hier erst ab ${min} Jahren.`, tone: "bad" }); const r = await runForOffice(e.id, profile.name, p.party); toast({ msg: r.error || "Du kandidierst!", tone: r.error ? "bad" : "good" }); refresh(); }}>
                       Selbst kandidieren
                     </Btn>
                   )}

@@ -61,7 +61,7 @@ Der Spielstand wird automatisch im Gerät gespeichert (localStorage).
 
 ### Neu in Version 1.8.7 – Geschützte Admin-Seite und Zuschauer-Modus
 
-- **Admin-Seite statt Extra-App:** `admin.html` liegt neben dem Spiel (z. B. `https://deine-seite.netlify.app/admin.html`). Anmeldung nur mit Niyatims Admin-Konto (E-Mail + Passwort bei Supabase). Zu sehen: Online-Spieler mit Rang, Spielgeld, Ort und aktueller Tätigkeit, die letzten Aktionen, Warnungen, Sperren, Meldungen, Anti-Cheat-Verdacht und Testkonten. Verwarnen, Rauswerfen, Sperren (1 h bis dauerhaft) und Entsperren gehen mit zwei Tipps.
+- **Admin-Seite statt Extra-App:** `admin.html` liegt neben dem Spiel (z. B. `https://deine-seite.netlify.app/admin.html`). Anmeldung nur mit Niyadims Admin-Konto (E-Mail + Passwort bei Supabase). Zu sehen: Online-Spieler mit Rang, Spielgeld, Ort und aktueller Tätigkeit, die letzten Aktionen, Warnungen, Sperren, Meldungen, Anti-Cheat-Verdacht und Testkonten. Verwarnen, Rauswerfen, Sperren (1 h bis dauerhaft) und Entsperren gehen mit zwei Tipps.
 - **Zuschauer-Modus:** Ein Spieler-Konto kann als Testkonto markiert werden (z. B. Muse). Dann sieht der Admin live auf einer Stadtkarte, wo die Figur ist (mit Spur), in welchem Gebäude, was sie gerade macht und jede Aktion. Im Spiel steht dabei immer sichtbar „Testkonto · Admin sieht live zu“ (links unter der Spielerkarte).
 - **Spieler-ID und Melden im Spiel:** Handy → Online zeigt die eigene Spieler-ID (zum Kopieren) und ein Formular „Melden“ für Spielfehler, Schummeln, Beleidigung oder Spam.
 - **Sicherheit:** Server-Adminrechte gibt es nur noch für das eingetragene Admin-Konto – nie für anonyme Spieler. Das alte Admin-Passwort stand im Spielcode und war damit öffentlich; es öffnet jetzt nur noch offline die lokalen Werkzeuge. Alle Rechte prüft die Datenbank (Row Level Security), nicht die Seite.
@@ -481,7 +481,7 @@ Wichtig je nach Plattform:
 Die Konsole ist ein eigenes Vollbild-Overlay außerhalb des Spielfelds (eigener DOM-Knoten `#admin-root`). Solange sie offen ist, wird das Spielfeld nicht gerendert. Zugang:
 
 - im Spiel über **Pause (Esc oder ⏸ oben rechts) → Admin-Konsole**,
-- im Titelbildschirm fünfmal schnell auf **„Entwickelt von Niyatim“** tippen,
+- im Titelbildschirm fünfmal schnell auf **„Entwickelt von Niyadim“** tippen,
 - im Spiel fünfmal auf **„Spieleentwickler: Niyadim“** tippen (unten in der Mitte des Bildschirms, im Handy unter der App-Leiste oder im Pausemenü),
 - unter **Einstellungen → Systemdiagnose** (kleine graue Zeile ganz unten) oder in **Info & Credits** fünfmal auf den Namen.
 

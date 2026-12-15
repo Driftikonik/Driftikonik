@@ -12,6 +12,30 @@ const pwaDir = path.join(out, "pwa");
 fs.mkdirSync(pwaDir, { recursive: true });
 const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
 
+// Online-Modus: öffentliche Supabase-Client-Daten (Project URL + anon/Publishable Key) fest in der App.
+// Quelle: Umgebungsvariablen SUPABASE_URL / SUPABASE_ANON_KEY, sonst supabase/public-client.json.
+// Beide Werte sind öffentlich (sie stecken in jeder App). NIEMALS einen geheimen Schlüssel
+// (service_role oder sb_secret_…) eintragen – der Build bricht dann ab.
+const pubFile = path.join(root, "supabase", "public-client.json");
+const pub = fs.existsSync(pubFile) ? JSON.parse(fs.readFileSync(pubFile, "utf8")) : {};
+const SB_URL = String(process.env.SUPABASE_URL ?? pub.url ?? "").trim();
+const SB_KEY = String(process.env.SUPABASE_ANON_KEY ?? pub.anonKey ?? "").trim();
+if (SB_KEY) {
+  if (/^sb_secret_/i.test(SB_KEY)) throw new Error("Abbruch: Das ist ein GEHEIMER Supabase-Schlüssel (sb_secret_…). In die App gehört nur der öffentliche Publishable/anon-Key.");
+  if (SB_KEY.startsWith("eyJ")) {
+    let role = "";
+    try {
+      role = JSON.parse(Buffer.from(SB_KEY.split(".")[1], "base64url").toString("utf8")).role;
+    } catch {
+      throw new Error("Abbruch: Der Supabase-Schlüssel ist beschädigt (kein gültiges Token).");
+    }
+    if (role !== "anon") throw new Error(`Abbruch: Der Supabase-Schlüssel hat die Rolle „${role}“. In die App gehört nur der öffentliche anon-Key, nie service_role.`);
+  } else if (!/^sb_publishable_/i.test(SB_KEY)) throw new Error("Abbruch: Unbekannter Supabase-Schlüssel. Erlaubt: anon-Key (eyJ…) oder Publishable Key (sb_publishable_…).");
+}
+if (SB_URL && !/^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/i.test(SB_URL) && !/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\/?$/.test(SB_URL)) throw new Error("Abbruch: SUPABASE_URL sieht nicht wie eine Supabase-Projektadresse aus (https://<projekt>.supabase.co).");
+if (process.env.REQUIRE_ONLINE && (!SB_URL || !SB_KEY)) throw new Error("Abbruch: Für diesen Build fehlen Supabase-URL oder öffentlicher Schlüssel.");
+const SB_DEFINE = { __SUPABASE_URL__: JSON.stringify(SB_URL.replace(/\/$/, "")), __SUPABASE_ANON_KEY__: JSON.stringify(SB_KEY) };
+
 const res = await build({
   entryPoints: [path.join(root, "src/main.jsx")],
   bundle: true,
@@ -21,7 +45,7 @@ const res = await build({
   write: false,
   jsx: "automatic",
   // Online-Modus: Supabase-Zugang kann zur Build-Zeit gesetzt werden (SUPABASE_URL, SUPABASE_ANON_KEY)
-  define: { "process.env.NODE_ENV": '"production"', __SUPABASE_URL__: JSON.stringify(process.env.SUPABASE_URL || ""), __SUPABASE_ANON_KEY__: JSON.stringify(process.env.SUPABASE_ANON_KEY || "") },
+  define: { "process.env.NODE_ENV": '"production"', ...SB_DEFINE },
   legalComments: "none",
   logLevel: "warning",
 });
@@ -55,7 +79,7 @@ const FONTS =
 // 1) Artifact (claude.ai): nur Seiteninhalt, der Rahmen kommt vom Host
 const artifact = `<title>${TITLE}</title>
 <meta name="claude:viewport-fit-sides" content="cover">
-<meta name="author" content="Niyatim">
+<meta name="author" content="Niyadim">
 ${FONTS}
 <style>${css}</style>
 <div id="root"></div>
@@ -71,7 +95,7 @@ const pwa = `<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>${TITLE}</title>
 <meta name="description" content="${DESC}">
-<meta name="author" content="Niyatim">
+<meta name="author" content="Niyadim">
 ${OG}
 <meta name="theme-color" content="#0a0e16">
 <meta name="mobile-web-app-capable" content="yes">
@@ -114,7 +138,7 @@ const adm = await build({
   target: ["es2020", "safari15", "chrome100"],
   write: false,
   jsx: "automatic",
-  define: { "process.env.NODE_ENV": '"production"', __SUPABASE_URL__: JSON.stringify(process.env.SUPABASE_URL || ""), __SUPABASE_ANON_KEY__: JSON.stringify(process.env.SUPABASE_ANON_KEY || "") },
+  define: { "process.env.NODE_ENV": '"production"', ...SB_DEFINE },
   legalComments: "none",
   logLevel: "warning",
 });

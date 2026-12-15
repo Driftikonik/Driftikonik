@@ -17,6 +17,7 @@ import * as NE from "../src/needs.js";
 import { actionHours } from "../src/time.js";
 import * as SC from "../src/school.js";
 import * as CH from "../src/world/characters.js";
+import * as AG from "../src/agegate.js";
 
 let fails = 0, n = 0;
 const ok = (cond, msg) => {
@@ -698,6 +699,35 @@ const nextDay = (g) => {
   ok(plural(1, "Mahlzeit", "Mahlzeiten") === "1 Mahlzeit" && plural(2, "Mahlzeit", "Mahlzeiten") === "2 Mahlzeiten" && plural(0, "Tag", "Tage") === "0 Tage", "„1 Mahlzeit“, „2 Mahlzeiten“, „0 Tage“");
   const g1 = E.newGame({ vorname: "Ben", nachname: "Lang", alter: 1, bgId: "arbeitslos", diffId: "normal", gender: "m" });
   ok(g1.log.some((l) => /\(1 Jahr[,)]/.test(l.text)) && !g1.log.some((l) => /\b1 Jahre\b/.test(l.text)), "Neues Leben mit 1: „(1 Jahr …)“ statt „1 Jahre“");
+}
+
+// ---------- Play-Store-Fassung 1.8.9: Fehler aus dem Test von 1.8.8 ----------
+{
+  console.log("\n· Altersgrenzen für Apps, Präsidentenamt ab 40, Mindestlohn");
+  const baby = { alter: 0 };
+  ok(["bank", "boerse", "klipp", "kontakte", "fahrschule", "garage", "action", "maerkte", "imperium"].every((id) => !AG.appErlaubt(baby, id)), "Baby: keine Bank, Börse, Klipp, Beziehung, Fahrschule, Garage, Action, Märkte, Imperium");
+  ok(AG.appErlaubt(baby, "status") && AG.appErlaubt(baby, "missionen") && AG.appErlaubt(baby, "karriere"), "Baby: Status, Missionen und Zukunft bleiben");
+  ok(AG.lebenGesperrt(baby, "finanzen") === 7 && AG.lebenGesperrt(baby, "boerse") === 18 && AG.lebenGesperrt(baby, "uebersicht") == null, "Leben-Bereich: Finanzen ab 7, Börse ab 18, Übersicht immer");
+  ok(AG.tabGesperrt({ alter: 10 }, "klipp") === 13 && AG.tabGesperrt({ alter: 13 }, "klipp") == null, "Klipp erst ab 13");
+  ok(AG.appErlaubt({ alter: 16 }, "garage") && !AG.appErlaubt({ alter: 16 }, "boerse") && AG.appErlaubt({ alter: 18 }, "boerse") && AG.appErlaubt({ alter: 18 }, "imperium"), "16: Garage ja, Börse nein · 18: Börse und Imperium");
+  ok(AG.appErlaubt({}, "bank") && AG.appErlaubt({ alter: 30 }, "imperium"), "Erwachsene: alle Apps");
+
+  const gp = E.newGame({ vorname: "Lena", nachname: "Jung", alter: 25, bgId: "arbeitslos", diffId: "normal", gender: "w" });
+  gp.player.rank = 8;
+  const jung = A.canDo(gp, "wahl_anmelden", "praesident");
+  ok(jung !== true && /40/.test(String(jung)), "Kanzlerin mit 25: Präsidentenwahl gesperrt (ab 40)");
+  ok(E.reqStatus(gp, gp.player, 9).some((r) => r.key === "alter" && r.need === 40), "Karriereleiter nennt Mindestalter 40 fürs Präsidentenamt");
+  gp.player.alter = 40;
+  ok(!/40 Jahre/.test(String(A.canDo(gp, "wahl_anmelden", "praesident"))) && !E.reqStatus(gp, gp.player, 9).some((r) => r.key === "alter"), "Mit 40: keine Altersgrenze mehr");
+
+  const stunden = (j) => J.jobZeit(j).proWoche * (13 / 3);
+  const unter = J.JOBS.flatMap((j) => [0, 1, 2, 3, 4].filter((l) => J.jobBrutto(j, l) / stunden(j) < J.SPIEL_MINDESTLOHN).map((l) => `${j.id}/${l}`));
+  ok(unter.length === 0, "Alle 50 Berufe auf allen Stufen ≥ 13,90 €/Std" + (unter.length ? ": " + unter.join(", ") : ""));
+  ok(J.JOBS.every((j) => [1, 2, 3, 4].every((l) => J.jobBrutto(j, l) > J.jobBrutto(j, l - 1))), "Jede Beförderung bringt mehr Geld");
+  ok(J.jobBrutto(J.JOB.kellner, 0) >= 2259 && J.jobBrutto(J.JOB.verkauf, 0) >= 2410, "Kellner (37,5 Std.) und Verkauf (40 Std.) im Einstieg über Mindestlohn");
+  const mj = Object.entries(D.MINIJOBS).filter(([, m]) => !m.frei && !m.schwarz).map(([id, m]) => [id, (Array.isArray(m.lohn) ? m.lohn[0] : m.lohn) / actionHours("mj_" + id)]);
+  ok(mj.every(([, w]) => w >= 13.9), "Nebenjobs ≥ 13,90 €/Std: " + mj.map(([id, w]) => `${id} ${w.toFixed(2)}`).join(", "));
+  ok(603 / (actionHours("schicht") * 3 * (13 / 3)) >= 13.9 && 46 / actionHours("extraschicht") >= 13.9, "Minijob im Getränkemarkt (603 €) und Zusatzschicht ≥ 13,90 €/Std");
 }
 
 console.log(`\n${n - fails}/${n} Prüfungen bestanden`);

@@ -1,8 +1,9 @@
 apply plugin: 'com.android.application'
 
 // Signatur für die Release-App: Werte stehen in android/keystore.properties (nicht im Repository!)
+// Für Google Play: ./gradlew bundleRelease -PkeystoreProps=upload-keystore.properties (Upload-Schlüssel)
 def keystoreProps = new Properties()
-def keystoreFile = rootProject.file('keystore.properties')
+def keystoreFile = rootProject.file(project.findProperty('keystoreProps') ?: 'keystore.properties')
 if (keystoreFile.exists()) keystoreProps.load(new FileInputStream(keystoreFile))
 
 android {
@@ -12,8 +13,8 @@ android {
         applicationId "de.niyatim.praesidentensimulator"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 27
-        versionName "1.8.8"
+        versionCode 28
+        versionName "1.8.9"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

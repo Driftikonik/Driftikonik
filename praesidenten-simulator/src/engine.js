@@ -603,8 +603,8 @@ export function reqStatus(g, p, rank) {
   const f = diff(g).req;
   const out = [];
   const add = (key, label, need, have) => out.push({ key, label, need, have, ok: have >= need });
-  // Altersgrenzen: Minijob ab 15, Rathaus-Laufbahn und Politik erst als Volljährige/r
-  const minAge = rank <= 1 ? 15 : 18;
+  // Altersgrenzen: Minijob ab 15, Rathaus-Laufbahn und Politik erst als Volljährige/r, Präsidentenamt ab 40
+  const minAge = rank <= 1 ? 15 : rank >= 9 ? D.PRAESIDENT_MIN_ALTER : 18;
   if ((p.alter ?? 30) < minAge) add("alter", "Mindestalter", minAge, p.alter ?? 0);
   if (r.gesundheit) add("gesundheit", "Gesundheit", Math.round(r.gesundheit * f), Math.round(p.health));
   if (r.bildung) add("bildung", "Bildung", Math.round(r.bildung * f), Math.round(p.bildung));

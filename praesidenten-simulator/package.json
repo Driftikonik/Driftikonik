@@ -1,6 +1,6 @@
 {
   "name": "praesidenten-simulator",
-  "version": "1.8.8",
+  "version": "1.8.9",
   "description": "Präsidenten- und Lebenssimulator (PWA / Capacitor). Spieleentwickler: Niyadim",
   "scripts": {
     "build": "node build.mjs",
@@ -10,7 +10,7 @@
     "serve": "python3 -m http.server 8080 --directory dist/pwa"
   },
   "keywords": [],
-  "author": "Niyatim",
+  "author": "Niyadim",
   "license": "UNLICENSED",
   "devDependencies": {
     "@capacitor/android": "^7.6.11",

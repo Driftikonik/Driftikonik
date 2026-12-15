@@ -742,7 +742,7 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
   .career-list { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(5, auto); grid-auto-flow: column; gap: 4px 14px; }
 }
 
-/* Studio-Logo „Developer Niyatim“ */
+/* Studio-Logo „Developer Niyadim“ */
 .studio-logo { display: inline-flex; align-items: center; gap: calc(var(--s) * 0.18); }
 .studio-emblem { width: var(--s); height: var(--s); flex-shrink: 0; filter: drop-shadow(0 6px 18px rgba(231, 196, 99, 0.35)); }
 .studio-spark { animation: sparkPulse 2.4s ease-in-out infinite; }

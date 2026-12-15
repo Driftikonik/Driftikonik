@@ -1,5 +1,5 @@
 // =====================================================================
-//  Studio-Branding: Logo „Developer Niyatim“, Start-Intro
+//  Studio-Branding: Logo „Developer Niyadim“, Start-Intro
 //  Spieleentwickler: Niyadim
 // =====================================================================
 import React, { useEffect, useState } from "react";

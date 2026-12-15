@@ -15,7 +15,7 @@ export const COLLAPSE = 25.5; // 1:30 Uhr: man schläft erschöpft ein
 
 const BY_CAT = { jobcenter: 1.5, karriere: 2, arbeit: 4, bildung: 3, politik: 2, geheim: 1.5, krise: 1, leben: 1, finanzen: 0.25, mitspieler: 0.5 };
 const BY_ID = {
-  schicht: 6, extraschicht: 4, mj_zeitung: 2.5, mj_kellnern: 5, mj_lager: 5, mj_liefern: 4, mj_nachhilfe: 2, mj_schwarz: 5, mj_flaschen: 2,
+  schicht: 3, extraschicht: 3, mj_zeitung: 2.5, mj_kellnern: 5, mj_lager: 5, mj_liefern: 4, mj_nachhilfe: 2, mj_schwarz: 5, mj_flaschen: 2,
   task: 2, pr_kaffee: 0.5, akte: 1, sb_beratung: 1.5, sb_ueberstunden: 3, kurs_anmelden: 0.5, kurs_besuchen: 3, jc_termin: 2, jc_vm: 0.5,
   bewerbung: 2, bewerbung_sb: 2, minijob_suchen: 1.5, social_post: 0.3, lotto: 0.2, bill_pay: 0.1, lastschrift: 0.1, aktie_kaufen: 0.1, aktie_verkaufen: 0.1,
   date_app: 0.5, partner_date: 3, partner_zusammen: 1, partner_antrag: 2, familie_besuch: 4, familie_anruf: 0.5, kind_zeit: 2, therapie_suchen: 0.5,

@@ -9,6 +9,8 @@ import { laptopUser, laptopPassword } from "../laptop.js";
 import { JobsPanel, EduPanel } from "./Career.jsx";
 import { FahrschulePanel } from "./Fahrschule.jsx";
 import { DATE_SPOTS, canRomance, relWord } from "../romance.js";
+import { lebenGesperrt } from "../agegate.js";
+import { AgeLock } from "../game/AgeLock.jsx";
 
 // Tagesziele kommen aus dem Missionssystem (mit Ort in der 3D-Stadt)
 export function todos(g, ctx) {
@@ -22,6 +24,8 @@ export function LifeTab() {
   const { g, sub, setSub } = ctx;
   const s = sub.leben || "uebersicht";
   const ob = openBills(g).length;
+  // Bank, Börse, Beziehungen, Fahrschule erst ab dem passenden Alter (Bericht 1.8.8, T1-08)
+  const zuJung = lebenGesperrt(g.player, s);
   return (
     <div className="stack">
       <Seg
@@ -40,17 +44,18 @@ export function LifeTab() {
           { id: "beziehung", label: "Beziehungen", icon: "heart" },
           { id: "freizeit", label: "Freizeit", icon: "smile" },
           { id: "unterlagen", label: "Unterlagen", icon: "file" },
-        ]}
+        ].filter((x) => lebenGesperrt(g.player, x.id) == null)}
       />
+      {zuJung != null && <AgeLock min={zuJung} />}
       {s === "uebersicht" && <Overview />}
       {s === "jobs" && <JobsPanel />}
       {s === "bildung" && <EduPanel />}
-      {s === "fahrschule" && <FahrschulePanel />}
+      {s === "fahrschule" && zuJung == null && <FahrschulePanel />}
       {s === "essen" && <Food />}
       {s === "wohnen" && <Housing />}
-      {s === "finanzen" && <Finance />}
-      {s === "boerse" && <Stocks />}
-      {s === "beziehung" && <Relations />}
+      {s === "finanzen" && zuJung == null && <Finance />}
+      {s === "boerse" && zuJung == null && <Stocks />}
+      {s === "beziehung" && zuJung == null && <Relations />}
       {s === "freizeit" && <Leisure />}
       {s === "unterlagen" && <Docs />}
     </div>

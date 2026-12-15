@@ -14,6 +14,7 @@ import { AmtTab } from "../screens/Amt.jsx";
 import { KlippApp } from "./KlippApp.jsx";
 import { laptopUser, laptopPassword } from "../laptop.js";
 import { useWorldStatus } from "./status.js";
+import { appErlaubt } from "../agegate.js";
 
 const APPS = [
   { id: "mail", name: "Posteingang", icon: "mail", color: "#4f8fff" },
@@ -52,6 +53,8 @@ export function Laptop({ open, onClose }) {
   }, [open]);
   if (!open) return null;
   const p = g.player;
+  // Kinder sehen kein Online-Banking und kein Klipp Studio (Altersgrenzen aus agegate.js)
+  const apps = APPS.filter((x) => appErlaubt(p, x.id));
 
   const login = (e) => {
     e?.preventDefault();
@@ -147,7 +150,7 @@ export function Laptop({ open, onClose }) {
                     Willkommen zurück, {p.vorname}! · Kontostand <b className="num">{fmtEUR(p.money)}</b>
                   </p>
                   <div className="desk-grid">
-                    {APPS.map((a) => (
+                    {apps.map((a) => (
                       <button key={a.id} className="desk-app" onClick={() => openApp(a.id)} id={`laptop-app-${a.id}`}>
                         <span className="desk-app-ico" style={{ "--app": a.color }}>
                           <Icon name={a.icon} size={24} />
@@ -172,8 +175,8 @@ export function Laptop({ open, onClose }) {
                   </div>
                   <div className="win-body">
                     {app === "mail" && <PostTab />}
-                    {app === "bank" && <LifeTab />}
-                    {app === "klipp" && <KlippApp />}
+                    {app === "bank" && appErlaubt(p, "bank") && <LifeTab />}
+                    {app === "klipp" && appErlaubt(p, "klipp") && <KlippApp />}
                     {app === "jobcenter" && (
                       <div className="stack">
                         {(g.player.alter ?? 30) < 18 ? (
@@ -210,7 +213,7 @@ export function Laptop({ open, onClose }) {
                 <span className="tb-start" aria-hidden="true">
                   <Icon name="home" size={15} />
                 </span>
-                {APPS.map((a) => (
+                {apps.map((a) => (
                   <button key={a.id} className={`tb-app ${app === a.id ? "on" : ""}`} onClick={() => openApp(a.id)} aria-label={a.name} title={a.name}>
                     <Icon name={a.icon} size={15} />
                   </button>

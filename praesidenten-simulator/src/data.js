@@ -5,15 +5,17 @@
 
 export const DEVELOPER = "Niyadim";
 export const GAME_TITLE = "Präsidenten-Simulator";
-export const VERSION = "1.8.8";
+export const VERSION = "1.8.9";
+// Wie beim Bundespräsidenten (Art. 54 GG): Präsident/in erst ab 40 Jahren
+export const PRAESIDENT_MIN_ALTER = 40;
 
 // ---------------------------------------------------------------------
 // Ränge
 // ---------------------------------------------------------------------
 export const RANKS = [
   { id: 0, name: "Arbeitsloser Bürger", short: "Arbeitslos", gehalt: 0, macht: 0, portal: "Bürgerportal", amt: "Jobcenter", tier: 0, desc: "Ohne Job, ohne Einfluss. Zuerst muss der Alltag gesichert werden: Bürgergeld, Essen, Miete." },
-  { id: 1, name: "Minijobber", short: "Minijob", gehalt: 603, macht: 1, portal: "Bürgerportal", amt: "Schichtplan", tier: 0, desc: "Fester Minijob im Getränkemarkt Kessel-Quelle. Drei Schichten pro Woche, 603 € im Monat." },
-  { id: 2, name: "Praktikant", short: "Praktikum", gehalt: 1150, macht: 4, portal: "Rathaus-Intranet", amt: "Praktikum", tier: 1, desc: "Praktikum im Rathaus Kesselbach. Aufgaben der Büroleitung erledigen, erste Kontakte knüpfen." },
+  { id: 1, name: "Minijobber", short: "Minijob", gehalt: 603, macht: 1, portal: "Bürgerportal", amt: "Schichtplan", tier: 0, desc: "Fester Minijob im Getränkemarkt Kessel-Quelle. Drei Schichten à 3 Stunden pro Woche, 603 € im Monat." },
+  { id: 2, name: "Praktikant", short: "Praktikum", gehalt: 1150, macht: 4, portal: "Rathaus-Intranet", amt: "Praktikum", tier: 1, desc: "Praktikum im Rathaus Kesselbach (Teilzeit, 18 Stunden pro Woche). Aufgaben der Büroleitung erledigen, erste Kontakte knüpfen." },
   { id: 3, name: "Sachbearbeiter", short: "Sachbearb.", gehalt: 3450, macht: 8, portal: "Dienstportal Jobcenter", amt: "Aktenstapel", tier: 1, desc: "Festanstellung (Entgeltgruppe 8) im Jobcenter Kesselbach. Du entscheidest jetzt selbst über Anträge." },
   { id: 4, name: "Stadtrat", short: "Stadtrat", gehalt: 4100, macht: 15, portal: "Ratsinformationssystem", amt: "Stadtrat", tier: 2, desc: "Gewähltes Ratsmitglied. Tagesordnung, Abstimmungen, Anträge, Bürgersprechstunde." },
   { id: 5, name: "Bürgermeister", short: "Bürgermstr.", gehalt: 8200, macht: 30, portal: "Rathaus-Cockpit", amt: "Rathaus", tier: 2, desc: "Chef der Stadtverwaltung. Stadtkasse, Großprojekte, Hebesatz, lokale Krisen." },
@@ -204,10 +206,10 @@ export const FOOD = {
 // ---------------------------------------------------------------------
 export const MINIJOBS = {
   zeitung: { name: "Zeitungen austragen", energie: 22, lohn: 35, eff: { gesundheit: 1, stress: 2 }, desc: "2,5 Stunden ab 4:30 Uhr durch die Siedlung." },
-  kellnern: { name: "Kellnern im „Goldenen Hirsch“", energie: 38, lohn: 56, tip: [5, 35], eff: { stress: 5 }, desc: "Sechs Stunden Spätschicht, Trinkgeld inklusive." },
-  lager: { name: "Lagerhilfe bei LogiTrans", energie: 48, lohn: 75, eff: { gesundheit: -3, stress: 4 }, staplerBonus: 25, desc: "Kartons, Paletten, Kommissionierung." },
-  liefern: { name: "Essen ausliefern (Fahrrad)", energie: 40, lohn: 48, tip: [3, 20], eff: { gesundheit: 1, stress: 3 }, risk: 0.05, desc: "Bei jedem Wetter. Unfallrisiko." },
-  nachhilfe: { name: "Nachhilfe geben", energie: 25, lohn: 45, minBildung: 30, eff: { stress: 2, ansehen: 1 }, desc: "Mathe und Deutsch für die 8. Klasse." },
+  kellnern: { name: "Kellnern im „Goldenen Hirsch“", energie: 38, lohn: 70, tip: [5, 35], eff: { stress: 5 }, desc: "Fünf Stunden Spätschicht, dazu Trinkgeld." },
+  lager: { name: "Lagerhilfe bei LogiTrans", energie: 48, lohn: 75, eff: { gesundheit: -3, stress: 4 }, staplerBonus: 25, desc: "Fünf Stunden: Kartons, Paletten, Kommissionierung." },
+  liefern: { name: "Essen ausliefern (Fahrrad)", energie: 40, lohn: 56, tip: [3, 20], eff: { gesundheit: 1, stress: 3 }, risk: 0.05, desc: "Vier Stunden, bei jedem Wetter. Unfallrisiko." },
+  nachhilfe: { name: "Nachhilfe geben", energie: 25, lohn: 45, minBildung: 30, eff: { stress: 2, ansehen: 1 }, desc: "Zwei Stunden Mathe und Deutsch für die 8. Klasse." },
   schwarz: { name: "Bar auf die Hand (Umzugshilfe)", energie: 50, lohn: 110, schwarz: true, eff: { stress: 3, karma: -2, verdacht: 5 }, desc: "Kein Vertrag, keine Fragen, keine Abrechnung." },
   flaschen: { name: "Pfandflaschen sammeln", energie: 18, lohn: [3, 11], frei: true, eff: { ansehen: -1, stress: 1 }, desc: "Bahnhof, Park, Mülleimer an der Bushaltestelle." },
 };
