@@ -258,7 +258,7 @@ psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f supabase/schem
 node tools/mail-sink.mjs &                     # fängt die E-Mails mit den Codes ab
 npm run test:db                                # 145 Prüfungen: Sicherheitsregeln, Feed, Admin …
 npx expo export -p web --output-dir /tmp/web && node tools/serve-web.mjs /tmp/web 8091 &
-WEB_URL=http://127.0.0.1:8091 node tools/ui-test.mjs   # 112 echte Klick-Prüfungen im Browser
+WEB_URL=http://127.0.0.1:8091 npm run test:ui         # 118 echte Klick-Prüfungen im Browser
 ```
 
 Die genaue Liste, was getestet wurde und was nicht, steht in [`BERICHT-PHASE-1.md`](BERICHT-PHASE-1.md).
@@ -267,7 +267,7 @@ Die genaue Liste, was getestet wurde und was nicht, steht in [`BERICHT-PHASE-1.m
 
 ## 10. Rechtliches (noch zu erledigen)
 
-In der App gibt es die Seiten **Impressum, Datenschutz, Nutzungsbedingungen, Community-Regeln und Urheberrecht**. Ihr Inhalt steht in [`src/content/legal.ts`](src/content/legal.ts) und ist mit **„⚠️ PLATZHALTER“** markiert.
+In der App gibt es die Seiten **Impressum, Datenschutz, Nutzungsbedingungen, Community-Regeln und Urheberrecht**. Ihr Inhalt steht in [`src/content/legal.ts`](src/content/legal.ts). Impressum, Datenschutz, Nutzungsbedingungen und Urheberrecht sind mit **„⚠️ PLATZHALTER“** markiert. Die Community-Regeln sind fertig geschriebene Hausregeln, die du nach Wunsch ändern kannst.
 
 **Vor dem öffentlichen Start** müssen diese Texte von einer Fachperson (Anwalt oder seriöser Generator, z. B. für Impressum und DSGVO) **vollständig** ausgefüllt werden:
 - Impressum mit echter Anschrift

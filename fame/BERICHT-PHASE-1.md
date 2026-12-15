@@ -4,7 +4,7 @@
 
 Kurz gesagt: **Phase 1 ist gebaut und gegen einen echten Server getestet.**
 - **145 automatische Datenbank-Prüfungen** (Sicherheitsregeln, Feed, Admin) bestehen alle.
-- **112 echte Klick-Prüfungen** in der App bestehen alle. Dabei liefen echte Konten, echte E-Mail-Codes, echte Uploads und echte Admin-Aktionen.
+- **118 echte Klick-Prüfungen** in der App bestehen alle. Dabei liefen echte Konten, echte E-Mail-Codes, echte Uploads und echte Admin-Aktionen.
 
 **Wichtigste Einschränkung:** Die App lief noch **nicht auf einem echten Android-Handy**. In meiner Umgebung gibt es keinen Android-Emulator. Die Klick-Tests liefen deshalb in der Browser-Version derselben App. Mehr dazu unter „Bekannte Grenzen“.
 
@@ -41,7 +41,7 @@ Kurz gesagt: **Phase 1 ist gebaut und gegen einen echten Server getestet.**
 | Gesperrte Konten | können sich nicht anmelden, sehen eine Sperr-Seite mit Grund | Klick-Test + DB-Test |
 | Fairer Feed | Testgruppe für jeden neuen Beitrag, ≥ 30 % kleine Creator, max. 2 pro Creator, „Ruhen“ ohne Strafe | DB-Test |
 | Spam-Schutz | Obergrenzen für Uploads, Kommentare, Likes, Folgen, Meldungen, Aufrufe | DB-Test |
-| Rechtstexte | Seiten für Impressum, Datenschutz, Nutzungsbedingungen, Community-Regeln, Urheberrecht (**Inhalt = Platzhalter**) | Klick-Test (alle 5 Seiten öffnen sich) |
+| Rechtstexte | Seiten für Impressum, Datenschutz, Nutzungsbedingungen, Urheberrecht (**Inhalt = Platzhalter**) und Community-Regeln (fertige Hausregeln) | Klick-Test (alle 5 Seiten öffnen sich) |
 | Leere / Lade- / Fehler-Zustände | auf jeder Seite, Fehler mit „Nochmal versuchen“ | Leere Zustände im Klick-Test gesehen. Fehler-Zustände (z. B. kein Internet) sind gebaut, aber **nicht automatisch getestet** |
 | Eigenes App-Symbol | grünes „F“ mit Funken, kein fremdes Logo | angesehen |
 
@@ -131,9 +131,9 @@ Schritt für Schritt steht alles in der [README](README.md):
 10. Faire Verteilung
 11. Spam-Schutz und Statistik
 
-**Klick-Test** (`tools/ui-test.mjs`, echte Bedienung der App im Browser, Handy-Größe 390×844): **112 / 112 bestanden**, keine Programmfehler. Bereiche:
-1. Server verbinden (geheimer Schlüssel wird abgelehnt)
-2. Registrierung über die Oberfläche mit echtem E-Mail-Code
+**Klick-Test** (`tools/ui-test.mjs`, echte Bedienung der App im Browser, Handy-Größe 390×844): **118 / 118 bestanden**, keine Programmfehler. Bereiche:
+1. Server verbinden (geheimer Schlüssel wird abgelehnt), alle 5 Rechtstext-Seiten
+2. Registrierung über die Oberfläche mit echtem E-Mail-Code, Wartezeit für „Neuen Code senden“
 3. Upload: zu langes Video, echtes Video, Foto, doppelter Upload
 4. Zuschauer: Feed, Abspielen, Pause, Ton, Like, Kommentar, Speichern, Teilen, Folgen, Aufruf-Zählung
 5. Wischen im Feed (nur ein Video spielt)

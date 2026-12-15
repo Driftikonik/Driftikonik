@@ -115,10 +115,13 @@ console.log("\n1) Server verbinden (erster Start der Test-App)");
   await T(p, "server-save").click();
   check(await visible(p, "welcome"), "Mit öffentlichem Schlüssel verbunden → Startseite");
   await shot(p, "willkommen");
-  for (const seite of ["impressum", "datenschutz", "nutzungsbedingungen", "community-regeln", "urheberrecht"]) {
+  for (const seite of ["impressum", "datenschutz", "nutzungsbedingungen", "urheberrecht"]) {
     await p.goto(`${WEB}/rechtliches/${seite}`);
     check((await visible(p, "legal")) && (await hasText(p, "PLATZHALTER")), `Rechtstext-Seite „${seite}“ öffnet sich (als Platzhalter markiert)`);
   }
+  // Die Community-Regeln sind fertige Hausregeln, kein Rechtstext-Platzhalter.
+  await p.goto(`${WEB}/rechtliches/community-regeln`);
+  check((await visible(p, "legal")) && (await hasText(p, "Sei respektvoll")), "Community-Regeln öffnen sich mit dem echten Regeltext");
   await p.context().close();
 }
 
