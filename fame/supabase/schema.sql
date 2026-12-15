@@ -940,6 +940,13 @@ drop function if exists public.am_i_owner();
 create or replace function public.am_i_owner() returns boolean
 language sql stable security definer set search_path = '' as $$ select public.is_owner(auth.uid()); $$;
 
+-- Eigener Sperr-Status für die Sperr-Seite der App (null = nicht gesperrt)
+drop function if exists public.my_ban_reason();
+create or replace function public.my_ban_reason() returns text
+language sql stable security definer set search_path = '' as $$
+  select case when p.banned_at is null then null else coalesce(nullif(btrim(p.ban_reason), ''), 'Kein Grund angegeben.') end
+  from public.profiles p where p.id = auth.uid(); $$;
+
 -- Eigenes Konto löschen (Dateien löscht die App vorher über den Speicher)
 drop function if exists public.delete_my_account();
 create or replace function public.delete_my_account() returns void language plpgsql security definer set search_path = '' as $$
@@ -1095,7 +1102,7 @@ begin
   update public.profiles set banned_at = now(), ban_reason = p_reason where id = p_user;
   if not found then raise exception 'Nutzer nicht gefunden.'; end if;
   -- Anmeldung sperren (auch auf allen Geräten nach Ablauf des Zugangs-Tokens)
-  update auth.users set banned_until = 'infinity' where id = p_user;
+  update auth.users set banned_until = now() + interval '100 years' where id = p_user;
   delete from auth.sessions where user_id = p_user;
   update public.reports set status = 'erledigt', handled_at = now(), handled_by = auth.uid() where user_id = p_user and status = 'offen';
   perform public.admin_write_log('konto_gesperrt', 'nutzer', p_user::text, jsonb_build_object('grund', p_reason));
@@ -1232,7 +1239,7 @@ grant execute on function
   public.posts_by_user(uuid, int, timestamptz), public.posts_by_hashtag(text, int), public.my_saved_posts(int),
   public.profile_view(text), public.search_users(text, int), public.search_hashtags(text, int),
   public.post_comments(uuid, int), public.my_notifications(int), public.my_stats(), public.my_post_stats(int),
-  public.create_profile(text, text, date, text, text[], text), public.username_free(text), public.am_i_owner(),
+  public.create_profile(text, text, date, text, text[], text), public.username_free(text), public.am_i_owner(), public.my_ban_reason(),
   public.delete_my_account(), public.report_view(uuid, int, boolean), public.report_share(uuid),
   public.admin_overview(), public.admin_users(text, int), public.admin_posts(text, int), public.admin_comments(int),
   public.admin_reports(text, int), public.admin_remove_post(uuid, text), public.admin_restore_post(uuid),

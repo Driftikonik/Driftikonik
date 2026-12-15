@@ -11,7 +11,6 @@ const config: ExpoConfig = {
   icon: "./assets/icon.png",
   userInterfaceStyle: "dark",
   backgroundColor: "#0B0B10",
-  splash: { image: "./assets/splash-icon.png", resizeMode: "contain", backgroundColor: "#0B0B10" },
   ios: { supportsTablet: false, bundleIdentifier: brand.iosBundleId },
   android: {
     package: brand.androidPackage,
@@ -32,6 +31,7 @@ const config: ExpoConfig = {
     "expo-video",
     "expo-image",
     "expo-font",
+    ["expo-splash-screen", { image: "./assets/splash-icon.png", imageWidth: 180, resizeMode: "contain", backgroundColor: "#0B0B10" }],
     [
       "expo-image-picker",
       {

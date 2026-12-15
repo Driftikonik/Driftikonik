@@ -39,3 +39,10 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# Eigene Einstellungen (nie hochladen)
+.env
+.env.*
+!.env.example
+*.keystore
+keystore.properties
