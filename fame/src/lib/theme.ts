@@ -1,24 +1,30 @@
 // Farben und Maße an einer Stelle. Gut lesbar, große Tippflächen.
-// Vorläufig neutral und hell (weiß/grau, ruhiges Blau) – das endgültige Design legen wir noch fest.
+// Design „Bühnenlicht“: heller Grund, kräftiges Indigo als Hauptfarbe und ein goldener
+// Stern für besondere Momente (Durchbruch, Entdeckung, Challenge).
 // Farben ändern = nur hier (plus Symbol: tools/make-icons.py, Startbild: app.config.ts).
 export const C = {
   bg: "#FFFFFF",
-  card: "#F4F5F7",
-  card2: "#E9EBEF",
-  line: "#DCDFE5",
-  text: "#15171C",
-  dim: "#555B66",
-  faint: "#8A909B",
-  primary: "#2563EB",
+  card: "#F6F5FC",
+  card2: "#ECEAF7",
+  line: "#E0DDEF",
+  text: "#17142E",
+  dim: "#56526E",
+  faint: "#8D89A6",
+  primary: "#4F46E5",
+  primarySoft: "#EEEDFE",
   onPrimary: "#FFFFFF",
-  violet: "#7C5CFF",
+  // Gold: nur für Sterne, Entdeckungen, Durchbruch und Challenge-Plätze
+  gold: "#FFBE2E",
+  goldText: "#8F5E00",
+  goldSoft: "#FFF5DB",
+  violet: "#7C3AED",
   heart: "#F43F5E",
   danger: "#DC2626",
   ok: "#15803D",
   warn: "#B45309",
   // Nur für das Besitzer-Symbol (Krone). Andere Abzeichen dürfen diese Farbe nicht nutzen.
   owner: "#E0A100",
-  overlay: "rgba(15,17,22,0.45)",
+  overlay: "rgba(23,20,46,0.45)",
   // Hintergrund hinter Videos und Fotos im Vollbild (bleibt dunkel, damit Bilder gut wirken)
   media: "#000000",
 } as const;

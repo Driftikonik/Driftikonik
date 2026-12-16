@@ -110,6 +110,7 @@ export default function StatsScreen() {
                       <Text style={[s.pillText, { color: d.color }]}>{d.label}</Text>
                     </View>
                     <Text style={s.small}>{d.text}</Text>
+                    {p.status === "aktiv" && p.verteilung !== "ruhend" && p.stage < STAGE.length ? <StageBar views={p.view_count} target={STAGE[Math.min(p.stage, STAGE.length - 1)]} color={d.color} test={p.verteilung === "test"} /> : null}
                     <Text style={[s.small, { marginTop: 6, color: C.text }]}>
                       👁 {num(p.view_count)} · ❤ {num(p.like_count)} · 💬 {num(p.comment_count)} · ↗ {num(p.share_count)} · 🔖 {num(p.save_count)}
                     </Text>
@@ -126,6 +127,21 @@ export default function StatsScreen() {
         </ScrollView>
       )}
     </Screen>
+  );
+}
+
+// Fortschritt bis zur nächsten Auswertung (echte Aufrufe / Ziel der Stufe)
+function StageBar({ views, target, color, test }: { views: number; target: number; color: string; test: boolean }) {
+  const f = Math.max(0, Math.min(1, views / Math.max(1, target)));
+  return (
+    <View style={{ marginTop: 8 }} testID="stage-bar">
+      <View style={s.barBg}>
+        <View style={[s.barFill, { width: `${Math.round(f * 100)}%`, backgroundColor: color }]} />
+      </View>
+      <Text style={s.small}>
+        {num(Math.min(views, target))} von {num(target)} Aufrufen {test ? "bis zur Auswertung der Testgruppe" : "bis zur nächsten Stufe"}
+      </Text>
+    </View>
   );
 }
 
@@ -155,4 +171,6 @@ const s = StyleSheet.create({
   small: { color: C.dim, fontSize: 12, marginTop: 2, lineHeight: 17 },
   pill: { alignSelf: "flex-start", borderWidth: 1, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, marginTop: 6 },
   pillText: { fontSize: 11, fontWeight: "800" },
+  barBg: { height: 8, borderRadius: 4, backgroundColor: C.card2, overflow: "hidden" },
+  barFill: { height: 8, borderRadius: 4 },
 });

@@ -39,3 +39,16 @@ export function hashtagsOf(text: string): string[] {
   for (const m of text.matchAll(/#([\p{L}\p{N}_]{1,30})/gu)) out.add(m[1].toLowerCase());
   return [...out].slice(0, 10);
 }
+
+// Restzeit einer Challenge, z. B. „Noch 3 Tage 4 Std.“
+export function timeLeft(endsAt: string, now = Date.now()): string {
+  const ms = new Date(endsAt).getTime() - now;
+  if (ms <= 0) return "Beendet";
+  const min = Math.floor(ms / 60000);
+  const d = Math.floor(min / 1440);
+  const h = Math.floor((min % 1440) / 60);
+  const m = min % 60;
+  if (d > 0) return `Noch ${d} ${d === 1 ? "Tag" : "Tage"} ${h} Std.`;
+  if (h > 0) return `Noch ${h} Std. ${m} Min.`;
+  return `Noch ${Math.max(1, m)} Min.`;
+}

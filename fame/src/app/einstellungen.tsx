@@ -49,6 +49,9 @@ export default function Settings() {
           <Text style={s.infoText}>Deine E-Mail und dein Geburtsdatum sind privat und für niemanden sichtbar.</Text>
         </View>
 
+        <Text style={s.section}>Hilfe</Text>
+        <Row icon="help-circle-outline" label={`So funktioniert ${APP_NAME}`} onPress={() => router.push("/so-funktioniert")} testID="settings-how" />
+
         <Text style={s.section}>Rechtliches</Text>
         <Row icon="document-text-outline" label="Nutzungsbedingungen" onPress={() => router.push("/rechtliches/nutzungsbedingungen")} />
         <Row icon="people-outline" label="Community-Regeln" onPress={() => router.push("/rechtliches/community-regeln")} />

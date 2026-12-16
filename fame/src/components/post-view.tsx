@@ -1,5 +1,6 @@
 // Ein Beitrag im Vollbild: Video (Autoplay, Tippen = Pause, Ton aus/an) oder Foto,
-// dazu Like, Kommentare, Speichern, Teilen, Folgen und Menü (Melden, Blockieren, Löschen).
+// dazu Like (auch per Doppeltippen), Kommentare, Speichern, Teilen, Folgen, Umfrage
+// und Menü (Melden, Blockieren, Löschen).
 import { Ionicons } from "@expo/vector-icons";
 import { useEventListener } from "expo";
 import * as Haptics from "expo-haptics";
@@ -7,7 +8,7 @@ import { Image } from "expo-image";
 import { router } from "expo-router";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { memo, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, AppState, Platform, Pressable, Share, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Animated, AppState, Easing, Platform, Pressable, Share, StyleSheet, Text, View, type GestureResponderEvent } from "react-native";
 import { block, deleteOwnPost, reportShare, reportView, setFollow, setLike, setSave, updateCaption, type Post } from "../lib/api";
 import { APP_NAME, brand } from "../lib/brand";
 import { errText } from "../lib/errors";
@@ -16,6 +17,7 @@ import { publicUrl } from "../lib/supabase";
 import { C } from "../lib/theme";
 import { useFeedback } from "./feedback";
 import { Avatar, Name } from "./people";
+import { PollCard } from "./poll-card";
 import { CommentsSheet, ReportSheet, Sheet } from "./sheets";
 import { Row } from "./ui";
 
@@ -33,7 +35,56 @@ type Props = {
   bottomInset?: number;
 };
 
-function VideoLayer({ post, active, muted, onView }: { post: Post; active: boolean; muted: boolean; onView: (ms: number, done: boolean) => void }) {
+// Einmal tippen → single (leicht verzögert), zweimal schnell → double an der Tipp-Stelle
+const DOUBLE_MS = 280;
+function useTaps(single: () => void, double: (x: number, y: number) => void) {
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+    },
+    [],
+  );
+  return (e: GestureResponderEvent) => {
+    const { locationX, locationY } = e.nativeEvent;
+    if (timer.current) {
+      clearTimeout(timer.current);
+      timer.current = null;
+      double(locationX, locationY);
+      return;
+    }
+    timer.current = setTimeout(() => {
+      timer.current = null;
+      single();
+    }, DOUBLE_MS);
+  };
+}
+
+type Burst = { id: number; x: number; y: number; tilt: number };
+function HeartBurst({ b, onDone }: { b: Burst; onDone: (id: number) => void }) {
+  const a = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.timing(a, { toValue: 1, duration: 800, easing: Easing.out(Easing.cubic), useNativeDriver: Platform.OS !== "web" }).start(() => onDone(b.id));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const scale = a.interpolate({ inputRange: [0, 0.18, 0.32, 1], outputRange: [0.2, 1.3, 1, 1.15] });
+  const opacity = a.interpolate({ inputRange: [0, 0.08, 0.7, 1], outputRange: [0, 1, 1, 0] });
+  const translateY = a.interpolate({ inputRange: [0, 1], outputRange: [0, -70] });
+  const ok = Number.isFinite(b.x) && Number.isFinite(b.y);
+  return (
+    <Animated.View
+      pointerEvents="none"
+      testID="heart-burst"
+      style={[ok ? { position: "absolute", left: b.x - 55, top: b.y - 55 } : s.center, { opacity, transform: [{ translateY }, { scale }, { rotate: `${b.tilt}deg` }] }]}
+    >
+      <Ionicons name="heart" size={110} color={C.heart} style={s.iconShadow} />
+    </Animated.View>
+  );
+}
+
+let scoutHintShown = false;
+
+function VideoLayer({ post, active, muted, onView, onDoubleTap }: { post: Post; active: boolean; muted: boolean; onView: (ms: number, done: boolean) => void; onDoubleTap: (x: number, y: number) => void }) {
   const url = publicUrl("medien", post.media_path)!;
   const player = useVideoPlayer({ uri: url }, (p) => {
     p.loop = true;
@@ -122,9 +173,10 @@ function VideoLayer({ post, active, muted, onView }: { post: Post; active: boole
     }
   };
 
+  const onPress = useTaps(toggle, onDoubleTap);
   const landscape = (post.width ?? 9) > (post.height ?? 16);
   return (
-    <Pressable onPress={toggle} style={StyleSheet.absoluteFill} accessibilityLabel={paused ? "Abspielen" : "Pause"} testID="video-tap">
+    <Pressable onPress={onPress} style={StyleSheet.absoluteFill} accessibilityLabel={paused ? "Abspielen" : "Pause"} accessibilityHint="Zweimal tippen für Gefällt mir" testID="video-tap">
       <VideoView
         player={player}
         // Breite/Höhe ausdrücklich setzen: im Browser dehnt sich ein <video> sonst nicht über die ganze Fläche
@@ -159,6 +211,10 @@ function PostViewInner({ post, active, near, height, muted, onToggleMute, onChan
   const [expanded, setExpanded] = useState(false);
   const mine = post.author_id === myId;
   const viewed = useRef(false);
+  const latest = useRef(post);
+  latest.current = post;
+  const [bursts, setBursts] = useState<Burst[]>([]);
+  const burstId = useRef(0);
   const thumb = publicUrl("medien", post.kind === "foto" ? post.media_path : post.thumb_path);
 
   // Foto: nach 1 Sekunde als angesehen melden
@@ -191,7 +247,20 @@ function PostViewInner({ post, active, near, height, muted, onToggleMute, onChan
     if (Platform.OS !== "web") Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     const on = !post.liked;
     optimistic({ liked: on, like_count: post.like_count + (on ? 1 : -1) }, () => setLike(post.id, on));
+    if (on && post.in_test && !mine && !scoutHintShown) {
+      scoutHintShown = true;
+      toast("Früher Tipp! Schafft der Beitrag die Testgruppe, wirst du Entdecker ⭐");
+    }
   };
+  // Doppeltippen: Herz zeigen und liken (entfernt nie ein Like)
+  const doubleTap = (x: number, y: number) => {
+    burstId.current += 1;
+    const b = { id: burstId.current, x, y, tilt: Math.round(Math.random() * 30 - 15) };
+    setBursts((list) => [...list.slice(-4), b]);
+    if (!post.liked) like();
+    else if (Platform.OS !== "web") Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+  };
+  const photoTap = useTaps(() => {}, doubleTap);
   const save = () => {
     const on = !post.saved;
     optimistic({ saved: on, save_count: post.save_count + (on ? 1 : -1) }, () => setSave(post.id, on));
@@ -267,10 +336,15 @@ function PostViewInner({ post, active, near, height, muted, onToggleMute, onChan
   return (
     <View style={{ height, backgroundColor: C.media }} testID={`post-${post.id}`}>
       {post.kind === "video" && near ? (
-        <VideoLayer post={post} active={active} muted={muted} onView={onView} />
+        <VideoLayer post={post} active={active} muted={muted} onView={onView} onDoubleTap={doubleTap} />
       ) : thumb ? (
-        <Image source={{ uri: thumb }} style={StyleSheet.absoluteFill} contentFit={post.kind === "foto" ? "contain" : "cover"} cachePolicy="memory-disk" transition={150} accessibilityLabel={post.caption || "Foto"} />
+        <Pressable onPress={photoTap} style={StyleSheet.absoluteFill} accessibilityHint="Zweimal tippen für Gefällt mir" testID="photo-tap">
+          <Image source={{ uri: thumb }} style={StyleSheet.absoluteFill} contentFit={post.kind === "foto" ? "contain" : "cover"} cachePolicy="memory-disk" transition={150} accessibilityLabel={post.caption || "Foto"} />
+        </Pressable>
       ) : null}
+      {bursts.map((b) => (
+        <HeartBurst key={b.id} b={b} onDone={(id) => setBursts((list) => list.filter((x) => x.id !== id))} />
+      ))}
 
       {/* Verlauf unten für lesbaren Text */}
       <View pointerEvents="none" style={s.shade} />
@@ -297,6 +371,17 @@ function PostViewInner({ post, active, near, height, muted, onToggleMute, onChan
 
       {/* Infos unten links */}
       <View style={[s.info, { bottom: 20 + bottomInset }]}>
+        {post.in_test ? (
+          <Pressable
+            onPress={() => (mine ? router.push("/statistik") : toast("Neu und gerade in der Testgruppe. Like ihn jetzt – schafft er es weiter, wirst du Entdecker ⭐"))}
+            style={s.pill}
+            accessibilityRole="button"
+            testID="test-pill"
+          >
+            <Ionicons name="sparkles" size={13} color={C.violet} />
+            <Text style={s.pillText}>{mine ? "In der Testgruppe · Statistik" : "Neu · Testgruppe"}</Text>
+          </Pressable>
+        ) : null}
         <Pressable onPress={openProfile} style={{ flexDirection: "row", alignItems: "center", gap: 8 }} testID="post-author">
           <Name name={post.display_name} owner={post.author_is_owner} size={16} style={{ ...s.shadow, color: "#fff" }} />
           <Text style={[s.small, s.shadow]}>@{post.username} · {ago(post.created_at)}</Text>
@@ -314,6 +399,7 @@ function PostViewInner({ post, active, near, height, muted, onToggleMute, onChan
             )}
           </Text>
         ) : null}
+        {post.poll ? <PollCard postId={post.id} poll={post.poll} mine={mine} onChange={(poll) => onChange({ ...latest.current, poll })} /> : null}
         <Text style={[s.small, s.shadow, { marginTop: 6 }]}>{num(post.view_count)} Aufrufe</Text>
       </View>
 
@@ -379,5 +465,7 @@ const s = StyleSheet.create({
   caption: { color: "#fff", fontSize: 15, lineHeight: 21, marginTop: 6 },
   small: { color: "rgba(255,255,255,0.8)", fontSize: 13 },
   shadow: { textShadowColor: "rgba(0,0,0,0.7)", textShadowRadius: 4, textShadowOffset: { width: 0, height: 1 } },
+  pill: { flexDirection: "row", alignItems: "center", gap: 5, alignSelf: "flex-start", backgroundColor: "rgba(255,255,255,0.92)", borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5, marginBottom: 8 },
+  pillText: { color: C.text, fontSize: 12, fontWeight: "800" },
   iconShadow: { textShadowColor: "rgba(0,0,0,0.5)", textShadowRadius: 6, textShadowOffset: { width: 0, height: 1 } },
 });

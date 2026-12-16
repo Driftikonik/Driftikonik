@@ -1,4 +1,5 @@
-// Start: Vollbild-Feed mit den Reitern „Für dich“ und „Neu hier“
+// Start: Vollbild-Feed mit den Reitern „Für dich“ und „Neu hier“ (+ Pokal, wenn es eine Challenge gibt)
+import { Ionicons } from "@expo/vector-icons";
 import { router, useIsFocused } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -6,7 +7,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { FeedList } from "../../components/feed-list";
 import { Btn, Empty, ErrorState, Loading } from "../../components/ui";
-import { feedIds, postsByIds, type Post } from "../../lib/api";
+import { currentChallenge, feedIds, postsByIds, type Challenge, type Post } from "../../lib/api";
 import { errText } from "../../lib/errors";
 import { C } from "../../lib/theme";
 
@@ -64,6 +65,17 @@ export default function FeedScreen() {
   const forYou = useFeed("fuer-dich");
   const newHere = useFeed("neu-hier");
   const f = tab === "fuer-dich" ? forYou : newHere;
+  const [challenge, setChallenge] = useState<Challenge | null>(null);
+  useEffect(() => {
+    if (!focused) return;
+    let alive = true;
+    currentChallenge()
+      .then((c) => alive && setChallenge(c))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [focused]);
   // Werden gerade Videos/Fotos im Vollbild gezeigt? Dann dunkler Grund und helle Schrift oben.
   const media = f.state === "ok" && f.posts.length > 0;
 
@@ -114,6 +126,18 @@ export default function FeedScreen() {
           </Pressable>
         ))}
       </View>
+      {challenge ? (
+        <Pressable
+          style={[s.trophy, { top: insets.top + 2 }]}
+          onPress={() => router.push({ pathname: "/challenge/[id]", params: { id: challenge.id } })}
+          accessibilityRole="button"
+          accessibilityLabel={`Challenge der Woche: ${challenge.title}`}
+          hitSlop={8}
+          testID="feed-challenge"
+        >
+          <Ionicons name="trophy" size={24} color={media ? C.gold : C.goldText} style={media ? s.iconShadow : undefined} />
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -125,5 +149,7 @@ const s = StyleSheet.create({
   // Ohne Video dahinter (leerer Feed, Laden, Fehler): dunkle Schrift ohne Schatten
   tabLight: { color: C.faint, textShadowRadius: 0 },
   tabOnLight: { color: C.text },
+  trophy: { position: "absolute", right: 14, padding: 6 },
+  iconShadow: { textShadowColor: "rgba(0,0,0,0.6)", textShadowRadius: 6, textShadowOffset: { width: 0, height: 1 } },
   underline: { height: 3, borderRadius: 2, backgroundColor: C.primary, marginTop: 4, width: 26, alignSelf: "center" },
 });

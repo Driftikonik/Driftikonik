@@ -67,7 +67,21 @@ export async function setReport(reportId: string, status: "offen" | "erledigt" |
   must(await sb().rpc("admin_set_report", { p_report: reportId, p_status: status }));
 }
 
+// Challenge der Woche
+export type AdminChallenge = { id: string; title: string; hashtag: string; starts_at: string; ends_at: string; entries: number; running: boolean };
+export async function challenges(): Promise<AdminChallenge[]> {
+  return (must(await sb().rpc("admin_challenges", { p_limit: 20 })) as AdminChallenge[]) || [];
+}
+export async function startChallenge(title: string, hashtag: string, description: string, days: number): Promise<string> {
+  return must(await sb().rpc("admin_start_challenge", { p_title: title.trim(), p_hashtag: hashtag.trim(), p_description: description.trim(), p_days: days })) as string;
+}
+export async function endChallenge(id: string) {
+  must(await sb().rpc("admin_end_challenge", { p_id: id }));
+}
+
 export const ACTION_LABEL: Record<string, string> = {
+  challenge_gestartet: "Challenge gestartet",
+  challenge_beendet: "Challenge beendet",
   beitrag_entfernt: "Beitrag entfernt",
   beitrag_wiederhergestellt: "Beitrag wiederhergestellt",
   kommentar_entfernt: "Kommentar entfernt",

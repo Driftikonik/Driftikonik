@@ -28,7 +28,13 @@ export type Post = {
   liked: boolean;
   saved: boolean;
   following: boolean;
+  // Ab Server-Version 2 (fehlen bei älterem Server):
+  in_test?: boolean;
+  poll?: Poll | null;
 };
+
+// Umfrage in einem Beitrag. counts[i] gehört zu options[i]; mine ist 1-basiert (null = noch nicht abgestimmt)
+export type Poll = { question: string; options: string[]; counts: number[]; mine: number | null };
 
 export type Profile = {
   id: string;
@@ -43,7 +49,7 @@ export type Profile = {
   created_at: string;
 };
 
-export type ProfileView = Profile & { is_owner: boolean; i_follow: boolean; i_blocked: boolean; is_me: boolean };
+export type ProfileView = Profile & { is_owner: boolean; i_follow: boolean; i_blocked: boolean; is_me: boolean; discoveries?: number };
 
 export type Comment = {
   id: string;
@@ -59,7 +65,7 @@ export type Comment = {
 
 export type Notification = {
   id: number;
-  type: "folgen" | "like" | "kommentar";
+  type: "folgen" | "like" | "kommentar" | "entdeckt" | "durchbruch" | "challenge";
   created_at: string;
   read_at: string | null;
   post_id: string | null;
@@ -72,6 +78,8 @@ export type Notification = {
   thumb_path: string | null;
   media_path: string | null;
   post_kind: "video" | "foto" | null;
+  place?: number | null;
+  challenge_tag?: string | null;
 };
 
 export type UserHit = { id: string; username: string; display_name: string; avatar_path: string | null; is_owner: boolean; follower_count: number };
@@ -119,6 +127,32 @@ async function uid(): Promise<string> {
   if (!id) throw new Error("Bitte melde dich an.");
   return id;
 }
+
+// ---------- Server-Version ----------
+// Neue Funktionen erscheinen erst, wenn das passende Datenbank-Update eingespielt ist.
+// Älterer Server (ohne fame_version) = Version 1.
+let versionPromise: Promise<number> | null = null;
+let versionClient: unknown = null;
+export function serverVersion(): Promise<number> {
+  const c = sb();
+  if (versionClient !== c) {
+    // Anderer Server verbunden → neu fragen
+    versionClient = c;
+    versionPromise = null;
+  }
+  if (!versionPromise) {
+    versionPromise = Promise.resolve(sb().rpc("fame_version")).then(
+      (r) => (r.error || typeof r.data !== "number" ? 1 : r.data),
+      () => 1,
+    );
+    // Netzwerkfehler nicht für immer merken
+    versionPromise.then((v) => {
+      if (v === 1) setTimeout(() => (versionPromise = null), 30_000);
+    });
+  }
+  return versionPromise;
+}
+export const NEEDED_SERVER_VERSION = 2;
 
 // ---------- Beiträge ----------
 export async function postsByIds(ids: string[]): Promise<Post[]> {
@@ -202,6 +236,47 @@ export async function createPost(p: {
   const me = await uid();
   const row = must(await sb().from("posts").insert({ ...p, author_id: me }).select("id").single()) as { id: string };
   return row.id;
+}
+
+// ---------- Umfragen ----------
+export async function addPoll(postId: string, question: string, options: string[]) {
+  must(await sb().rpc("add_poll", { p_post: postId, p_question: question.trim(), p_options: options.map((o) => o.trim()) }));
+}
+export async function votePoll(postId: string, choice: number): Promise<Poll> {
+  return must(await sb().rpc("vote_poll", { p_post: postId, p_choice: choice })) as Poll;
+}
+
+// ---------- Entdecker ----------
+export type ScoutStats = { discoveries: number; tips_open: number; tips_done: number };
+export async function scoutStats(): Promise<ScoutStats | null> {
+  if ((await serverVersion()) < 2) return null;
+  const rows = must(await sb().rpc("my_scout_stats")) as ScoutStats[];
+  return rows?.[0] ?? null;
+}
+export async function discoveredPostIds(): Promise<string[]> {
+  if ((await serverVersion()) < 2) return [];
+  return (must(await sb().rpc("discovered_posts", { p_limit: 100 })) as string[]) || [];
+}
+
+// ---------- Challenge der Woche ----------
+export type Challenge = {
+  id: string; title: string; hashtag: string; description: string; starts_at: string; ends_at: string;
+  entries: number; my_entries: number; running: boolean;
+};
+export async function currentChallenge(): Promise<Challenge | null> {
+  if ((await serverVersion()) < 2) return null;
+  const rows = must(await sb().rpc("current_challenge")) as Challenge[];
+  return rows?.[0] ?? null;
+}
+export async function challengeInfo(id: string): Promise<Challenge | null> {
+  const rows = must(await sb().rpc("challenge_info", { p_id: id })) as Challenge[];
+  return rows?.[0] ?? null;
+}
+export async function challengePostIds(id: string, sort: "top" | "neu"): Promise<string[]> {
+  return (must(await sb().rpc("challenge_posts", { p_id: id, p_sort: sort, p_limit: 60 })) as string[]) || [];
+}
+export async function challengeWinners(id: string): Promise<{ place: number; post_id: string }[]> {
+  return (must(await sb().rpc("challenge_winners", { p_id: id })) as { place: number; post_id: string }[]) || [];
 }
 
 // ---------- Kommentare ----------

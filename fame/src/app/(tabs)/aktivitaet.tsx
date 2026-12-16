@@ -1,4 +1,5 @@
-// Benachrichtigungen: neue Follower, Likes, Kommentare (live)
+// Benachrichtigungen: neue Follower, Likes, Kommentare (live) und ab Version 2:
+// Entdeckt (Volltreffer), Durchbruch (eigener Beitrag hat die Testgruppe geschafft), Challenge-Platz.
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { router, useFocusEffect } from "expo-router";
@@ -42,8 +43,29 @@ export default function Activity() {
     else router.push({ pathname: "/beitrag/[id]", params: { id: n.post_id } });
   };
 
-  const text = (n: Notification) =>
-    n.type === "folgen" ? "folgt dir jetzt." : n.type === "like" ? "gefällt dein Beitrag." : `hat kommentiert: „${(n.comment_body ?? "").slice(0, 80)}“`;
+  const text = (n: Notification) => {
+    switch (n.type) {
+      case "folgen":
+        return "folgt dir jetzt.";
+      case "like":
+        return "gefällt dein Beitrag.";
+      case "entdeckt":
+        return "Volltreffer! Du hast diesen Beitrag früh geliked – jetzt hat er die Testgruppe geschafft. Du bist Entdecker ⭐";
+      case "durchbruch":
+        return "Dein Beitrag hat die Testgruppe geschafft und wird jetzt mehr Leuten gezeigt.";
+      case "challenge":
+        return n.place ? `Dein Beitrag ist auf Platz ${n.place} bei #${n.challenge_tag ?? "challenge"}. Glückwunsch!` : "Die Challenge ist vorbei – schau dir die Gewinner an.";
+      default:
+        return `hat kommentiert: „${(n.comment_body ?? "").slice(0, 80)}“`;
+    }
+  };
+  // Systemmeldungen zeigen ein Symbol statt eines Profilbilds
+  const special = (n: Notification) =>
+    n.type === "durchbruch"
+      ? { icon: "rocket" as const, bg: C.primary, fg: C.onPrimary, title: "Durchbruch!" }
+      : n.type === "challenge"
+        ? { icon: "trophy" as const, bg: C.gold, fg: C.text, title: n.place ? `Platz ${n.place} bei #${n.challenge_tag ?? ""}` : "Challenge beendet" }
+        : null;
 
   return (
     <Screen edges={["top"]} testID="activity">
@@ -67,19 +89,34 @@ export default function Activity() {
               }}
             />
           }
-          ListEmptyComponent={<Empty icon="notifications-outline" title="Noch keine Benachrichtigungen" text="Wenn dir jemand folgt, etwas liked oder kommentiert, siehst du es hier." />}
+          ListEmptyComponent={<Empty icon="notifications-outline" title="Noch keine Benachrichtigungen" text="Wenn dir jemand folgt, etwas liked oder kommentiert – oder du einen Beitrag früh entdeckt hast –, siehst du es hier." />}
           renderItem={({ item }) => {
             const thumb = item.post_id ? publicUrl("medien", item.post_kind === "foto" ? item.media_path : item.thumb_path) : null;
+            const sp = special(item);
+            const badge =
+              item.type === "like"
+                ? { icon: "heart" as const, bg: C.heart }
+                : item.type === "folgen"
+                  ? { icon: "person-add" as const, bg: C.violet }
+                  : item.type === "entdeckt"
+                    ? { icon: "star" as const, bg: C.gold }
+                    : { icon: "chatbubble" as const, bg: C.primary };
             return (
-              <Pressable style={[s.row, !item.read_at && s.unread]} onPress={() => open(item)} testID={`notif-${item.type}`}>
-                <View>
-                  <Avatar path={item.avatar_path} name={item.display_name} size={44} />
-                  <View style={[s.kind, { backgroundColor: item.type === "like" ? C.heart : item.type === "folgen" ? C.violet : C.primary }]}>
-                    <Ionicons name={item.type === "like" ? "heart" : item.type === "folgen" ? "person-add" : "chatbubble"} size={10} color={item.type === "kommentar" ? C.onPrimary : "#fff"} />
+              <Pressable style={[s.row, !item.read_at && s.unread, item.type === "entdeckt" && s.gold]} onPress={() => open(item)} testID={`notif-${item.type}`}>
+                {sp ? (
+                  <View style={[s.big, { backgroundColor: sp.bg }]}>
+                    <Ionicons name={sp.icon} size={22} color={sp.fg} />
                   </View>
-                </View>
+                ) : (
+                  <View>
+                    <Avatar path={item.avatar_path} name={item.display_name} size={44} />
+                    <View style={[s.kind, { backgroundColor: badge.bg }]}>
+                      <Ionicons name={badge.icon} size={10} color="#fff" />
+                    </View>
+                  </View>
+                )}
                 <View style={{ flex: 1 }}>
-                  <Name name={item.display_name} owner={item.actor_is_owner} size={15} />
+                  {sp ? <Text style={s.sysTitle}>{sp.title}</Text> : <Name name={item.display_name} owner={item.actor_is_owner} size={15} />}
                   <Text style={s.text} numberOfLines={2}>
                     {text(item)}
                   </Text>
@@ -98,7 +135,10 @@ export default function Activity() {
 const s = StyleSheet.create({
   title: { color: C.text, fontSize: 24, fontWeight: "800", paddingHorizontal: 16, paddingVertical: 12 },
   row: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 12 },
-  unread: { backgroundColor: "rgba(37,99,235,0.07)" },
+  unread: { backgroundColor: C.primarySoft },
+  gold: { backgroundColor: C.goldSoft },
+  big: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
+  sysTitle: { color: C.text, fontSize: 15, fontWeight: "800" },
   kind: { position: "absolute", right: -2, bottom: -2, width: 18, height: 18, borderRadius: 9, alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: C.bg },
   text: { color: C.text, fontSize: 14, marginTop: 2 },
   time: { color: C.faint, fontSize: 12, marginTop: 2 },

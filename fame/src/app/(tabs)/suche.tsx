@@ -1,13 +1,13 @@
-// Suche nach Nutzern und Hashtags
+// Suche nach Nutzern und Hashtags. Ohne Suchbegriff: Karte der Challenge der Woche (falls es eine gibt).
 import { Ionicons } from "@expo/vector-icons";
-import { router } from "expo-router";
-import { useEffect, useState } from "react";
+import { router, useFocusEffect } from "expo-router";
+import { useCallback, useEffect, useState } from "react";
 import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { Avatar, Name } from "../../components/people";
 import { Empty, ErrorState, Loading, Screen } from "../../components/ui";
-import { searchTags, searchUsers, type TagHit, type UserHit } from "../../lib/api";
+import { currentChallenge, searchTags, searchUsers, type Challenge, type TagHit, type UserHit } from "../../lib/api";
 import { errText } from "../../lib/errors";
-import { num } from "../../lib/format";
+import { num, timeLeft } from "../../lib/format";
 import { C, R } from "../../lib/theme";
 
 export default function Search() {
@@ -18,6 +18,19 @@ export default function Search() {
   const [err, setErr] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [retry, setRetry] = useState(0);
+  const [challenge, setChallenge] = useState<Challenge | null>(null);
+
+  useFocusEffect(
+    useCallback(() => {
+      let alive = true;
+      currentChallenge()
+        .then((c) => alive && setChallenge(c))
+        .catch(() => {});
+      return () => {
+        alive = false;
+      };
+    }, []),
+  );
 
   // Wer mit # beginnt, sucht Hashtags
   useEffect(() => {
@@ -90,7 +103,27 @@ export default function Search() {
       {err ? (
         <ErrorState text={err} onRetry={() => setRetry((r) => r + 1)} />
       ) : !q.trim() ? (
-        <Empty icon="search-outline" title="Finde Creator und Themen" text="Suche nach Namen, @benutzernamen oder #hashtags." />
+        <View style={{ flex: 1 }}>
+          {challenge ? (
+            <Pressable style={s.challenge} onPress={() => router.push({ pathname: "/challenge/[id]", params: { id: challenge.id } })} accessibilityRole="button" testID="search-challenge">
+              <View style={s.trophy}>
+                <Ionicons name="trophy" size={24} color={C.text} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={s.chKicker}>{challenge.running ? "Challenge der Woche" : "Challenge beendet – Gewinner ansehen"}</Text>
+                <Text style={s.chTitle} numberOfLines={1}>
+                  {challenge.title}
+                </Text>
+                <Text style={s.sub}>
+                  #{challenge.hashtag} · {challenge.entries === 1 ? "1 Beitrag" : `${num(challenge.entries)} Beiträge`}
+                  {challenge.running ? ` · ${timeLeft(challenge.ends_at)}` : ""}
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={20} color={C.goldText} />
+            </Pressable>
+          ) : null}
+          <Empty icon="search-outline" title="Finde Creator und Themen" text="Suche nach Namen, @benutzernamen oder #hashtags." />
+        </View>
       ) : loading && !list ? (
         <Loading />
       ) : list && list.length === 0 ? (
@@ -145,5 +178,9 @@ const s = StyleSheet.create({
   modeText: { color: C.text, fontWeight: "700" },
   row: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 10 },
   sub: { color: C.dim, fontSize: 13, marginTop: 2 },
+  challenge: { flexDirection: "row", alignItems: "center", gap: 12, marginHorizontal: 12, marginTop: 6, padding: 14, borderRadius: R.l, backgroundColor: C.goldSoft, borderWidth: 1, borderColor: "#F5DFA6" },
+  trophy: { width: 46, height: 46, borderRadius: 23, backgroundColor: C.gold, alignItems: "center", justifyContent: "center" },
+  chKicker: { color: C.goldText, fontSize: 12, fontWeight: "800" },
+  chTitle: { color: C.text, fontSize: 16, fontWeight: "800", marginTop: 1 },
   hash: { width: 46, height: 46, borderRadius: 23, backgroundColor: C.card2, alignItems: "center", justifyContent: "center" },
 });

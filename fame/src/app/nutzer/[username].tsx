@@ -104,7 +104,7 @@ export default function UserScreen() {
             />
           }
         >
-          <ProfileHeader p={p} owner={p.is_owner} />
+          <ProfileHeader p={p} owner={p.is_owner} discoveries={p.discoveries} />
           <View style={{ padding: 16, flexDirection: "row", justifyContent: "center" }}>
             {p.i_blocked ? (
               <Btn label="Blockierung aufheben" variant="secondary" onPress={doBlock} style={{ minWidth: 200 }} testID="user-unblock" />

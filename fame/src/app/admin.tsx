@@ -7,24 +7,35 @@ import { useCallback, useEffect, useState } from "react";
 import { FlatList, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useFeedback } from "../components/feedback";
 import { OwnerBadge } from "../components/people";
-import { Btn, Empty, ErrorState, Header, Loading, Screen } from "../components/ui";
+import { Btn, Chip, Empty, ErrorState, Field, Header, Loading, Notice, Screen } from "../components/ui";
 import * as A from "../lib/admin";
-import { REPORT_REASONS } from "../lib/api";
+import { NEEDED_SERVER_VERSION, REPORT_REASONS, serverVersion } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { errText } from "../lib/errors";
-import { ago, num } from "../lib/format";
+import { ago, num, timeLeft } from "../lib/format";
 import { publicUrl } from "../lib/supabase";
 import { C, R } from "../lib/theme";
 
-type Sec = "uebersicht" | "meldungen" | "nutzer" | "beitraege" | "kommentare" | "protokoll";
+type Sec = "uebersicht" | "meldungen" | "nutzer" | "beitraege" | "kommentare" | "challenge" | "protokoll";
 const SECS: { id: Sec; label: string }[] = [
   { id: "uebersicht", label: "Übersicht" },
   { id: "meldungen", label: "Meldungen" },
   { id: "nutzer", label: "Nutzer" },
   { id: "beitraege", label: "Beiträge" },
   { id: "kommentare", label: "Kommentare" },
+  { id: "challenge", label: "Challenge" },
   { id: "protokoll", label: "Protokoll" },
 ];
+const UPDATE_TEXT =
+  "Server-Update nötig: Führe in Supabase (SQL Editor) die Dateien update-0.2-teil-1, teil-2 und teil-3 nacheinander aus. Anleitung im README. Danach gibt es Umfragen, Entdecker und die Challenge der Woche.";
+
+function useServerVersion() {
+  const [v, setV] = useState<number | null>(null);
+  useEffect(() => {
+    serverVersion().then(setV);
+  }, []);
+  return v;
+}
 const reasonLabel = (r: string) => REPORT_REASONS.find((x) => x.id === r)?.label ?? r;
 
 function useLoad<T>(fn: () => Promise<T>, deps: unknown[]) {
@@ -102,6 +113,7 @@ function Media({ kind, media, thumb }: { kind: string | null; media: string | nu
 
 function Overview({ go }: { go: (s: Sec) => void }) {
   const { data, err, load } = useLoad(A.overview, []);
+  const version = useServerVersion();
   if (err) return <ErrorState text={err} onRetry={load} />;
   if (!data) return <Loading />;
   const tiles: [string, number, Sec, string?][] = [
@@ -115,6 +127,7 @@ function Overview({ go }: { go: (s: Sec) => void }) {
   ];
   return (
     <ScrollView contentContainerStyle={{ padding: 16, gap: 10 }} refreshControl={<RefreshControl refreshing={false} onRefresh={load} tintColor={C.primary} />}>
+      {version != null && version < NEEDED_SERVER_VERSION ? <Notice kind="info" text={UPDATE_TEXT} testID="admin-update-needed" /> : null}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
         {tiles.map(([label, n, sec, color]) => (
           <Pressable key={label} onPress={() => go(sec)} style={[s.tile, color ? { borderColor: color } : null]} testID={`admin-tile-${sec}`}>
@@ -124,6 +137,108 @@ function Overview({ go }: { go: (s: Sec) => void }) {
         ))}
       </View>
       <Text style={[s.small, { marginTop: 10 }]}>Jede Admin-Aktion wird mit Zeit und Grund im Protokoll gespeichert.</Text>
+    </ScrollView>
+  );
+}
+
+// Challenge der Woche: starten (Titel, Hashtag, Beschreibung, Dauer), laufende beenden, Liste
+function Challenges() {
+  const version = useServerVersion();
+  const { confirm, toast } = useFeedback();
+  const { data, err, load } = useLoad(() => (version != null && version >= NEEDED_SERVER_VERSION ? A.challenges() : Promise.resolve([] as A.AdminChallenge[])), [version]);
+  const [title, setTitle] = useState("");
+  const [tag, setTag] = useState("");
+  const [desc, setDesc] = useState("");
+  const [days, setDays] = useState(7);
+  const [busy, setBusy] = useState(false);
+  const [formErr, setFormErr] = useState<string | null>(null);
+
+  if (version == null) return <Loading />;
+  if (version < NEEDED_SERVER_VERSION)
+    return (
+      <View style={{ padding: 16 }}>
+        <Notice kind="info" text={UPDATE_TEXT} testID="admin-challenge-update" />
+      </View>
+    );
+
+  const cleanTag = tag.replace(/#/g, "").trim().toLowerCase();
+  const running = data?.find((c) => c.running);
+
+  const start = async () => {
+    setFormErr(null);
+    if (title.trim().length < 3) return setFormErr("Der Titel braucht mindestens 3 Zeichen.");
+    if (!/^[\p{L}\p{N}_]{2,30}$/u.test(cleanTag)) return setFormErr("Der Hashtag darf nur Buchstaben, Ziffern und _ enthalten (2–30 Zeichen).");
+    const r = await confirm({ title: `Challenge #${cleanTag} starten?`, text: `„${title.trim()}“ läuft ab sofort ${days} ${days === 1 ? "Tag" : "Tage"}. Alle sehen sie im Feed (Pokal) und in der Suche.`, confirm: "Starten" });
+    if (!r.ok) return;
+    setBusy(true);
+    try {
+      await A.startChallenge(title, cleanTag, desc, days);
+      toast("Challenge gestartet");
+      setTitle("");
+      setTag("");
+      setDesc("");
+      load();
+    } catch (e) {
+      setFormErr(errText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const end = async (c: A.AdminChallenge) => {
+    const r = await confirm({ title: `#${c.hashtag} jetzt beenden?`, text: "Die Gewinner (Platz 1–3) werden sofort ausgewertet und benachrichtigt.", confirm: "Beenden", danger: true });
+    if (!r.ok) return;
+    try {
+      await A.endChallenge(c.id);
+      toast("Challenge beendet");
+      load();
+    } catch (e) {
+      toast(errText(e));
+    }
+  };
+
+  return (
+    <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }} keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl refreshing={false} onRefresh={load} tintColor={C.primary} />}>
+      {running ? (
+        <Text style={s.small}>Es läuft gerade eine Challenge. Eine neue kannst du starten, sobald sie vorbei ist oder du sie beendest.</Text>
+      ) : (
+        <View style={s.card} testID="admin-challenge-form">
+          <Text style={[s.body, { fontWeight: "800", marginBottom: 10 }]}>Neue Challenge starten</Text>
+          <Field label="Titel" value={title} onChangeText={setTitle} placeholder="z. B. Zeig deinen Lieblingsort" maxLength={60} testID="admin-ch-title" />
+          <Field label="Hashtag" value={tag} onChangeText={setTag} placeholder="z. B. lieblingsort" autoCapitalize="none" autoCorrect={false} maxLength={31} hint={cleanTag ? `Wird zu #${cleanTag}` : null} testID="admin-ch-tag" />
+          <Field label="Beschreibung (optional)" value={desc} onChangeText={setDesc} placeholder="Was sollen die Leute zeigen?" maxLength={300} multiline testID="admin-ch-desc" />
+          <Text style={[s.small, { marginBottom: 6 }]}>Dauer</Text>
+          <View style={{ flexDirection: "row", gap: 8, marginBottom: 12 }}>
+            {[3, 7, 14].map((d) => (
+              <Chip key={d} label={`${d} Tage`} active={days === d} onPress={() => setDays(d)} testID={`admin-ch-days-${d}`} />
+            ))}
+          </View>
+          <Notice text={formErr} testID="admin-ch-error" />
+          <Btn label="Challenge starten" icon="trophy" onPress={start} loading={busy} testID="admin-ch-start" />
+        </View>
+      )}
+      {err ? (
+        <ErrorState text={err} onRetry={load} />
+      ) : !data ? (
+        <Loading />
+      ) : data.length === 0 ? (
+        <Empty icon="trophy-outline" title="Noch keine Challenge" text="Starte die erste – zum Beispiel mit einem einfachen Thema für eine Woche." />
+      ) : (
+        data.map((c) => (
+          <View key={c.id} style={[s.card, c.running && { borderColor: C.gold }]} testID="admin-challenge">
+            <View style={s.rowBetween}>
+              <Text style={[s.badge, { color: c.running ? C.goldText : C.dim }]}>{c.running ? timeLeft(c.ends_at) : `Beendet ${ago(c.ends_at)}`}</Text>
+              <Text style={s.small}>{c.entries === 1 ? "1 Beitrag" : `${num(c.entries)} Beiträge`}</Text>
+            </View>
+            <Text style={[s.body, { fontWeight: "800" }]}>{c.title}</Text>
+            <Text style={s.small}>#{c.hashtag}</Text>
+            <View style={s.actions}>
+              <Btn label="Ansehen" small variant="secondary" onPress={() => router.push({ pathname: "/challenge/[id]", params: { id: c.id } })} testID="admin-ch-view" />
+              {c.running ? <Btn label="Jetzt beenden" small variant="danger" onPress={() => end(c)} testID="admin-ch-end" /> : null}
+            </View>
+          </View>
+        ))
+      )}
     </ScrollView>
   );
 }
@@ -390,7 +505,7 @@ export default function Admin() {
         ))}
       </ScrollView>
       <View style={{ flex: 1 }}>
-        {sec === "uebersicht" ? <Overview go={setSec} /> : sec === "meldungen" ? <Reports /> : sec === "nutzer" ? <Users /> : sec === "beitraege" ? <Posts /> : sec === "kommentare" ? <Comments /> : <Log />}
+        {sec === "uebersicht" ? <Overview go={setSec} /> : sec === "meldungen" ? <Reports /> : sec === "nutzer" ? <Users /> : sec === "beitraege" ? <Posts /> : sec === "kommentare" ? <Comments /> : sec === "challenge" ? <Challenges /> : <Log />}
       </View>
     </Screen>
   );

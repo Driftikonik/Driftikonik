@@ -83,6 +83,10 @@ function Gates() {
               name="admin"
               options={{ animation: "slide_from_right" }}
             />
+            <Stack.Screen
+              name="challenge/[id]"
+              options={{ animation: "slide_from_right" }}
+            />
           </Stack.Protected>
           <Stack.Protected guard={needsProfile}>
             <Stack.Screen name="profil-einrichten" />
@@ -99,6 +103,10 @@ function Gates() {
           </Stack.Protected>
           <Stack.Screen
             name="rechtliches/[seite]"
+            options={{ animation: "slide_from_bottom" }}
+          />
+          <Stack.Screen
+            name="so-funktioniert"
             options={{ animation: "slide_from_bottom" }}
           />
         </Stack>
