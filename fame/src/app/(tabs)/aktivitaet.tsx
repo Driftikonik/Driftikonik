@@ -98,7 +98,7 @@ export default function Activity() {
 const s = StyleSheet.create({
   title: { color: C.text, fontSize: 24, fontWeight: "800", paddingHorizontal: 16, paddingVertical: 12 },
   row: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 12 },
-  unread: { backgroundColor: "rgba(184,255,60,0.06)" },
+  unread: { backgroundColor: "rgba(37,99,235,0.07)" },
   kind: { position: "absolute", right: -2, bottom: -2, width: 18, height: 18, borderRadius: 9, alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: C.bg },
   text: { color: C.text, fontSize: 14, marginTop: 2 },
   time: { color: C.faint, fontSize: 12, marginTop: 2 },

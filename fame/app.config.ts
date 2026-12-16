@@ -9,14 +9,14 @@ const config: ExpoConfig = {
   version: brand.version,
   orientation: "portrait",
   icon: "./assets/icon.png",
-  userInterfaceStyle: "dark",
-  backgroundColor: "#0B0B10",
+  userInterfaceStyle: "light",
+  backgroundColor: "#FFFFFF",
   ios: { supportsTablet: false, bundleIdentifier: brand.iosBundleId },
   android: {
     package: brand.androidPackage,
     versionCode: brand.androidVersionCode,
     adaptiveIcon: {
-      backgroundColor: "#0B0B10",
+      backgroundColor: "#FFFFFF",
       foregroundImage: "./assets/android-icon-foreground.png",
       backgroundImage: "./assets/android-icon-background.png",
       monochromeImage: "./assets/android-icon-monochrome.png",
@@ -37,7 +37,7 @@ const config: ExpoConfig = {
     "expo-video",
     "expo-image",
     "expo-font",
-    ["expo-splash-screen", { image: "./assets/splash-icon.png", imageWidth: 180, resizeMode: "contain", backgroundColor: "#0B0B10" }],
+    ["expo-splash-screen", { image: "./assets/splash-icon.png", imageWidth: 180, resizeMode: "contain", backgroundColor: "#FFFFFF" }],
     [
       "expo-image-picker",
       {

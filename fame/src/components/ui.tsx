@@ -4,6 +4,8 @@ import { router } from "expo-router";
 import { useState, type ComponentProps, type ReactNode } from "react";
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -34,13 +36,17 @@ export function Screen({
 }) {
   return (
     <SafeAreaView edges={edges} style={[st.screen, style]} testID={testID}>
-      {scroll ? (
-        <ScrollView contentContainerStyle={st.scrollBody} keyboardShouldPersistTaps="handled">
-          {children}
-        </ScrollView>
-      ) : (
-        children
-      )}
+      {/* Die App zeichnet bis an den Rand (Android „edge-to-edge“): Ohne das hier würde die
+          Tastatur untere Eingabefelder und Knöpfe verdecken. */}
+      <KeyboardAvoidingView behavior={Platform.OS === "web" ? undefined : "padding"} style={{ flex: 1 }}>
+        {scroll ? (
+          <ScrollView contentContainerStyle={st.scrollBody} keyboardShouldPersistTaps="handled">
+            {children}
+          </ScrollView>
+        ) : (
+          children
+        )}
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }

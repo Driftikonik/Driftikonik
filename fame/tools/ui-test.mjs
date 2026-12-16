@@ -260,9 +260,18 @@ const photoId = sql(`select id from public.posts where author_id = '${aId}' and 
   await T(p, "comments-list").waitFor({ timeout: 10000 });
   const cov = await p.evaluate(() => getComputedStyle(document.querySelector('[data-testid="comments-list"]')).overflowY);
   check(["auto", "scroll"].includes(cov), "Kommentar-Liste scrollt eigenständig (auch über dem Feed)");
+  // Tastatur nachstellen: Das Fenster wird so klein wie über einer Handy-Tastatur.
+  // Das Eingabefeld muss sichtbar bleiben und das Kommentar-Fenster darf nicht zugehen.
+  await p.setViewportSize({ width: 390, height: 430 });
+  await sleep(600);
+  const inBox = await T(p, "comment-input").boundingBox();
+  check(!!inBox && inBox.y >= 0 && inBox.y + inBox.height <= 430, `Eingabefeld bleibt über der Tastatur sichtbar (unten bei ${inBox ? Math.round(inBox.y + inBox.height) : "?"} von 430)`);
   await T(p, "comment-input").fill("Super Video! 🔥");
   await T(p, "comment-send").click();
   check(await hasText(p, "Super Video!"), "Kommentar erscheint");
+  check(await T(p, "comments-sheet").isVisible(), "Kommentar-Fenster bleibt beim Schreiben offen");
+  await p.setViewportSize({ width: 390, height: 844 });
+  await sleep(600);
   await T(p, "comment-input").fill("Tippfehler-Kommentar");
   await T(p, "comment-send").click();
   await hasText(p, "Tippfehler-Kommentar");

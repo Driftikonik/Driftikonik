@@ -1,22 +1,9 @@
 // Eigene Bestätigungs-Dialoge und kurze Hinweise („Toast“).
 // Funktioniert gleich auf Android, iPhone und im Browser.
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
-import {
-  Modal,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
+import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { C, R, S } from "../lib/theme";
+import { Overlay, OverlayHost } from "./overlay";
 import { Btn } from "./ui";
 
 type ConfirmOpts = {
@@ -39,25 +26,27 @@ type Fb = {
 const Ctx = createContext<Fb | null>(null);
 
 export function FeedbackProvider({ children }: { children: ReactNode }) {
-  const [dlg, setDlg] = useState<ConfirmOpts | null>(null);
-  const [text, setText] = useState("");
-  const [checked, setChecked] = useState(false);
+  // Offene Rückfrage. n zählt hoch, damit jede Rückfrage frisch startet (eigener Text, eigenes Häkchen).
+  const [dlg, setDlg] = useState<{ o: ConfirmOpts; n: number } | null>(null);
   const resolver = useRef<((r: ConfirmResult) => void) | null>(null);
+  const count = useRef(0);
   const [toastText, setToastText] = useState<string | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const confirm = useCallback((o: ConfirmOpts) => {
-    setText(o.input?.initial ?? "");
-    setChecked(o.checkbox?.initial ?? false);
-    setDlg(o);
+    // Eine noch offene Rückfrage gilt als abgebrochen
+    resolver.current?.({ ok: false, text: "", checked: false });
+    count.current += 1;
+    setDlg({ o, n: count.current });
     return new Promise<ConfirmResult>((res) => (resolver.current = res));
   }, []);
 
-  const close = (ok: boolean) => {
-    resolver.current?.({ ok, text: text.trim(), checked });
+  const finish = useCallback((r: ConfirmResult) => {
+    resolver.current?.(r);
     resolver.current = null;
     setDlg(null);
-  };
+  }, []);
+  const cancel = useCallback(() => finish({ ok: false, text: "", checked: false }), [finish]);
 
   const toast = useCallback((t: string) => {
     setToastText(t);
@@ -65,95 +54,68 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
     toastTimer.current = setTimeout(() => setToastText(null), 2600);
   }, []);
 
-  const needsText = !!dlg?.input?.required && !text.trim();
+  const value = useMemo(() => ({ confirm, toast }), [confirm, toast]);
 
   return (
-    <Ctx.Provider value={{ confirm, toast }}>
-      {children}
-      {/* Erst beim Öffnen einhängen: so liegt der Dialog immer über anderen offenen Fenstern
-          (z. B. über dem Kommentar-Fenster). */}
-      {dlg ? (
-        <Modal
-          visible
-          transparent
-          animationType="fade"
-          onRequestClose={() => close(false)}
-        >
-          <View style={s.backdrop}>
-            <View style={s.box} testID="dialog">
-              <Text style={s.title}>{dlg?.title}</Text>
-              {dlg?.text ? <Text style={s.text}>{dlg.text}</Text> : null}
-              {dlg?.input ? (
-                <TextInput
-                  testID="dialog-input"
-                  value={text}
-                  onChangeText={setText}
-                  placeholder={dlg.input.placeholder}
-                  placeholderTextColor={C.faint}
-                  style={s.input}
-                  maxLength={300}
-                  autoFocus
-                />
-              ) : null}
-              {dlg?.checkbox ? (
-                <Pressable
-                  testID="dialog-check"
-                  accessibilityRole="checkbox"
-                  accessibilityState={{ checked }}
-                  onPress={() => setChecked(!checked)}
-                  style={s.check}
-                >
-                  <View
-                    style={[
-                      s.box2,
-                      checked && {
-                        backgroundColor: C.primary,
-                        borderColor: C.primary,
-                      },
-                    ]}
-                  >
-                    {checked ? (
-                      <Text style={{ color: C.onPrimary, fontWeight: "900" }}>
-                        ✓
-                      </Text>
-                    ) : null}
-                  </View>
-                  <Text style={[s.text, { flex: 1, marginTop: 0 }]}>
-                    {dlg.checkbox.label}
-                  </Text>
-                </Pressable>
-              ) : null}
-              <View style={s.btns}>
-                <Btn
-                  label={dlg?.cancel ?? "Abbrechen"}
-                  variant="secondary"
-                  onPress={() => close(false)}
-                  style={{ flex: 1 }}
-                  small
-                  testID="dialog-cancel"
-                />
-                <Btn
-                  label={dlg?.confirm ?? "OK"}
-                  variant={dlg?.danger ? "danger" : "primary"}
-                  disabled={needsText}
-                  onPress={() => close(true)}
-                  style={{ flex: 1 }}
-                  small
-                  testID="dialog-ok"
-                />
-              </View>
+    <Ctx.Provider value={value}>
+      {/* Fenster liegen über der App im Hauptfenster (siehe overlay.tsx). Eine Rückfrage öffnet
+          sich zuletzt und liegt damit immer oben – auch über dem Kommentar-Fenster. */}
+      <OverlayHost>
+        {children}
+        <Overlay visible={!!dlg} onBack={cancel}>
+          {dlg ? <DialogBox key={dlg.n} o={dlg.o} onDone={finish} /> : null}
+        </Overlay>
+        <Overlay visible={!!toastText}>
+          <View pointerEvents="none" style={s.toastWrap}>
+            <View style={s.toast} testID="toast">
+              <Text style={s.toastText}>{toastText}</Text>
             </View>
           </View>
-        </Modal>
-      ) : null}
-      {toastText ? (
-        <View pointerEvents="none" style={s.toastWrap}>
-          <View style={s.toast} testID="toast">
-            <Text style={s.toastText}>{toastText}</Text>
-          </View>
-        </View>
-      ) : null}
+        </Overlay>
+      </OverlayHost>
     </Ctx.Provider>
+  );
+}
+
+// Die Rückfrage selbst. Text und Häkchen liegen hier, damit jeder Tastendruck sofort ankommt.
+function DialogBox({ o, onDone }: { o: ConfirmOpts; onDone: (r: ConfirmResult) => void }) {
+  const [text, setText] = useState(o.input?.initial ?? "");
+  const [checked, setChecked] = useState(o.checkbox?.initial ?? false);
+  const needsText = !!o.input?.required && !text.trim();
+  const close = (ok: boolean) => onDone({ ok, text: text.trim(), checked });
+
+  return (
+    // Mit Eingabefeld oben statt in der Mitte: so bleiben Feld und Knöpfe über der Tastatur sichtbar
+    <View style={[s.backdrop, o.input && s.backdropTop]}>
+      <View style={s.box} testID="dialog">
+        <Text style={s.title}>{o.title}</Text>
+        {o.text ? <Text style={s.text}>{o.text}</Text> : null}
+        {o.input ? (
+          <TextInput
+            testID="dialog-input"
+            value={text}
+            onChangeText={setText}
+            placeholder={o.input.placeholder}
+            placeholderTextColor={C.faint}
+            style={s.input}
+            maxLength={300}
+            autoFocus
+          />
+        ) : null}
+        {o.checkbox ? (
+          <Pressable testID="dialog-check" accessibilityRole="checkbox" accessibilityState={{ checked }} onPress={() => setChecked(!checked)} style={s.check}>
+            <View style={[s.box2, checked && { backgroundColor: C.primary, borderColor: C.primary }]}>
+              {checked ? <Text style={{ color: C.onPrimary, fontWeight: "900" }}>✓</Text> : null}
+            </View>
+            <Text style={[s.text, { flex: 1, marginTop: 0 }]}>{o.checkbox.label}</Text>
+          </Pressable>
+        ) : null}
+        <View style={s.btns}>
+          <Btn label={o.cancel ?? "Abbrechen"} variant="secondary" onPress={() => close(false)} style={{ flex: 1 }} small testID="dialog-cancel" />
+          <Btn label={o.confirm ?? "OK"} variant={o.danger ? "danger" : "primary"} disabled={needsText} onPress={() => close(true)} style={{ flex: 1 }} small testID="dialog-ok" />
+        </View>
+      </View>
+    </View>
   );
 }
 
@@ -171,6 +133,7 @@ const s = StyleSheet.create({
     justifyContent: "center",
     padding: S.xl,
   },
+  backdropTop: { justifyContent: "flex-start", paddingTop: 90 },
   box: {
     width: "100%",
     maxWidth: 420,

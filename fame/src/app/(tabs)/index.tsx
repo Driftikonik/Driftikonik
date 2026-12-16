@@ -1,5 +1,6 @@
 // Start: Vollbild-Feed mit den Reitern „Für dich“ und „Neu hier“
 import { router, useIsFocused } from "expo-router";
+import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -63,6 +64,8 @@ export default function FeedScreen() {
   const forYou = useFeed("fuer-dich");
   const newHere = useFeed("neu-hier");
   const f = tab === "fuer-dich" ? forYou : newHere;
+  // Werden gerade Videos/Fotos im Vollbild gezeigt? Dann dunkler Grund und helle Schrift oben.
+  const media = f.state === "ok" && f.posts.length > 0;
 
   const endCard = (
     <Empty
@@ -74,7 +77,9 @@ export default function FeedScreen() {
   );
 
   return (
-    <View style={{ flex: 1, backgroundColor: "#000" }} testID="feed-screen">
+    <View style={{ flex: 1, backgroundColor: media ? C.media : C.bg }} testID="feed-screen">
+      {/* Über Videos helle Uhr/Akku-Symbole, sonst dunkle */}
+      {focused ? <StatusBar style={media ? "light" : "dark"} /> : null}
       {f.state === "laden" ? (
         <Loading text="Feed wird geladen …" />
       ) : f.state === "fehler" ? (
@@ -104,7 +109,7 @@ export default function FeedScreen() {
       <View style={[s.tabs, { top: insets.top + 8 }]} pointerEvents="box-none">
         {(["fuer-dich", "neu-hier"] as Tab[]).map((t) => (
           <Pressable key={t} onPress={() => setTab(t)} accessibilityRole="tab" accessibilityState={{ selected: tab === t }} hitSlop={8} testID={`feedtab-${t}`}>
-            <Text style={[s.tab, tab === t && s.tabOn]}>{t === "fuer-dich" ? "Für dich" : "Neu hier"}</Text>
+            <Text style={[s.tab, !media && s.tabLight, tab === t && (media ? s.tabOn : s.tabOnLight)]}>{t === "fuer-dich" ? "Für dich" : "Neu hier"}</Text>
             {tab === t ? <View style={s.underline} /> : null}
           </Pressable>
         ))}
@@ -117,5 +122,8 @@ const s = StyleSheet.create({
   tabs: { position: "absolute", left: 0, right: 0, flexDirection: "row", justifyContent: "center", gap: 28 },
   tab: { color: "rgba(255,255,255,0.65)", fontSize: 17, fontWeight: "700", textShadowColor: "rgba(0,0,0,0.6)", textShadowRadius: 4 },
   tabOn: { color: "#fff" },
+  // Ohne Video dahinter (leerer Feed, Laden, Fehler): dunkle Schrift ohne Schatten
+  tabLight: { color: C.faint, textShadowRadius: 0 },
+  tabOnLight: { color: C.text },
   underline: { height: 3, borderRadius: 2, backgroundColor: C.primary, marginTop: 4, width: 26, alignSelf: "center" },
 });

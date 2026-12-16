@@ -1,23 +1,30 @@
-// Farben und Maße an einer Stelle. Dunkles Design, gut lesbar, große Tippflächen.
+// Farben und Maße an einer Stelle. Gut lesbar, große Tippflächen.
+// Vorläufig neutral und hell (weiß/grau, ruhiges Blau) – das endgültige Design legen wir noch fest.
+// Farben ändern = nur hier (plus Symbol: tools/make-icons.py, Startbild: app.config.ts).
 export const C = {
-  bg: "#0B0B10",
-  card: "#15151D",
-  card2: "#1E1E29",
-  line: "#2A2A38",
-  text: "#F4F4F8",
-  dim: "#A3A3B8",
-  faint: "#6E6E84",
-  primary: "#B8FF3C",
-  onPrimary: "#0B0B10",
+  bg: "#FFFFFF",
+  card: "#F4F5F7",
+  card2: "#E9EBEF",
+  line: "#DCDFE5",
+  text: "#15171C",
+  dim: "#555B66",
+  faint: "#8A909B",
+  primary: "#2563EB",
+  onPrimary: "#FFFFFF",
   violet: "#7C5CFF",
-  heart: "#FF4D6D",
-  danger: "#FF5A5A",
-  ok: "#3DDC97",
-  warn: "#FFB020",
+  heart: "#F43F5E",
+  danger: "#DC2626",
+  ok: "#15803D",
+  warn: "#B45309",
   // Nur für das Besitzer-Symbol (Krone). Andere Abzeichen dürfen diese Farbe nicht nutzen.
-  owner: "#FFC93C",
-  overlay: "rgba(0,0,0,0.55)",
+  owner: "#E0A100",
+  overlay: "rgba(15,17,22,0.45)",
+  // Hintergrund hinter Videos und Fotos im Vollbild (bleibt dunkel, damit Bilder gut wirken)
+  media: "#000000",
 } as const;
+
+// Statusleiste (Uhr, Akku): dunkle Symbole auf hellem Grund
+export const STATUS_BAR = "dark" as const;
 
 export const R = { s: 8, m: 14, l: 22, pill: 999 } as const;
 export const S = { xs: 4, s: 8, m: 12, l: 16, xl: 24 } as const;

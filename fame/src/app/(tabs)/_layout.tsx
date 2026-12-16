@@ -16,7 +16,7 @@ export default function TabsLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarStyle: { backgroundColor: "#000", borderTopColor: C.line, height: 58 + insets.bottom, paddingTop: 6 },
+        tabBarStyle: { backgroundColor: C.bg, borderTopColor: C.line, height: 58 + insets.bottom, paddingTop: 6 },
         tabBarActiveTintColor: C.text,
         tabBarInactiveTintColor: C.faint,
         tabBarLabelStyle: { fontSize: 11, fontWeight: "600" },

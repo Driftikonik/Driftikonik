@@ -265,7 +265,7 @@ function PostViewInner({ post, active, near, height, muted, onToggleMute, onChan
   const openProfile = () => router.push(`/nutzer/${post.username}`);
 
   return (
-    <View style={{ height, backgroundColor: "#000" }} testID={`post-${post.id}`}>
+    <View style={{ height, backgroundColor: C.media }} testID={`post-${post.id}`}>
       {post.kind === "video" && near ? (
         <VideoLayer post={post} active={active} muted={muted} onView={onView} />
       ) : thumb ? (
@@ -298,7 +298,7 @@ function PostViewInner({ post, active, near, height, muted, onToggleMute, onChan
       {/* Infos unten links */}
       <View style={[s.info, { bottom: 20 + bottomInset }]}>
         <Pressable onPress={openProfile} style={{ flexDirection: "row", alignItems: "center", gap: 8 }} testID="post-author">
-          <Name name={post.display_name} owner={post.author_is_owner} size={16} style={s.shadow} />
+          <Name name={post.display_name} owner={post.author_is_owner} size={16} style={{ ...s.shadow, color: "#fff" }} />
           <Text style={[s.small, s.shadow]}>@{post.username} · {ago(post.created_at)}</Text>
         </Pressable>
         {post.caption ? (

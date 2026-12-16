@@ -1,8 +1,12 @@
-// Untere Fenster: Kommentare und Melden
+// Untere Fenster: Kommentare, Melden und Menüs.
+// Sie liegen über der App (siehe overlay.tsx), nicht in einem eigenen Android-Fenster,
+// damit die Tastatur das Eingabefeld nach oben schiebt statt es zu verdecken.
+// Wichtig: Der Zustand (getippter Text usw.) liegt in den „Panel“-Bausteinen, die selbst im
+// Fenster gezeichnet werden. So kommt jeder Tastendruck sofort und ohne Verzögerung an.
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { ActivityIndicator, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { ActivityIndicator, Animated, FlatList, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { addComment, comments as loadComments, deleteComment, REPORT_REASONS, report, type Comment, type ReportReason } from "../lib/api";
 import { errText } from "../lib/errors";
@@ -10,35 +14,73 @@ import { ago } from "../lib/format";
 import { C, R, S } from "../lib/theme";
 import { ListReset } from "./list-reset";
 import { useFeedback } from "./feedback";
+import { Overlay, useOverlayKeyboard } from "./overlay";
 import { Avatar, Name } from "./people";
 import { Btn, Notice } from "./ui";
 
-export function Sheet({ visible, onClose, title, children, tall, testID }: { visible: boolean; onClose: () => void; title: string; children: ReactNode; tall?: boolean; testID?: string }) {
+type FrameProps = { onClose: () => void; title: string; children: ReactNode; tall?: boolean; testID?: string };
+
+// Das sichtbare Fenster: abgedunkelter Hintergrund, Kopf mit Titel und ×, Inhalt.
+export function SheetFrame({ onClose, title, children, tall, testID }: FrameProps) {
   const insets = useSafeAreaInsets();
+  const kb = useOverlayKeyboard();
+  const show = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.timing(show, { toValue: 1, duration: 180, useNativeDriver: Platform.OS !== "web" }).start();
+  }, [show]);
+  // Das Fenster liegt im normalen Ablauf unten (nicht „absolute“), damit es mit der Tastatur nach oben rutscht.
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <ListReset>
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
-        <Pressable style={s.backdrop} onPress={onClose} accessibilityLabel="Schließen" />
-        <View style={[s.sheet, tall && { height: "75%" }, { paddingBottom: Math.max(insets.bottom, 12) }]} testID={testID}>
-          <View style={s.head}>
-            <Text style={s.title}>{title}</Text>
-            <Pressable onPress={onClose} hitSlop={12} accessibilityLabel="Schließen" testID="sheet-close">
-              <Ionicons name="close" size={26} color={C.text} />
-            </Pressable>
-          </View>
-          {children}
+    <ListReset>
+    <View style={s.wrap} pointerEvents="box-none">
+      <Animated.View style={[s.backdrop, { opacity: show }]}>
+        <Pressable style={{ flex: 1 }} onPress={onClose} accessibilityLabel="Schließen" />
+      </Animated.View>
+      <Animated.View
+        style={[
+          s.sheet,
+          tall && { height: "75%" },
+          // Mit offener Tastatur kein zusätzlicher Rand für die Navigationsleiste
+          { paddingBottom: kb > 0 ? S.s : Math.max(insets.bottom, 12) },
+          { transform: [{ translateY: show.interpolate({ inputRange: [0, 1], outputRange: [40, 0] }) }] },
+        ]}
+        testID={testID}
+      >
+        <View style={s.head}>
+          <Text style={s.title}>{title}</Text>
+          <Pressable onPress={onClose} hitSlop={12} accessibilityLabel="Schließen" testID="sheet-close">
+            <Ionicons name="close" size={26} color={C.text} />
+          </Pressable>
         </View>
-      </KeyboardAvoidingView>
-      </ListReset>
-    </Modal>
+        {children}
+      </Animated.View>
+    </View>
+    </ListReset>
+  );
+}
+
+// Einfaches Fenster (z. B. Menü) – Inhalt ohne eigene Eingabefelder
+export function Sheet({ visible, ...rest }: FrameProps & { visible: boolean }) {
+  return (
+    <Overlay visible={visible} onBack={rest.onClose}>
+      <SheetFrame {...rest} />
+    </Overlay>
   );
 }
 
 // Abstand zwischen Kommentaren (funktioniert überall gleich, auch im Browser)
 const Gap = () => <View style={{ height: S.l }} />;
 
-export function CommentsSheet({ postId, visible, onClose, onCount }: { postId: string; visible: boolean; onClose: () => void; onCount: (delta: number) => void }) {
+type CommentsProps = { postId: string; onClose: () => void; onCount: (delta: number) => void };
+
+export function CommentsSheet({ visible, ...rest }: CommentsProps & { visible: boolean }) {
+  return (
+    <Overlay visible={visible} onBack={rest.onClose}>
+      <CommentsPanel {...rest} />
+    </Overlay>
+  );
+}
+
+function CommentsPanel({ postId, onClose, onCount }: CommentsProps) {
   const { confirm, toast } = useFeedback();
   const [list, setList] = useState<Comment[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -56,8 +98,8 @@ export function CommentsSheet({ postId, visible, onClose, onCount }: { postId: s
   }, [postId]);
 
   useEffect(() => {
-    if (visible) load();
-  }, [visible, load]);
+    load();
+  }, [load]);
 
   const send = async () => {
     const body = text.trim();
@@ -94,7 +136,7 @@ export function CommentsSheet({ postId, visible, onClose, onCount }: { postId: s
   };
 
   return (
-    <Sheet visible={visible} onClose={onClose} title={list ? `${list.length} Kommentar${list.length === 1 ? "" : "e"}` : "Kommentare"} tall testID="comments-sheet">
+    <SheetFrame onClose={onClose} title={list ? `${list.length} Kommentar${list.length === 1 ? "" : "e"}` : "Kommentare"} tall testID="comments-sheet">
       {err ? (
         <View style={{ padding: S.l }}>
           <Notice text={err} />
@@ -106,6 +148,7 @@ export function CommentsSheet({ postId, visible, onClose, onCount }: { postId: s
         <FlatList
           testID="comments-list"
           data={list}
+          keyboardShouldPersistTaps="handled"
           keyExtractor={(c) => c.id}
           style={{ flex: 1 }}
           contentContainerStyle={{ padding: S.l }}
@@ -153,13 +196,23 @@ export function CommentsSheet({ postId, visible, onClose, onCount }: { postId: s
         </Pressable>
       </View>
       {reportId ? <ReportSheet visible target={{ type: "kommentar", commentId: reportId }} onClose={() => setReportId(null)} /> : null}
-    </Sheet>
+    </SheetFrame>
   );
 }
 
 type Target = { type: "beitrag"; postId: string } | { type: "kommentar"; commentId: string } | { type: "nutzer"; userId: string };
 
-export function ReportSheet({ visible, target, onClose }: { visible: boolean; target: Target; onClose: () => void }) {
+type ReportProps = { target: Target; onClose: () => void };
+
+export function ReportSheet({ visible, ...rest }: ReportProps & { visible: boolean }) {
+  return (
+    <Overlay visible={visible} onBack={rest.onClose}>
+      <ReportPanel {...rest} />
+    </Overlay>
+  );
+}
+
+function ReportPanel({ target, onClose }: ReportProps) {
   const { toast } = useFeedback();
   const [reason, setReason] = useState<ReportReason | null>(null);
   const [details, setDetails] = useState("");
@@ -183,10 +236,11 @@ export function ReportSheet({ visible, target, onClose }: { visible: boolean; ta
   };
 
   return (
-    <Sheet visible={visible} onClose={onClose} title={`${what} melden`} tall testID="report-sheet">
+    <SheetFrame onClose={onClose} title={`${what} melden`} tall testID="report-sheet">
       <FlatList
         testID="report-list"
         data={REPORT_REASONS}
+        keyboardShouldPersistTaps="handled"
         keyExtractor={(r) => r.id}
         style={{ flex: 1 }}
         contentContainerStyle={{ padding: S.l }}
@@ -209,12 +263,13 @@ export function ReportSheet({ visible, target, onClose }: { visible: boolean; ta
         <Notice text={err} />
         <Btn label="Meldung senden" icon="flag" variant="danger" onPress={send} disabled={!reason} loading={busy} testID="report-send" />
       </View>
-    </Sheet>
+    </SheetFrame>
   );
 }
 
 const s = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: C.overlay },
+  backdrop: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: C.overlay },
+  wrap: { flex: 1, justifyContent: "flex-end" },
   sheet: { backgroundColor: C.card, borderTopLeftRadius: R.l, borderTopRightRadius: R.l, maxHeight: "85%" },
   head: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", padding: S.l, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: C.line },
   title: { color: C.text, fontSize: 16, fontWeight: "800" },

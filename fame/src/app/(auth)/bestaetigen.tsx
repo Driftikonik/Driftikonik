@@ -5,6 +5,7 @@ import { Text } from "react-native";
 import { Btn, Field, Header, Notice, Screen, st } from "../../components/ui";
 import { errText } from "../../lib/errors";
 import { sb } from "../../lib/supabase";
+import { C } from "../../lib/theme";
 
 export default function Confirm() {
   const { email } = useLocalSearchParams<{ email: string }>();
@@ -55,7 +56,7 @@ export default function Confirm() {
       <Header title="E-Mail bestätigen" />
       <Screen scroll edges={[]}>
         <Text style={[st.p, { marginBottom: 20 }]}>
-          Wir haben einen 6-stelligen Code an <Text style={{ color: "#fff", fontWeight: "700" }}>{email}</Text> geschickt. Gib ihn hier ein.
+          Wir haben einen 6-stelligen Code an <Text style={{ color: C.text, fontWeight: "700" }}>{email}</Text> geschickt. Gib ihn hier ein.
         </Text>
         <Field
           label="Code"

@@ -10,7 +10,7 @@ import { Btn } from "../components/ui";
 import { AuthProvider, useAuth } from "../lib/auth";
 import { APP_NAME } from "../lib/brand";
 import "../lib/web-fixes";
-import { C } from "../lib/theme";
+import { C, STATUS_BAR } from "../lib/theme";
 
 SystemUI.setBackgroundColorAsync(C.bg).catch(() => {});
 
@@ -148,7 +148,7 @@ function Gates() {
 export default function RootLayout() {
   return (
     <SafeAreaProvider style={{ backgroundColor: C.bg }}>
-      <StatusBar style="light" />
+      <StatusBar style={STATUS_BAR} />
       <AuthProvider>
         <FeedbackProvider>
           <Gates />

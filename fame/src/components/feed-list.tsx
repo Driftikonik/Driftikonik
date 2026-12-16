@@ -1,7 +1,7 @@
 // Senkrechte Wisch-Liste im Vollbild. Nur der sichtbare Beitrag spielt;
 // nur direkte Nachbarn laden ihr Video vor (flüssig und sparsam).
 import { useCallback, useMemo, useRef, useState, type ReactElement } from "react";
-import { FlatList, Platform, RefreshControl, View } from "react-native";
+import { FlatList, Keyboard, Platform, RefreshControl, View } from "react-native";
 import type { Post } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { C } from "../lib/theme";
@@ -57,7 +57,17 @@ export function FeedList({
   const getItemLayout = useMemo(() => (_: unknown, index: number) => ({ length: height, offset: height * index, index }), [height]);
 
   return (
-    <View style={{ flex: 1, backgroundColor: "#000" }} onLayout={(e) => setHeight(Math.round(e.nativeEvent.layout.height))} testID={testID}>
+    <View
+      style={{ flex: 1, backgroundColor: C.media }}
+      onLayout={(e) => {
+        const h = Math.round(e.nativeEvent.layout.height);
+        // Tastatur offen (z. B. beim Kommentieren): kleinere Höhe nicht übernehmen,
+        // sonst springt die Liste zu einem anderen Beitrag und das Fenster schließt sich.
+        if (Platform.OS !== "web" && height > 0 && h < height && Keyboard.isVisible()) return;
+        setHeight(h);
+      }}
+      testID={testID}
+    >
       {height > 0 ? (
         <FlatList
           data={posts}
@@ -92,7 +102,7 @@ export function FeedList({
           onEndReached={onEndReached}
           onEndReachedThreshold={2}
           refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={C.primary} colors={[C.primary]} /> : undefined}
-          ListFooterComponent={footer ? <View style={{ height }}>{footer}</View> : undefined}
+          ListFooterComponent={footer ? <View style={{ height, backgroundColor: C.bg }}>{footer}</View> : undefined}
         />
       ) : null}
     </View>

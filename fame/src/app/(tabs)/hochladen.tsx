@@ -232,7 +232,7 @@ export default function Upload() {
 const s = StyleSheet.create({
   pick: { flexDirection: "row", alignItems: "center", gap: 16, padding: 20, backgroundColor: C.card, borderRadius: R.l, borderWidth: 1, borderColor: C.line },
   pickTitle: { color: C.text, fontSize: 17, fontWeight: "800", marginBottom: 2 },
-  preview: { height: 360, borderRadius: R.l, backgroundColor: "#000", overflow: "hidden", alignItems: "center", justifyContent: "center" },
+  preview: { height: 360, borderRadius: R.l, backgroundColor: C.media, overflow: "hidden", alignItems: "center", justifyContent: "center" },
   thumbBox: { position: "absolute", right: 10, bottom: 10, alignItems: "center", backgroundColor: "rgba(0,0,0,0.5)", padding: 6, borderRadius: 10 },
   thumbText: { color: "#fff", fontSize: 10, marginTop: 4 },
   bar: { height: 10, borderRadius: 5, backgroundColor: C.card2, overflow: "hidden" },
