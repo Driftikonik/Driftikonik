@@ -400,7 +400,7 @@ function PostViewInner({ post, active, near, height, muted, onToggleMute, onChan
           </Text>
         ) : null}
         {post.poll ? <PollCard postId={post.id} poll={post.poll} mine={mine} onChange={(poll) => onChange({ ...latest.current, poll })} /> : null}
-        <Text style={[s.small, s.shadow, { marginTop: 6 }]}>{num(post.view_count)} Aufrufe</Text>
+        <Text style={[s.small, s.shadow, { marginTop: 6 }]}>{num(post.view_count)} {post.view_count === 1 ? "Aufruf" : "Aufrufe"}</Text>
       </View>
 
       {comments ? (

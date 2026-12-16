@@ -7,6 +7,6 @@
   "androidPackage": "de.niyadim.fame",
   "iosBundleId": "de.niyadim.fame",
   "ownerName": "Niyadim",
-  "version": "0.1.1",
-  "androidVersionCode": 2
+  "version": "0.2.0",
+  "androidVersionCode": 3
 }

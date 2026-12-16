@@ -106,7 +106,7 @@ function Gates() {
             options={{ animation: "slide_from_bottom" }}
           />
           <Stack.Screen
-            name="so-funktioniert"
+            name="hilfe/[thema]"
             options={{ animation: "slide_from_bottom" }}
           />
         </Stack>

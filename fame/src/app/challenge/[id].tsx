@@ -84,24 +84,29 @@ export default function ChallengeScreen() {
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
               <Ionicons name="trophy" size={18} color={C.goldText} />
               <Text style={s.kicker}>Challenge der Woche</Text>
-              <View style={{ flex: 1 }} />
+            </View>
+            <Text style={s.title}>{c.title}</Text>
+            {c.description ? <Text style={s.desc}>{c.description}</Text> : null}
+            <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 10, marginTop: 12 }}>
               <View style={[s.state, !c.running && { backgroundColor: C.card2 }]}>
                 <Text style={[s.stateText, !c.running && { color: C.dim }]} testID="challenge-time">
                   {c.running ? timeLeft(c.ends_at) : "Beendet"}
                 </Text>
               </View>
+              <Text style={s.meta} testID="challenge-entries">
+                {c.entries === 1 ? "1 Beitrag" : `${num(c.entries)} Beiträge`}
+                {c.my_entries > 0 ? ` · davon ${c.my_entries} von dir` : ""}
+              </Text>
             </View>
-            <Text style={s.title}>{c.title}</Text>
-            {c.description ? <Text style={s.desc}>{c.description}</Text> : null}
-            <Text style={s.meta} testID="challenge-entries">
-              {c.entries === 1 ? "1 Beitrag" : `${num(c.entries)} Beiträge`}
-              {c.my_entries > 0 ? ` · davon ${c.my_entries} von dir` : ""}
-            </Text>
             {c.running ? (
               <Btn
                 label={c.my_entries > 0 ? "Noch einen Beitrag hochladen" : `Mitmachen mit #${c.hashtag}`}
                 icon="add"
-                onPress={() => router.push("/hochladen")}
+                onPress={() => {
+                  // Zurück zum vorhandenen Tab-Bereich und dort „Hochladen“ öffnen (keinen zweiten Tab-Bereich stapeln)
+                  if (router.canDismiss()) router.dismissTo("/hochladen");
+                  else router.replace("/hochladen");
+                }}
                 style={{ marginTop: 14 }}
                 testID="challenge-join"
               />
@@ -164,7 +169,7 @@ const s = StyleSheet.create({
   stateText: { color: C.onPrimary, fontSize: 12, fontWeight: "800" },
   title: { color: C.text, fontSize: 22, fontWeight: "900", marginTop: 10 },
   desc: { color: C.text, fontSize: 15, lineHeight: 22, marginTop: 6 },
-  meta: { color: C.goldText, fontSize: 14, fontWeight: "800", marginTop: 10 },
+  meta: { color: C.goldText, fontSize: 14, fontWeight: "800" },
   rules: { color: C.dim, fontSize: 13, lineHeight: 19, marginTop: 12 },
   podium: { flexDirection: "row", alignItems: "flex-end", gap: 10, paddingHorizontal: 16, marginBottom: 8 },
   medal: { width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center", marginBottom: -12, zIndex: 1, borderWidth: 2, borderColor: C.bg },

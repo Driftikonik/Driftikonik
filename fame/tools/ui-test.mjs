@@ -25,9 +25,9 @@ function makeVideo(name, seconds, size = "360x640", color = "testsrc2") {
     "-t", String(seconds), "-c:v", "libvpx-vp9", "-deadline", "realtime", "-cpu-used", "8", "-b:v", "300k", "-c:a", "libopus", "-shortest", f]);
   return f;
 }
-function makePhoto(name) {
+function makePhoto(name, source = "mandelbrot=size=1600x2000") {
   const f = path.join(tmp, name);
-  execFileSync("ffmpeg", ["-loglevel", "error", "-y", "-f", "lavfi", "-i", "mandelbrot=size=1600x2000", "-frames:v", "1", f]);
+  execFileSync("ffmpeg", ["-loglevel", "error", "-y", "-f", "lavfi", "-i", source, "-frames:v", "1", f]);
   return f;
 }
 
@@ -93,7 +93,7 @@ async function pick(p, buttonId, file) {
 
 // ------------------------------------------------------------------
 console.log("Vorbereitung: Testdaten zurücksetzen, Testdateien erzeugen");
-sql("delete from public.app_owner; delete from auth.users where email like '%@fame.test';");
+sql("delete from public.app_owner; delete from auth.users where email like '%@fame.test'; delete from public.challenge_results; delete from public.challenges;");
 const video = makeVideo("clip.webm", 4);
 const longVideo = makeVideo("lang.webm", 65, "144x256", "color=c=blue");
 const photo = makePhoto("foto.png");
@@ -115,6 +115,12 @@ console.log("\n1) Server verbinden (erster Start der Test-App)");
   await T(p, "server-save").click();
   check(await visible(p, "welcome"), "Mit öffentlichem Schlüssel verbunden → Startseite");
   await shot(p, "willkommen");
+  await T(p, "welcome-how").click();
+  check((await visible(p, "how")) && (await hasText(p, "Ruhen ist keine Strafe")), "„So funktioniert FAME“ öffnet sich vor der Anmeldung");
+  check(((await T(p, "how-ladder").innerText()).match(/[\d.]+/g) || []).join(" ") === "30 150 600 2.500 10.000", "Erklärseite nennt die echten Stufen 30 → 10.000");
+  await shot(p, "so-funktioniert");
+  await p.goBack();
+  check(await visible(p, "welcome"), "Zurück zur Startseite");
   for (const seite of ["impressum", "datenschutz", "nutzungsbedingungen", "urheberrecht"]) {
     await p.goto(`${WEB}/rechtliches/${seite}`);
     check((await visible(p, "legal")) && (await hasText(p, "PLATZHALTER")), `Rechtstext-Seite „${seite}“ öffnet sich (als Platzhalter markiert)`);
@@ -207,8 +213,22 @@ console.log("\n3) Upload: zu langes Video, echtes Video, Foto, doppelter Upload"
   await pick(p, "pick-photo", photo);
   await waitEnabled(p, "upload-submit");
   await T(p, "upload-caption").fill(`Sonnenuntergang #${tag}`);
+  // Umfrage anhängen (neu in 0.2)
+  await T(p, "poll-add").click();
+  check(await visible(p, "poll-editor"), "Umfrage-Editor öffnet sich");
+  await T(p, "poll-question").fill("Welcher Look ist besser?");
+  await T(p, "poll-opt-0").fill("Hell");
+  await T(p, "poll-opt-1").fill("hell");
+  await T(p, "upload-submit").click();
+  check(await hasText(p, "Zwei Antworten sind gleich"), "Gleiche Antworten werden vor dem Hochladen erkannt");
+  await T(p, "poll-opt-1").fill("Dunkel");
+  await T(p, "poll-add-option").click();
+  await T(p, "poll-opt-2").fill("Beide");
+  await shot(p, "upload-umfrage");
   await T(p, "upload-submit").click();
   check(await visible(p, "upload-done", 30000), "Foto veröffentlicht");
+  const poll = sql(`select pl.question || '|' || array_to_string(pl.options, ',') from public.polls pl join public.posts p on p.id = pl.post_id join auth.users u on u.id = p.author_id where u.email = '${A.email}'`);
+  check(poll === "Welcher Look ist besser?|Hell,Dunkel,Beide", `Umfrage mit 3 Antworten gespeichert (${poll})`);
   const w = Number(sql(`select width from public.posts p join auth.users u on u.id = p.author_id where u.email = '${A.email}' and kind='foto'`));
   check(w === 1080, `Foto wurde auf 1080 px verkleinert (ist ${w})`);
 
@@ -250,10 +270,18 @@ const photoId = sql(`select id from public.posts where author_id = '${aId}' and 
   const unmuted = await p.evaluate(() => [...document.querySelectorAll("video")].some((v) => !v.muted));
   check(unmuted, "Ton-Knopf schaltet den Ton ein");
   await sleep(2500);
+  check((await visible(p, "test-pill")) && (await hasText(p, "Neu · Testgruppe")), "Hinweis „Neu · Testgruppe“ bei neuen Beiträgen");
   await T(p, "rail-like").first().click();
+  check(await hasText(p, "Früher Tipp", 3000), "Erster Like in der Testgruppe erklärt den Entdecker-Tipp");
   await sleep(800);
   check(sql(`select like_count from public.posts where id = '${videoId}'`) === "1", "Like gespeichert (Zähler 1)");
   check((await T(p, "rail-like").first().innerText()).includes("1"), "Like-Zahl in der App aktualisiert");
+  check(sql(`select in_test from public.likes where post_id = '${videoId}' and user_id = '${B.uid}'`) === "t", "Like zählt als früher Tipp (in der Testgruppe)");
+  await T(p, "video-tap").first().dblclick();
+  check(await visible(p, "heart-burst", 2000), "Doppeltippen zeigt ein großes Herz");
+  await sleep(900);
+  check(sql(`select like_count from public.posts where id = '${videoId}'`) === "1", "Doppeltippen entfernt kein Like (bleibt 1)");
+  check(!(await visible(p, "paused-icon", 500)), "Doppeltippen pausiert das Video nicht");
 
   await T(p, "rail-comments").first().click();
   check(await visible(p, "comments-sheet"), "Kommentare öffnen sich");
@@ -300,6 +328,28 @@ const photoId = sql(`select id from public.posts where author_id = '${aId}' and 
   check(views === 1, `Echter Aufruf gezählt (nach Zuschauen und Verlassen): ${views}`);
   const shares = Number(sql(`select share_count from public.posts where id = '${videoId}'`));
   check(shares === 1, "Teilen gezählt");
+}
+
+// ------------------------------------------------------------------
+console.log("\n4b) Zuschauer B: Umfrage abstimmen, Foto per Doppeltippen liken");
+{
+  const p = pB;
+  await p.goto(`${WEB}/beitrag/${photoId}`);
+  check(await visible(p, "poll"), "Umfrage erscheint im Beitrag");
+  check(await hasText(p, "Welcher Look ist besser?"), "Frage wird angezeigt");
+  await T(p, "poll-option-1").click();
+  check(await visible(p, "poll-result-1"), "Nach der Stimme erscheinen die Ergebnisse");
+  await sleep(800);
+  check((await T(p, "poll-result-1").innerText()).includes("100 %") && (await T(p, "poll-result-0").innerText()).includes("0 %"), "Prozente stimmen (Dunkel 100 %, Hell 0 %)");
+  check(sql(`select count(*) || '|' || max(choice) from public.poll_votes where post_id = '${photoId}'`) === "1|2", "Stimme in der Datenbank gespeichert");
+  const again = await B.sb.rpc("vote_poll", { p_post: photoId, p_choice: 1 });
+  check(sql(`select count(*) from public.poll_votes where post_id = '${photoId}'`) === "1" && again.data?.mine === 2, "Zweite Stimme desselben Kontos wird nicht gezählt");
+  await shot(p, "umfrage-ergebnis");
+  await T(p, "photo-tap").first().dblclick();
+  check(await visible(p, "heart-burst", 2000), "Doppeltippen auf ein Foto zeigt das Herz");
+  await sleep(1200);
+  check(sql(`select like_count from public.posts where id = '${photoId}'`) === "1", "Doppeltippen liked das Foto");
+  check((await T(p, "rail-like").first().getAttribute("aria-label")) === "Like entfernen", "Like-Knopf zeigt „geliked“");
 }
 
 // ------------------------------------------------------------------
@@ -412,7 +462,7 @@ console.log("\n8) Creator A: Benachrichtigungen (live), Statistik, Profil bearbe
   await shot(p, "aktivitaet");
   // Live: neue Benachrichtigung kommt ohne Neuladen
   await T(p, "tab-me").click();
-  await B.sb.from("likes").insert({ post_id: photoId, user_id: B.uid });
+  await B.sb.from("comments").insert({ post_id: photoId, author_id: B.uid, body: "Live-Test" });
   let live = false;
   for (let i = 0; i < 20 && !live; i++) {
     await sleep(500);
@@ -425,6 +475,7 @@ console.log("\n8) Creator A: Benachrichtigungen (live), Statistik, Profil bearbe
   const sv = Number((await T(p, "stat-views").innerText()).trim());
   check(sv >= 1 && String(sv) === sql(`select sum(view_count) from public.posts where author_id = '${aId}'`), `Statistik zeigt echte Aufrufe aus der Datenbank (${sv})`);
   check(await hasText(p, "Testgruppe"), "Statistik zeigt Verteilungs-Stufe");
+  check((await visible(p, "stage-bar")) && (await hasText(p, "von 30 Aufrufen bis zur Auswertung")), "Fortschrittsbalken bis zur Auswertung der Testgruppe");
   await shot(p, "statistik");
   await p.goBack();
 
@@ -437,6 +488,8 @@ console.log("\n8) Creator A: Benachrichtigungen (live), Statistik, Profil bearbe
   await T(p, "me-tab-beitraege").click();
   const count = await T(p, "grid-item").count();
   await T(p, "grid-item").first().click(); // neuester Beitrag = Foto
+  check(await visible(p, "poll-result-1"), "Creator sieht die Ergebnisse der eigenen Umfrage sofort");
+  check((await T(p, "poll-total").innerText()).includes("1 Stimme"), "Creator sieht die echte Stimmenzahl");
   await T(p, "rail-more").first().click();
   await T(p, "menu-delete").click();
   await confirmDialog(p);
@@ -447,6 +500,40 @@ console.log("\n8) Creator A: Benachrichtigungen (live), Statistik, Profil bearbe
   check(files === 2, `Datei des gelöschten Beitrags ist aus dem Speicher entfernt (${files} übrig: Video + Vorschau)`);
   await p.goto(`${WEB}/admin`);
   check(await hasText(p, "Kein Zugriff"), "Normales Konto: Admin-Bereich gesperrt");
+}
+
+// ------------------------------------------------------------------
+console.log("\n8b) Durchbruch: A's Video schafft die Testgruppe, B wird Entdecker");
+{
+  // 28 Zuschauer werden in der Datenbank nachgestellt, der 30. schaut wirklich (echter Server-Weg)
+  sql(`update public.posts set view_count = 29, complete_count = 25 where id = '${videoId}'`);
+  const D = await newAccount("zuschauerd");
+  const r = await D.sb.rpc("report_view", { p_post: videoId, p_watched_ms: 5000, p_completed: true });
+  check(!r.error, "30. Aufruf gemeldet" + (r.error ? " – " + r.error.message : ""));
+  check(sql(`select verteilung from public.posts where id = '${videoId}'`) === "wachsend", "Video hat die Testgruppe geschafft (wächst)");
+  check(sql(`select count(*) from public.discoveries where post_id = '${videoId}' and user_id = '${B.uid}'`) === "1", "B ist als Entdecker eingetragen");
+
+  await pA.goto(WEB);
+  await T(pA, "tab-activity").click();
+  check((await visible(pA, "notif-durchbruch")) && (await hasText(pA, "Durchbruch!")), "Creator A bekommt die Durchbruch-Meldung");
+  await shot(pA, "aktivitaet-durchbruch");
+
+  const p = pB;
+  await p.goto(WEB);
+  await T(p, "tab-activity").click();
+  check((await visible(p, "notif-entdeckt")) && (await hasText(p, "Volltreffer")), "B bekommt die Volltreffer-Meldung");
+  await shot(p, "aktivitaet-volltreffer");
+  await T(p, "tab-me").click();
+  check((await visible(p, "profile-discoveries")) && (await hasText(p, "1 Entdeckung")), "Stern-Zahl „1 Entdeckung“ im eigenen Profil");
+  await T(p, "me-tab-entdeckt").click();
+  check(await visible(p, "scout-card"), "Entdecker-Bilanz erscheint");
+  check((await T(p, "scout-hits").innerText()).trim() === "1", "Bilanz: 1 Volltreffer");
+  check((await T(p, "scout-quote").innerText()).trim() === "100 %", "Bilanz: Trefferquote 100 % (echte Zahl)");
+  check((await T(p, "grid-item").count()) === 1, "Entdeckter Beitrag steht im Reiter „Entdeckt“");
+  await shot(p, "profil-entdeckt");
+  await pA.goto(`${WEB}/nutzer/${B.username}`);
+  check((await visible(pA, "profile-discoveries")) && (await hasText(pA, "1 Entdeckung")), "Andere sehen die Entdeckungen im Profil");
+  check((await T(pA, "profile-header").getByTestId("owner-badge").count()) === 0, "Stern ersetzt nie das Besitzer-Symbol");
 }
 
 // ------------------------------------------------------------------
@@ -488,6 +575,7 @@ console.log("\n9) Passwort vergessen (B)");
 console.log("\n10) Besitzer (Niyadim): Admin-Symbol und Admin-Bereich");
 {
   const O = await newAccount("besitzer", { profile: false });
+  globalThis.O = O;
   sql(`insert into public.app_owner (user_id) values ('${O.uid}')`);
   const r = await O.sb.rpc("create_profile", { p_username: "niyadim", p_display_name: "Niyadim", p_birth_date: "1995-01-01", p_bio: "Gründer", p_interests: [] });
   check(!r.error, "Besitzer-Konto darf den Namen „niyadim“ nutzen" + (r.error ? " – " + r.error.message : ""));
@@ -516,6 +604,8 @@ console.log("\n10) Besitzer (Niyadim): Admin-Symbol und Admin-Bereich");
   await shot(po, "profil-besitzer");
   await T(po, "me-admin").click();
   check(await visible(po, "admin"), "Admin-Bereich öffnet sich");
+  await T(po, "admin-tile-nutzer").first().waitFor({ timeout: 15000 });
+  check((await T(po, "admin-update-needed").count()) === 0, "Kein Update-Hinweis, wenn der Server auf Version 2 ist");
   await shot(po, "admin-uebersicht");
   await T(po, "admin-sec-meldungen").click();
   check(await visible(po, "admin-report"), "Meldungen sichtbar");
@@ -561,6 +651,83 @@ console.log("\n10) Besitzer (Niyadim): Admin-Symbol und Admin-Bereich");
   check(await visible(po, "admin-log"), "Protokoll zeigt Admin-Aktionen");
   check(await hasText(po, "Konto gesperrt") && (await hasText(po, "Beitrag entfernt")) && (await hasText(po, "Dateien endgültig gelöscht")), "Jede Admin-Aktion ist protokolliert");
   await shot(po, "admin-protokoll");
+  await po.context().close();
+}
+
+// ------------------------------------------------------------------
+console.log("\n10b) Challenge der Woche: starten, mitmachen, beenden, Sieger");
+{
+  const O = globalThis.O;
+  const po = await newPage(browser);
+  await login(po, O.email, O.password);
+  await T(po, "tab-me").click();
+  await T(po, "me-admin").click();
+  await T(po, "admin-sec-challenge").click();
+  check(await visible(po, "admin-challenge-form"), "Admin: Formular „Neue Challenge starten“");
+  await T(po, "admin-ch-title").fill("Zeig deinen Lieblingsort");
+  await T(po, "admin-ch-tag").fill("#Lieblings ort");
+  await T(po, "admin-ch-start").click();
+  check(await hasText(po, "nur Buchstaben, Ziffern und _"), "Ungültiger Hashtag wird abgelehnt");
+  await T(po, "admin-ch-tag").fill("#Lieblingsort");
+  check(await hasText(po, "Wird zu #lieblingsort"), "Hashtag wird vereinheitlicht angezeigt");
+  await T(po, "admin-ch-desc").fill("Ein Foto oder Video von deinem liebsten Platz.");
+  await T(po, "admin-ch-days-7").click();
+  await T(po, "admin-ch-start").click();
+  await confirmDialog(po);
+  check(await visible(po, "admin-challenge"), "Challenge gestartet und in der Liste");
+  check(sql(`select hashtag || '|' || (ends_at - starts_at)::text from public.challenges`) === "lieblingsort|7 days", "Challenge mit 7 Tagen in der Datenbank");
+  check(await hasText(po, "Es läuft gerade eine Challenge"), "Nur eine Challenge gleichzeitig");
+  await shot(po, "admin-challenge");
+  const chId = sql(`select id from public.challenges`);
+
+  const p = pB;
+  await p.goto(WEB);
+  check(await visible(p, "feed-challenge", 20000), "Pokal oben im Feed");
+  await T(p, "feed-challenge").click();
+  check(await visible(p, "challenge-card"), "Challenge-Seite öffnet sich");
+  check((await T(p, "challenge-entries").innerText()).includes("0 Beiträge"), "Echte Teilnehmerzahl (0)");
+  check((await T(p, "challenge-time").innerText()).startsWith("Noch 6 Tage"), "Countdown läuft");
+  await shot(p, "challenge-start");
+  await T(p, "challenge-join").click();
+  await pick(p, "pick-photo", makePhoto("lieblingsort.png", "testsrc2=size=1200x1600"));
+  await waitEnabled(p, "upload-submit");
+  await T(p, "upload-caption").fill("Mein Platz am See");
+  await T(p, "upload-join-challenge").click();
+  check((await T(p, "upload-caption").inputValue()) === "Mein Platz am See #lieblingsort", "„Mitmachen“ hängt den Hashtag an");
+  check(await hasText(p, "Du machst bei #lieblingsort mit"), "Upload zeigt: Du machst mit");
+  await shot(p, "upload-challenge");
+  await T(p, "upload-submit").click();
+  check(await visible(p, "upload-done", 30000), "Challenge-Beitrag veröffentlicht");
+  await T(p, "upload-challenge").click();
+  check(await visible(p, "challenge-card"), "Von dort direkt zur Challenge");
+  check((await T(p, "challenge-entries").innerText()).includes("1 Beitrag · davon 1 von dir"), "Challenge zählt den Beitrag (1, davon 1 von dir)");
+  await T(p, "challenge").last().getByTestId("grid-item").first().waitFor({ timeout: 15000 }).catch(() => {});
+  check((await T(p, "challenge").last().getByTestId("grid-item").count()) === 1, "Beitrag steht in der Challenge");
+  const entry = sql(`select id from public.posts where author_id = '${B.uid}'`);
+
+  // 3 Aufrufe sind die Mindestzahl fürs Treppchen – hier in der Datenbank nachgestellt
+  sql(`update public.posts set view_count = 3, complete_count = 3 where id = '${entry}'`);
+  await po.reload();
+  await T(po, "admin-sec-challenge").click();
+  await T(po, "admin-ch-end").click();
+  await confirmDialog(po);
+  await sleep(1500);
+  check(sql(`select place || '|' || post_id from public.challenge_results where challenge_id = '${chId}'`) === `1|${entry}`, "Beim Beenden wird Platz 1 ausgewertet");
+  check(await visible(po, "admin-challenge-form"), "Danach kann eine neue Challenge starten");
+
+  await p.goto(WEB);
+  await T(p, "tab-activity").click();
+  check((await visible(p, "notif-challenge")) && (await hasText(p, "Platz 1 bei #lieblingsort")), "Gewinner bekommt die Meldung „Platz 1“");
+  await shot(p, "aktivitaet-challenge");
+  await p.goto(`${WEB}/challenge/${chId}`);
+  check(await visible(p, "challenge-podium"), "Siegertreppchen erscheint nach dem Ende");
+  check(await visible(p, "podium-1"), "Platz 1 steht auf dem Treppchen");
+  await shot(p, "challenge-sieger");
+  await p.goto(WEB);
+  await T(p, "tab-search").click();
+  check((await visible(p, "search-challenge")) && (await hasText(p, "Gewinner ansehen")), "Suche zeigt die beendete Challenge");
+  await T(po, "admin-sec-protokoll").click();
+  check((await hasText(po, "Challenge gestartet")) && (await hasText(po, "Challenge beendet")), "Start und Ende stehen im Protokoll");
   await po.context().close();
 }
 

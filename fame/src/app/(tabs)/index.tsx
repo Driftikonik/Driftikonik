@@ -101,7 +101,7 @@ export default function FeedScreen() {
           icon="videocam-outline"
           title={tab === "fuer-dich" ? "Noch nichts Neues für dich" : "Gerade keine neuen Creator"}
           text="Sobald jemand ein Video oder Foto hochlädt, erscheint es hier. Sei die erste Person!"
-          action={<Btn label="Jetzt hochladen" icon="add" onPress={() => router.push("/hochladen")} />}
+          action={<Btn label="Jetzt hochladen" icon="add" onPress={() => router.navigate("/hochladen")} />}
         />
       ) : (
         <FeedList

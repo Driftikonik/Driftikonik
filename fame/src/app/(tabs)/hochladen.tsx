@@ -292,13 +292,23 @@ export default function Upload() {
                     <Text style={{ color: C.danger, fontWeight: "700" }}>Entfernen</Text>
                   </Pressable>
                 </View>
-                <Field label="Frage" value={question} onChangeText={setQuestion} placeholder="z. B. Welcher Look ist besser?" maxLength={100} testID="poll-question" />
+                <Field
+                  label="Frage"
+                  value={question}
+                  onChangeText={(v) => {
+                    setQuestion(v);
+                    setErr(null);
+                  }}
+                  placeholder="z. B. Welcher Look ist besser?" maxLength={100} testID="poll-question" />
                 {options.map((o, i) => (
                   <Field
                     key={i}
                     label={`Antwort ${i + 1}`}
                     value={o}
-                    onChangeText={(v) => setOptions((list) => list.map((x, j) => (j === i ? v : x)))}
+                    onChangeText={(v) => {
+                      setOptions((list) => list.map((x, j) => (j === i ? v : x)));
+                      setErr(null);
+                    }}
                     placeholder={i === 0 ? "z. B. Links" : i === 1 ? "z. B. Rechts" : "Weitere Antwort"}
                     maxLength={40}
                     testID={`poll-opt-${i}`}

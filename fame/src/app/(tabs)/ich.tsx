@@ -103,7 +103,7 @@ export default function Me() {
           <Loading />
         ) : list.length === 0 ? (
           tab === "beitraege" ? (
-            <Empty icon="videocam-outline" title="Noch keine Beiträge" text="Lade dein erstes Video oder Foto hoch – es wird sofort einer Testgruppe gezeigt." action={<Btn label="Hochladen" icon="add" onPress={() => router.push("/hochladen")} />} />
+            <Empty icon="videocam-outline" title="Noch keine Beiträge" text="Lade dein erstes Video oder Foto hoch – es wird sofort einer Testgruppe gezeigt." action={<Btn label="Hochladen" icon="add" onPress={() => router.navigate("/hochladen")} />} />
           ) : tab === "gespeichert" ? (
             <Empty icon="bookmark-outline" title="Nichts gespeichert" text="Tippe im Feed auf das Lesezeichen, um Beiträge hier zu sammeln." />
           ) : (
@@ -133,7 +133,7 @@ function ScoutCard({ st }: { st: ScoutStats }) {
       </View>
       <Text style={s.scoutText}>
         Like Beiträge, solange sie neu in der Testgruppe sind. Schafft einer den Durchbruch, bekommst du einen Volltreffer.{" "}
-        <Text style={{ color: C.primary, fontWeight: "700" }} onPress={() => router.push("/so-funktioniert")} testID="scout-how">
+        <Text style={{ color: C.primary, fontWeight: "700" }} onPress={() => router.push("/hilfe/so-funktioniert")} testID="scout-how">
           So funktioniert's
         </Text>
       </Text>

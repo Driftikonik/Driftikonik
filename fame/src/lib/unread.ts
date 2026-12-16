@@ -35,8 +35,10 @@ export function useUnreadLive(userId: string | null, onNew?: () => void) {
   useEffect(() => {
     if (!userId) return;
     refreshUnread();
+    // Eigener Kanal-Name je Einbindung: Wird der Tab-Bereich kurz doppelt aufgebaut,
+    // stören sich die beiden Abos nicht (sonst Programmfehler in supabase-js).
     const ch = sb()
-      .channel(`benachrichtigungen-${userId}`)
+      .channel(`benachrichtigungen-${userId}-${Math.random().toString(36).slice(2, 10)}`)
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "notifications", filter: `recipient_id=eq.${userId}` }, () => {
         setUnread(count + 1);
         onNew?.();

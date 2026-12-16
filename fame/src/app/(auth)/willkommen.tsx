@@ -43,7 +43,7 @@ export default function Welcome() {
               </View>
             </View>
           ))}
-          <Pressable onPress={() => router.push("/so-funktioniert")} accessibilityRole="link" style={s.how} testID="welcome-how">
+          <Pressable onPress={() => router.push("/hilfe/so-funktioniert")} accessibilityRole="link" style={s.how} testID="welcome-how">
             <Text style={s.howText}>So funktioniert {APP_NAME} genau</Text>
             <Ionicons name="arrow-forward" size={16} color={C.primary} />
           </Pressable>

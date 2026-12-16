@@ -50,7 +50,7 @@ export default function Activity() {
       case "like":
         return "gefällt dein Beitrag.";
       case "entdeckt":
-        return "Volltreffer! Du hast diesen Beitrag früh geliked – jetzt hat er die Testgruppe geschafft. Du bist Entdecker ⭐";
+        return "Volltreffer! Du hast diesen Beitrag früh geliked und jetzt hat er die Testgruppe geschafft ⭐";
       case "durchbruch":
         return "Dein Beitrag hat die Testgruppe geschafft und wird jetzt mehr Leuten gezeigt.";
       case "challenge":
@@ -117,7 +117,7 @@ export default function Activity() {
                 )}
                 <View style={{ flex: 1 }}>
                   {sp ? <Text style={s.sysTitle}>{sp.title}</Text> : <Name name={item.display_name} owner={item.actor_is_owner} size={15} />}
-                  <Text style={s.text} numberOfLines={2}>
+                  <Text style={s.text} numberOfLines={sp || item.type === "entdeckt" ? 4 : 2}>
                     {text(item)}
                   </Text>
                   <Text style={s.time}>{ago(item.created_at)}</Text>

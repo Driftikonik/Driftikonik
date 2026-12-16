@@ -1,15 +1,30 @@
-// „So funktioniert FAME“: erklärt in einfachen Worten, wie Beiträge verteilt werden.
+// Hilfe-Seiten. Bisher eine: „So funktioniert FAME“ (/hilfe/so-funktioniert) – erklärt in einfachen
+// Worten, wie Beiträge verteilt werden. (Eine Adresse mit Platzhalter wie bei /rechtliches, damit der
+// Router sie beim Start nie als Ausweich-Seite wählt.)
 // Alle Zahlen hier sind genau die, mit denen der Server rechnet (schema.sql: stage_target, post_score).
 import { Ionicons } from "@expo/vector-icons";
+import { useLocalSearchParams } from "expo-router";
 import type { ReactNode } from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { Header, Screen, type IconName } from "../components/ui";
-import { APP_NAME } from "../lib/brand";
-import { C, R } from "../lib/theme";
+import { Empty, Header, Screen, type IconName } from "../../components/ui";
+import { APP_NAME } from "../../lib/brand";
+import { C, R } from "../../lib/theme";
 
 const STUFEN = ["30", "150", "600", "2.500", "10.000"];
 
-export default function HowItWorks() {
+export default function HelpScreen() {
+  const { thema } = useLocalSearchParams<{ thema: string }>();
+  if (thema !== "so-funktioniert")
+    return (
+      <Screen testID="help">
+        <Header title="Hilfe" />
+        <Empty icon="help-circle-outline" title="Seite nicht gefunden" />
+      </Screen>
+    );
+  return <HowItWorks />;
+}
+
+function HowItWorks() {
   return (
     <Screen testID="how">
       <Header title={`So funktioniert ${APP_NAME}`} />

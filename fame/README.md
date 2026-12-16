@@ -1,4 +1,4 @@
-# FAME – Social-Media-App für kleine Creator (Phase 1)
+# FAME – Social-Media-App für kleine Creator (Version 0.2)
 
 **FAME** ist eine Kurzvideo- und Foto-App. Das Ziel: **Jeder neue Beitrag bekommt eine echte Chance**, auch von Leuten mit 0 Followern.
 
@@ -57,9 +57,22 @@ Zum Testen reichen die kostenlosen Stufen.
 Die Datei darf mehrfach ausgeführt werden (z. B. nach einem Update). Vorhandene Daten bleiben erhalten.
 
 **Am Handy:** Der ganze Text ist zu lang. Das Eingabefeld von Supabase friert damit am Handy ein.
-Nimm stattdessen die **7 kleinen Teile** im Ordner [`supabase/handy/`](supabase/handy/) und führe sie **der Reihe nach** aus:
+Nimm stattdessen die **9 kleinen Teile** `teil-1.sql` bis `teil-9.sql` im Ordner [`supabase/handy/`](supabase/handy/) und führe sie **der Reihe nach** aus:
 jeweils *New query* → Teil einfügen → *Run* → nächster Teil. Zusammen ergeben sie genau dieselbe Datenbank.
 Nach jeder Änderung an `schema.sql` die Teile neu erzeugen: `npm run schema:handy`.
+
+#### Schon eingerichtet? Update auf Version 0.2
+
+Wenn deine Datenbank schon mit Version 0.1 läuft, musst du **nicht** alles neu machen. Führe nur diese
+**3 Update-Teile** der Reihe nach aus (gleich wie oben: *New query* → einfügen → *Run*):
+
+1. [`supabase/handy/update-0.2-teil-1.sql`](supabase/handy/update-0.2-teil-1.sql)
+2. [`supabase/handy/update-0.2-teil-2.sql`](supabase/handy/update-0.2-teil-2.sql)
+3. [`supabase/handy/update-0.2-teil-3.sql`](supabase/handy/update-0.2-teil-3.sql)
+
+Alle Beiträge, Konten und Likes bleiben erhalten. Die Teile dürfen auch doppelt ausgeführt werden.
+Solange das Update fehlt, läuft die App normal weiter; nur Umfragen, Entdecker und die Challenge bleiben
+ausgeblendet, und du siehst als Besitzer im Profil und im Admin-Bereich den Hinweis „Server-Update nötig“.
 Sie legt alles an: Tabellen, Sicherheitsregeln, den Speicher für Videos und Bilder (`medien`, `avatare`), Feed-Logik und Admin-Funktionen.
 
 ### Schritt 3: Anmeldung einstellen
@@ -194,6 +207,27 @@ Auf jeder Seite des Feeds sind Plätze reserviert:
 
 Gekaufte oder automatische Aufrufe bringen deshalb kaum etwas.
 
+**6. Entdecker (neu in 0.2).**
+Neue Beiträge in der Testgruppe tragen im Feed den Hinweis **„Neu · Testgruppe“**. Wer so einen Beitrag früh liked,
+gibt einen „Tipp“ ab. Schafft der Beitrag danach die Testgruppe (Punktzahl ≥ 0,30), passiert automatisch:
+- der Creator bekommt die Meldung **„Durchbruch!“**
+- alle, die ihn in der Testgruppe geliked haben, bekommen **„Volltreffer!“** und eine **Entdeckung** (goldener Stern als Zahl im Profil)
+- unter *Profil → Entdeckt* stehen die entdeckten Beiträge und die eigene Bilanz (Volltreffer, laufende Tipps, Trefferquote)
+
+Das zählt nur echt: Der eigene Beitrag zählt nicht, gesperrte Konten zählen nicht, und jeder Beitrag kann nur einmal durchbrechen.
+
+**7. Umfragen (neu in 0.2).**
+Beim Hochladen kann man eine Frage mit **2 bis 4 Antworten** anhängen. Jedes Konto stimmt **einmal** ab (nicht beim eigenen Beitrag).
+Die Prozente sind echte Stimmen. Der Creator sieht die Ergebnisse sofort, alle anderen nach ihrer Stimme.
+
+**8. Challenge der Woche (neu in 0.2).**
+Du als Besitzer startest im **Admin-Bereich → Challenge** ein Thema mit eigenem Hashtag (Dauer 3, 7 oder 14 Tage).
+Alle sehen dann oben rechts im Feed einen **Pokal** und in der Suche eine Karte. Mitmachen heißt: Beitrag mit dem Hashtag hochladen
+(beim Hochladen gibt es dafür einen Knopf „Bei #… mitmachen“).
+Am Ende (oder wenn du sie vorher beendest) wertet der Server aus: Die **3 besten Beiträge** kommen aufs Treppchen,
+**pro Person höchstens ein Platz**, nur Beiträge mit **mindestens 3 Aufrufen**. Die Gewinner bekommen eine Meldung.
+Es läuft immer nur eine Challenge gleichzeitig. Start und Ende stehen im Admin-Protokoll.
+
 ---
 
 ## 6. Sicherheit: was der Server erzwingt
@@ -261,12 +295,12 @@ Getestet wird gegen einen **echten** lokalen Supabase-Server mit echten Konten, 
 # Voraussetzung: Docker + Supabase CLI, lokaler Server läuft (supabase start)
 psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f supabase/schema.sql
 node tools/mail-sink.mjs &                     # fängt die E-Mails mit den Codes ab
-npm run test:db                                # 145 Prüfungen: Sicherheitsregeln, Feed, Admin …
+npm run test:db                                # 206 Prüfungen: Sicherheitsregeln, Feed, Admin, Entdecker, Umfragen, Challenge …
 npx expo export -p web --output-dir /tmp/web && node tools/serve-web.mjs /tmp/web 8091 &
-WEB_URL=http://127.0.0.1:8091 npm run test:ui         # 118 echte Klick-Prüfungen im Browser
+WEB_URL=http://127.0.0.1:8091 npm run test:ui         # 180 echte Klick-Prüfungen im Browser
 ```
 
-Die genaue Liste, was getestet wurde und was nicht, steht in [`BERICHT-PHASE-1.md`](BERICHT-PHASE-1.md).
+Die genaue Liste, was getestet wurde und was nicht, steht in [`BERICHT-PHASE-1.md`](BERICHT-PHASE-1.md) und [`BERICHT-0.2.md`](BERICHT-0.2.md).
 
 ---
 
@@ -293,6 +327,7 @@ fame/
 ├── .env.example            ← Vorlage für die öffentlichen Verbindungsdaten
 ├── supabase/
 │   ├── schema.sql          ← DIE Datenbank-Datei (alles in einer Datei)
+│   ├── handy/              ← dieselbe Datei in Handy-Stücken (teil-1…9) + Update-Teile für 0.2
 │   └── templates/          ← E-Mail-Vorlagen mit 6-stelligem Code
 ├── src/
 │   ├── app/                ← alle Bildschirme (jede Datei = eine Seite)
