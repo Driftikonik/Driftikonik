@@ -1,57 +1,6 @@
--- FAME Datenbank · Teil 4 von 7
--- Der Reihe nach ausführen: erst Teil 1, dann Teil 2 … bis Teil 7.
+-- FAME Datenbank · Teil 4 von 9
+-- Der Reihe nach ausführen: erst Teil 1, dann Teil 2 … bis Teil 9.
 -- Automatisch aus supabase/schema.sql erzeugt (tools/split-schema.mjs). Nicht von Hand ändern.
-
-create or replace function public.evaluate_post(p_post uuid) returns void language plpgsql security definer set search_path = '' as $$
-declare p public.posts; s real;
-begin
-  select * into p from public.posts where id = p_post for update;
-  if not found then return; end if;
-  s := public.post_score(p);
-  update public.posts set score = s where id = p_post;
-  if p.verteilung in ('test', 'wachsend') and p.view_count >= public.stage_target(p.stage) then
-    if s >= 0.30 then
-      update public.posts set stage = p.stage + 1, verteilung = 'wachsend' where id = p_post;
-    else
-      update public.posts set verteilung = 'ruhend' where id = p_post;
-    end if;
-  end if;
-end $$;
-
--- Aufruf melden: zählt nur echte, angemeldete Zuschauer, einmal pro Konto,
--- nicht beim eigenen Beitrag, erst ab 1,5 Sekunden (Fotos: 1 Sekunde).
-create or replace function public.report_view(p_post uuid, p_watched_ms int, p_completed boolean default false)
-returns void language plpgsql security definer set search_path = '' as $$
-declare p public.posts; v public.post_views; ms int; done boolean; was_counted boolean;
-begin
-  perform public.require_active_user();
-  perform public.rate_limit('aufruf', 1200, interval '1 hour');
-  select * into p from public.posts where id = p_post and status = 'aktiv';
-  if not found or p.author_id = auth.uid() then return; end if;
-  if not public.visible_author(p.author_id) then return; end if;
-  ms := greatest(0, least(coalesce(p_watched_ms, 0), coalesce(p.duration_ms, 60000) + 1000));
-  if p.kind = 'video' then
-    done := coalesce(p_completed, false) and ms >= coalesce(p.duration_ms, 0) * 0.9;
-  else
-    done := ms >= 1000;
-  end if;
-  if ms < (case when p.kind = 'video' then 1500 else 1000 end) and not done then return; end if;
-
-  select * into v from public.post_views where post_id = p_post and viewer_id = auth.uid() for update;
-  was_counted := found;
-  if not was_counted then
-    insert into public.post_views (post_id, viewer_id, watched_ms, completed) values (p_post, auth.uid(), ms, done);
-    update public.posts set view_count = view_count + 1, complete_count = complete_count + (case when done then 1 else 0 end)
-      where id = p_post;
-  else
-    update public.post_views set watched_ms = greatest(v.watched_ms, ms), completed = v.completed or done, updated_at = now()
-      where post_id = p_post and viewer_id = auth.uid();
-    if done and not v.completed then
-      update public.posts set complete_count = complete_count + 1 where id = p_post;
-    end if;
-  end if;
-  perform public.evaluate_post(p_post);
-end $$;
 
 -- Teilen melden (einmal pro Konto und Beitrag)
 create or replace function public.report_share(p_post uuid) returns void language plpgsql security definer set search_path = '' as $$
@@ -76,30 +25,6 @@ drop function if exists public.feed_new_here(int, uuid[]);
 drop function if exists public.posts_by_user(uuid, int, timestamptz);
 drop function if exists public.posts_by_hashtag(text, int);
 drop function if exists public.my_saved_posts(int);
-drop function if exists public.post_rows(uuid[]);
-
-create or replace function public.post_rows(p_ids uuid[])
-returns table (
-  id uuid, author_id uuid, kind text, media_path text, thumb_path text, width int, height int, duration_ms int,
-  caption text, hashtags text[], created_at timestamptz,
-  view_count int, like_count int, comment_count int, share_count int, save_count int,
-  username text, display_name text, avatar_path text, author_is_owner boolean, author_followers int,
-  liked boolean, saved boolean, following boolean, ord int)
-language sql stable security definer set search_path = '' as $$
-  select p.id, p.author_id, p.kind, p.media_path, p.thumb_path, p.width, p.height, p.duration_ms,
-         p.caption, p.hashtags, p.created_at,
-         p.view_count, p.like_count, p.comment_count, p.share_count, p.save_count,
-         pr.username, pr.display_name, pr.avatar_path, public.is_owner(pr.id), pr.follower_count,
-         exists (select 1 from public.likes l where l.post_id = p.id and l.user_id = auth.uid()),
-         exists (select 1 from public.saves s where s.post_id = p.id and s.user_id = auth.uid()),
-         exists (select 1 from public.follows f where f.follower_id = auth.uid() and f.followee_id = p.author_id),
-         x.ord::int
-  from unnest(p_ids) with ordinality x (pid, ord)
-  join public.posts p on p.id = x.pid
-  join public.profiles pr on pr.id = p.author_id
-  where p.status = 'aktiv' and public.visible_author(p.author_id)
-  order by x.ord;
-$$;
 
 -- „Für dich“: Jede Seite hat feste Plätze für neue Videos in ihrer Testgruppe
 -- (bis zu 50 %, die mit den wenigsten Aufrufen zuerst), mindestens 30 % für kleine
@@ -187,22 +112,73 @@ returns setof uuid language sql stable security definer set search_path = '' as 
   order by s.created_at desc limit least(greatest(coalesce(p_limit, 60), 1), 100);
 $$;
 
--- Profil ansehen (öffentliche Felder, Besitzer-Symbol kommt vom Server)
-drop function if exists public.profile_view(text);
-create or replace function public.profile_view(p_username text)
-returns table (id uuid, username text, display_name text, bio text, avatar_path text, is_owner boolean,
-               follower_count int, following_count int, like_count int, post_count int, created_at timestamptz,
-               i_follow boolean, i_blocked boolean, is_me boolean)
+drop function if exists public.search_users(text, int);
+create or replace function public.search_users(p_q text, p_limit int default 20)
+returns table (id uuid, username text, display_name text, avatar_path text, is_owner boolean, follower_count int)
 language sql stable security definer set search_path = '' as $$
-  select pr.id, pr.username, pr.display_name, pr.bio, pr.avatar_path, public.is_owner(pr.id),
-         pr.follower_count, pr.following_count, pr.like_count, pr.post_count, pr.created_at,
-         exists (select 1 from public.follows f where f.follower_id = auth.uid() and f.followee_id = pr.id),
-         exists (select 1 from public.blocks b where b.blocker_id = auth.uid() and b.blocked_id = pr.id),
-         pr.id = auth.uid()
+  select pr.id, pr.username, pr.display_name, pr.avatar_path, public.is_owner(pr.id), pr.follower_count
   from public.profiles pr
-  where pr.username = lower(btrim(p_username))
-    and (pr.banned_at is null or public.is_owner() or pr.id = auth.uid())
-    and not exists (select 1 from public.blocks b where b.blocker_id = pr.id and b.blocked_id = auth.uid());
+  where char_length(btrim(coalesce(p_q, ''))) >= 1
+    and (pr.username ilike '%' || replace(replace(lower(btrim(p_q)), '%', ''), '_', '\_') || '%'
+         or pr.display_name ilike '%' || replace(replace(btrim(p_q), '%', ''), '_', '\_') || '%')
+    and pr.banned_at is null and not public.blocked_between(pr.id)
+  order by (pr.username = lower(btrim(p_q))) desc, pr.follower_count desc, pr.username
+  limit least(greatest(coalesce(p_limit, 20), 1), 50);
 $$;
 
-drop function if exists public.search_users(text, int);
+drop function if exists public.search_hashtags(text, int);
+create or replace function public.search_hashtags(p_q text, p_limit int default 20)
+returns table (tag text, posts bigint)
+language sql stable security definer set search_path = '' as $$
+  select t, count(*) from public.posts p, unnest(p.hashtags) t
+  where p.status = 'aktiv' and t like replace(lower(btrim(coalesce(p_q, ''))), '#', '') || '%'
+    and char_length(btrim(coalesce(p_q, ''))) >= 1
+  group by t order by count(*) desc, t limit least(greatest(coalesce(p_limit, 20), 1), 50);
+$$;
+
+drop function if exists public.post_comments(uuid, int);
+create or replace function public.post_comments(p_post uuid, p_limit int default 100)
+returns table (id uuid, body text, created_at timestamptz, author_id uuid, username text, display_name text,
+               avatar_path text, author_is_owner boolean, is_mine boolean)
+language sql stable security definer set search_path = '' as $$
+  select c.id, c.body, c.created_at, c.author_id, pr.username, pr.display_name, pr.avatar_path, public.is_owner(pr.id),
+         c.author_id = auth.uid()
+  from public.comments c join public.profiles pr on pr.id = c.author_id
+  join public.posts p on p.id = c.post_id
+  where c.post_id = p_post and c.status = 'aktiv' and p.status = 'aktiv'
+    and pr.banned_at is null and not public.blocked_between(c.author_id) and public.visible_author(p.author_id)
+  order by c.created_at asc limit least(greatest(coalesce(p_limit, 100), 1), 300);
+$$;
+
+-- Creator-Statistik (nur eigene Zahlen)
+drop function if exists public.my_stats();
+create or replace function public.my_stats()
+returns table (posts int, views bigint, completes bigint, likes bigint, comments bigint, shares bigint, saves bigint,
+               followers int, new_followers_7d bigint, new_followers_30d bigint)
+language sql stable security definer set search_path = '' as $$
+  select pr.post_count,
+         coalesce(sum(p.view_count), 0), coalesce(sum(p.complete_count), 0), coalesce(sum(p.like_count), 0),
+         coalesce(sum(p.comment_count), 0), coalesce(sum(p.share_count), 0), coalesce(sum(p.save_count), 0),
+         pr.follower_count,
+         (select count(*) from public.follows f where f.followee_id = pr.id and f.created_at > now() - interval '7 days'),
+         (select count(*) from public.follows f where f.followee_id = pr.id and f.created_at > now() - interval '30 days')
+  from public.profiles pr left join public.posts p on p.author_id = pr.id and p.status = 'aktiv'
+  where pr.id = auth.uid()
+  group by pr.id;
+$$;
+
+drop function if exists public.my_post_stats(int);
+create or replace function public.my_post_stats(p_limit int default 50)
+returns table (id uuid, kind text, caption text, thumb_path text, media_path text, created_at timestamptz, status text,
+               verteilung text, stage int, view_count int, complete_count int, like_count int, comment_count int,
+               share_count int, save_count int, avg_watch_ms int, duration_ms int)
+language sql stable security definer set search_path = '' as $$
+  select p.id, p.kind, p.caption, p.thumb_path, p.media_path, p.created_at, p.status, p.verteilung, p.stage,
+         p.view_count, p.complete_count, p.like_count, p.comment_count, p.share_count, p.save_count,
+         (select avg(v.watched_ms)::int from public.post_views v where v.post_id = p.id), p.duration_ms
+  from public.posts p where p.author_id = auth.uid()
+  order by p.created_at desc limit least(greatest(coalesce(p_limit, 50), 1), 100);
+$$;
+
+-- Profil anlegen (Registrierung abschließen): öffentlich + privat in einem Schritt
+drop function if exists public.create_profile(text, text, date, text, text[], text);

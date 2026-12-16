@@ -1,5 +1,5 @@
--- FAME Datenbank · Teil 2 von 7
--- Der Reihe nach ausführen: erst Teil 1, dann Teil 2 … bis Teil 7.
+-- FAME Datenbank · Teil 2 von 9
+-- Der Reihe nach ausführen: erst Teil 1, dann Teil 2 … bis Teil 9.
 -- Automatisch aus supabase/schema.sql erzeugt (tools/split-schema.mjs). Nicht von Hand ändern.
 
 -- ---------------------------------------------------------------------

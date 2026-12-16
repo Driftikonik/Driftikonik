@@ -1,96 +1,7 @@
--- FAME Datenbank · Teil 6 von 7
--- Der Reihe nach ausführen: erst Teil 1, dann Teil 2 … bis Teil 7.
+-- FAME Datenbank · Teil 6 von 9
+-- Der Reihe nach ausführen: erst Teil 1, dann Teil 2 … bis Teil 9.
 -- Automatisch aus supabase/schema.sql erzeugt (tools/split-schema.mjs). Nicht von Hand ändern.
 
-create or replace function public.admin_posts(p_status text default 'alle', p_limit int default 50)
-returns table (id uuid, author_id uuid, username text, kind text, caption text, media_path text, thumb_path text,
-               status text, removed_reason text, view_count int, like_count int, comment_count int, created_at timestamptz, open_reports bigint)
-language plpgsql stable security definer set search_path = '' as $$
-#variable_conflict use_column
-begin
-  perform public.require_owner();
-  return query
-  select p.id, p.author_id, pr.username, p.kind, p.caption, p.media_path, p.thumb_path, p.status, p.removed_reason,
-         p.view_count, p.like_count, p.comment_count, p.created_at,
-         (select count(*) from public.reports r where r.post_id = p.id and r.status = 'offen')
-  from public.posts p join public.profiles pr on pr.id = p.author_id
-  where coalesce(p_status, 'alle') = 'alle' or p.status = p_status
-  order by p.created_at desc limit least(greatest(coalesce(p_limit, 50), 1), 200);
-end $$;
-
-drop function if exists public.admin_comments(int);
-create or replace function public.admin_comments(p_limit int default 50)
-returns table (id uuid, post_id uuid, author_id uuid, username text, body text, status text, created_at timestamptz, open_reports bigint)
-language plpgsql stable security definer set search_path = '' as $$
-#variable_conflict use_column
-begin
-  perform public.require_owner();
-  return query
-  select c.id, c.post_id, c.author_id, pr.username, c.body, c.status, c.created_at,
-         (select count(*) from public.reports r where r.comment_id = c.id and r.status = 'offen')
-  from public.comments c join public.profiles pr on pr.id = c.author_id
-  order by c.created_at desc limit least(greatest(coalesce(p_limit, 50), 1), 200);
-end $$;
-
-drop function if exists public.admin_reports(text, int);
-create or replace function public.admin_reports(p_status text default 'offen', p_limit int default 100)
-returns table (id uuid, target_type text, reason text, details text, priority boolean, status text, created_at timestamptz,
-               reporter_username text, post_id uuid, post_kind text, post_caption text, post_media_path text, post_thumb_path text, post_status text,
-               comment_id uuid, comment_body text, comment_status text, user_id uuid, target_username text, target_banned boolean)
-language plpgsql stable security definer set search_path = '' as $$
-#variable_conflict use_column
-begin
-  perform public.require_owner();
-  return query
-  select r.id, r.target_type, r.reason, r.details, r.priority, r.status, r.created_at, rp.username,
-         r.post_id, p.kind, p.caption, p.media_path, p.thumb_path, p.status,
-         r.comment_id, c.body, c.status,
-         coalesce(r.user_id, p.author_id, c.author_id), tu.username, tu.banned_at is not null
-  from public.reports r
-  join public.profiles rp on rp.id = r.reporter_id
-  left join public.posts p on p.id = r.post_id
-  left join public.comments c on c.id = r.comment_id
-  left join public.profiles tu on tu.id = coalesce(r.user_id, p.author_id, c.author_id)
-  where coalesce(p_status, 'offen') = 'alle' or r.status = p_status
-  order by r.priority desc, r.created_at asc limit least(greatest(coalesce(p_limit, 100), 1), 300);
-end $$;
-
-drop function if exists public.admin_remove_post(uuid, text);
-create or replace function public.admin_remove_post(p_post uuid, p_reason text)
-returns table (media_path text, thumb_path text) language plpgsql security definer set search_path = '' as $$
-#variable_conflict use_column
-begin
-  perform public.require_owner();
-  if coalesce(btrim(p_reason), '') = '' then raise exception 'Bitte gib einen Grund an.'; end if;
-  update public.posts set status = 'entfernt', removed_reason = p_reason where id = p_post;
-  if not found then raise exception 'Beitrag nicht gefunden.'; end if;
-  update public.reports set status = 'erledigt', handled_at = now(), handled_by = auth.uid() where post_id = p_post and status = 'offen';
-  perform public.admin_write_log('beitrag_entfernt', 'beitrag', p_post::text, jsonb_build_object('grund', p_reason));
-  return query select p.media_path, p.thumb_path from public.posts p where p.id = p_post;
-end $$;
-
-drop function if exists public.admin_restore_post(uuid);
-create or replace function public.admin_restore_post(p_post uuid) returns void language plpgsql security definer set search_path = '' as $$
-begin
-  perform public.require_owner();
-  if not exists (select 1 from storage.objects o join public.posts p on p.media_path = o.name and o.bucket_id = 'medien' where p.id = p_post) then
-    raise exception 'Die Datei dieses Beitrags wurde bereits gelöscht. Wiederherstellen ist nicht möglich.';
-  end if;
-  update public.posts set status = 'aktiv', removed_reason = null where id = p_post;
-  perform public.admin_write_log('beitrag_wiederhergestellt', 'beitrag', p_post::text);
-end $$;
-
-drop function if exists public.admin_remove_comment(uuid, text);
-create or replace function public.admin_remove_comment(p_comment uuid, p_reason text) returns void language plpgsql security definer set search_path = '' as $$
-begin
-  perform public.require_owner();
-  update public.comments set status = 'entfernt' where id = p_comment;
-  if not found then raise exception 'Kommentar nicht gefunden.'; end if;
-  update public.reports set status = 'erledigt', handled_at = now(), handled_by = auth.uid() where comment_id = p_comment and status = 'offen';
-  perform public.admin_write_log('kommentar_entfernt', 'kommentar', p_comment::text, jsonb_build_object('grund', p_reason));
-end $$;
-
-drop function if exists public.admin_ban_user(uuid, text);
 create or replace function public.admin_ban_user(p_user uuid, p_reason text) returns void language plpgsql security definer set search_path = '' as $$
 begin
   perform public.require_owner();
@@ -184,3 +95,77 @@ create policy posts_delete on public.posts for delete to authenticated using (au
 
 -- Likes / Speichern: eigene setzen und entfernen; eigene lesen
 grant select, insert, delete on public.likes, public.saves to authenticated;
+drop policy if exists likes_own on public.likes;
+create policy likes_own on public.likes for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
+drop policy if exists saves_own on public.saves;
+create policy saves_own on public.saves for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+-- Kommentare: schreiben und eigene löschen (lesen über post_comments)
+grant select (id, post_id, author_id, body, status, created_at) on public.comments to authenticated;
+grant insert (post_id, author_id, body) on public.comments to authenticated;
+grant delete on public.comments to authenticated;
+drop policy if exists comments_read on public.comments;
+create policy comments_read on public.comments for select to authenticated using (author_id = auth.uid());
+drop policy if exists comments_insert on public.comments;
+create policy comments_insert on public.comments for insert to authenticated with check (author_id = auth.uid());
+drop policy if exists comments_delete on public.comments;
+create policy comments_delete on public.comments for delete to authenticated using (author_id = auth.uid());
+
+-- Folgen: eigene setzen/entfernen; lesen eigene Beziehungen
+grant select, insert, delete on public.follows to authenticated;
+drop policy if exists follows_own on public.follows;
+create policy follows_own on public.follows for all to authenticated
+  using (follower_id = auth.uid() or followee_id = auth.uid()) with check (follower_id = auth.uid());
+
+-- Blockieren: nur eigene Liste
+grant select, insert, delete on public.blocks to authenticated;
+drop policy if exists blocks_own on public.blocks;
+create policy blocks_own on public.blocks for all to authenticated using (blocker_id = auth.uid()) with check (blocker_id = auth.uid());
+
+-- Benachrichtigungen: nur eigene lesen, als gelesen markieren, löschen
+grant select on public.notifications to authenticated;
+grant update (read_at) on public.notifications to authenticated;
+grant delete on public.notifications to authenticated;
+drop policy if exists notifications_own on public.notifications;
+create policy notifications_own on public.notifications for select to authenticated using (recipient_id = auth.uid());
+drop policy if exists notifications_own_upd on public.notifications;
+create policy notifications_own_upd on public.notifications for update to authenticated using (recipient_id = auth.uid()) with check (recipient_id = auth.uid());
+drop policy if exists notifications_own_del on public.notifications;
+create policy notifications_own_del on public.notifications for delete to authenticated using (recipient_id = auth.uid());
+
+-- Meldungen: nur einreichen (lesen kann nur der Besitzer über Admin-Funktionen)
+grant insert (reporter_id, target_type, post_id, comment_id, user_id, reason, details) on public.reports to authenticated;
+drop policy if exists reports_insert on public.reports;
+create policy reports_insert on public.reports for insert to authenticated with check (reporter_id = auth.uid());
+
+-- Aufrufe/Teilen nur über Funktionen (kein direkter Zugriff)
+
+-- Funktionen: Standardmäßig niemand, dann gezielt freigeben
+revoke execute on all functions in schema public from public, anon, authenticated;
+grant execute on function
+  public.feed_for_you(int, uuid[]), public.feed_new_here(int, uuid[]),
+  public.posts_by_user(uuid, int, timestamptz), public.posts_by_hashtag(text, int), public.my_saved_posts(int),
+  public.search_users(text, int), public.search_hashtags(text, int),
+  public.post_comments(uuid, int), public.my_stats(), public.my_post_stats(int),
+  public.create_profile(text, text, date, text, text[], text), public.username_free(text), public.am_i_owner(), public.my_ban_reason(),
+  public.delete_my_account(), public.report_view(uuid, int, boolean), public.report_share(uuid),
+  public.admin_overview(), public.admin_users(text, int), public.admin_posts(text, int), public.admin_comments(int),
+  public.admin_reports(text, int), public.admin_remove_post(uuid, text), public.admin_restore_post(uuid),
+  public.admin_remove_comment(uuid, text), public.admin_ban_user(uuid, text), public.admin_unban_user(uuid),
+  public.admin_set_report(uuid, text), public.admin_log_list(int), public.admin_log_file_delete(text[])
+to authenticated;
+-- Hilfsfunktionen, die in Zugriffsregeln benutzt werden
+grant execute on function public.is_owner(uuid), public.is_banned(uuid), public.blocked_between(uuid, uuid),
+  public.visible_author(uuid), public.name_key(text), public.name_reserved(text) to authenticated;
+
+-- ---------------------------------------------------------------------
+-- 12) Speicher (Storage): Videos, Vorschaubilder, Fotos, Profilbilder
+--     Jeder lädt nur in seinen eigenen Ordner (<Nutzer-ID>/…).
+--     Öffentliche Dateien mit zufälligen Namen; entfernte Inhalte werden gelöscht.
+-- ---------------------------------------------------------------------
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('medien', 'medien', true, 52428800, array['video/mp4', 'video/quicktime', 'video/webm', 'video/3gpp', 'image/jpeg', 'image/png', 'image/webp']),
+       ('avatare', 'avatare', true, 2097152, array['image/jpeg', 'image/png', 'image/webp'])
+on conflict (id) do update set public = excluded.public, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists fame_upload_own on storage.objects;

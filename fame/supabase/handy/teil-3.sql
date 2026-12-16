@@ -1,5 +1,5 @@
--- FAME Datenbank · Teil 3 von 7
--- Der Reihe nach ausführen: erst Teil 1, dann Teil 2 … bis Teil 7.
+-- FAME Datenbank · Teil 3 von 9
+-- Der Reihe nach ausführen: erst Teil 1, dann Teil 2 … bis Teil 9.
 -- Automatisch aus supabase/schema.sql erzeugt (tools/split-schema.mjs). Nicht von Hand ändern.
 
 -- Admin-Protokoll: jede Admin-Aktion wird hier festgehalten
@@ -17,36 +17,8 @@ revoke all on public.admin_log from anon, authenticated;
 
 -- ---------------------------------------------------------------------
 -- 7) Zähler und Benachrichtigungen per Trigger (nicht von der App setzbar)
+--    (Likes: siehe Abschnitt 14a)
 -- ---------------------------------------------------------------------
-create or replace function public.likes_trg() returns trigger language plpgsql security definer set search_path = '' as $$
-declare a uuid;
-begin
-  if tg_op = 'INSERT' then
-    perform public.require_active_user();
-    if new.user_id is distinct from auth.uid() then raise exception 'Nicht erlaubt.'; end if;
-    perform public.rate_limit('like', 300, interval '1 hour');
-    select author_id into a from public.posts where id = new.post_id and status = 'aktiv';
-    if a is null then raise exception 'Dieser Beitrag ist nicht mehr verfügbar.'; end if;
-    if public.blocked_between(a) then raise exception 'Nicht möglich.'; end if;
-    update public.posts set like_count = like_count + 1 where id = new.post_id;
-    update public.profiles set like_count = like_count + 1 where id = a;
-    if a <> new.user_id then
-      insert into public.notifications (recipient_id, actor_id, type, post_id) values (a, new.user_id, 'like', new.post_id)
-      on conflict do nothing;
-    end if;
-    return new;
-  else
-    select author_id into a from public.posts where id = old.post_id;
-    update public.posts set like_count = greatest(like_count - 1, 0) where id = old.post_id;
-    update public.profiles set like_count = greatest(like_count - 1, 0) where id = a;
-    return old;
-  end if;
-end $$;
-drop trigger if exists likes_ins on public.likes;
-drop trigger if exists likes_del on public.likes;
-create trigger likes_ins before insert on public.likes for each row execute function public.likes_trg();
-create trigger likes_del after delete on public.likes for each row execute function public.likes_trg();
-
 create or replace function public.comments_trg() returns trigger language plpgsql security definer set search_path = '' as $$
 declare a uuid;
 begin
@@ -203,3 +175,38 @@ create or replace function public.post_score(p public.posts) returns real langua
     + 0.12 * least(p.save_count::real / p.view_count * 20, 1)
   )::real end;
 $$;
+
+-- Aufruf melden: zählt nur echte, angemeldete Zuschauer, einmal pro Konto,
+-- nicht beim eigenen Beitrag, erst ab 1,5 Sekunden (Fotos: 1 Sekunde).
+create or replace function public.report_view(p_post uuid, p_watched_ms int, p_completed boolean default false)
+returns void language plpgsql security definer set search_path = '' as $$
+declare p public.posts; v public.post_views; ms int; done boolean; was_counted boolean;
+begin
+  perform public.require_active_user();
+  perform public.rate_limit('aufruf', 1200, interval '1 hour');
+  select * into p from public.posts where id = p_post and status = 'aktiv';
+  if not found or p.author_id = auth.uid() then return; end if;
+  if not public.visible_author(p.author_id) then return; end if;
+  ms := greatest(0, least(coalesce(p_watched_ms, 0), coalesce(p.duration_ms, 60000) + 1000));
+  if p.kind = 'video' then
+    done := coalesce(p_completed, false) and ms >= coalesce(p.duration_ms, 0) * 0.9;
+  else
+    done := ms >= 1000;
+  end if;
+  if ms < (case when p.kind = 'video' then 1500 else 1000 end) and not done then return; end if;
+
+  select * into v from public.post_views where post_id = p_post and viewer_id = auth.uid() for update;
+  was_counted := found;
+  if not was_counted then
+    insert into public.post_views (post_id, viewer_id, watched_ms, completed) values (p_post, auth.uid(), ms, done);
+    update public.posts set view_count = view_count + 1, complete_count = complete_count + (case when done then 1 else 0 end)
+      where id = p_post;
+  else
+    update public.post_views set watched_ms = greatest(v.watched_ms, ms), completed = v.completed or done, updated_at = now()
+      where post_id = p_post and viewer_id = auth.uid();
+    if done and not v.completed then
+      update public.posts set complete_count = complete_count + 1 where id = p_post;
+    end if;
+  end if;
+  perform public.evaluate_post(p_post);
+end $$;

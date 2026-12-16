@@ -39,17 +39,21 @@ if (inBody) throw new Error("schema.sql: Ein $$-Block ist nicht geschlossen.");
 const tail = cur.join("\n");
 
 // 2) Einheiten der Reihe nach zu Stücken bis MAX Zeichen packen.
-const parts = [];
-let part = "";
-for (const u of units) {
-  if (part && part.length + u.length > MAX) {
-    parts.push(part);
-    part = "";
+function pack(list, rest) {
+  const out = [];
+  let part = "";
+  for (const u of list) {
+    if (part && part.length + u.length > MAX) {
+      out.push(part);
+      part = "";
+    }
+    part += u;
   }
-  part += u;
+  part += rest;
+  if (part.trim()) out.push(part);
+  return out;
 }
-part += tail;
-if (part.trim()) parts.push(part);
+const parts = pack(units, tail);
 if (parts.join("") !== text) throw new Error("Interner Fehler: Die Stücke ergeben nicht die ganze Datei.");
 
 const n = parts.length;
@@ -58,6 +62,25 @@ const head = (i) =>
   `-- Der Reihe nach ausführen: erst Teil 1, dann Teil 2 … bis Teil ${n}.\n` +
   `-- Automatisch aus supabase/schema.sql erzeugt (tools/split-schema.mjs). Nicht von Hand ändern.\n\n`;
 const files = parts.map((p, i) => [`teil-${i + 1}.sql`, head(i + 1) + p.replace(/^\n+/, "")]);
+
+// 3) Update-Pakete: Wer FAME schon eingerichtet hat, führt nur den neuen
+//    Abschnitt aus (ab der Zeile „--  14) Version 0.2“ bis zum Ende).
+for (const [version, marker] of [["0.2", "--  14) Version 0.2"]]) {
+  const at = units.findIndex((u) => u.includes(marker));
+  if (at < 0) throw new Error(`schema.sql: Abschnitt „${marker}“ fehlt.`);
+  const up = pack(units.slice(at), tail.replace(/-- Fertig\..*\n?$/, ""));
+  const un = up.length;
+  up.forEach((p, i) =>
+    files.push([
+      `update-${version}-teil-${i + 1}.sql`,
+      `-- FAME Update ${version} · Teil ${i + 1} von ${un}\n` +
+        `-- NUR für eine schon eingerichtete FAME-Datenbank (Teil 1–${n} wurden früher ausgeführt).\n` +
+        `-- Der Reihe nach ausführen: Teil 1${un > 1 ? ` bis Teil ${un}` : ""}. Darf mehrfach ausgeführt werden.\n` +
+        `-- Automatisch aus supabase/schema.sql erzeugt (tools/split-schema.mjs). Nicht von Hand ändern.\n\n` +
+        p.replace(/^\n+/, ""),
+    ]),
+  );
+}
 
 if (process.argv.includes("--check")) {
   const have = existsSync(outDir) ? readdirSync(outDir).filter((f) => f.endsWith(".sql")).sort() : [];
@@ -71,7 +94,7 @@ if (process.argv.includes("--check")) {
   console.log(`supabase/handy/ ist aktuell (${n} Teile).`);
 } else {
   mkdirSync(outDir, { recursive: true });
-  for (const f of readdirSync(outDir)) if (/^teil-\d+\.sql$/.test(f)) rmSync(join(outDir, f));
+  for (const f of readdirSync(outDir)) if (/^(update-[\d.]+-)?teil-\d+\.sql$/.test(f)) rmSync(join(outDir, f));
   for (const [f, c] of files) writeFileSync(join(outDir, f), c);
   for (const [f, c] of files) console.log(`${f}: ${c.length} Zeichen`);
 }

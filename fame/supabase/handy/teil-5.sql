@@ -1,91 +1,7 @@
--- FAME Datenbank · Teil 5 von 7
--- Der Reihe nach ausführen: erst Teil 1, dann Teil 2 … bis Teil 7.
+-- FAME Datenbank · Teil 5 von 9
+-- Der Reihe nach ausführen: erst Teil 1, dann Teil 2 … bis Teil 9.
 -- Automatisch aus supabase/schema.sql erzeugt (tools/split-schema.mjs). Nicht von Hand ändern.
 
-create or replace function public.search_users(p_q text, p_limit int default 20)
-returns table (id uuid, username text, display_name text, avatar_path text, is_owner boolean, follower_count int)
-language sql stable security definer set search_path = '' as $$
-  select pr.id, pr.username, pr.display_name, pr.avatar_path, public.is_owner(pr.id), pr.follower_count
-  from public.profiles pr
-  where char_length(btrim(coalesce(p_q, ''))) >= 1
-    and (pr.username ilike '%' || replace(replace(lower(btrim(p_q)), '%', ''), '_', '\_') || '%'
-         or pr.display_name ilike '%' || replace(replace(btrim(p_q), '%', ''), '_', '\_') || '%')
-    and pr.banned_at is null and not public.blocked_between(pr.id)
-  order by (pr.username = lower(btrim(p_q))) desc, pr.follower_count desc, pr.username
-  limit least(greatest(coalesce(p_limit, 20), 1), 50);
-$$;
-
-drop function if exists public.search_hashtags(text, int);
-create or replace function public.search_hashtags(p_q text, p_limit int default 20)
-returns table (tag text, posts bigint)
-language sql stable security definer set search_path = '' as $$
-  select t, count(*) from public.posts p, unnest(p.hashtags) t
-  where p.status = 'aktiv' and t like replace(lower(btrim(coalesce(p_q, ''))), '#', '') || '%'
-    and char_length(btrim(coalesce(p_q, ''))) >= 1
-  group by t order by count(*) desc, t limit least(greatest(coalesce(p_limit, 20), 1), 50);
-$$;
-
-drop function if exists public.post_comments(uuid, int);
-create or replace function public.post_comments(p_post uuid, p_limit int default 100)
-returns table (id uuid, body text, created_at timestamptz, author_id uuid, username text, display_name text,
-               avatar_path text, author_is_owner boolean, is_mine boolean)
-language sql stable security definer set search_path = '' as $$
-  select c.id, c.body, c.created_at, c.author_id, pr.username, pr.display_name, pr.avatar_path, public.is_owner(pr.id),
-         c.author_id = auth.uid()
-  from public.comments c join public.profiles pr on pr.id = c.author_id
-  join public.posts p on p.id = c.post_id
-  where c.post_id = p_post and c.status = 'aktiv' and p.status = 'aktiv'
-    and pr.banned_at is null and not public.blocked_between(c.author_id) and public.visible_author(p.author_id)
-  order by c.created_at asc limit least(greatest(coalesce(p_limit, 100), 1), 300);
-$$;
-
-drop function if exists public.my_notifications(int);
-create or replace function public.my_notifications(p_limit int default 50)
-returns table (id bigint, type text, created_at timestamptz, read_at timestamptz, post_id uuid, comment_body text,
-               actor_id uuid, username text, display_name text, avatar_path text, actor_is_owner boolean, thumb_path text, media_path text, post_kind text)
-language sql stable security definer set search_path = '' as $$
-  select n.id, n.type, n.created_at, n.read_at, n.post_id, c.body, n.actor_id, pr.username, pr.display_name, pr.avatar_path,
-         public.is_owner(pr.id), p.thumb_path, p.media_path, p.kind
-  from public.notifications n
-  join public.profiles pr on pr.id = n.actor_id
-  left join public.posts p on p.id = n.post_id
-  left join public.comments c on c.id = n.comment_id
-  where n.recipient_id = auth.uid() and pr.banned_at is null and not public.blocked_between(n.actor_id)
-  order by n.created_at desc limit least(greatest(coalesce(p_limit, 50), 1), 100);
-$$;
-
--- Creator-Statistik (nur eigene Zahlen)
-drop function if exists public.my_stats();
-create or replace function public.my_stats()
-returns table (posts int, views bigint, completes bigint, likes bigint, comments bigint, shares bigint, saves bigint,
-               followers int, new_followers_7d bigint, new_followers_30d bigint)
-language sql stable security definer set search_path = '' as $$
-  select pr.post_count,
-         coalesce(sum(p.view_count), 0), coalesce(sum(p.complete_count), 0), coalesce(sum(p.like_count), 0),
-         coalesce(sum(p.comment_count), 0), coalesce(sum(p.share_count), 0), coalesce(sum(p.save_count), 0),
-         pr.follower_count,
-         (select count(*) from public.follows f where f.followee_id = pr.id and f.created_at > now() - interval '7 days'),
-         (select count(*) from public.follows f where f.followee_id = pr.id and f.created_at > now() - interval '30 days')
-  from public.profiles pr left join public.posts p on p.author_id = pr.id and p.status = 'aktiv'
-  where pr.id = auth.uid()
-  group by pr.id;
-$$;
-
-drop function if exists public.my_post_stats(int);
-create or replace function public.my_post_stats(p_limit int default 50)
-returns table (id uuid, kind text, caption text, thumb_path text, media_path text, created_at timestamptz, status text,
-               verteilung text, stage int, view_count int, complete_count int, like_count int, comment_count int,
-               share_count int, save_count int, avg_watch_ms int, duration_ms int)
-language sql stable security definer set search_path = '' as $$
-  select p.id, p.kind, p.caption, p.thumb_path, p.media_path, p.created_at, p.status, p.verteilung, p.stage,
-         p.view_count, p.complete_count, p.like_count, p.comment_count, p.share_count, p.save_count,
-         (select avg(v.watched_ms)::int from public.post_views v where v.post_id = p.id), p.duration_ms
-  from public.posts p where p.author_id = auth.uid()
-  order by p.created_at desc limit least(greatest(coalesce(p_limit, 50), 1), 100);
-$$;
-
--- Profil anlegen (Registrierung abschließen): öffentlich + privat in einem Schritt
-drop function if exists public.create_profile(text, text, date, text, text[], text);
 create or replace function public.create_profile(p_username text, p_display_name text, p_birth_date date,
                                                  p_bio text default '', p_interests text[] default '{}', p_avatar_path text default null)
 returns void language plpgsql security definer set search_path = '' as $$
@@ -188,3 +104,92 @@ begin
 end $$;
 
 drop function if exists public.admin_posts(text, int);
+create or replace function public.admin_posts(p_status text default 'alle', p_limit int default 50)
+returns table (id uuid, author_id uuid, username text, kind text, caption text, media_path text, thumb_path text,
+               status text, removed_reason text, view_count int, like_count int, comment_count int, created_at timestamptz, open_reports bigint)
+language plpgsql stable security definer set search_path = '' as $$
+#variable_conflict use_column
+begin
+  perform public.require_owner();
+  return query
+  select p.id, p.author_id, pr.username, p.kind, p.caption, p.media_path, p.thumb_path, p.status, p.removed_reason,
+         p.view_count, p.like_count, p.comment_count, p.created_at,
+         (select count(*) from public.reports r where r.post_id = p.id and r.status = 'offen')
+  from public.posts p join public.profiles pr on pr.id = p.author_id
+  where coalesce(p_status, 'alle') = 'alle' or p.status = p_status
+  order by p.created_at desc limit least(greatest(coalesce(p_limit, 50), 1), 200);
+end $$;
+
+drop function if exists public.admin_comments(int);
+create or replace function public.admin_comments(p_limit int default 50)
+returns table (id uuid, post_id uuid, author_id uuid, username text, body text, status text, created_at timestamptz, open_reports bigint)
+language plpgsql stable security definer set search_path = '' as $$
+#variable_conflict use_column
+begin
+  perform public.require_owner();
+  return query
+  select c.id, c.post_id, c.author_id, pr.username, c.body, c.status, c.created_at,
+         (select count(*) from public.reports r where r.comment_id = c.id and r.status = 'offen')
+  from public.comments c join public.profiles pr on pr.id = c.author_id
+  order by c.created_at desc limit least(greatest(coalesce(p_limit, 50), 1), 200);
+end $$;
+
+drop function if exists public.admin_reports(text, int);
+create or replace function public.admin_reports(p_status text default 'offen', p_limit int default 100)
+returns table (id uuid, target_type text, reason text, details text, priority boolean, status text, created_at timestamptz,
+               reporter_username text, post_id uuid, post_kind text, post_caption text, post_media_path text, post_thumb_path text, post_status text,
+               comment_id uuid, comment_body text, comment_status text, user_id uuid, target_username text, target_banned boolean)
+language plpgsql stable security definer set search_path = '' as $$
+#variable_conflict use_column
+begin
+  perform public.require_owner();
+  return query
+  select r.id, r.target_type, r.reason, r.details, r.priority, r.status, r.created_at, rp.username,
+         r.post_id, p.kind, p.caption, p.media_path, p.thumb_path, p.status,
+         r.comment_id, c.body, c.status,
+         coalesce(r.user_id, p.author_id, c.author_id), tu.username, tu.banned_at is not null
+  from public.reports r
+  join public.profiles rp on rp.id = r.reporter_id
+  left join public.posts p on p.id = r.post_id
+  left join public.comments c on c.id = r.comment_id
+  left join public.profiles tu on tu.id = coalesce(r.user_id, p.author_id, c.author_id)
+  where coalesce(p_status, 'offen') = 'alle' or r.status = p_status
+  order by r.priority desc, r.created_at asc limit least(greatest(coalesce(p_limit, 100), 1), 300);
+end $$;
+
+drop function if exists public.admin_remove_post(uuid, text);
+create or replace function public.admin_remove_post(p_post uuid, p_reason text)
+returns table (media_path text, thumb_path text) language plpgsql security definer set search_path = '' as $$
+#variable_conflict use_column
+begin
+  perform public.require_owner();
+  if coalesce(btrim(p_reason), '') = '' then raise exception 'Bitte gib einen Grund an.'; end if;
+  update public.posts set status = 'entfernt', removed_reason = p_reason where id = p_post;
+  if not found then raise exception 'Beitrag nicht gefunden.'; end if;
+  update public.reports set status = 'erledigt', handled_at = now(), handled_by = auth.uid() where post_id = p_post and status = 'offen';
+  perform public.admin_write_log('beitrag_entfernt', 'beitrag', p_post::text, jsonb_build_object('grund', p_reason));
+  return query select p.media_path, p.thumb_path from public.posts p where p.id = p_post;
+end $$;
+
+drop function if exists public.admin_restore_post(uuid);
+create or replace function public.admin_restore_post(p_post uuid) returns void language plpgsql security definer set search_path = '' as $$
+begin
+  perform public.require_owner();
+  if not exists (select 1 from storage.objects o join public.posts p on p.media_path = o.name and o.bucket_id = 'medien' where p.id = p_post) then
+    raise exception 'Die Datei dieses Beitrags wurde bereits gelöscht. Wiederherstellen ist nicht möglich.';
+  end if;
+  update public.posts set status = 'aktiv', removed_reason = null where id = p_post;
+  perform public.admin_write_log('beitrag_wiederhergestellt', 'beitrag', p_post::text);
+end $$;
+
+drop function if exists public.admin_remove_comment(uuid, text);
+create or replace function public.admin_remove_comment(p_comment uuid, p_reason text) returns void language plpgsql security definer set search_path = '' as $$
+begin
+  perform public.require_owner();
+  update public.comments set status = 'entfernt' where id = p_comment;
+  if not found then raise exception 'Kommentar nicht gefunden.'; end if;
+  update public.reports set status = 'erledigt', handled_at = now(), handled_by = auth.uid() where comment_id = p_comment and status = 'offen';
+  perform public.admin_write_log('kommentar_entfernt', 'kommentar', p_comment::text, jsonb_build_object('grund', p_reason));
+end $$;
+
+drop function if exists public.admin_ban_user(uuid, text);
