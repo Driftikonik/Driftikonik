@@ -17,7 +17,7 @@ const page = await browser.newPage(PHONE ? { viewport: { width: 844, height: 390
 const errs = [];
 page.on("pageerror", (e) => errs.push(e.message));
 page.on("console", (m) => m.type() === "error" && !/fonts|ERR_|net::|Failed to load/.test(m.text()) && errs.push(m.text()));
-await page.goto("file://" + path.join(root, "dist/pwa/index.html"));
+await page.goto(process.env.BASE ? process.env.BASE + "index.html" : "file://" + path.join(root, "dist/pwa/index.html"));
 await page.evaluate((q) => {
   localStorage.setItem("praesim-settings-v1", JSON.stringify({ quality: q, sound: false, music: false }));
   localStorage.setItem("praesim-test", "true");

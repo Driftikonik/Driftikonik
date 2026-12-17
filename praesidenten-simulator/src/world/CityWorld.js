@@ -14,6 +14,7 @@ import { City } from "./city.js";
 import { Sky } from "./sky.js";
 import { Traffic } from "./traffic.js";
 import { makeHumanoid, animateHumanoid, disposeHumanoid, lookFor } from "./characters.js";
+import { REAL } from "./realpeople.js";
 import { buildInterior, HAS_INTERIOR } from "./interiors.js";
 import { hash, rng } from "./textures.js";
 import { CityFX } from "./fx3d.js";
@@ -259,7 +260,7 @@ export class CityWorld {
       let n = this.npcs.get(b.id);
       if (n && n.rank !== b.rank) {
         // Beförderung: neue Kleidung
-        const m = makeHumanoid({ id: b.id, name: `${b.vorname} ${b.nachname}`, look: { ...lookFor(b.id), gender: genderOf(b.vorname), alter: b.alter }, rank: b.rank, accent: b.color, shadows: this.q.shadows, detail: this.q.name !== "niedrig" });
+        const m = makeHumanoid({ id: b.id, name: `${b.vorname} ${b.nachname}`, look: { ...lookFor(b.id), gender: genderOf(b.vorname), alter: b.alter, ident: true }, rank: b.rank, accent: b.color, shadows: this.q.shadows, detail: this.q.name !== "niedrig" });
         m.position.copy(n.mesh.position);
         m.rotation.y = n.mesh.rotation.y;
         this.scene.remove(n.mesh);
@@ -270,7 +271,7 @@ export class CityWorld {
         n.path = [];
       }
       if (!n) {
-        const mesh = makeHumanoid({ id: b.id, name: `${b.vorname} ${b.nachname}`, look: { ...lookFor(b.id), gender: genderOf(b.vorname), alter: b.alter }, rank: b.rank, accent: b.color, shadows: this.q.shadows, detail: this.q.name !== "niedrig" });
+        const mesh = makeHumanoid({ id: b.id, name: `${b.vorname} ${b.nachname}`, look: { ...lookFor(b.id), gender: genderOf(b.vorname), alter: b.alter, ident: true }, rank: b.rank, accent: b.color, shadows: this.q.shadows, detail: this.q.name !== "niedrig" });
         const places = L.BOT_PLACES[b.rank] || L.BOT_PLACES[0];
         const start = L.door(L.byId[places[hash(b.id) % places.length]]);
         mesh.position.set(start.x + ((hash(b.id) % 5) - 2), 0, start.z);
@@ -1836,6 +1837,7 @@ export class CityWorld {
   }
   render() {
     const sc = this.mode === "interior" && this.iscene ? this.iscene : this.scene;
+    REAL.cam = this.camera; // echte Figuren: ferne seltener bewegen
     // Statistik über alle Durchgänge eines Bildes (Schatten, Szene, Post)
     this.renderer.toneMappingExposure = this.mode === "interior" ? 1.08 : this.cityExposure || 1.08;
     const info = this.renderer.info;

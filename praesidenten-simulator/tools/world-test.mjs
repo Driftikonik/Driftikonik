@@ -36,7 +36,9 @@ async function setup(opts, quality = "niedrig") {
   await page.waitForSelector("#studio-intro", { timeout: 8000 }).catch(() => errors.push("Studio-Intro fehlt"));
   const introTxt = await page.textContent("#studio-intro").catch(() => "");
   if (!/Developer/i.test(introTxt) || !/Niyadim/.test(introTxt)) errors.push("Studio-Logo „Developer Niyadim“ fehlt");
-  await page.waitForSelector("#studio-intro", { state: "detached", timeout: 10000 });
+  // Hinter dem Vorspann wird die Titel-Stadt gebaut; im Software-Renderer der
+  // Testumgebung blockiert das 6–7 s, deshalb großzügig warten.
+  await page.waitForSelector("#studio-intro", { state: "detached", timeout: 30000 });
   await shot(page, "w0-title-" + quality);
   await page.click("#btn-new");
   await page.waitForTimeout(500);

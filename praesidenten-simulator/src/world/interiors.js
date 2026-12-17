@@ -16,6 +16,8 @@ import { pbrSet, pbrRepeat } from "./pbr.js";
 import { JOB, zeitText } from "../jobs.js";
 import { klasseOf, klassenName, schuleVon, formOf, fachHeute, themaFor, inSchool, inOberstufe, FACH } from "../school.js";
 import { bodyScale, genderOf } from "../life.js";
+// Berufskleidung der Kollegen (echte Figuren): Ärztin im Kittel, Bauarbeiter mit Weste …
+const JOB_ROLE = { arzt: "arzt", psychologe: "arzt", pflege: "pflege", physio: "pflege", polizei: "polizei", feuerwehr: "arbeit", soldat: "sicherheit", bau: "arbeit", maurer: "arbeit", tischler: "arbeit", installateur: "arbeit", elektriker: "arbeit", mechaniker: "arbeit", koch: "koch", baecker: "koch", lager: "arbeit", lkw: "arbeit" };
 import { plural } from "../util.js";
 
 // Katze (bzw. Hund) wartet zu Hause auf dem Teppich
@@ -56,13 +58,14 @@ function petAtHome(r, p, x, z) {
 // Partner/in zu Hause: Geschlecht und Alter aus dem Spielstand (vorher aus dem Namen
 // erraten – eine „Clara“ konnte als Mann erscheinen)
 function partnerLook(pt) {
-  return { ...lookFor("partner" + pt.name), gender: pt.gender === "w" || pt.gender === "m" ? pt.gender : genderOf(pt.name), alter: pt.alter ?? 30 };
+  return { ...lookFor("partner" + pt.name), gender: pt.gender === "w" || pt.gender === "m" ? pt.gender : genderOf(pt.name), alter: pt.alter ?? 30, ident: true };
 }
 // Kind zu Hause: echte Kinderproportionen über das Alter (vorher ein auf 62 % verkleinerter
 // Erwachsener – je nach Zufall sogar ein grauhaariger Senior)
 function kidLook(p, gender = null) {
   const base = lookFor("kind" + p.vorname);
-  return { ...base, gender: gender || base.gender, alter: Math.max(2, Math.min(10, (p.alter ?? 30) - 22)) };
+  // Hautton wie die Spielfigur (echte Kinderfigur nur, wenn sie dazu passt)
+  return { ...base, gender: gender || base.gender, alter: Math.max(2, Math.min(10, (p.alter ?? 30) - 22)), skin: p.look?.skin || base.skin, ident: true };
 }
 
 const lam = (c, x = {}) => surface(c, x);
@@ -406,7 +409,9 @@ class Room {
     this.group.add(ring);
     this.markers.push(ring);
   }
-  person({ id, name, look, rank = 0, accent, x, z, ry = 0, sit = false, botId = null, scale = 1, info = null }) {
+  person({ id, name, look, rank = 0, accent, x, z, ry = 0, sit = false, botId = null, scale = 1, info = null, bot = null }) {
+    // Mitspieler drinnen wie draußen: Geschlecht und Alter aus den Spieldaten, festes Gesicht
+    if (bot && !look) look = { ...lookFor(bot.id), gender: genderOf(bot.vorname), alter: bot.alter, ident: true };
     const m = makeHumanoid({ id: id || name, name, look: look || lookFor(id || name), rank, accent, shadows: this.shadows, scale, detail: this.detail });
     if (m.userData.tag) m.userData.tag.scale.multiplyScalar(0.62 / scale);
     m.position.set(x, 0, z);
@@ -616,11 +621,11 @@ function jobcenter(r, ctx) {
   r.plant(r.w / 2 - 0.8, r.d / 2 - 2);
   // Personal: Nadine Vogt, wenn sie Sachbearbeiterin ist
   const nv = g.bots.find((b) => b.jobcenter && b.rank === 3 && b.blockedUntil <= g.day);
-  if (nv) r.person({ id: nv.id, name: `${nv.vorname} ${nv.nachname}`, rank: 3, accent: nv.color, x: 1, z: -5.2, ry: 0, sit: true, botId: nv.id });
+  if (nv) r.person({ id: nv.id, name: `${nv.vorname} ${nv.nachname}`, rank: 3, accent: nv.color, x: 1, z: -5.2, ry: 0, sit: true, botId: nv.id, bot: nv });
   else r.person({ id: "sb1", name: "Sachbearbeitung", rank: 3, x: 1, z: -5.2, ry: 0, sit: true, info: "Bitte ziehen Sie eine Nummer." });
   r.person({ id: "sb2", name: "Leistungsabteilung", rank: 3, x: 5, z: -5.2, ry: 0, sit: true, info: "Weiterbewilligung und Widersprüche hier." });
   // Wartende Mitspieler
-  ctx.waiting.slice(0, 4).forEach((b, i) => r.person({ id: b.id, name: `${b.vorname} ${b.nachname}`, rank: b.rank, accent: b.color, x: -9 + i * 2.4, z: 1, ry: Math.PI, sit: true, botId: b.id }));
+  ctx.waiting.slice(0, 4).forEach((b, i) => r.person({ id: b.id, name: `${b.vorname} ${b.nachname}`, rank: b.rank, accent: b.color, x: -9 + (i % 3) * 2.4, z: 1 + Math.floor(i / 3) * 1.6, ry: Math.PI, sit: true, botId: b.id, bot: b }));
   if (g.player.rank === 3) {
     r.desk(9, 3, 0);
     r.monitor(9, 2.8);
@@ -757,8 +762,8 @@ function rathaus(r, ctx) {
   r.plane(textTexture("Kesselbach", { size: 40, bg: "#e7c463", fg: "#171204" }), 0.9, 0.55, -2.0, 2.1, -r.d / 2 + 1, 0, true);
   const bmId = g.nation.buergermeisterId;
   const bm = bmId && bmId !== "p" ? g.bots.find((b) => b.id === bmId) : null;
-  if (bm) r.person({ id: bm.id, name: `${bm.titel ? bm.titel + " " : ""}${bm.vorname} ${bm.nachname}`, rank: 5, accent: bm.color, x: 0, z: -r.d / 2 + 0.8, ry: 0, botId: bm.id });
-  ctx.byRank(4).slice(0, 4).forEach((b, i) => r.person({ id: b.id, name: `${b.vorname} ${b.nachname}`, rank: 4, accent: b.color, x: -6.9 + (i % 2) * 13.8, z: -2 - Math.floor(i / 2) * 1.5, ry: i % 2 ? -Math.PI / 2 : Math.PI / 2, sit: true, botId: b.id }));
+  if (bm) r.person({ id: bm.id, name: `${bm.titel ? bm.titel + " " : ""}${bm.vorname} ${bm.nachname}`, rank: 5, accent: bm.color, x: 0, z: -r.d / 2 + 0.8, ry: 0, botId: bm.id, bot: bm });
+  ctx.byRank(4).slice(0, 4).forEach((b, i) => r.person({ id: b.id, name: `${b.vorname} ${b.nachname}`, rank: 4, accent: b.color, x: -6.9 + (i % 2) * 13.8, z: -2 - Math.floor(i / 2) * 1.5, ry: i % 2 ? -Math.PI / 2 : Math.PI / 2, sit: true, botId: b.id, bot: b }));
   r.plant(-r.w / 2 + 0.8, r.d / 2 - 1.2);
   r.plant(r.w / 2 - 0.8, r.d / 2 - 1.2);
   r.point("rat", "Ratssitzung", "Tagesordnung und Abstimmungen", 0, 1.8, [A("sr_sprechstunde"), A("sr_presse")], { nav: { label: "Tagesordnung öffnen", tab: "amt" } });
@@ -807,7 +812,11 @@ function plenum(r, ctx) {
   r.plane(textTexture("Bundestag", { size: 44, bg: "#1d2a44" }), 1, 0.3, 0, 1.1, -r.d / 2 + 3.56);
   r.box(0.1, 4, 6, "#e7c463", -r.w / 2 + 0.25, 2, -4, { cast: false });
   r.person({ id: "praesidium", name: "Sitzungsleitung", rank: 6, x: 0, z: -r.d / 2 + 0.7, ry: 0, info: "„Das Wort hat die nächste Rednerin bzw. der nächste Redner.“" });
-  ctx.byRank(6, 8).slice(0, 5).forEach((b, i) => r.person({ id: b.id, name: `${b.vorname} ${b.nachname}`, rank: b.rank, accent: b.color, x: -5 + i * 2.5, z: 5 + (i % 2) * 1.2, ry: Math.PI, sit: true, botId: b.id }));
+  ctx.byRank(6, 8).slice(0, 5).forEach((b, i) => {
+    // Abgeordnete hinter dem Halbrund: auf eigenen Stühlen (nicht in der Luft)
+    r.chair(-5 + i * 2.5, 5 + (i % 2) * 1.2, Math.PI, "#2c3546");
+    r.person({ id: b.id, name: `${b.vorname} ${b.nachname}`, rank: b.rank, accent: b.color, x: -5 + i * 2.5, z: 5 + (i % 2) * 1.2, ry: Math.PI, sit: true, botId: b.id, bot: b });
+  });
   r.point("pult", "Rednerpult", "Eine Rede halten", 0, -r.d / 2 + 4.4, [A("mdb_rede"), A("ka_erklaerung"), A("pr_rede")], { nav: { label: "Abstimmungen", tab: "staat", sub: "gesetze" } });
   r.point("tribuene", g.player.rank >= 6 ? "Dein Platz im Plenum" : "Besuchertribüne", g.player.rank >= 6 ? "Abstimmen, Ausschussarbeit" : "Hier siehst du der Demokratie bei der Arbeit zu.", -r.w / 2 + 2, r.d / 2 - 3.5, [A("mdb_ausschuss")], { nav: { label: "Gesetze und Abstimmungen", tab: "staat", sub: "gesetze" } });
   r.spawn = { x: 0, z: r.d / 2 - 1.6, ry: Math.PI };
@@ -830,7 +839,7 @@ function shop(r, ctx, kind) {
     r.plane(screenTexture(["", "Karte"], { size: 30, bg: "#0e2a3a", fg: "#9fe0ff" }), 0.06, 0.05, 4.98, 1.0, 4.276, 0);
   }
   r.monitor(4, 3.8);
-  r.person({ id: kind + "kasse", name: "Kasse", rank: 1, look: lookFor(kind + "k"), x: 4, z: 3.1, ry: 0, info: isMarkt ? "„Haben Sie eine Payback-Karte?“" : "„Leergut bitte am Automaten.“" });
+  r.person({ id: kind + "kasse", name: "Kasse", rank: 1, look: { ...lookFor(kind + "k"), alter: Math.max(19, Math.min(60, lookFor(kind + "k").alter)), role: "hemd" }, x: 4, z: 3.1, ry: 0, info: isMarkt ? "„Haben Sie eine Payback-Karte?“" : "„Leergut bitte am Automaten.“" });
   if (isMarkt) {
     r.box(2.4, 0.85, 1, "#8a6a4a", -5, 0.43, 4.3, { collide: true });
     // Tafel-Ausgabe: Holzkisten mit Obst und Gemüse (Kugeln statt bunter Klötze)
@@ -886,7 +895,7 @@ function kiosk(r) {
   r.box(1, 1.9, 0.7, "#dfe8ee", r.w / 2 - 0.6, 0.95, 0.6, { collide: true });
   r.plane(screenTexture(["KALTE GETRÄNKE"], { size: 40, bg: "#1b4f8a", fg: "#ffffff" }), 0.9, 0.3, r.w / 2 - 0.96, 1.7, 0.6, -Math.PI / 2);
   r.plane(textTexture("Abgabe von Tabak und Alkohol nur ab 18 Jahren", { size: 30, bg: "#7a1f1f" }), 2.2, 0.4, 0, 2.05, -r.d / 2 + 0.05);
-  r.person({ id: "kioskmann", name: "Herr Yılmaz", look: { ...lookFor("kioskmann"), gender: "m", alter: 57 }, rank: 1, x: 0, z: -1.4, ry: 0, info: "„Was darf's sein?“" });
+  r.person({ id: "kioskmann", name: "Herr Yılmaz", look: { ...lookFor("kioskmann"), gender: "m", alter: 57, role: "freizeit" }, rank: 1, x: 0, z: -1.4, ry: 0, info: "„Was darf's sein?“" });
   r.point("tresen", "Tresen", "Zeitschriften, Snacks, Getränke, Rubbellose, Tabak", 0, 0.6, [], { nav: { label: "Einkaufen", shop: "kiosk" } });
 }
 
@@ -969,8 +978,8 @@ function bar(r, ctx) {
     r.cyl(0.08, 0.72, "#3a2a1a", x, 0.37, z);
   }
   r.cyl(0.35, 0.04, "#2c2c2c", r.w / 2 - 0.05, 1.7, -1).rotation.z = Math.PI / 2;
-  r.person({ id: "wirt", name: "Wirtin", rank: 1, x: -1, z: -r.d / 2 + 0.9, ry: 0, info: "„Was darf's sein?“" });
-  ctx.byRank(3, 5).slice(0, 2).forEach((b, i) => r.person({ id: b.id, name: `${b.vorname} ${b.nachname}`, rank: b.rank, accent: b.color, x: 3 + (i ? 0 : 0.9), z: i ? 2.6 + 0.9 : 0, ry: i ? Math.PI : -Math.PI / 2, botId: b.id }));
+  r.person({ id: "wirt", name: "Wirtin", look: { ...lookFor("wirt"), gender: "w", alter: 45, role: "koch" }, rank: 1, x: -1, z: -r.d / 2 + 0.9, ry: 0, info: "„Was darf's sein?“" });
+  ctx.byRank(3, 5).slice(0, 2).forEach((b, i) => r.person({ id: b.id, name: `${b.vorname} ${b.nachname}`, rank: b.rank, accent: b.color, x: 3 + (i ? 0 : 0.9), z: i ? 2.6 + 0.9 : 0, ry: i ? Math.PI : -Math.PI / 2, botId: b.id, bot: b }));
   r.point("theke", "Theke", "Ein Feierabendbier oder Kellnern", -1, -r.d / 2 + 2.8, [A("akt", "kneipe"), A("mj_kellnern")]);
   r.point("stammtisch", "Stammtisch", "Mit Freunden quatschen", -3, 3.4, [A("akt", "freunde")]);
 }
@@ -979,12 +988,12 @@ function clinic(r) {
   r.sign("ÄRZTEHAUS AM PARK · PRAXIS", 0, 3.0, 6);
   r.counter(3, 1.1, 0.8, "#e9eef2", -3, -2, { top: "#c9a77e", rot: Math.PI });
   r.monitor(-3, -2.25);
-  r.person({ id: "empfang", name: "Empfang", rank: 2, x: -3, z: -3, ry: 0, info: "„Haben Sie Ihre Versichertenkarte dabei?“" });
+  r.person({ id: "empfang", name: "Empfang", look: { ...lookFor("empfang"), gender: "w", alter: 34, role: "pflege" }, rank: 2, x: -3, z: -3, ry: 0, info: "„Haben Sie Ihre Versichertenkarte dabei?“" });
   for (let i = 0; i < 5; i++) r.chair(-5 + i * 1.1, 3, Math.PI, "#4f8f8a");
   r.partition(4, 2.6, 3, -1, { color: "#c7d6d9" });
   r.counter(2, 0.75, 0.8, "#eef0f0", 5.2, -2.5, { top: "#d6d2ca", rot: Math.PI, plinth: false });
   r.plane(textTexture("PSYCHOTHERAPIE", { size: 46 }), 2.2, 0.5, 5.2, 2.6, -r.d / 2 + 0.03);
-  r.person({ id: "aerztin", name: "Praxis Dr. Hahn", rank: 4, x: 5.2, z: -1.2, ry: Math.PI, info: "„Wo drückt der Schuh?“" });
+  r.person({ id: "aerztin", name: "Praxis Dr. Hahn", look: { ...lookFor("aerztin"), gender: "w", alter: 48, role: "arzt" }, rank: 4, x: 5.2, z: -1.2, ry: Math.PI, info: "„Wo drückt der Schuh?“" });
   r.point("anmeldung", "Anmeldung", "Hausarzt und Krankschreibung", -3, -0.6, [A("akt", "arzt")]);
   r.point("therapie", "Psychotherapie", "Erstgespräch und Sitzungen", 5.2, 0.2, [A("therapie_suchen"), A("akt", "therapie")]);
 }
@@ -1022,13 +1031,13 @@ function office(r, ctx, kind) {
     r.point("redaktion", "Redaktion", "Pressemitteilung oder Post", 4.5, 1.6, [A("pressemitteilung"), A("social_post", "sachlich"), A("social_post", "emotional")], { nav: { label: "Medienspiegel", tab: "welt", sub: "medien" } });
   }
   if (kind === "ministerien") {
-    ctx.byRank(7, 7).slice(0, 4).forEach((b, i) => r.person({ id: b.id, name: `${b.vorname} ${b.nachname}`, rank: 7, accent: b.color, x: -1.5 + i, z: 0.1, ry: Math.PI, sit: true, botId: b.id }));
+    ctx.byRank(7, 7).slice(0, 4).forEach((b, i) => r.person({ id: b.id, name: `${b.vorname} ${b.nachname}`, rank: 7, accent: b.color, x: [-2, -1, 1, 2][i], z: 0.1, ry: Math.PI, sit: true, botId: b.id, bot: b }));
     r.point("kabinett", "Kabinettstisch", "Kabinettssitzung, Ressorts", 0, 1.8, [A("mi_kabinett"), A("mi_bewerben"), A("mi_dienstreise")], { nav: { label: "Ministerium", tab: "amt" } });
   }
   if (kind === "praesidialamt") {
     const pid = g.nation.praesidentId;
     const pr = pid && pid !== "p" ? g.bots.find((b) => b.id === pid) : null;
-    if (pr) r.person({ id: pr.id, name: `${pr.vorname} ${pr.nachname}`, rank: 9, accent: pr.color, x: 0, z: -2.1, ry: 0, sit: true, botId: pr.id });
+    if (pr) r.person({ id: pr.id, name: `${pr.vorname} ${pr.nachname}`, rank: 9, accent: pr.color, x: 0, z: -2.1, ry: 0, sit: true, botId: pr.id, bot: pr });
     r.person({ id: "protokoll", name: "Protokoll", rank: 6, x: r.w / 2 - 1.5, z: 2, ry: -Math.PI / 2, info: "„Bitte warten Sie, bis Sie aufgerufen werden.“" });
     r.point("amtszimmer", "Amtszimmer", "Reden, Staatsbesuche, Dekrete", 0, 1.8, [A("pr_rede"), A("pr_staatsbesuch"), A("pr_notstand")], { nav: { label: "Lage der Republik", tab: "staat", sub: "lage" } });
   }
@@ -1205,7 +1214,7 @@ export function buildInterior(id, ctx) {
       const side = i % 2 ? 1 : -1;
       const x = side * (w / 2 - 1.1);
       const z = -d / 2 + 2.2 + Math.floor(i / 2) * 2.2;
-      r.person({ id: k.id, name: `${k.vorname} ${k.nachname}${k.boss ? " (Chef/in)" : ""}`, look: { ...lookFor(k.id), gender: k.gender, alter: k.alter }, rank: k.boss ? 5 : 2, x, z, ry: side > 0 ? -Math.PI / 2 : Math.PI / 2, info: { colleague: k.id } });
+      r.person({ id: k.id, name: `${k.vorname} ${k.nachname}${k.boss ? " (Chef/in)" : ""}`, look: { ...lookFor(k.id), gender: k.gender, alter: k.alter, ident: true, role: k.boss ? null : JOB_ROLE[job.id] }, rank: k.boss ? 5 : 2, x, z, ry: side > 0 ? -Math.PI / 2 : Math.PI / 2, info: { colleague: k.id } });
     });
     // Eigener, markierter Arbeitsplatz gleich hinter dem Eingang: Hier beginnt der Arbeitstag
     // (vorher ging „Arbeiten“ nur übers Handy oder beim Ansprechen eines Kollegen – schwer zu finden).

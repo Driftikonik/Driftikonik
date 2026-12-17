@@ -375,20 +375,23 @@ export class CityFX {
       const m = c.m;
       animateHumanoid(m, 0, dt);
       if (R && R.t > 0) {
+        // echte Figuren spielen Jubel/Buh als Bewegung ab (react), gebaute heben die Arme
+        m.userData.react = R.kind === "jubel" ? "jubel" : R.kind === "buh" ? "buh" : "murmeln";
         if (R.kind === "jubel") {
           m.userData.wave = 0.3;
           m.userData.armL.rotation.z = -2.4;
-          m.position.y = Math.max(0, Math.sin(t * 9 + c.ph)) * 0.25;
+          m.position.y = m.userData.real ? 0 : Math.max(0, Math.sin(t * 9 + c.ph)) * 0.25;
           m.rotation.y = c.base;
         } else if (R.kind === "buh") {
           m.position.y = 0;
-          m.rotation.y = c.base + Math.sin(t * 7 + c.ph) * 0.5;
+          m.rotation.y = c.base + Math.sin(t * 7 + c.ph) * (m.userData.real ? 0.15 : 0.5);
           m.userData.armL.rotation.z = 0;
           m.userData.armR.rotation.x = -1.2;
         } else {
           m.rotation.y = c.base + Math.sin(t * 2 + c.ph) * 0.15;
         }
       } else {
+        m.userData.react = null;
         m.position.y = 0;
         m.userData.armL.rotation.z = 0;
         m.rotation.y = c.base;

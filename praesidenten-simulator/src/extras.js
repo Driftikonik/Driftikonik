@@ -60,7 +60,7 @@ export function wearOutfit(g, id) {
 export function outfitLook(p, look) {
   const O = OUTFITS[p.outfit || "rang"];
   if (!O || !O.wear) return look;
-  return { ...look, wear: O.wear, top: O.top || look.top };
+  return { ...look, wear: O.wear, top: O.top || look.top, outfit: p.outfit };
 }
 export const wearing = (p, id) => (p.outfit || "rang") === id;
 

@@ -16,6 +16,7 @@ import { mergeGeometries, mergeVertices } from "three/addons/utils/BufferGeometr
 import { textTexture, hash, blobTexture } from "./textures.js";
 import { bodyScale } from "../life.js";
 import { mixHash } from "../util.js";
+import { REAL, makeRealHuman, animateReal, disposeReal, setRealHelpers } from "./realpeople.js";
 
 export const SKINS = ["#f3d4bc", "#e6b996", "#c98f63", "#9a6440", "#6b432a"];
 export const HAIRS = ["#231a14", "#5a3a22", "#a47a46", "#d8c28a", "#7d7d7d", "#8a2f1c"];
@@ -100,6 +101,24 @@ function mat() {
 let BLOB = null;
 const blobMat = () => (BLOB ||= new MeshBasicMaterial({ map: blobTexture(), transparent: true, depthWrite: false, opacity: 0.55 }));
 const blobGeo = new PlaneGeometry(0.9, 0.9).rotateX(-Math.PI / 2);
+// Kontaktschatten und Namensschild – auch für die echten Figuren (realpeople.js)
+function contactBlob() {
+  const blob = new Mesh(blobGeo, blobMat());
+  blob.position.y = 0.018;
+  blob.renderOrder = 1;
+  return blob;
+}
+// Namensschild (400 × 90 px: auf dem Handy etwa 1:1 – scharfe Buchstaben). Voll deckender
+// Grund: auf „Hoch“ wird im linearen HDR-Puffer gemischt – schon 10 % Durchsicht auf hellen
+// Innenraumböden (Helligkeit über 1) ließen das dunkle Schild grau und blass wirken.
+function nameTag(name, player) {
+  const s = new Sprite(new SpriteMaterial({ map: textTexture(name, { w: 400, h: 90, size: 52, bg: player ? "#e7c463" : "#101521", fg: player ? "#171204" : "#ffffff", radius: 38 }), depthTest: true, depthWrite: false, transparent: true, toneMapped: false }));
+  if (player) s.scale.set(1.2, 0.27, 1);
+  else s.scale.set(1.8, 0.4, 1);
+  s.renderOrder = 10;
+  return s;
+}
+setRealHelpers({ tag: nameTag, blob: contactBlob });
 
 // ---------------- Teile vorbereiten ----------------
 const _m = new Matrix4(), _q = new Quaternion(), _e = new Euler(), _s = new Vector3(), _p = new Vector3(), _c = new Color(), _v = new Vector3(), _hi = new Color();
@@ -452,6 +471,11 @@ function lipGeo(len, rad, curve) {
 
 export function makeHumanoid({ id, name, look, rank = 0, accent = "#e7c463", tag = "dark", shadows = true, scale = 1, detail = true }) {
   const L0 = look || lookFor(id);
+  // Echte Menschen, sobald geladen (sonst – oder für Kleinkinder – die gebaute Figur)
+  if (REAL.ready && !L0.gebaut) {
+    const r = makeRealHuman({ id, name, look: L0, rank, tag, shadows, scale });
+    if (r) return r;
+  }
   // Geschlecht und Alter: Körperbau, Größe, Frisur, ergrauende Haare
   const female = L0.gender === "w";
   const age = L0.alter ?? 30;
@@ -784,22 +808,13 @@ export function makeHumanoid({ id, name, look, rank = 0, accent = "#e7c463", tag
   const root = new Group();
   root.add(shape);
   // Kontaktschatten unter den Füßen (nichts schwebt, auch ohne Schattenkarte)
-  const blob = new Mesh(blobGeo, blobMat());
-  blob.position.y = 0.018;
-  blob.renderOrder = 1;
+  const blob = contactBlob();
   root.add(blob);
 
-  // Namensschild (400 × 90 px: auf dem Handy etwa 1:1 – scharfe Buchstaben). Voll deckender
-  // Grund: auf „Hoch“ wird im linearen HDR-Puffer gemischt – schon 10 % Durchsicht auf hellen
-  // Innenraumböden (Helligkeit über 1) ließen das dunkle Schild grau und blass wirken.
   let tagSprite = null;
   if (name) {
-    const player = tag === "player";
-    tagSprite = new Sprite(new SpriteMaterial({ map: textTexture(name, { w: 400, h: 90, size: 52, bg: player ? "#e7c463" : "#101521", fg: player ? "#171204" : "#ffffff", radius: 38 }), depthTest: true, depthWrite: false, transparent: true, toneMapped: false }));
-    if (player) tagSprite.scale.set(1.2, 0.27, 1);
-    else tagSprite.scale.set(1.8, 0.4, 1);
+    tagSprite = nameTag(name, tag === "player");
     tagSprite.position.y = 2.18;
-    tagSprite.renderOrder = 10;
     root.add(tagSprite);
   }
   // Kinder: kleiner, Kopf im Verhältnis größer
@@ -827,6 +842,7 @@ export function gaitFor(age = 30, female = false) {
 }
 // mode: 0 = stehen, 1 = gehen, 2 = rennen
 export function animateHumanoid(m, mode, dt) {
+  if (m.userData.real) return animateReal(m, mode, dt);
   const u = m.userData;
   const G = u.gait || GAITS.adult;
   u.t += dt;
@@ -916,6 +932,7 @@ export function animateHumanoid(m, mode, dt) {
 }
 
 export function disposeHumanoid(m) {
+  if (m.userData?.real) return disposeReal(m);
   // Geometrie und Skelett gehören der Figur; Material und Schattenfleck sind geteilt
   for (const o of m.userData?.own || []) {
     o.geometry?.dispose();

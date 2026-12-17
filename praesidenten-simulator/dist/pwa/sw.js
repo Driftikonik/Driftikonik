@@ -1,6 +1,6 @@
 // Service Worker: Offline-Betrieb und Caching eigener Assets.
 // Spieleentwickler: Niyadim
-const VERSION = "praesim-1797374361751";
+const VERSION = "praesim-1797508412459";
 const CORE = ["./", "./index.html", "./manifest.webmanifest", "./icons/icon-192.png", "./icons/icon-512.png", "./assets/manifest.json"];
 
 self.addEventListener("install", (e) => {
@@ -14,7 +14,8 @@ self.addEventListener("fetch", (e) => {
   if (req.method !== "GET") return;
   const url = new URL(req.url);
   // Große eigene Assets (Musik, Grafiken): einmal laden, dauerhaft im Cache
-  if (url.origin === location.origin && url.pathname.includes("/assets/") && !url.pathname.endsWith("manifest.json")) {
+  // (JSON-Listen wie manifest.json und people.json nicht: die ändern sich mit neuen Versionen)
+  if (url.origin === location.origin && url.pathname.includes("/assets/") && !url.pathname.endsWith(".json")) {
     e.respondWith(caches.open("praesim-assets-v1").then(async (c) => (await c.match(req)) || fetch(req).then((r) => (r.ok && c.put(req, r.clone()), r))));
     return;
   }

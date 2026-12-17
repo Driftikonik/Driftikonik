@@ -14,6 +14,7 @@ import { fmtClock } from "./sky.js";
 import { attachControls } from "./controls.js";
 import { JOBS, currentJob } from "../jobs.js";
 import { lookFor } from "./characters.js";
+import { loadPeople } from "./realpeople.js";
 import * as L from "./layout.js";
 import { shopCart } from "../game/cart.js";
 import { shiftStore, useShift } from "../game/shift.js";
@@ -248,7 +249,8 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
   const p = g.player;
   const accent = TIER_COLOR[D.RANKS[p.rank].tier] || TIER_COLOR[0];
   // Aussehen inkl. Geschlecht (Körperbau) und Alter (Größe, Haarfarbe im Alter)
-  const look = outfitLook(p, { ...(p.look || lookFor(p.vorname + p.nachname)), gender: p.gender || "m", alter: p.alter ?? 30 });
+  // figur: gewähltes Gesicht der echten Spielfigur („auto“ = aus Hautfarbe/Geschlecht, alte Spielstände)
+  const look = outfitLook(p, { ...(p.look || lookFor(p.vorname + p.nachname)), gender: p.gender || "m", alter: p.alter ?? 30, figur: p.look?.figur || "auto" });
 
   const go = (nav) => {
     if (!nav) return;
@@ -410,7 +412,9 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
         // Ersatzschrift. Höchstens 1,5 s warten (ohne Internet bleibt die Ersatzschrift).
         const F = document.fonts;
         const wait = F?.load ? Promise.all(['700 40px "Barlow Condensed"', '400 22px "Barlow Condensed"', '700 20px "IBM Plex Mono"'].map((f) => F.load(f).catch(() => null))) : Promise.resolve();
-        Promise.race([wait, new Promise((ok) => setTimeout(ok, 1500))]).then(() => {
+        // Echte Menschen (Rocketbox-Figuren) laden; klappt das nicht in 15 s, bleiben die gebauten Figuren
+        const people = loadPeople({ base: "assets/people/", tier: quality.name, touch: quality.touch, extra: [look.figur] }).catch(() => false);
+        Promise.all([Promise.race([wait, new Promise((ok) => setTimeout(ok, 1500))]), Promise.race([people, new Promise((ok) => setTimeout(ok, 15000))])]).then(() => {
           if (!gone) setPainted(true);
         });
       }, 0);
