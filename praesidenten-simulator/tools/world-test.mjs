@@ -25,6 +25,7 @@ async function setup(opts, quality = "niedrig") {
   });
   page.on("console", (m) => /Too many active WebGL contexts/.test(m.text()) && errors.push("Zu viele WebGL-Kontexte"));
   page.on("pageerror", (e) => errors.push("pageerror: " + e.message));
+  page.on("crash", () => { errors.push("Seite abgestürzt"); console.log("!! Seite abgestürzt"); });
   page.on("console", (m) => m.type() === "error" && !/fonts\.g|ERR_|net::|Failed to load resource/.test(m.text()) && errors.push("console: " + m.text()));
   await page.goto(url);
   await page.evaluate((q) => {

@@ -11,6 +11,7 @@ import { useGame, Icon, ActionBtn, Btn, Avatar } from "../ui.jsx";
 import { fullName, rankTitle, person, seats } from "../engine.js";
 import { CityWorld, resolveQuality, webglAvailable } from "./CityWorld.js";
 import { fmtClock, loadSkyMaps } from "./sky.js";
+import { loadPhotoTextures } from "./pbr.js";
 import { attachControls } from "./controls.js";
 import { JOBS, currentJob } from "../jobs.js";
 import { lookFor } from "./characters.js";
@@ -416,7 +417,9 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
         const people = loadPeople({ base: "assets/people/", tier: quality.name, touch: quality.touch, extra: [look.figur] }).catch(() => false);
         // Fotohimmel (zwei kleine Bilder) gleich mitladen, damit das erste Bild schon stimmt
         const sky = quality.name === "niedrig" ? null : loadSkyMaps();
-        Promise.all([Promise.race([wait, new Promise((ok) => setTimeout(ok, 1500))]), Promise.race([Promise.all([people, sky]), new Promise((ok) => setTimeout(ok, 15000))])]).then(() => {
+        // Oberflächenfotos (Asphalt, Platten, Putz, Stein, Dach) vor dem Bau der Stadt
+        const tex = loadPhotoTextures(quality.name);
+        Promise.all([Promise.race([wait, new Promise((ok) => setTimeout(ok, 1500))]), Promise.race([Promise.all([people, sky, tex]), new Promise((ok) => setTimeout(ok, 15000))])]).then(() => {
           if (!gone) setPainted(true);
         });
       }, 0);

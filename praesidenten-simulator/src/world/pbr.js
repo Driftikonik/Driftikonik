@@ -5,7 +5,7 @@
 //  Die Höhenkarte wird per Sobel-Filter in eine Normalenkarte umgerechnet.
 //  Spieleentwickler: Niyadim
 // =====================================================================
-import { CanvasTexture, SRGBColorSpace, NoColorSpace, RepeatWrapping, LinearMipmapLinearFilter } from "three";
+import { CanvasTexture, SRGBColorSpace, NoColorSpace, RepeatWrapping, LinearMipmapLinearFilter, TextureLoader } from "three";
 import { rng } from "./textures.js";
 
 const cache = {};
@@ -296,8 +296,48 @@ const DRAW = {
 };
 const STRENGTH = { plaster: 2.2, stone: 4, brick: 5, roof: 6, concrete: 2, asphalt: 3.2, paving: 5, grass: 3, wood: 2, metal: 1.2 };
 
+// ---- Oberflächenfotos (Poly Haven, CC0; tools/tex/make_tex.py) ----
+// Ab „Mittel“ ersetzen Fotos die gemalten Karten für Asphalt, Gehwegplatten, Putz,
+// Sandstein und Dachziegel. Die Farbe der Fotos ist auf die der gemalten Karten
+// abgeglichen; die Hausfarbe tönt sie wie bisher.
+const PHOTO = {};
+// Wie viele Fotos auf eine gemalte Kachel kommen (Fotos zeigen 2–2,5 m, die gemalten
+// Kacheln sind je Art verschieden groß)
+const PHOTO_SCALE = { asphalt: [2.4, 2.4], paving: [1, 1], plaster: [2, 2], stone: [1.1, 1.1], roof: [0.67, 0.5] };
+let photoP = null;
+export function loadPhotoTextures(tier, base = "assets/tex/") {
+  if (photoP) return photoP;
+  if (tier === "niedrig" || (typeof location !== "undefined" && location.protocol === "file:")) return (photoP = Promise.resolve(false));
+  const n = tier === "hoch" ? 1024 : 512;
+  const L = new TextureLoader();
+  const one = (kind, tag) =>
+    L.loadAsync(`${base}${kind}_${tag}_${n}.jpg?v=1`).then((t) => {
+      t.wrapS = t.wrapT = RepeatWrapping;
+      t.colorSpace = tag === "c" ? SRGBColorSpace : NoColorSpace;
+      t.anisotropy = 4;
+      return t;
+    });
+  photoP = Promise.all(
+    Object.keys(PHOTO_SCALE).map((kind) =>
+      Promise.all([one(kind, "c"), one(kind, "n"), one(kind, "r")]).then(([map, normalMap, roughnessMap]) => {
+        const set = { map, normalMap, roughnessMap };
+        Object.defineProperty(set, "scale", { value: PHOTO_SCALE[kind], enumerable: false });
+        PHOTO[kind] = set;
+      })
+    )
+  )
+    .then(() => true)
+    .catch((e) => {
+      console.warn("Oberflächenfotos fehlen:", e?.message || e);
+      for (const k of Object.keys(PHOTO)) delete PHOTO[k];
+      return false;
+    });
+  return photoP;
+}
+
 // Liefert { map, normalMap, roughnessMap } (geteilt, je Art und Größe)
 export function pbrSet(kind, size = 512) {
+  if (PHOTO[kind]) return PHOTO[kind];
   const key = kind + size;
   if (cache[key]) return cache[key];
   const R = rng(kind.length * 977 + size);
@@ -310,9 +350,10 @@ export function pbrSet(kind, size = 512) {
 // Kopie mit eigener Wiederholung (Bild bleibt geteilt)
 export function pbrRepeat(set, rx, ry) {
   const out = {};
+  const [sx, sy] = set.scale || [1, 1];
   for (const [k, t] of Object.entries(set)) {
     const c = t.clone();
-    c.repeat.set(rx, ry);
+    c.repeat.set(rx * sx, ry * sy);
     c.needsUpdate = true;
     out[k] = c;
   }
