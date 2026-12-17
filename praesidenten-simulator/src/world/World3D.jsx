@@ -10,7 +10,7 @@ import { fmtDay, fmtEUR, plural} from "../util.js";
 import { useGame, Icon, ActionBtn, Btn, Avatar } from "../ui.jsx";
 import { fullName, rankTitle, person, seats } from "../engine.js";
 import { CityWorld, resolveQuality, webglAvailable } from "./CityWorld.js";
-import { fmtClock } from "./sky.js";
+import { fmtClock, loadSkyMaps } from "./sky.js";
 import { attachControls } from "./controls.js";
 import { JOBS, currentJob } from "../jobs.js";
 import { lookFor } from "./characters.js";
@@ -414,7 +414,9 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
         const wait = F?.load ? Promise.all(['700 40px "Barlow Condensed"', '400 22px "Barlow Condensed"', '700 20px "IBM Plex Mono"'].map((f) => F.load(f).catch(() => null))) : Promise.resolve();
         // Echte Menschen (Rocketbox-Figuren) laden; klappt das nicht in 15 s, bleiben die gebauten Figuren
         const people = loadPeople({ base: "assets/people/", tier: quality.name, touch: quality.touch, extra: [look.figur] }).catch(() => false);
-        Promise.all([Promise.race([wait, new Promise((ok) => setTimeout(ok, 1500))]), Promise.race([people, new Promise((ok) => setTimeout(ok, 15000))])]).then(() => {
+        // Fotohimmel (zwei kleine Bilder) gleich mitladen, damit das erste Bild schon stimmt
+        const sky = quality.name === "niedrig" ? null : loadSkyMaps();
+        Promise.all([Promise.race([wait, new Promise((ok) => setTimeout(ok, 1500))]), Promise.race([Promise.all([people, sky]), new Promise((ok) => setTimeout(ok, 15000))])]).then(() => {
           if (!gone) setPainted(true);
         });
       }, 0);

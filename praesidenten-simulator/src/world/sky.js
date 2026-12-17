@@ -2,7 +2,7 @@
 //  3D-Stadt · Himmel und Tageszeit
 //  Himmelskuppel (Shader), Sonne, Sterne, Licht- und Nebelfarben je Uhrzeit.
 // =====================================================================
-import { Mesh, SphereGeometry, ShaderMaterial, BackSide, Color, Points, BufferGeometry, Float32BufferAttribute, PointsMaterial, Vector3, Sprite, SpriteMaterial, CanvasTexture, SRGBColorSpace, Group } from "three";
+import { Mesh, SphereGeometry, ShaderMaterial, BackSide, Color, Points, BufferGeometry, Float32BufferAttribute, PointsMaterial, Vector2, Vector3, Vector4, Sprite, SpriteMaterial, CanvasTexture, SRGBColorSpace, Group, TextureLoader, LinearFilter } from "three";
 import { rng } from "./textures.js";
 
 // Stützstellen: Stunde → Farben und Lichtstärken
@@ -25,21 +25,88 @@ function lerpColor(out, a, b, k) {
   return out.copy(cA).lerp(cB, k);
 }
 
+// ---- Fotohimmel (Poly Haven, CC0; tools/sky/make_sky.py) ----
+// Tagsüber ein echter Wolkenhimmel, morgens/abends ein Dämmerungshimmel. Beide sind
+// so gedreht, dass das Licht in den Wolken zur Sonne im Spiel passt (Tag: Süden,
+// Abend: Westen; morgens wird der Abendhimmel nach Osten gespiegelt). Die
+// Sonnenscheibe ist herausgerechnet – das Spiel zeichnet seine eigene.
+// Gemeinsamer Shader-Baustein für Himmelskuppel und Spiegelungs-Umgebung.
+export const SKY_HDR_GLSL = `
+uniform sampler2D skyDay; uniform sampler2D skyDusk;
+uniform vec4 skyW;   // x Tag·Helligkeit, y Dämmerung·Helligkeit, z morgens gespiegelt, w Anteil Fotohimmel
+uniform vec2 skyOv;  // x Entsättigung (Wolken/Regen), y Abdunklung
+vec3 skyHdr(vec3 d) {
+  float el = asin(clamp(d.y, -1.0, 1.0));
+  // Bild reicht vom Zenit bis 6 Grad unter den Horizont (96 Grad)
+  float v = clamp(1.0 - (1.5707963 - el) / 1.6755161, 0.002, 0.998);
+  vec3 c = vec3(0.0);
+  if (skyW.x > 0.0) c += texture2D(skyDay, vec2(atan(d.z, d.x) * 0.15915494 + 0.5, v)).rgb * skyW.x;
+  if (skyW.y > 0.0) c += texture2D(skyDusk, vec2(atan(d.z, skyW.z > 0.5 ? -d.x : d.x) * 0.15915494 + 0.5, v)).rgb * skyW.y;
+  c = mix(c, vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), skyOv.x) * skyOv.y;
+  return c;
+}`;
+const skyUniforms = () => ({ skyDay: { value: null }, skyDusk: { value: null }, skyW: { value: new Vector4() }, skyOv: { value: new Vector2(0, 1) } });
+// Helligkeit je Bild (gleicht die unterschiedliche Belichtung der Fotos aus)
+const GAIN_DAY = 2.7, GAIN_DUSK = 1.35;
+const sm = (a, b, x) => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+// Anteile je Uhrzeit: [Tag, Dämmerung, gespiegelt]. Das Dämmerungsfoto nur zu 60 %:
+// der gezeichnete Verlauf bringt das kräftige Abendrot am Horizont mit.
+const DUSK_MIX = 0.6;
+function hdrWeights(h) {
+  if (h < 5.2 || h > 20.9) return [0, 0, 0];
+  if (h < 8) {
+    const up = sm(5.2, 6.4, h), day = sm(6.6, 8, h);
+    return [day, up * (1 - day) * DUSK_MIX, 1];
+  }
+  if (h < 17.6) return [1, 0, 0];
+  const dusk = sm(17.6, 19.2, h), down = 1 - sm(19.6, 20.9, h);
+  return [1 - dusk, dusk * down * DUSK_MIX, 0];
+}
+let skyTexP = null;
+// lädt beide Himmelsbilder einmal (Fehler → weiter mit gezeichnetem Himmel)
+export function loadSkyMaps(base = "assets/sky/") {
+  if (skyTexP) return skyTexP;
+  if (typeof location !== "undefined" && location.protocol === "file:") return (skyTexP = Promise.resolve(null));
+  const L = new TextureLoader();
+  const one = (n) =>
+    L.loadAsync(base + n).then((t) => {
+      t.colorSpace = SRGBColorSpace;
+      // ohne Mipmaps: sonst Naht an der Stelle, wo der Winkel von 1 auf 0 springt
+      t.generateMipmaps = false;
+      t.minFilter = LinearFilter;
+      t.magFilter = LinearFilter;
+      return t;
+    });
+  // ?v=: neue Bilder → Zahl erhöhen (der Offline-Speicher hält /assets/ sonst ewig)
+  skyTexP = Promise.all([one("tag.jpg?v=1"), one("abend.jpg?v=1")])
+    .then(([day, dusk]) => ({ day, dusk }))
+    .catch((e) => {
+      console.warn("Himmelsbilder fehlen:", e?.message || e);
+      return null;
+    });
+  return skyTexP;
+}
+
 // warmer Widerschein der Stadtbeleuchtung an der Wolkenunterseite
 const cSkyglow = new Color("#4a3c3a");
 export class Sky {
-  constructor(scene) {
+  constructor(scene, { photo = false } = {}) {
     this.top = new Color();
     this.bottom = new Color();
     this.skyLight = new Color();
     this.groundLight = new Color();
     this.sunDir = new Vector3(0.4, 0.8, 0.3).normalize();
     this.mat = new ShaderMaterial({
-      uniforms: { top: { value: this.top }, bottom: { value: this.bottom }, sunDir: { value: this.sunDir }, sunStrength: { value: 1 } },
+      uniforms: { top: { value: this.top }, bottom: { value: this.bottom }, sunDir: { value: this.sunDir }, sunStrength: { value: 1 }, ...skyUniforms() },
       vertexShader: `varying vec3 vDir; void main(){ vec4 wp = modelMatrix * vec4(position,1.0); vDir = wp.xyz - cameraPosition; gl_Position = projectionMatrix * viewMatrix * wp; }`,
       fragmentShader: `uniform vec3 top; uniform vec3 bottom; uniform vec3 sunDir; uniform float sunStrength; varying vec3 vDir;
+        ${SKY_HDR_GLSL}
         void main(){ vec3 d = normalize(vDir); float h = clamp(d.y, 0.0, 1.0);
           vec3 col = mix(bottom, top, pow(h, 0.55));
+          if (skyW.w > 0.0) col = col * (1.0 - skyW.w) + skyHdr(d);
           float s = max(dot(d, normalize(sunDir)), 0.0);
           col += vec3(1.0, 0.86, 0.6) * (pow(s, 900.0) * 3.0 + pow(s, 10.0) * 0.18) * sunStrength;
           gl_FragColor = vec4(col, 1.0);
@@ -65,6 +132,23 @@ export class Sky {
     this.stars = new Points(sg, this.starsMat);
     scene.add(this.stars);
     this.buildClouds(scene);
+    this.u = this.mat.uniforms;
+    this.photo = 0; // Anteil Fotohimmel (0 = nur gezeichnet)
+    this.overcast = 0;
+    if (photo)
+      loadSkyMaps().then((m) => {
+        if (!m || this.disposed) return;
+        this.u.skyDay.value = m.day;
+        this.u.skyDusk.value = m.dusk;
+        this.hasPhoto = true;
+        this.lastH = null; // beim nächsten update neu rechnen
+      });
+  }
+  // Wetter: 0 klar … 1 dicht bewölkt/Regen (grauer, dunkler Fotohimmel)
+  // (Eingang 1 − Sonnenfaktor: Wolken 0,2, Regen 0,45, Gewitter 0,65 → hier auf 0…1 gestreckt)
+  setOvercast(k) {
+    this.overcast = Math.min(1, Math.max(0, k / 0.65));
+    this.u.skyOv.value.set(this.overcast * 0.9, 1 - this.overcast * 0.45);
   }
   // Wolken: weiche Sprites, ziehen langsam mit dem Wind über die Stadt
   buildClouds(scene) {
@@ -162,16 +246,25 @@ export class Sky {
     // Sonnenbahn: Aufgang 6 Uhr im Osten (+x), Untergang 20 Uhr im Westen
     const t = (hours - 6) / 14;
     const ang = Math.PI * Math.min(1, Math.max(0, t));
-    this.sunDir.set(Math.cos(ang), Math.max(0.06, Math.sin(ang)) * 0.95, 0.35).normalize();
+    // etwas tiefere Sonnenbahn (höchstens ~60°): längere, sichtbare Schatten
+    this.sunDir.set(Math.cos(ang), Math.max(0.06, Math.sin(ang)) * 0.62, 0.35).normalize();
     this.mat.uniforms.sunStrength.value = Math.min(1, sun / 1.2);
     this.starsMat.opacity = Math.max(0, night - 0.3) * 1.2;
+    // Fotohimmel: Anteile je Uhrzeit, Helligkeit folgt dem Himmelslicht
+    if (this.hasPhoto) {
+      const [wd, wk, flip] = hdrWeights(hours);
+      const b = Math.min(1.15, hemi / 2.2);
+      this.photo = Math.min(1, wd + wk);
+      this.u.skyW.value.set(wd * GAIN_DAY * b, wk * GAIN_DUSK * Math.max(b, 0.3), flip, this.photo);
+    }
     if (this.cloudMat) {
       // tagsüber weiß, abends rosa-orange, nachts dunkelblau und durchscheinender
       // (nachts kaum heller als der Himmel – nur ein Hauch Stadtschein von unten, sonst leuchten
       // sie wie graue Watte vor dem Sternenhimmel)
       this.cloudMat.color.copy(this.white).lerp(this.bottom, 0.25 + night * 0.6).multiplyScalar((0.45 + Math.min(1, hemi / 2.2) * 0.6) * (1 - night * 0.5));
       if (night > 0) this.cloudMat.color.lerp(cSkyglow, night * 0.18);
-      this.cloudMat.opacity = 0.95 - night * 0.5;
+      // tagsüber zeigt der Fotohimmel echte Wolken: die gezeichneten dann ausblenden
+      this.cloudMat.opacity = (0.95 - night * 0.5) * (1 - this.photo);
       for (const m of this.cloudMats || []) if (m !== this.cloudMat) {
         m.color.copy(this.cloudMat.color);
         m.opacity = this.cloudMat.opacity;

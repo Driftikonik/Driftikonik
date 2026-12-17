@@ -5,7 +5,7 @@
 //  Für Multiplayer vorbereitet: upsertRemote / remoteState / removeRemote.
 //  Spieleentwickler: Niyadim
 // =====================================================================
-import { Scene, PerspectiveCamera, WebGLRenderer, Color, FogExp2, HemisphereLight, DirectionalLight, PointLight, SpotLight, PCFSoftShadowMap, PCFShadowMap, SRGBColorSpace, ACESFilmicToneMapping, Vector3, Group, Mesh, CylinderGeometry, ConeGeometry, MeshBasicMaterial, AdditiveBlending, DoubleSide, RingGeometry, MeshStandardMaterial, Shape, ExtrudeGeometry, BoxGeometry } from "three";
+import { Scene, PerspectiveCamera, WebGLRenderer, Color, FogExp2, HemisphereLight, DirectionalLight, PointLight, SpotLight, PCFSoftShadowMap, PCFShadowMap, SRGBColorSpace, AgXToneMapping, ACESFilmicToneMapping, Vector3, Group, Mesh, CylinderGeometry, ConeGeometry, MeshBasicMaterial, AdditiveBlending, DoubleSide, RingGeometry, MeshStandardMaterial, Shape, ExtrudeGeometry, BoxGeometry } from "three";
 import { setMaterialTier, paintReflections, setNearFade } from "./materials.js";
 import { SkyEnvironment, PostFX, roomEnvironment } from "./render.js";
 import * as L from "./layout.js";
@@ -107,8 +107,9 @@ export class CityWorld {
     this.prBase = Math.min(dpr, this.q.pr, MAX_PR);
     this.renderer.setPixelRatio(this.prBase);
     this.renderer.outputColorSpace = SRGBColorSpace;
-    // Filmisches Tonemapping (ACES) für satte, kinoreife Farben
-    this.renderer.toneMapping = ACESFilmicToneMapping;
+    // AgX-Tonemapping (wie in der Grafik-Probe): natürlichere Farben als ACES, helle
+    // Wolken und Lichter laufen weich aus statt grell zu kippen
+    this.renderer.toneMapping = AgXToneMapping;
     this.renderer.toneMappingExposure = 1.08;
     if (this.q.shadows) {
       this.renderer.shadowMap.enabled = true;
@@ -154,7 +155,8 @@ export class CityWorld {
       this.scene.add(s, s.target);
       this.lampLights.push(s);
     }
-    this.sky = new Sky(this.scene);
+    // Fotohimmel ab „Mittel“ (niedrig: gezeichneter Himmel, spart Speicher)
+    this.sky = new Sky(this.scene, { photo: this.q.name !== "niedrig" });
     // Umgebungs-Spiegelungen (Glas, Lack, Metall, Wasser) aus dem aktuellen Himmel
     this.envGen = this.q.env ? new SkyEnvironment(this.renderer) : null;
     this.envAt = -99;
@@ -1544,6 +1546,11 @@ export class CityWorld {
       this.sun.color.copy(cWarm).lerp(cDay, Math.min(1, sd.y * 2.2));
     }
     this.sun.target.position.set(cxs, 0, czs);
+    // Mit Schatten: tagsüber kräftigere Sonne und weniger Rundum-Licht, damit die
+    // Schatten klar zu sehen sind (Grafik-Probe). Nachts und ohne Schatten wie bisher.
+    const day = this.q.shadows ? 1 - res.night : 0;
+    if (!moon) this.sun.intensity *= 1 + 0.7 * day;
+    this.hemi.intensity *= 1 - 0.4 * day;
     this.scene.fog.color.copy(res.fog);
     this.scene.fog.density = 0.0068;
     if (this.fx) {
@@ -1552,18 +1559,20 @@ export class CityWorld {
       this.hemi.intensity = this.hemi.intensity * (0.72 + 0.28 * m.sun) + m.flash * 2.2;
       this.scene.fog.density = 1.55 / m.fogFar;
       if (m.sun < 1) this.scene.fog.color.lerp(cGrey, (1 - m.sun) * 0.7);
+      this.sky.setOvercast(1 - m.sun);
     }
     // Dunst ist für Augenhöhe abgestimmt. Von oben (Prolog-Anflug, Übersicht) blickt die Kamera
     // 100–150 m weit – dort verschluckte er 40–65 % des Bildes („Milchglas“). Mit der Höhe
     // nimmt die Dichte daher ab; auf Straßenniveau (bis 8 m) bleibt alles wie bisher.
     if (this.mode === "city") this.scene.fog.density /= 1 + Math.max(0, this.camera.position.y - 8) / 18;
     // Umgebungs-Map regelmäßig an Himmel und Wetter anpassen
-    if (this.envGen && (Math.abs(this.hours - this.envAt) > 0.15 || this.envWeather !== this.fx?.weather)) {
+    if (this.envGen && (Math.abs(this.hours - this.envAt) > 0.15 || this.envWeather !== this.fx?.weather || this.envPhoto !== !!this.sky.hasPhoto)) {
       this.envAt = this.hours;
       this.envWeather = this.fx?.weather;
+      this.envPhoto = !!this.sky.hasPhoto;
       this.scene.environment = this.envGen.update(this.sky, this.groundTint.copy(this.sky.groundLight).multiplyScalar(0.8));
     }
-    this.scene.environmentIntensity = 0.18 + Math.min(1, res.sun / 2.2) * 0.42;
+    this.scene.environmentIntensity = (0.18 + Math.min(1, res.sun / 2.2) * 0.42) * (1 - 0.2 * day);
     // ohne Nachbearbeitung (mittel) fehlt die Belichtungsanpassung: Lack dort nachts stärker spiegeln lassen
     if (this.scene.environment) paintReflections(this.scene.environment, this.scene.environmentIntensity * (1 + res.night * (this.q.post ? 4 : 9)));
     // Die Umgebungs-Map liefert schon indirektes Licht: Halbkugellicht etwas zurücknehmen
@@ -1840,6 +1849,9 @@ export class CityWorld {
     REAL.cam = this.camera; // echte Figuren: ferne seltener bewegen
     // Statistik über alle Durchgänge eines Bildes (Schatten, Szene, Post)
     this.renderer.toneMappingExposure = this.mode === "interior" ? 1.08 : this.cityExposure || 1.08;
+    // Innenräume sind auf ACES abgestimmt (kräftige Teppiche, Wände); draußen AgX.
+    // three.js merkt sich beide Shader-Fassungen, das Umschalten kostet nur beim ersten Mal.
+    this.renderer.toneMapping = this.mode === "interior" ? ACESFilmicToneMapping : AgXToneMapping;
     const info = this.renderer.info;
     info.autoReset = false;
     info.reset();

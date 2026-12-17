@@ -6,13 +6,14 @@
 //    Scheinwerfer, Fenster bei Nacht) → OutputPass (ACES-Filmic, sRGB)
 //  Spieleentwickler: Niyadim
 // =====================================================================
-import { PMREMGenerator, Scene, Mesh, SphereGeometry, ShaderMaterial, BackSide, Color, Vector2, Vector3, HalfFloatType, WebGLRenderTarget } from "three";
+import { PMREMGenerator, Scene, Mesh, SphereGeometry, ShaderMaterial, BackSide, Color, Vector2, Vector3, Vector4, HalfFloatType, WebGLRenderTarget } from "three";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { SKY_HDR_GLSL } from "./sky.js";
 
 // Himmel für die Spiegelungen: Verlauf, Sonne, warmer Boden
 export class SkyEnvironment {
@@ -21,13 +22,19 @@ export class SkyEnvironment {
     this.pmrem = new PMREMGenerator(renderer);
     this.scene = new Scene();
     this.mat = new ShaderMaterial({
-      uniforms: { top: { value: new Color() }, horizon: { value: new Color() }, ground: { value: new Color() }, sunDir: { value: new Vector3(0, 1, 0) }, sun: { value: 1 } },
+      uniforms: { top: { value: new Color() }, horizon: { value: new Color() }, ground: { value: new Color() }, sunDir: { value: new Vector3(0, 1, 0) }, sun: { value: 1 }, skyDay: { value: null }, skyDusk: { value: null }, skyW: { value: new Vector4() }, skyOv: { value: new Vector2(0, 1) } },
       vertexShader: `varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
       fragmentShader: `uniform vec3 top; uniform vec3 horizon; uniform vec3 ground; uniform vec3 sunDir; uniform float sun; varying vec3 vDir;
+        ${SKY_HDR_GLSL}
         void main(){ vec3 d = normalize(vDir);
-          vec3 col = d.y > 0.0 ? mix(horizon, top, pow(d.y, 0.5)) : mix(horizon * 0.85, ground, pow(-d.y, 0.35));
+          vec3 sky = mix(horizon, top, pow(max(d.y, 0.0), 0.5));
+          if (skyW.w > 0.0) sky = sky * (1.0 - skyW.w) + skyHdr(vec3(d.x, max(d.y, 0.02), d.z));
+          vec3 col = d.y > 0.0 ? sky : mix(horizon * 0.85, ground, pow(-d.y, 0.35));
           float s = max(dot(d, normalize(sunDir)), 0.0);
-          col += vec3(1.0, 0.9, 0.72) * (pow(s, 200.0) * 18.0 + pow(s, 8.0) * 0.6) * sun;
+          // Nur ein breiter Schein, keine Sonnenscheibe: die hellte sonst als Rundum-Licht jede
+          // Schattenseite auf, und die Schatten der Sonne würden blass (die Sonne selbst ist
+          // ein eigenes Richtungslicht mit Glanzpunkten).
+          col += vec3(1.0, 0.9, 0.72) * pow(s, 8.0) * 0.35 * sun;
           gl_FragColor = vec4(col, 1.0); }`,
       side: BackSide,
       depthWrite: false,
@@ -43,6 +50,13 @@ export class SkyEnvironment {
     u.ground.value.copy(ground);
     u.sunDir.value.copy(sky.sunDir);
     u.sun.value = sky.mat?.uniforms?.sunStrength?.value ?? 1;
+    const su = sky.mat?.uniforms;
+    if (su?.skyW) {
+      u.skyDay.value = su.skyDay.value;
+      u.skyDusk.value = su.skyDusk.value;
+      u.skyW.value.copy(su.skyW.value);
+      u.skyOv.value.copy(su.skyOv.value);
+    }
     const old = this.rt;
     this.rt = this.pmrem.fromScene(this.scene, 0.02);
     old?.dispose();

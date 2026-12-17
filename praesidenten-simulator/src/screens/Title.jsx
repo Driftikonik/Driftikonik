@@ -142,6 +142,14 @@ export function CreditsModal({ open, onClose, onAdmin }) {
             <li>Als echte App (APK / App Store): siehe README im Projekt (Capacitor).</li>
           </ul>
         </div>
+        <div>
+          <h3 className="h3 mb-1">Freie Inhalte</h3>
+          <ul className="list-disc pl-5 text-mute grid gap-1" id="credits-free">
+            <li>3D-Menschen und Bewegungen: Microsoft Rocketbox (MIT-Lizenz, Text in assets/people/ROCKETBOX-LICENSE.md)</li>
+            <li>Himmelsfotos: Poly Haven (CC0)</li>
+            <li>3D-Grafik: three.js (MIT-Lizenz)</li>
+          </ul>
+        </div>
         <p className="text-[12px] text-mute">Alle Personen, Parteien, Firmen und Orte sind frei erfunden. Ähnlichkeiten mit realen Personen sind zufällig.</p>
       </div>
     </Modal>
