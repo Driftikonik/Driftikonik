@@ -12,6 +12,7 @@ import { fullName, rankTitle, person, seats } from "../engine.js";
 import { CityWorld, resolveQuality, webglAvailable } from "./CityWorld.js";
 import { fmtClock, loadSkyMaps } from "./sky.js";
 import { loadPhotoTextures } from "./pbr.js";
+import { loadModels } from "./models.js";
 import { attachControls } from "./controls.js";
 import { JOBS, currentJob } from "../jobs.js";
 import { lookFor } from "./characters.js";
@@ -419,7 +420,8 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
         const sky = quality.name === "niedrig" ? null : loadSkyMaps();
         // Oberflächenfotos (Asphalt, Platten, Putz, Stein, Dach) vor dem Bau der Stadt
         const tex = loadPhotoTextures(quality.name);
-        Promise.all([Promise.race([wait, new Promise((ok) => setTimeout(ok, 1500))]), Promise.race([Promise.all([people, sky, tex]), new Promise((ok) => setTimeout(ok, 15000))])]).then(() => {
+        const models = loadModels(quality.name);
+        Promise.all([Promise.race([wait, new Promise((ok) => setTimeout(ok, 1500))]), Promise.race([Promise.all([people, sky, tex, models]), new Promise((ok) => setTimeout(ok, 15000))])]).then(() => {
           if (!gone) setPainted(true);
         });
       }, 0);

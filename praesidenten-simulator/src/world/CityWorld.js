@@ -1607,6 +1607,8 @@ export class CityWorld {
     const lit = this.mode === "city" && !c.blackout ? night : 0;
     for (const s of this.lampLights) s.visible = on;
     const K = this.lampLights.length;
+    // Lichthöhe je Laternenmodell; tiefer hängendes Licht entsprechend schwächer (gleiche Helligkeit am Boden)
+    const ly = c.lampY || 4.6, lk = (ly / 4.6) ** 2;
     const cam = this.camera.position;
     this.camera.getWorldDirection(_lampDir);
     const fl = Math.hypot(_lampDir.x, _lampDir.z) || 1;
@@ -1628,10 +1630,10 @@ export class CityWorld {
       }
       const w = Math.min(1, Math.max(0, (cut - d[i]) / 5));
       const [hx, hz, dx, dz] = heads[i];
-      s.position.set(hx, 4.6, hz);
+      s.position.set(hx, ly, hz);
       s.target.position.set(hx + dx * 0.7, 0, hz + dz * 0.7);
       s.target.updateMatrixWorld();
-      s.intensity = lit * w * 105;
+      s.intensity = lit * w * 105 * lk;
       pools.setColorAt(i, _lampFade.setScalar(1 - w));
       sel.push(i);
     }

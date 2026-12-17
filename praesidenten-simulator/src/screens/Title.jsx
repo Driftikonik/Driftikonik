@@ -147,6 +147,8 @@ export function CreditsModal({ open, onClose, onAdmin }) {
           <ul className="list-disc pl-5 text-mute grid gap-1" id="credits-free">
             <li>3D-Menschen und Bewegungen: Microsoft Rocketbox (MIT-Lizenz, Text in assets/people/ROCKETBOX-LICENSE.md)</li>
             <li>Himmelsfotos und Oberflächenfotos: Poly Haven (CC0)</li>
+            <li>Laterne und Parkbank: Poly Haven (CC0)</li>
+            <li>Bäume: ez-tree von Daniel Greenheck (MIT-Lizenz, Text in assets/models/EZ-TREE-LICENSE.md)</li>
             <li>3D-Grafik: three.js (MIT-Lizenz)</li>
           </ul>
         </div>

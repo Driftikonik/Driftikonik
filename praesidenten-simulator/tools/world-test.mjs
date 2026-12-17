@@ -371,11 +371,13 @@ const lampCheck = await pc.evaluate(() => {
   const c = window.__praesimWorld.city;
   const [x, z] = c.lampPts[0];
   const m = c.lampMats[0].clone();
-  const shown = () => (c.lampPoleMesh.getMatrixAt(0, m), m.elements[0] !== 0 || m.elements[10] !== 0);
+  // alle Teile der Laterne (Mast, Leuchte, ggf. Glühbirne) müssen mitgehen
+  const vis = (mesh) => (mesh.getMatrixAt(0, m), m.elements[0] !== 0 || m.elements[10] !== 0);
+  const parts = c.lampMeshes || [c.lampPoleMesh, c.lampHeadMesh];
   c.hideLampsNear({ x, y: 4.8, z: z - 2.2 }, { x, y: 1.45, z: z + 6 });
-  const hid = c.lampHidden.has(0) && !shown();
+  const hid = c.lampHidden.has(0) && !parts.some(vis);
   c.hideLampsNear({ x: x + 60, y: 4.8, z: z + 60 }, { x: x + 60, y: 1.45, z: z + 68 });
-  return { hid, back: !c.lampHidden.has(0) && shown() };
+  return { hid, back: !c.lampHidden.has(0) && parts.every(vis) };
 });
 if (!lampCheck.hid) errors.push("Laterne direkt vor der Kamera wird nicht ausgeblendet");
 if (!lampCheck.back) errors.push("Ausgeblendete Laterne erscheint nicht wieder");

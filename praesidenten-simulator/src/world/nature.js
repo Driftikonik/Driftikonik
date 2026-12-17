@@ -13,6 +13,7 @@ import { mergeGeometries, mergeVertices } from "three/addons/utils/BufferGeometr
 import { surface } from "./materials.js";
 import { pbrSet } from "./pbr.js";
 import { rng } from "./textures.js";
+import { MODELS } from "./models.js";
 
 export const wind = { value: 0 };
 const _c = new Color();
@@ -367,6 +368,7 @@ function foliage(mat, scale = 7) {
 
 // pts: [x, z, scale, rand]
 export function buildForest(group, pts, q) {
+  if (MODELS.trees && q.name !== "niedrig") return buildModelForest(group, pts, q);
   const lod = q.name === "hoch" ? "hi" : q.name === "mittel" ? "mid" : "lo";
   const V = treeVariants(lod);
   const barkMat = surface("#ffffff", { vertexColors: true, roughness: 0.95, ...(q.name !== "niedrig" ? { normalMap: pbrSet("wood", 256).normalMap } : {}) });
@@ -398,6 +400,63 @@ export function buildForest(group, pts, q) {
       group.add(m);
     }
   });
+}
+
+// Echte Bäume (ez-tree, MIT; vorbereitet mit tools/models/make_models.mjs): Eiche, Esche,
+// Pappel und Kiefer mit Rinden- und Blatttextur. „Mittel“ nimmt die leichtere Stufe (_lo).
+const MODEL_TREES = ["eiche", "esche", "pappel", "kiefer"];
+let modelTreeMats = null;
+function treeMats() {
+  if (modelTreeMats) return modelTreeMats;
+  modelTreeMats = {};
+  for (const id of MODEL_TREES) {
+    const bark = MODELS.trees[id + "_rinde"].material, leaf = MODELS.trees[id + "_laub"].material;
+    bark.roughness = 0.92;
+    bark.metalness = 0;
+    leaf.roughness = 0.78;
+    leaf.metalness = 0;
+    leaf.side = DoubleSide;
+    leaf.alphaTest = 0.5;
+    windy(leaf, 2.2, 0.03);
+    modelTreeMats[id] = { bark, leaf };
+  }
+  return modelTreeMats;
+}
+// Die Stadt wird in Felder (40 m) geteilt: Bäume außerhalb des Blickfelds (und des
+// Schattenbereichs) zeichnet die Grafikkarte dann gar nicht erst.
+const TREE_CELL = 40;
+function buildModelForest(group, pts, q) {
+  const lo = q.name === "hoch" ? "" : "_lo";
+  const M = treeMats();
+  // gleiche Aufteilung wie bei den gebauten Bäumen: p[3] < 0.22 Nadelbaum, sonst drei Laubbäume
+  const cells = new Map();
+  for (const p of pts) {
+    const vi = p[3] < 0.22 ? 3 : Math.floor((p[3] - 0.22) / 0.26) % 3;
+    const key = vi + ":" + Math.floor(p[0] / TREE_CELL) + ":" + Math.floor(p[1] / TREE_CELL);
+    if (!cells.has(key)) cells.set(key, { vi, list: [] });
+    cells.get(key).list.push(p);
+  }
+  const o = new Object3D();
+  for (const { vi, list } of cells.values()) {
+    const id = MODEL_TREES[vi];
+    for (const part of ["rinde", "laub"]) {
+      const src = MODELS.trees[id + "_" + part + lo];
+      const m = new InstancedMesh(src.geometry, part === "laub" ? M[id].leaf : M[id].bark, list.length);
+      list.forEach(([x, z, s, r], i) => {
+        const k = s * 0.85;
+        o.position.set(x, 0, z);
+        o.rotation.set(0, r * 40, 0);
+        o.scale.set(k, k * (0.92 + (r * 7) % 0.2), k);
+        o.updateMatrix();
+        m.setMatrixAt(i, o.matrix);
+      });
+      m.computeBoundingSphere();
+      // Kronen werfen Schatten; Stämme nur auf „Hoch“ (spart auf Handys viel)
+      m.castShadow = q.shadows && (part === "laub" || q.name === "hoch");
+      m.receiveShadow = q.shadows;
+      group.add(m);
+    }
+  }
 }
 
 // Büsche aus mehreren Blattballen

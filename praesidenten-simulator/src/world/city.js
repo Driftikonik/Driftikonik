@@ -5,7 +5,7 @@
 import {
   Group, Mesh, BoxGeometry, CylinderGeometry, SphereGeometry, PlaneGeometry, CircleGeometry, RingGeometry, IcosahedronGeometry, ConeGeometry,
   CapsuleGeometry, TubeGeometry, QuadraticBezierCurve3, Vector3, TorusGeometry, Matrix4,
-  MeshLambertMaterial, MeshBasicMaterial, InstancedMesh, Object3D, Color, DoubleSide, AdditiveBlending, CanvasTexture, SRGBColorSpace,
+  MeshLambertMaterial, MeshBasicMaterial, InstancedMesh, Object3D, Color, DoubleSide, FrontSide, AdditiveBlending, CanvasTexture, SRGBColorSpace,
 } from "three";
 import { surface, metal, paint, glass, nearFade } from "./materials.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -14,6 +14,7 @@ import * as L from "./layout.js";
 import { facade, textTexture, posterTexture, rng, hash, glowTexture, beamTexture, washTexture, lampPoolTexture, lobbyTexture, paintWearTexture, mirrorConeTexture } from "./textures.js";
 import { makeWaterMaterial, updateWater, makeWaterPBR, updateWaterPBR } from "./water.js";
 import { pbrSet, pbrRepeat } from "./pbr.js";
+import { MODELS } from "./models.js";
 import { wind, buildForest, buildBushField, buildGrass, buildShore, makeDuck, buildTreeline } from "./nature.js";
 import { buildStreetDetails, buildNeon } from "./details.js";
 import { WindowBatch, wallMaterial, placeWindows, gableRoof, gutters, parapet, shopWindow, shopGlow } from "./architecture.js";
@@ -1271,10 +1272,11 @@ export class City {
     }
     if (hide.size === this.lampHidden.size && [...hide].every((i) => this.lampHidden.has(i))) return;
     const zero = this._zeroMat || (this._zeroMat = new Matrix4().makeScale(0, 0, 0));
-    for (const i of this.lampHidden) if (!hide.has(i)) { this.lampPoleMesh.setMatrixAt(i, this.lampMats[i]); this.lampHeadMesh.setMatrixAt(i, this.lampMats[i]); }
-    for (const i of hide) { this.lampPoleMesh.setMatrixAt(i, zero); this.lampHeadMesh.setMatrixAt(i, zero); }
-    this.lampPoleMesh.instanceMatrix.needsUpdate = true;
-    this.lampHeadMesh.instanceMatrix.needsUpdate = true;
+    for (const m of this.lampMeshes) {
+      for (const i of this.lampHidden) if (!hide.has(i)) m.setMatrixAt(i, this.lampMats[i]);
+      for (const i of hide) m.setMatrixAt(i, zero);
+      m.instanceMatrix.needsUpdate = true;
+    }
     this.lampHidden = hide;
   }
   buildLamps() {
@@ -1300,39 +1302,56 @@ export class City {
         }
     this.lampPts = pts;
     const n = pts.length;
-    // moderne LED-Mastleuchte: Mastfuß, konischer Mast, gebogener Ausleger, flache Leuchte
-    // (ein Modell, Ausleger zeigt in +z; je Laterne zur Straße gedreht)
-    const seg = this.q.name === "niedrig" ? 7 : 12;
-    const parts = [];
-    const foot = new CylinderGeometry(0.15, 0.18, 0.5, seg);
-    foot.translate(0, 0.25, 0);
-    const shaft = new CylinderGeometry(0.06, 0.1, 4.45, seg);
-    shaft.translate(0, 2.25, 0);
-    parts.push(foot, shaft);
-    if (this.q.name !== "niedrig") {
-      const curve = new QuadraticBezierCurve3(new Vector3(0, 4.3, 0), new Vector3(0, 4.78, 0.02), new Vector3(0, 4.72, 0.78));
-      parts.push(new TubeGeometry(curve, 10, 0.045, 8));
+    // ab „Mittel“: echte gusseiserne Laterne (Poly Haven, CC0). Licht kommt aus der Laterne
+    // direkt über dem Mast (3,3 m), nicht aus einem Ausleger über der Straße.
+    const LM = this.q.name !== "niedrig" ? MODELS.lamp : null;
+    this.lampY = LM ? 3.3 : 4.6;
+    const reach = LM ? 0 : 1.0;
+    let poles, heads;
+    const extra = [];
+    if (LM) {
+      const mm = LM.mast.material;
+      mm.side = FrontSide;
+      poles = new InstancedMesh(LM.mast.geometry, nearFade(mm), n);
+      // Glas und Glühbirne leuchten nachts (Stärke steuert update() über lampMat)
+      this.lampMat = nearFade(lam("#d8d2c2", { roughness: 0.2, emissive: "#ffd98c", emissiveIntensity: 0 }));
+      heads = new InstancedMesh(LM.glas.geometry, this.lampMat, n);
+      extra.push(new InstancedMesh(LM.birne.geometry, this.lampMat, n));
     } else {
-      const arm = new BoxGeometry(0.08, 0.08, 0.8);
-      arm.translate(0, 4.6, 0.4);
-      parts.push(arm);
+      // moderne LED-Mastleuchte: Mastfuß, konischer Mast, gebogener Ausleger, flache Leuchte
+      // (ein Modell, Ausleger zeigt in +z; je Laterne zur Straße gedreht)
+      const seg = this.q.name === "niedrig" ? 7 : 12;
+      const parts = [];
+      const foot = new CylinderGeometry(0.15, 0.18, 0.5, seg);
+      foot.translate(0, 0.25, 0);
+      const shaft = new CylinderGeometry(0.06, 0.1, 4.45, seg);
+      shaft.translate(0, 2.25, 0);
+      parts.push(foot, shaft);
+      if (this.q.name !== "niedrig") {
+        const curve = new QuadraticBezierCurve3(new Vector3(0, 4.3, 0), new Vector3(0, 4.78, 0.02), new Vector3(0, 4.72, 0.78));
+        parts.push(new TubeGeometry(curve, 10, 0.045, 8));
+      } else {
+        const arm = new BoxGeometry(0.08, 0.08, 0.8);
+        arm.translate(0, 4.6, 0.4);
+        parts.push(arm);
+      }
+      const housing = new CapsuleGeometry(0.17, 0.36, 4, 12);
+      housing.rotateX(Math.PI / 2);
+      housing.scale(1, 0.32, 1);
+      housing.rotateX(-0.06);
+      housing.translate(0, 4.7, 1.0);
+      parts.push(housing);
+      const postGeo = mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)));
+      // Mast und Leuchtfläche lösen sich nahe der Kamera weich auf (nearFade), statt das Bild zu verdecken
+      poles = new InstancedMesh(postGeo, nearFade(metal("#3a3f47", { roughness: 0.55, metalness: 0.6 })), n);
+      this.lampMat = nearFade(lam("#f6edd2", { emissive: "#ffd98c", emissiveIntensity: 0 }));
+      // nur die Lichtfläche unter dem Gehäuse leuchtet
+      const panel = new PlaneGeometry(0.26, 0.54);
+      panel.rotateX(Math.PI / 2);
+      panel.rotateX(-0.06);
+      panel.translate(0, 4.643, 1.0);
+      heads = new InstancedMesh(panel, this.lampMat, n);
     }
-    const housing = new CapsuleGeometry(0.17, 0.36, 4, 12);
-    housing.rotateX(Math.PI / 2);
-    housing.scale(1, 0.32, 1);
-    housing.rotateX(-0.06);
-    housing.translate(0, 4.7, 1.0);
-    parts.push(housing);
-    const postGeo = mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)));
-    // Mast und Leuchtfläche lösen sich nahe der Kamera weich auf (nearFade), statt das Bild zu verdecken
-    const poles = new InstancedMesh(postGeo, nearFade(metal("#3a3f47", { roughness: 0.55, metalness: 0.6 })), n);
-    this.lampMat = nearFade(lam("#f6edd2", { emissive: "#ffd98c", emissiveIntensity: 0 }));
-    // nur die Lichtfläche unter dem Gehäuse leuchtet
-    const panel = new PlaneGeometry(0.26, 0.54);
-    panel.rotateX(Math.PI / 2);
-    panel.rotateX(-0.06);
-    panel.translate(0, 4.643, 1.0);
-    const heads = new InstancedMesh(panel, this.lampMat, n);
     // weicher Lichtkreis (Lichtabfall einer Punktlichtquelle, entlang der Straße gestreckt).
     // Auf Hoch/Mittel ersetzen echte Spotlichter den Kreis bei den nahen Laternen
     // (CityWorld blendet je Laterne über die Instanzfarbe aus); fern bleibt der Kreis.
@@ -1344,6 +1363,8 @@ export class City {
     this.lampMats = [];
     this.lampPoleMesh = poles;
     this.lampHeadMesh = heads;
+    // alle Teile einer Laterne (zum Ausblenden vor der Kamera)
+    this.lampMeshes = [poles, heads, ...extra];
     this.lampHidden = new Set();
     const o = new Object3D();
     pts.forEach(([x, z, rot, axis], i) => {
@@ -1354,31 +1375,34 @@ export class City {
       o.rotation.set(0, Math.atan2(dx, dz), 0);
       o.position.set(x, 0, z);
       o.updateMatrix();
-      poles.setMatrixAt(i, o.matrix);
-      heads.setMatrixAt(i, o.matrix);
+      for (const m of this.lampMeshes) m.setMatrixAt(i, o.matrix);
       this.lampMats.push(o.matrix.clone());
       o.rotation.set(-Math.PI / 2, 0, 0);
-      o.position.set(x + dx * 1.4, 0.135, z + dz * 1.4);
+      o.position.set(x + dx * 1.4 * reach, 0.135, z + dz * 1.4 * reach);
       // LED-Straßenleuchten werfen breit entlang der Fahrbahn, schmal quer dazu
-      o.scale.set(axis === "z" ? 1.3 : 0.8, axis === "z" ? 0.8 : 1.3, 1);
+      // (die Laterne leuchtet rundum: runder, kleinerer Kreis)
+      if (LM) o.scale.set(0.82, 0.82, 1);
+      else o.scale.set(axis === "z" ? 1.3 : 0.8, axis === "z" ? 0.8 : 1.3, 1);
       o.updateMatrix();
       pools.setMatrixAt(i, o.matrix);
       pools.setColorAt(i, cWhite);
-      this.lampHeads.push([x + dx * 1.0, z + dz * 1.0, dx, dz]);
+      // Lichtaustritt [x, z] und Richtung, in die das Licht fällt (Laterne: senkrecht nach unten)
+      this.lampHeads.push([x + dx * reach, z + dz * reach, dx * reach, dz * reach]);
     });
     poles.castShadow = this.q.shadows;
-    this.group.add(poles, heads, pools);
+    this.group.add(...this.lampMeshes, pools);
     // Lichtkegel der Laternen (nur nachts, nicht auf der niedrigsten Grafikstufe)
     if (this.q.name !== "niedrig") {
-      const cg = new ConeGeometry(2.2, 4.3, 18, 1, true);
-      cg.translate(0, -2.15, 0); // Spitze am Lampenkopf
+      const ch = this.lampY - 0.3;
+      const cg = new ConeGeometry(LM ? 1.7 : 2.2, ch, 18, 1, true);
+      cg.translate(0, -ch / 2, 0); // Spitze am Lampenkopf
       this.coneMat = new MeshBasicMaterial({ color: "#ffc56b", map: beamTexture(), transparent: true, opacity: 0, depthWrite: false, blending: AdditiveBlending, side: DoubleSide });
       this.cones = new InstancedMesh(cg, this.coneMat, n);
       pts.forEach(([x, z, rot, axis], i) => {
         const dx = axis === "x" ? (rot < 0 ? -1 : 1) : 0;
         const dz = axis === "z" ? (rot === 0 ? 1 : -1) : 0;
         o.rotation.set(0, 0, 0);
-        o.position.set(x + dx * 1.0, 4.62, z + dz * 1.0);
+        o.position.set(x + dx * reach, this.lampY + 0.02, z + dz * reach);
         o.updateMatrix();
         this.cones.setMatrixAt(i, o.matrix);
       });
@@ -1394,6 +1418,25 @@ export class City {
       pts.push([L.LAKE.x + Math.cos(a) * (L.LAKE.r + 3.2), L.LAKE.z + Math.sin(a) * (L.LAKE.r + 3.2), -a + Math.PI / 2]);
     }
     for (const x of [-7, 7]) pts.push([x, -47, 0]);
+    // ab „Mittel“: echte Parkbank (Poly Haven, CC0): Holzlatten, Gussgestell, Armlehnen
+    const BM = this.q.name !== "niedrig" ? MODELS.bench : null;
+    if (BM) {
+      const o = new Object3D();
+      for (const part of Object.values(BM)) {
+        const m = new InstancedMesh(part.geometry, part.material, pts.length);
+        pts.forEach(([x, z, r], i) => {
+          o.rotation.set(0, r, 0);
+          o.position.set(x, 0, z);
+          o.scale.setScalar(0.9);
+          o.updateMatrix();
+          m.setMatrixAt(i, o.matrix);
+        });
+        m.castShadow = this.q.shadows;
+        m.receiveShadow = this.q.shadows;
+        this.group.add(m);
+      }
+      return;
+    }
     // Parkbank: Holzlatten (Sitz und geneigte Lehne), gusseiserne Seitenwangen mit Armlehne
     const part = (w, h, d, x, y, z, rx = 0) => {
       const g = new BoxGeometry(w, h, d);
@@ -1452,18 +1495,20 @@ export class City {
     // Plakattafel am Mast: Rahmen, beidseitig beklebt
     const frameMat = metal("#8a9098", { roughness: 0.45 });
     const frameGeo = new BoxGeometry(0.93, 1.28, 0.05);
+    // an der gusseisernen Laterne unter der Querstange (2,75 m), sonst wie bisher
+    const py = this.lampY === 4.6 ? 2.4 : 1.95;
     pts.forEach(([x, z, rot, axis], i) => {
       const nx = axis === "x" ? (rot < 0 ? 1 : -1) : 0;
       const nz = axis === "z" ? (rot === 0 ? -1 : 1) : 0;
       const ry = Math.atan2(nx, nz);
       const fr = new Mesh(frameGeo, frameMat);
-      fr.position.set(x + nx * 0.14, 2.4, z + nz * 0.14);
+      fr.position.set(x + nx * 0.14, py, z + nz * 0.14);
       fr.rotation.y = ry;
       fr.castShadow = this.q.shadows;
       this.group.add(fr);
       for (const sd of [1, -1]) {
         const m = new Mesh(new PlaneGeometry(0.85, 1.2), surface("#ffffff", { roughness: 0.55 }));
-        m.position.set(x + nx * (0.14 + sd * 0.027), 2.4, z + nz * (0.14 + sd * 0.027));
+        m.position.set(x + nx * (0.14 + sd * 0.027), py, z + nz * (0.14 + sd * 0.027));
         m.rotation.y = sd > 0 ? ry : ry + Math.PI;
         this.group.add(m);
         this.posters.push(m);
