@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><title>Test</title>
+<style>html,body{margin:0;height:100%;background:#222}canvas{width:100%;height:100%;display:block}</style>
+<script type="importmap">{"imports":{"three":"./vendor/three/three.module.js","three/addons/":"./vendor/addons/"}}</script>
+</head><body><canvas id="c"></canvas>
+<script type="module">
+import * as THREE from "three";
+import { createRenderer, loadSky, params } from "./js/core.js";
+import { createPerson } from "./js/people.js";
+const r = createRenderer(document.getElementById("c"));
+const scene = new THREE.Scene();
+const cam = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 0.1, 100);
+const sky = await loadSky(r, "assets/sky/kloofendal_48d_partly_cloudy_puresky_2k.hdr");
+scene.environment = sky.env; scene.background = new THREE.Color(0x667788);
+const sun = new THREE.DirectionalLight(0xffffff, 3); sun.position.copy(sky.sunDir).multiplyScalar(10); scene.add(sun);
+const info = {};
+const names = (params.get("n") || "Business_Male_02").split(",");
+let x = -(names.length - 1) * 0.45;
+const ppl = [];
+for (const n of names) {
+  const p = await createPerson(n, { hero: true });
+  p.root.position.x = x; x += 0.9;
+  scene.add(p.root);
+  if (params.get("a")) await p.play(params.get("a"), { time: +(params.get("t") || 0.5) });
+  const bb = new THREE.Box3().setFromObject(p.model);
+  info[n] = { min: bb.min.toArray().map((v) => +v.toFixed(2)), max: bb.max.toArray().map((v) => +v.toFixed(2)) };
+  ppl.push(p);
+}
+const clipInfo = {};
+if (params.get("a")) {
+  const { loadClip } = await import("./js/people.js");
+  const c = await loadClip(params.get("a"));
+  clipInfo.duration = c.duration; clipInfo.ud = c.userData; clipInfo.tracks = c.tracks.slice(0, 4).map((t) => t.name);
+}
+const side = params.get("side");
+cam.position.set(side ? 4.5 : 0, 1.1, side ? 0 : 4.5); cam.lookAt(0, 0.9, 0);
+r.render(scene, cam);
+window.__info = { info, clipInfo };
+window.__ready = true;
+</script></body></html>

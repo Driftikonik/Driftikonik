@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Präsidenten-Simulator · Grafik-Test</title>
+<link rel="stylesheet" href="css/ui.css">
+<script type="importmap">{"imports":{"three":"./vendor/three/three.module.js","three/addons/":"./vendor/addons/"}}</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="laden"><div class="ring"></div><span>Wird geladen …</span></div>
+
+<!-- Spiel-Anzeige (Rathausplatz) -->
+<div id="hud" class="ui" hidden>
+  <div class="auftrag">
+    <div class="kicker" id="auftrag-kicker">Kapitel 1 · Der erste Schritt</div>
+    <div class="titel" id="auftrag-titel">Reiche deine Kandidatur im Rathaus ein</div>
+    <div class="ziel" id="auftrag-ziel"><b>42 m</b> bis zum Haupteingang</div>
+    <div class="wer"><i></i><span id="hud-name">Alexander Brandt</span></div>
+  </div>
+  <div class="werte">
+    <div class="wert"><span class="sym">€</span><b id="geld">2.450</b></div>
+    <div class="wert"><span class="sym">★</span><b id="beliebt">12 %</b><small>Beliebtheit</small></div>
+    <div class="wert uhr"><span class="sym">◷</span><b id="uhr">19:18</b></div>
+  </div>
+  <div id="meldung" role="status" aria-live="polite"></div>
+  <div id="stick"><i></i></div>
+  <div class="aktion"><button class="rund" id="sprechen">Sprechen</button><button class="rund gross" id="betreten">Rathaus<br>betreten</button></div>
+</div>
+
+<!-- Charakter-Editor -->
+<div id="editor" class="ui" hidden>
+  <div class="panel">
+    <div class="marke"><span class="stern">★</span><div><small>Präsidenten-Simulator</small><b>Kandidat erstellen</b></div></div>
+    <label class="feld"><span>Name</span><input id="name" value="Alexander Brandt" maxlength="24"></label>
+    <div class="gruppe">
+      <span class="lbl">Figur</span>
+      <div class="karten" id="figuren"></div>
+    </div>
+    <div class="gruppe">
+      <span class="lbl">Partei-Farbe</span>
+      <div class="farben" id="farben"></div>
+    </div>
+    <div class="gruppe">
+      <span class="lbl">Stärke zum Start</span>
+      <div class="chips" id="staerken"></div>
+      <p class="hinweis" id="staerke-text"></p>
+    </div>
+  </div>
+  <button class="los" id="los">Wahlkampf starten <span>→</span></button>
+  <div class="dreh"><button id="links" aria-label="Nach links drehen">‹</button><span>Drehen</span><button id="rechts" aria-label="Nach rechts drehen">›</button></div>
+</div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
