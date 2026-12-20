@@ -305,10 +305,11 @@ const PHOTO = {};
 // Kacheln sind je Art verschieden groß)
 const PHOTO_SCALE = { asphalt: [2.4, 2.4], paving: [1, 1], plaster: [2, 2], stone: [1.1, 1.1], roof: [0.67, 0.5] };
 let photoP = null;
-export function loadPhotoTextures(tier, base = "assets/tex/") {
+export function loadPhotoTextures(tier, base = "assets/tex/", touch = false) {
   if (photoP) return photoP;
   if (tier === "niedrig" || (typeof location !== "undefined" && location.protocol === "file:")) return (photoP = Promise.resolve(false));
-  const n = tier === "hoch" ? 1024 : 512;
+  // Handy: auch auf „Hoch“ 512er Bilder (auf dem kleinen Bildschirm kaum Unterschied, spart ~60 MB Grafikspeicher)
+  const n = tier === "hoch" && !touch ? 1024 : 512;
   const L = new TextureLoader();
   const one = (kind, tag) =>
     L.loadAsync(`${base}${kind}_${tag}_${n}.jpg?v=1`).then((t) => {

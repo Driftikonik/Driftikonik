@@ -59,6 +59,17 @@ Der Spielstand wird automatisch im Gerät gespeichert (localStorage).
 | **Pausemenü** | Fortsetzen, Handy, Speichern, Einstellungen, Steuerung, Info & Credits, Admin-Konsole, Hauptmenü. |
 | **Szenen** | Ladebildschirm mit Tipps, Kapitel-Einblendung, Beförderungsszene mit deiner 3D-Figur im neuen Outfit. |
 
+### Neu in Version 1.9.0 – Echte Menschen und echte Stadt
+
+- **Echte Menschen:** Passanten, Kollegen, Familie und die eigene Figur sind jetzt 3D-Scans von echten Menschen mit Bewegungsaufnahmen (gehen, sitzen, winken, tragen …). Quelle: Microsoft Rocketbox, MIT-Lizenz.
+- **Gesicht wählen:** Bei „Neues Leben“ gibt es 8 Gesichter pro Geschlecht als Bildkarten. Die Vorschau zeigt die echte Figur auf einem Marmorpodest. Das Gesicht bleibt das ganze Leben. Die Kleidung wechselt mit dem Rang (vom Kapuzenpulli bis zur Präsidentenschärpe). Als Kind spielt man mit einem Kinderkörper im passenden Hautton.
+- **Echter Himmel und Licht:** Der Himmel ist ein Foto (tagsüber und in der Dämmerung) und dreht sich passend zur Sonne. Das Licht ist natürlicher, die Schatten sind länger und klarer.
+- **Echte Oberflächen:** Straßen, Gehwege, Hauswände, Mauern und Dächer haben Fotostrukturen.
+- **Echte Bäume, Laternen und Bänke:** Eiche, Esche, Espe und Kiefer, gusseiserne Laternen und Parkbänke.
+- **Selfie-Modus:** Die Ort-Leiste verschwindet beim Fotografieren und liegt nicht mehr unter dem Auslöser.
+- **Für schwache Handys:** Auf „Niedrig“ lädt das Spiel weniger echte Menschen mit kleineren Bildern; Himmel, Straßen, Wände, Bäume und Laternen bleiben die gemalten und gebauten. Auf dem Handy sind alle Bilder höchstens 512 Pixel groß (auch auf „Hoch“). Dauert das Laden länger als 15 Sekunden, startet das Spiel trotzdem. Stürzt die 3D-Grafik zweimal ab, schaltet das Spiel selbst auf „Niedrig“. Die Einzeldatei (`praesidenten-simulator.html`) nutzt die gebauten Figuren.
+- **Freie Inhalte:** Alle neuen Modelle, Fotos und Bewegungen sind frei nutzbar (MIT oder CC0). Die Quellen stehen in `public/assets/*/QUELLE.md` und `public/assets/people/ROCKETBOX-LICENSE.md` sowie im Spiel unter Info & Credits.
+
 ### Neu in Version 1.8.7 – Geschützte Admin-Seite und Zuschauer-Modus
 
 - **Admin-Seite statt Extra-App:** `admin.html` liegt neben dem Spiel (z. B. `https://deine-seite.netlify.app/admin.html`). Anmeldung nur mit Niyadims Admin-Konto (E-Mail + Passwort bei Supabase). Zu sehen: Online-Spieler mit Rang, Spielgeld, Ort und aktueller Tätigkeit, die letzten Aktionen, Warnungen, Sperren, Meldungen, Anti-Cheat-Verdacht und Testkonten. Verwarnen, Rauswerfen, Sperren (1 h bis dauerhaft) und Entsperren gehen mit zwei Tipps.

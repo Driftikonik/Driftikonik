@@ -5,7 +5,7 @@
 
 export const DEVELOPER = "Niyadim";
 export const GAME_TITLE = "Präsidenten-Simulator";
-export const VERSION = "1.8.9";
+export const VERSION = "1.9.0";
 // Wie beim Bundespräsidenten (Art. 54 GG): Präsident/in erst ab 40 Jahren
 export const PRAESIDENT_MIN_ALTER = 40;
 

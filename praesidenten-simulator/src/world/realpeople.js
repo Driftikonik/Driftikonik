@@ -117,7 +117,9 @@ function prepAvatar(name, info, gltf, tier) {
 // Grafikspeicher sparen: auf „mittel“ Gesichter höchstens 512 Pixel, auf „niedrig“
 // Kleidung 256 und Gesichter 512 (eine Figur braucht dann ~2 statt ~6,5 MB)
 async function shrinkTextures(A, tier) {
-  if (tier === "hoch" || typeof createImageBitmap !== "function") return;
+  // PC auf „Hoch“: volle Bilder. Handy auch auf „Hoch“ höchstens 512er Bilder (Grafikspeicher;
+  // auf dem kleinen Bildschirm kaum zu sehen)
+  if ((tier === "hoch" && !REAL.touch) || typeof createImageBitmap !== "function") return;
   const seen = new Set();
   const jobs = [];
   for (const [key, o] of Object.entries(A.parts)) {

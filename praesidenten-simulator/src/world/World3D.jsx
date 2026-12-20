@@ -422,7 +422,7 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
         // Fotohimmel (zwei kleine Bilder) gleich mitladen, damit das erste Bild schon stimmt
         const sky = quality.name === "niedrig" ? null : loadSkyMaps();
         // Oberflächenfotos (Asphalt, Platten, Putz, Stein, Dach) vor dem Bau der Stadt
-        const tex = loadPhotoTextures(quality.name);
+        const tex = loadPhotoTextures(quality.name, undefined, quality.touch);
         const models = loadModels(quality.name);
         Promise.all([Promise.race([wait, new Promise((ok) => setTimeout(ok, 1500))]), Promise.race([Promise.all([people, sky, tex, models]), new Promise((ok) => setTimeout(ok, 15000))])]).then(() => {
           if (!gone) setPainted(true);
