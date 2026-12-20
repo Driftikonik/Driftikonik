@@ -141,6 +141,26 @@ async function shrinkTextures(A, tier) {
   await Promise.all(jobs);
 }
 
+// Nur die Liste der Figuren (klein): reicht der Charaktererstellung für die Gesichtskarten,
+// während die Figuren selbst noch laden
+export function peopleManifest(base = "assets/people/") {
+  if (REAL.manifestP) return REAL.manifestP;
+  REAL.base = base;
+  // Als Einzeldatei geöffnet (file://) kann der Browser nichts nachladen
+  if (typeof location !== "undefined" && location.protocol === "file:") return (REAL.manifestP = Promise.resolve(null));
+  REAL.manifestP = fetch(base + "people.json", { cache: "no-cache" })
+    .then((res) => {
+      if (!res.ok) throw new Error("people.json " + res.status);
+      return res.json();
+    })
+    .then((m) => (REAL.manifest = m))
+    .catch((e) => {
+      console.warn("Figurenliste nicht verfügbar:", e?.message || e);
+      return null;
+    });
+  return REAL.manifestP;
+}
+
 export function loadPeople({ base = "assets/people/", tier = "mittel", touch = false, extra = [] } = {}) {
   if (REAL.loading) return REAL.loading;
   REAL.tier = tier;
@@ -150,12 +170,11 @@ export function loadPeople({ base = "assets/people/", tier = "mittel", touch = f
     // gleich die gezeichneten Figuren nehmen, ohne Fehlermeldung.
     if (typeof location !== "undefined" && location.protocol === "file:") return false;
     try {
-      const res = await fetch(base + "people.json", { cache: "no-cache" });
-      if (!res.ok) throw new Error("people.json " + res.status);
-      const manifest = await res.json();
-      REAL.manifest = manifest;
+      const manifest = await peopleManifest(base);
+      if (!manifest) throw new Error("people.json fehlt");
       const l = loader();
       const names = poolFor(manifest, tier, extra, touch);
+      REAL.pool = names;
       const jobs = [
         ...names.map((n) => async () => {
           // ?h= Inhalts-Kennung: neue Fassung = neue Adresse (der Offline-Speicher hält Dateien sonst ewig)
@@ -198,6 +217,41 @@ export function loadPeople({ base = "assets/people/", tier = "mittel", touch = f
   })();
   return REAL.loading;
 }
+// Eine Figur nachladen, die nicht im Grundbestand ist (gewähltes Gesicht der Spielfigur)
+const EXTRA = new Map();
+export function ensureAvatar(name) {
+  if (!name || AV.has(name)) return Promise.resolve(AV.has(name));
+  const info = REAL.manifest?.avatars?.[name];
+  if (!info || REAL.failed) return Promise.resolve(false);
+  // gehört zum Grundbestand, der gerade lädt: darauf warten statt doppelt zu laden
+  if (REAL.pool?.includes(name) && REAL.loading && !REAL.ready) return REAL.loading.then(() => AV.has(name));
+  if (!EXTRA.has(name))
+    EXTRA.set(
+      name,
+      (async () => {
+        try {
+          const tier = REAL.tier || "mittel";
+          const g = await loadGLB(loader(), `${REAL.base}${name}.glb${ver(info)}`);
+          const A = prepAvatar(name, info, g, tier);
+          await shrinkTextures(A, tier);
+          AV.set(name, A);
+          return true;
+        } catch (e) {
+          console.warn("Figur-Datei fehlt:", name, e?.message || e);
+          EXTRA.delete(name);
+          return false;
+        }
+      })()
+    );
+  return EXTRA.get(name);
+}
+// Wählbare Gesichter aus der Figurenliste (auch solche, die noch nicht geladen sind)
+export function faceList(sex) {
+  const a = REAL.manifest?.avatars;
+  if (!a) return [];
+  return Object.keys(a).filter((n) => a[n].hd && !a[n].kid && a[n].sex === sex);
+}
+export const faceTone = (n) => REAL.manifest?.avatars?.[n]?.tone || null;
 // Für Tests und Ladebildschirm
 export const realStats = () => ({ ready: REAL.ready, avatars: AV.size, clips: CLIPS.size, tier: REAL.tier });
 export const hasAvatar = (n) => AV.has(n);

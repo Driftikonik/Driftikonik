@@ -102,6 +102,8 @@ ANIMS = {
     "m_talk": S + "m_gestic_talk_neutral_01", "f_talk": S + "f_gestic_talk_neutral_01",
     "m_angry": "all_animations_max_motextr_xyz/m_gestic_talk_angry_01", "f_angry": S + "f_gestic_talk_angry_01",
 }
+# Hautton von Hand, wo die Messung danebenliegt (siehe Porträts bild_*.jpg)
+TONE_FIX = {"Business_Female_01": "mittel", "Male_Adult_04": "dunkel"}
 FACE = ("Jaw", "Mouth", "Caninus", "Nose", "Eyebrow", "Cheek", "Lip", "Masseter", "Eye", "Tongue")
 
 os.makedirs(OUT, exist_ok=True)
@@ -304,6 +306,8 @@ def convert_avatar(name, group, sex, cats, hd):
             g["extensionsRequired"].append(e)
     lum = float(0.2126 * ref[0] + 0.7152 * ref[1] + 0.0722 * ref[2])
     tone = "hell" if lum > 0.5 else ("mittel" if lum > 0.33 else "dunkel")
+    # Messung trifft bei manchen Gesichtern Make-up/Licht statt Haut: Augenmaß aus den Porträts
+    tone = TONE_FIX.get(name, tone)
     g["scenes"][0]["extras"] = {"skin": [round(float(x), 4) for x in ref]}
     json.dump(g, open(gpath, "w"))
     tmp = os.path.join(d, "t.glb")

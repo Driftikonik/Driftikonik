@@ -564,9 +564,17 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 
 /* Charaktererstellung: Aussehen */
 .look-grid { display: grid; grid-template-columns: minmax(120px, 40%) 1fr; gap: 14px; align-items: start; }
-.avatar-3d { display: block; width: 100%; height: 236px; border-radius: 14px; background: radial-gradient(70% 60% at 50% 35%, color-mix(in srgb, var(--c-acc) 16%, var(--c-s2)), var(--c-s2)); touch-action: pan-y; cursor: grab; }
+.avatar-3d { display: block; width: 100%; height: 268px; border-radius: 14px; background: radial-gradient(70% 60% at 50% 35%, color-mix(in srgb, var(--c-acc) 16%, var(--c-s2)), var(--c-s2)); touch-action: pan-y; cursor: grab; }
 .avatar-3d-off { display: grid; place-items: center; padding: 12px; text-align: center; font-size: 12px; color: var(--c-mute); }
 .swatches { display: flex; flex-wrap: wrap; gap: 7px; }
+/* Gesichtswahl: Porträtkarten der echten Figuren */
+.face-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
+.face-card { position: relative; display: block; aspect-ratio: 4 / 5; padding: 0; overflow: hidden; border-radius: 12px; border: 2px solid rgba(255, 255, 255, 0.1); background: var(--c-s2); transition: transform 0.12s, border-color 0.12s; }
+.face-card img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.face-card:hover { border-color: rgba(255, 255, 255, 0.3); }
+.face-card.on { border-color: #e7c463; box-shadow: 0 0 0 2px rgba(231, 196, 99, 0.35), 0 6px 16px rgba(0, 0, 0, 0.35); transform: translateY(-1px); }
+.face-card.on::after { content: ""; position: absolute; right: 5px; top: 5px; width: 16px; height: 16px; border-radius: 50%; background: #e7c463 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8.5l2.6 2.5L12 5.5' fill='none' stroke='%231a1a1a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 12px no-repeat; }
+@media (prefers-reduced-motion: reduce) { .face-card { transition: none; } .face-card.on { transform: none; } }
 .swatch { width: 30px; height: 30px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.18); box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.15); }
 .swatch.on { outline: 2.5px solid var(--c-acc); outline-offset: 2px; border-color: #fff; }
 .chip-btn { height: 32px; padding: 0 12px; border-radius: 9px; font-size: 13px; font-weight: 650; background: var(--c-s2); border: 1px solid var(--c-line); color: var(--c-fg); }
@@ -1230,6 +1238,8 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 .bote article h3 { font-size: 14.5px; font-weight: 700; line-height: 1.25; }
 .bote article.lead h3 { font-size: 18px; }
 .bote article p { font-size: 12.5px; color: #4a4436; }
+/* Selfie: Ort-Leiste ausblenden, sonst liegt sie unter Auslöser und „Fertig“ */
+.world-selfie .w-panel { display: none; }
 .w-selfie-bar { position: absolute; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); display: flex; gap: 10px; z-index: 45; }
 .w-shutter { width: 64px; height: 64px; border-radius: 50%; background: #fff; border: 5px solid rgba(255,255,255,0.45); box-shadow: 0 0 0 3px rgba(0,0,0,0.25); }
 .w-selfie-prev { position: absolute; inset: 0; z-index: 46; display: grid; place-items: center; background: rgba(8,10,14,0.82); }

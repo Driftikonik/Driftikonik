@@ -16,7 +16,7 @@ import { loadModels } from "./models.js";
 import { attachControls } from "./controls.js";
 import { JOBS, currentJob } from "../jobs.js";
 import { lookFor } from "./characters.js";
-import { loadPeople } from "./realpeople.js";
+import { loadPeople, ensureAvatar } from "./realpeople.js";
 import * as L from "./layout.js";
 import { shopCart } from "../game/cart.js";
 import { shiftStore, useShift } from "../game/shift.js";
@@ -415,7 +415,10 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
         const F = document.fonts;
         const wait = F?.load ? Promise.all(['700 40px "Barlow Condensed"', '400 22px "Barlow Condensed"', '700 20px "IBM Plex Mono"'].map((f) => F.load(f).catch(() => null))) : Promise.resolve();
         // Echte Menschen (Rocketbox-Figuren) laden; klappt das nicht in 15 s, bleiben die gebauten Figuren
-        const people = loadPeople({ base: "assets/people/", tier: quality.name, touch: quality.touch, extra: [look.figur] }).catch(() => false);
+        // Das gewählte Gesicht nachladen, falls die Charaktererstellung den Grundbestand schon ohne es gestartet hat
+        const people = loadPeople({ base: "assets/people/", tier: quality.name, touch: quality.touch, extra: [look.figur] })
+          .then((ok) => (ok && look.figur && look.figur !== "auto" ? ensureAvatar(look.figur).then(() => ok) : ok))
+          .catch(() => false);
         // Fotohimmel (zwei kleine Bilder) gleich mitladen, damit das erste Bild schon stimmt
         const sky = quality.name === "niedrig" ? null : loadSkyMaps();
         // Oberflächenfotos (Asphalt, Platten, Putz, Stein, Dach) vor dem Bau der Stadt
@@ -884,7 +887,7 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
     );
 
   return (
-    <div ref={wrapRef} className={`world world-game ${touch ? "world-touch" : "world-desk"} ${inside ? "world-inside" : ""}`} id="world3d" data-mode={hud.mode}>
+    <div ref={wrapRef} className={`world world-game ${touch ? "world-touch" : "world-desk"} ${inside ? "world-inside" : ""} ${selfie ? "world-selfie" : ""}`} id="world3d" data-mode={hud.mode}>
       <canvas key={rebuild} ref={canvasRef} className="world-canvas" aria-label="3D-Stadt Kesselbach. Mit WASD oder Joystick bewegen." />
       {glLost && (
         <div className="w-lost" role="status" id="w-lost">

@@ -1,13 +1,18 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import * as D from "../data.js";
 import { pick, fmtEUR } from "../util.js";
-import { Btn, Icon, Field, Meter, Chip } from "../ui.jsx";
+import { Btn, Icon, Field, Meter, Chip, useGame } from "../ui.jsx";
 import { SKINS, HAIRS, NATURAL_HAIRS, TOPS } from "../world/characters.js";
 import { AvatarCanvas } from "../world/Backdrop.jsx";
+import { resolveQuality } from "../world/CityWorld.js";
+import { isTouch } from "../world/World3D.jsx";
+import { REAL, loadPeople, peopleManifest, faceList, faceTone, ensureAvatar } from "../world/realpeople.js";
 import { BIOS, EDU, FAECHER, parseBio, eduN, stageOf, randomBioName } from "../life.js";
 import { unlockedJobs, jobTitle } from "../jobs.js";
 
 const STYLES = ["Kurz", "Mittel", "Lang"];
+// Hautton des Gesichts für die gebaute Ersatzfigur (falls die echten Menschen nicht laden)
+const SKIN_OF = { hell: SKINS[1], mittel: SKINS[3], dunkel: SKINS[4] };
 function Swatches({ id, label, list, value, onChange }) {
   return (
     <div className="mb-2.5">
@@ -39,6 +44,41 @@ export function CreateScreen({ onBack, onStart, quick = false, replaces = "" }) 
   const [diffId, setDiff] = useState("normal");
   const [look, setLook] = useState(() => ({ skin: pick(SKINS), hair: pick(NATURAL_HAIRS), top: pick(TOPS), style: gender === "w" ? 2 : 0 }));
   const upd = (k) => (v) => setLook((l) => ({ ...l, [k]: v }));
+  // Echte Menschen: Gesicht aus Porträtkarten wählen. Die Figuren laden schon hier im
+  // Hintergrund (das Spiel startet danach schneller); ohne sie bleiben die Farbfelder.
+  const { settings } = useGame() || {};
+  const [people, setPeople] = useState(() => (REAL.ready ? "ok" : REAL.failed ? "off" : "laden"));
+  const [faces, setFaces] = useState(() => ({ m: faceList("m"), w: faceList("w") }));
+  useEffect(() => {
+    let alive = true;
+    if (typeof location !== "undefined" && location.protocol === "file:") {
+      setPeople("off");
+      return;
+    }
+    const q = resolveQuality(settings?.quality || "auto", isTouch());
+    peopleManifest("assets/people/").then((m) => {
+      if (!alive) return;
+      if (!m) setPeople("off");
+      else setFaces({ m: faceList("m"), w: faceList("w") });
+    });
+    loadPeople({ base: "assets/people/", tier: q.name, touch: q.touch })
+      .then((ok) => alive && setPeople(ok ? "ok" : "off"))
+      .catch(() => alive && setPeople("off"));
+    return () => {
+      alive = false;
+    };
+  }, []);
+  const faceMode = people !== "off" && faces[gender].length > 0;
+  const chooseFace = (n) => {
+    setLook((l) => ({ ...l, figur: n, skin: SKIN_OF[faceTone(n)] || l.skin }));
+    ensureAvatar(n);
+  };
+  // Passendes Gesicht zum Geschlecht (beim Start und nach jedem Wechsel)
+  useEffect(() => {
+    const list = faces[gender];
+    if (!list.length || list.includes(look.figur)) return;
+    chooseFace(pick(list));
+  }, [gender, faces]);
   const child = alter < 18;
   const effBg = child ? "kind" : bgId === "kind" ? "beruf" : bgId;
   const B = D.BACKGROUNDS[effBg];
@@ -97,7 +137,7 @@ export function CreateScreen({ onBack, onStart, quick = false, replaces = "" }) 
   };
   const start = () =>
     ok &&
-    onStart({ vorname: vorname.trim(), nachname: nachname.trim(), alter, bgId: effBg, diffId, look: { ...look }, gender, edu, fach: fach || null, bio: bioId === "custom" ? bioText : BIOS.find((b) => b.id === bioId)?.text || "", quick });
+    onStart({ vorname: vorname.trim(), nachname: nachname.trim(), alter, bgId: effBg, diffId, look: faceMode ? { ...look } : { ...look, figur: undefined }, gender, edu, fach: fach || null, bio: bioId === "custom" ? bioText : BIOS.find((b) => b.id === bioId)?.text || "", quick });
   return (
     <div className="create">
       <div className="create-in">
@@ -212,20 +252,44 @@ export function CreateScreen({ onBack, onStart, quick = false, replaces = "" }) 
             <Icon name="smile" className="text-acc" /> Aussehen
           </h2>
           <div className="look-grid">
-            <AvatarCanvas look={{ ...look, gender, alter: Math.max(alter, 4) }} name={vorname + nachname} />
             <div className="min-w-0">
-              <Swatches id="look-skin" label="Hautton" list={SKINS} value={look.skin} onChange={upd("skin")} />
-              <Swatches id="look-hair" label="Haarfarbe" list={HAIRS} value={look.hair} onChange={upd("hair")} />
-              <span className="field-label block mb-1">Frisur</span>
-              <div className="flex gap-1.5 mb-2.5 flex-wrap">
-                {STYLES.map((n, i) => (
-                  <button key={n} type="button" className={`chip-btn ${look.style === i ? "on" : ""}`} onClick={() => upd("style")(i)} id={`look-style-${i}`} aria-pressed={look.style === i}>
-                    {n}
-                  </button>
-                ))}
-              </div>
-              <Swatches id="look-top" label="Kleidung" list={TOPS} value={look.top} onChange={upd("top")} />
+              <AvatarCanvas look={{ ...look, gender, alter: faceMode && alter < 14 ? 25 : Math.max(alter, 4) }} name={vorname + nachname} />
+              {faceMode && people === "laden" && <p className="text-[11.5px] text-mute mt-1 text-center" id="look-loading">Echte 3D-Figur lädt …</p>}
             </div>
+            {faceMode ? (
+              <div className="min-w-0" id="look-faces">
+                <span className="field-label block mb-1">Gesicht</span>
+                <div className="face-grid" role="radiogroup" aria-label="Gesicht">
+                  {faces[gender].map((n, i) => (
+                    <button key={n} type="button" role="radio" aria-checked={look.figur === n} aria-label={`Gesicht ${i + 1}`} className={`face-card ${look.figur === n ? "on" : ""}`} onClick={() => chooseFace(n)} id={`face-${i}`}>
+                      <img src={`assets/people/bild_${n}.jpg`} alt="" loading="lazy" draggable="false" />
+                    </button>
+                  ))}
+                </div>
+                <button type="button" className="text-[12.5px] text-acc mt-2 inline-flex items-center gap-1" id="face-random" onClick={() => chooseFace(pick(faces[gender].filter((n) => n !== look.figur)) || faces[gender][0])}>
+                  <Icon name="refresh" size={13} /> Zufälliges Gesicht
+                </button>
+                <p className="text-[12px] text-mute mt-1.5 leading-snug">
+                  {alter < 14
+                    ? `Vorschau: so siehst du als ${gender === "w" ? "Erwachsene" : "Erwachsener"} aus. Als Kind spielst du mit einem Kinderkörper im passenden Hautton – dein Gesicht trägst du ab 14.`
+                    : "Haare und Gesicht gehören zur Figur. Zum Drehen über die Vorschau wischen."}
+                </p>
+              </div>
+            ) : (
+              <div className="min-w-0">
+                <Swatches id="look-skin" label="Hautton" list={SKINS} value={look.skin} onChange={upd("skin")} />
+                <Swatches id="look-hair" label="Haarfarbe" list={HAIRS} value={look.hair} onChange={upd("hair")} />
+                <span className="field-label block mb-1">Frisur</span>
+                <div className="flex gap-1.5 mb-2.5 flex-wrap">
+                  {STYLES.map((n, i) => (
+                    <button key={n} type="button" className={`chip-btn ${look.style === i ? "on" : ""}`} onClick={() => upd("style")(i)} id={`look-style-${i}`} aria-pressed={look.style === i}>
+                      {n}
+                    </button>
+                  ))}
+                </div>
+                <Swatches id="look-top" label="Kleidung" list={TOPS} value={look.top} onChange={upd("top")} />
+              </div>
+            )}
           </div>
           <p className="text-[12px] text-mute mt-1">Mit jedem Aufstieg ändert sich deine Kleidung: vom Kapuzenpulli bis zur Präsidentenschärpe.</p>
         </section>

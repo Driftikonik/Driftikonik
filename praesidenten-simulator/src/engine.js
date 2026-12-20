@@ -270,6 +270,8 @@ export function newGame({ vorname, nachname, alter, bgId, diffId, look, gender, 
   p.docs = makeDocs(p, alter, B);
   const laptopPw = "Kesselbach" + p.docs.geburtsdatum.slice(-4);
   p.look = look && typeof look === "object" ? { skin: look.skin, hair: look.hair, top: look.top, style: look.style | 0 } : null;
+  // gewähltes Gesicht der echten 3D-Figur (nur ein Dateiname, nichts anderes durchlassen)
+  if (p.look && typeof look.figur === "string" && /^[A-Za-z0-9_]{1,40}$/.test(look.figur)) p.look.figur = look.figur;
   // Leben: Geschlecht, Bildung, Führerscheine, Jahres-Missionen
   p.gender = gender === "w" ? "w" : gender === "m" ? "m" : genderOf(vorname);
   p.edu = startEdu({ alter, edu, fach });

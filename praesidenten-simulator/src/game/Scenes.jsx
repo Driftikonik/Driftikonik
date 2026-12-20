@@ -123,7 +123,8 @@ export function PromotionScene({ promo, g, onClose }) {
   if (!promo) return null;
   const p = g.player;
   const R = D.RANKS[promo.to];
-  const look = p.look || lookFor(p.vorname + p.nachname);
+  // wie in der Spielwelt: Geschlecht, Alter und gewähltes Gesicht mitgeben (sonst sähe die Vorschau wie ein Fremder aus)
+  const look = { ...(p.look || lookFor(p.vorname + p.nachname)), gender: p.gender || "m", alter: p.alter ?? 30, figur: p.look?.figur || "auto" };
   return (
     <div className="promo" role="dialog" aria-label="Beförderung" id="promo">
       <div className="promo-rays" aria-hidden="true" />
