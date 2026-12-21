@@ -12,6 +12,7 @@ import {
 import { surface, metal, paint, glass } from "./materials.js";
 import * as L from "./layout.js";
 import { makeHumanoid, animateHumanoid, disposeHumanoid, lookFor } from "./characters.js";
+import { REAL, ensureRole, hasRole } from "./realpeople.js";
 import { textTexture, rng } from "./textures.js";
 import { makeCar, flashLights } from "./vehicles.js";
 
@@ -66,9 +67,16 @@ export class CityFX {
     this.root.add(g);
     return g;
   }
-  person(i, x, z, ry, group, rank = 0, top = null) {
+  person(i, x, z, ry, group, rank = 0, top = null, role = null) {
     const look = lookFor("fx" + i);
     if (top) look.top = top;
+    // echte Figuren: Berufskleidung (z. B. Polizei-Uniform) statt nur Farbe
+    if (role) {
+      look.role = role;
+      look.alter = Math.max(22, Math.min(58, look.alter));
+      // Streifenpolizei: die Uniform gibt es nur für Männer
+      if (role === "polizei") look.gender = "m";
+    }
     const m = makeHumanoid({ id: "fx" + i, look, rank, shadows: false, detail: false });
     m.position.set(x, 0, z);
     m.rotation.y = ry;
@@ -89,6 +97,7 @@ export class CityFX {
     if (k("police", e.police)) this.buildPolice(e.police);
     if (k("ev", e.evCount)) this.buildEV(e.ev ? e.evCount : 0);
     if (k("fest", e.festival)) this.buildFestival(e.festival);
+    if (k("beach", !!e.beach)) this.buildBeach(!!e.beach);
     this.blackout = !!e.blackout;
     if (k("weather", e.weather)) this.setWeather(e.weather);
   }
@@ -128,7 +137,39 @@ export class CityFX {
       const p2 = p1.clone();
       p2.position.x = at.x + 2.5;
       g.add(ban, p1, p2);
+      // Bereitschaftspolizei sichert die Demo (je eine Beamtin/ein Beamter links und rechts)
+      const back = at.ry === 0 ? -1 : 1;
+      for (const [k, dx] of [[0, -8.2], [1, 8.2]]) {
+        const m = this.person(1900 + id++, at.x + dx, at.z + back * 0.6, at.ry + Math.PI, g, 3, "#1b2433", "einsatz");
+        this.demoPeople.push({ m, ph: k, still: true });
+      }
     }
+    if (list?.length) this.withRole("einsatz", "demos", () => this.buildDemos(list));
+  }
+  // Besondere Kleidung (Bereitschaftspolizei, Badekleidung) erst laden, wenn sie gebraucht
+  // wird, und die Gruppe danach mit den passenden Figuren neu aufbauen
+  withRole(cat, key, rebuild) {
+    if (!REAL.ready || hasRole(cat)) return;
+    const was = this.key[key];
+    ensureRole(cat).then((ok) => {
+      if (ok && this.key[key] === was && !this.gone) rebuild();
+    });
+  }
+  // An sonnigen Sommertagen: Badegäste am Ufer des Kesselsees
+  buildBeach(on) {
+    const g = this.layer("beach");
+    this.beachPeople = [];
+    if (!on) return;
+    const n = this.q.name === "niedrig" ? 3 : 6;
+    for (let i = 0; i < n; i++) {
+      // Westufer, gegenüber der Parkbank
+      const a = Math.PI * (1.08 + i * 0.09);
+      const x = L.LAKE.x + Math.sin(a) * (L.LAKE.r + 1.2), z = L.LAKE.z + Math.cos(a) * (L.LAKE.r + 1.2);
+      const m = this.person(5000 + i, x, z, a + Math.PI + (this.R() - 0.5) * 0.8, g, 0, null, "strand");
+      if (i % 3 === 1) m.userData.talk = true;
+      this.beachPeople.push(m);
+    }
+    this.withRole("strand", "beach", () => this.buildBeach(on));
   }
   buildLitter(level) {
     const g = this.layer("litter");
@@ -190,10 +231,13 @@ export class CityFX {
     for (let i = 0; i < Math.min(n * 2, 6); i++) {
       const spots = [[24, 4], [-12, 4], [4, 44.5], [-4, 44.5], [30, -40], [-30, -40]];
       const [x, z] = spots[i];
-      const m = this.person(2000 + i, x, z, Math.PI * (i % 2), g, 3, "#1f3a64");
-      const cap = new Mesh(new CylinderGeometry(0.17, 0.19, 0.1, 10), lam("#1b2c4c"));
-      cap.position.y = 1.86;
-      m.add(cap);
+      const m = this.person(2000 + i, x, z, Math.PI * (i % 2), g, 3, "#1f3a64", "polizei");
+      // gebaute Figur: Mütze dazu (echte Polizei-Figuren tragen ihre Uniform schon)
+      if (!m.userData.real) {
+        const cap = new Mesh(new CylinderGeometry(0.17, 0.19, 0.1, 10), lam("#1b2c4c"));
+        cap.position.y = 1.86;
+        m.add(cap);
+      }
       this.demoPeople.push({ m, ph: i, still: true });
     }
   }
@@ -225,6 +269,7 @@ export class CityFX {
   buildFestival(on) {
     const g = this.layer("fest");
     this.bulbs = null;
+    this.festPeople = [];
     if (!on) return;
     const M = L.byId.marktplatz;
     const R = rng(55);
@@ -257,6 +302,32 @@ export class CityFX {
     geom.setAttribute("position", new Float32BufferAttribute(pts, 3));
     this.bulbs = new Points(geom, new PointsMaterial({ color: "#ffd98a", size: 0.28, sizeAttenuation: true }));
     g.add(this.bulbs);
+    // Besucher: eine Gruppe tanzt in der Mitte, andere stehen an den Buden und unterhalten sich
+    const n = this.q.name === "niedrig" ? 8 : 16;
+    for (let i = 0; i < n; i++) {
+      let x, z, ry, kind;
+      if (i < n / 2) {
+        // in der Platzmitte zwischen den Budenreihen (während einer Wahlkampfrede pausiert die Musik)
+        const a = (i / (n / 2)) * Math.PI * 2, cx = M.x, cz = M.z;
+        x = cx + Math.sin(a) * 2.2;
+        z = cz + Math.cos(a) * 2.2;
+        ry = Math.atan2(cx - x, cz - z);
+        kind = "dance";
+      } else {
+        const st = (i - n / 2) % 6;
+        x = M.x - 10 + (st % 3) * 10 + (this.R() - 0.5) * 2;
+        z = M.z - 6 + Math.floor(st / 3) * 12 + (st < 3 ? 1.6 : -1.6);
+        ry = st < 3 ? Math.PI : 0;
+        kind = i % 2 ? "talk" : "idle";
+      }
+      const m = this.person(4000 + i, x, z, ry, g, 0);
+      if (kind === "dance") {
+        m.userData.dance = true;
+        m.userData.dancer = true;
+      }
+      if (kind === "talk") m.userData.talk = true;
+      this.festPeople.push(m);
+    }
     for (const [x, z] of [[M.x - 12, M.z - 8], [M.x + 12, M.z - 8], [M.x - 12, M.z + 8], [M.x + 12, M.z + 8]]) {
       const pole = new Mesh(new CylinderGeometry(0.07, 0.07, 4.4, 6), lam("#6b5a44"));
       pole.position.set(x, 2.2, z);
@@ -338,6 +409,8 @@ export class CityFX {
       const x = P.x - 7 + col * 2.3 + (row % 2) * 1.1 + (this.R() - 0.5) * 0.6;
       const z = P.crowdZ + 2 - row * 1.7;
       const m = this.person(3000 + i, x, z, Math.atan2(P.x - x, P.z - z), g, this.R() < 0.2 ? 3 : 0);
+      // hört der Rede zu (echte Figuren: Zuhör-Bewegung, nicken)
+      m.userData.listen = true;
       this.rallyPeople.push({ m, ph: this.R() * 6, base: m.rotation.y });
     }
   }
@@ -347,6 +420,15 @@ export class CityFX {
 
   // ---------------- Animation pro Bild ----------------
   update(dt, t, camera, night) {
+    // Rede auf der Bühne: die Tanzgruppe macht Platz für die Zuhörer
+    const speech = this.rallyPeople.length > 0;
+    for (const m of this.festPeople || []) {
+      if (m.userData.dancer) m.visible = !speech;
+      if (m.visible) animateHumanoid(m, 0, dt);
+    }
+    // nachts liegt niemand am See
+    if (this.layers.beach) this.layers.beach.visible = !night;
+    if (!night) for (const m of this.beachPeople || []) animateHumanoid(m, 0, dt);
     for (const d of this.demoPeople) {
       animateHumanoid(d.m, 0, dt);
       if (!d.still && Math.sin(t * 1.4 + d.ph) > 0.6) d.m.userData.wave = 0.4;
@@ -439,6 +521,7 @@ export class CityFX {
     }
   }
   dispose() {
+    this.gone = true;
     dispose(this.root);
     this.scene.remove(this.root);
   }

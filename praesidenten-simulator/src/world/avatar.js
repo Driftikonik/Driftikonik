@@ -118,6 +118,8 @@ export class AvatarPreview {
       disposeHumanoid(this.fig);
     }
     this.fig = makeHumanoid({ id: name || "vorschau", look, rank, shadows: false });
+    // Vorschau: immer die ruhige Grundbewegung (keine zufälligen Abwechslungen)
+    this.fig.userData.plain = true;
     this.fig.rotation.y = this.rot;
     this.scene.add(this.fig);
     this.fig.userData.wave = 1.1;

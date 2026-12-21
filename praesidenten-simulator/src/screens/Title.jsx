@@ -4,6 +4,7 @@ import { Btn, Icon, Modal, useGame } from "../ui.jsx";
 import { assetImage, hasMusic } from "../sound.js";
 import { CityBackdrop } from "../world/Backdrop.jsx";
 import { QUALITY_LABEL } from "../world/CityWorld.js";
+import { UltraPanel } from "./UltraPanel.jsx";
 
 function useSecretTaps(onHit, n = 5) {
   const r = useRef({ n: 0, t: 0 });
@@ -202,8 +203,9 @@ export function SettingsModal({ open, onClose, onAdmin, onReset, hasSave, onSave
               </option>
             ))}
           </select>
-          <span className="text-[11.5px] text-mute">Hoch: Schatten, mehr Autos und Bäume. Niedrig schont Akku und ältere Handys.</span>
+          <span className="text-[11.5px] text-mute">Ultra: wie Hoch plus Originalbilder aus den Ultra-Paketen. Hoch: Schatten, mehr Autos und Bäume. Niedrig schont Akku und ältere Handys.</span>
         </label>
+        <UltraPanel quality={settings.quality} onUltra={() => set("quality", "ultra")} />
         <label className="field" htmlFor="set-start">
           <span className="field-label">Startansicht</span>
           <select id="set-start" className="input" value={settings.startView || "stadt"} onChange={(e) => set("startView", e.target.value)}>

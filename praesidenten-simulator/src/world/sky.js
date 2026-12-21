@@ -2,8 +2,10 @@
 //  3D-Stadt · Himmel und Tageszeit
 //  Himmelskuppel (Shader), Sonne, Sterne, Licht- und Nebelfarben je Uhrzeit.
 // =====================================================================
-import { Mesh, SphereGeometry, ShaderMaterial, BackSide, Color, Points, BufferGeometry, Float32BufferAttribute, PointsMaterial, Vector2, Vector3, Vector4, Sprite, SpriteMaterial, CanvasTexture, SRGBColorSpace, Group, TextureLoader, LinearFilter } from "three";
+import { Mesh, SphereGeometry, ShaderMaterial, BackSide, Color, Points, BufferGeometry, Float32BufferAttribute, PointsMaterial, Vector2, Vector3, Vector4, Sprite, SpriteMaterial, CanvasTexture, SRGBColorSpace, Group, TextureLoader, LinearFilter, HalfFloatType, LinearSRGBColorSpace } from "three";
 import { rng } from "./textures.js";
+import { RGBELoader } from "three/addons/loaders/RGBELoader.js";
+import { ultraHas, ultraJSON, ultraURL } from "./ultra.js";
 
 // Stützstellen: Stunde → Farben und Lichtstärken
 const KEYS = [
@@ -65,6 +67,36 @@ function hdrWeights(h) {
   const dusk = sm(17.6, 19.2, h), down = 1 - sm(19.6, 20.9, h);
   return [1 - dusk, dusk * down * DUSK_MIX, 0];
 }
+// ---- Ultra: jeden Spieltag ein anderer echter Himmel (HDR aus dem Ultra-Paket) ----
+// tools/sky/make_ultra_skies.py: 59 Poly-Haven-Himmel (CC0), Tag/Abend/Nacht, trüb oder nicht.
+// Helligkeit je Bild auf die eingebauten Bilder abgeglichen (mittlere Himmelshelligkeit 30–60°).
+const MID_DAY = 0.0818, MID_DUSK = 0.1582, GAIN_NIGHT = 0.16;
+const TRUEB = new Set(["regen", "gewitter", "nebel", "schnee"]);
+let ultraListP = null;
+export function ultraSkyList() {
+  if (!ultraListP) ultraListP = ultraHas("sky/skies.json") ? ultraJSON("sky/skies.json").then((j) => j?.skies || null).catch(() => null) : Promise.resolve(null);
+  return ultraListP;
+}
+export const resetUltraSkies = () => (ultraListP = null);
+function loadHdr(e) {
+  const url = ultraURL(e.file);
+  if (!url) return Promise.resolve(null);
+  return new RGBELoader()
+    .setDataType(HalfFloatType)
+    .loadAsync(url)
+    .then((t) => {
+      t.generateMipmaps = false;
+      t.minFilter = LinearFilter;
+      t.magFilter = LinearFilter;
+      t.colorSpace = LinearSRGBColorSpace;
+      return t;
+    })
+    .catch((err) => {
+      console.warn("Ultra-Himmel nicht lesbar:", e.id, err?.message || err);
+      return null;
+    });
+}
+const pickOf = (list, seed) => (list.length ? list[((seed * 2654435761) >>> 0) % list.length] : null);
 let skyTexP = null;
 // lädt beide Himmelsbilder einmal (Fehler → weiter mit gezeichnetem Himmel)
 export function loadSkyMaps(base = "assets/sky/") {
@@ -143,6 +175,35 @@ export class Sky {
         this.hasPhoto = true;
         this.lastH = null; // beim nächsten update neu rechnen
       });
+  }
+  // Ultra: Himmel für diesen Spieltag wählen (Wetter klar/Wolken → Sonnenhimmel,
+  // Regen/Gewitter/Nebel/Schnee → trüber Himmel) und laden; bis dahin bleibt der alte.
+  async ultraDay(day, weather) {
+    const list = await ultraSkyList();
+    if (!list?.length || this.disposed) return;
+    const key = day + "|" + (TRUEB.has(weather) ? "t" : "k");
+    if (this.ultraKey === key) return;
+    this.ultraKey = key;
+    const tag = list.filter((e) => e.kind === "tag"), abend = list.filter((e) => e.kind === "abend"), nacht = list.filter((e) => e.kind === "nacht");
+    const dayPool = tag.filter((e) => e.trueb === TRUEB.has(weather));
+    const want = { day: pickOf(dayPool.length ? dayPool : tag, day * 3 + 1), dusk: pickOf(abend, day * 5 + 2), night: pickOf(nacht, day) };
+    const U = (this.ultra ||= { tex: {}, id: {} });
+    for (const slot of ["day", "dusk", "night"]) {
+      const e = want[slot];
+      if (!e || U.id[slot] === e.id) continue;
+      const t = await loadHdr(e);
+      if (!t || this.disposed || this.ultraKey !== key) {
+        t?.dispose();
+        return;
+      }
+      const old = U.tex[slot];
+      U.tex[slot] = t;
+      U.id[slot] = e.id;
+      U[slot + "Gain"] = slot === "day" ? Math.min(8, Math.max(0.4, (GAIN_DAY * MID_DAY) / e.mid)) : slot === "dusk" ? Math.min(6, Math.max(0.3, (GAIN_DUSK * MID_DUSK) / e.mid)) : GAIN_NIGHT;
+      if (old && old !== t) setTimeout(() => old.dispose(), 1500); // nach dem Wechsel freigeben
+    }
+    this.hasPhoto = true;
+    this.lastH = null;
   }
   // Wetter: 0 klar … 1 dicht bewölkt/Regen (grauer, dunkler Fotohimmel)
   // (Eingang 1 − Sonnenfaktor: Wolken 0,2, Regen 0,45, Gewitter 0,65 → hier auf 0…1 gestreckt)
@@ -252,10 +313,28 @@ export class Sky {
     this.starsMat.opacity = Math.max(0, night - 0.3) * 1.2;
     // Fotohimmel: Anteile je Uhrzeit, Helligkeit folgt dem Himmelslicht
     if (this.hasPhoto) {
-      const [wd, wk, flip] = hdrWeights(hours);
+      let [wd, wk, flip] = hdrWeights(hours);
       const b = Math.min(1.15, hemi / 2.2);
+      const U = this.ultra;
+      let gd = GAIN_DAY, gk = GAIN_DUSK * Math.max(b, 0.3);
+      if (U?.tex.day) {
+        this.u.skyDay.value = U.tex.day;
+        gd = U.dayGain;
+      }
+      if (U?.tex.dusk) {
+        this.u.skyDusk.value = U.tex.dusk;
+        gk = U.duskGain * Math.max(b, 0.3);
+      }
+      // Ultra-Nachthimmel im Platz des Dämmerungsbildes (die beiden kommen sich nie in die Quere)
+      if (U?.tex.night && (hours > 20.9 || hours < 5.2)) {
+        const n = hours > 12 ? sm(20.9, 21.8, hours) : 1 - sm(4.3, 5.2, hours);
+        this.u.skyDusk.value = U.tex.night;
+        wk = n;
+        gk = U.nightGain;
+        flip = 0;
+      }
       this.photo = Math.min(1, wd + wk);
-      this.u.skyW.value.set(wd * GAIN_DAY * b, wk * GAIN_DUSK * Math.max(b, 0.3), flip, this.photo);
+      this.u.skyW.value.set(wd * gd * b, wk * gk, flip, this.photo);
     }
     if (this.cloudMat) {
       // tagsüber weiß, abends rosa-orange, nachts dunkelblau und durchscheinender

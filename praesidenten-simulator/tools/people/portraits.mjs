@@ -44,7 +44,7 @@ const key = new THREE.DirectionalLight(0xfff0dc, 2.4); key.position.set(-1.6, 2.
 const rim = new THREE.DirectionalLight(0xbcd4ff, 1.6); rim.position.set(1.8, 2.2, -2.2); scene.add(rim);
 scene.add(new THREE.HemisphereLight(0xeef2ff, 0x4a4036, 0.55));
 const cam = new THREE.PerspectiveCamera(22, W / H, 0.05, 20);
-const ROLE = { arzt: 1, pflege: 1, polizei: 1, sicherheit: 1, koch: 1, arbeit: 1, buero: 1, hemd: 1, senior: 1, freizeit: 1 };
+const ROLE = { arzt: 1, pflege: 1, polizei: 1, sicherheit: 1, koch: 1, arbeit: 1, buero: 1, hemd: 1, senior: 1, freizeit: 1, feuerwehr: 1, militaer: 1, fahrer: 1, lieferung: 1, garten: 1 };
 const OUT = { freizeit: "casual", sport: "sport", sommer: "sommer", buero: "business", tracht: "tracht", abend: "abend", luxus: "luxus" };
 await loadPeople({ base: "/people/", tier: "hoch", extra: window.NAMES });
 window.shoot = (name, info) => {
@@ -54,6 +54,7 @@ window.shoot = (name, info) => {
   const m = makeRealHuman({ id: "bild-" + name, name, look, rank: 0, shadows: false });
   if (!m) return null;
   scene.add(m);
+  m.userData.plain = true; // Grundhaltung (keine Abwechslungs-Bewegung mit gedrehtem Kopf)
   for (let k = 0; k < 45; k++) animateReal(m, 0, 0.033);
   m.updateMatrixWorld(true);
   let head = null; m.traverse((o) => { if (!head && o.isBone && /Head$/.test(o.name)) head = o; }); const p = new THREE.Vector3();

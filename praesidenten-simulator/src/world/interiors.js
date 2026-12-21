@@ -17,7 +17,7 @@ import { JOB, zeitText } from "../jobs.js";
 import { klasseOf, klassenName, schuleVon, formOf, fachHeute, themaFor, inSchool, inOberstufe, FACH } from "../school.js";
 import { bodyScale, genderOf } from "../life.js";
 // Berufskleidung der Kollegen (echte Figuren): Ärztin im Kittel, Bauarbeiter mit Weste …
-const JOB_ROLE = { arzt: "arzt", psychologe: "arzt", pflege: "pflege", physio: "pflege", polizei: "polizei", feuerwehr: "arbeit", soldat: "sicherheit", bau: "arbeit", maurer: "arbeit", tischler: "arbeit", installateur: "arbeit", elektriker: "arbeit", mechaniker: "arbeit", koch: "koch", baecker: "koch", lager: "arbeit", lkw: "arbeit" };
+import { JOB_ROLE } from "./realpeople.js";
 import { plural } from "../util.js";
 
 // Katze (bzw. Hund) wartet zu Hause auf dem Teppich

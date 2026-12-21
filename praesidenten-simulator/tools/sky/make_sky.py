@@ -71,12 +71,45 @@ def main():
     width = int(sys.argv[3]) if len(sys.argv) > 3 else 2048
     # Zielrichtung der Bild-Sonne in der Spielwelt (x, z): Tag Süden (Mittagssonne), Abend Westen
     tx, tz = (float(v) for v in (sys.argv[4].split(",") if len(sys.argv) > 4 else ("0", "1")))
-    img = read_hdr(src)
+    img, scale, elev, r0, mid, peak = prepare(read_hdr(src), tx, tz)
+    rows, w = img.shape[0], img.shape[1]
+    srgb = np.clip(img / scale, 0, 1)
+    srgb = np.where(srgb <= 0.0031308, srgb * 12.92, 1.055 * np.power(srgb, 1 / 2.4) - 0.055)
+    out = Image.fromarray((srgb * 255 + 0.5).astype(np.uint8), "RGB")
+    out = out.resize((width, int(round(rows * width / w))), Image.LANCZOS)
+    out.save(dst, quality=88, optimize=True, progressive=True)
+    print(json.dumps({"file": dst.split("/")[-1], "scale": round(scale, 4), "sunElev": round(elev, 1), "discDeg": r0, "mid": round(mid, 4), "horizonDeg": 6, "size": out.size}))
+
+
+def write_hdr(path, img):
+    """Radiance-HDR (RGBE) ohne Lauflängen-Kodierung schreiben (liest three.js RGBELoader)."""
+    h, w, _ = img.shape
+    m = img.max(axis=2)
+    e = np.zeros((h, w), np.int32)
+    ok = m > 1e-32
+    mant, ex = np.frexp(m[ok])
+    e[ok] = ex
+    f = np.zeros((h, w), np.float32)
+    f[ok] = 256.0 / np.ldexp(1.0, ex)
+    rgbe = np.zeros((h, w, 4), np.uint8)
+    rgbe[..., :3] = np.clip(img * f[..., None], 0, 255).astype(np.uint8)
+    rgbe[..., 3] = np.where(ok, e + 128, 0).astype(np.uint8)
+    with open(path, "wb") as fo:
+        fo.write(b"#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n")
+        fo.write(("-Y %d +X %d\n" % (h, w)).encode())
+        fo.write(rgbe.tobytes())
+
+
+def prepare(img, tx, tz):
+    """Sonne zumalen, Glanz abflachen, drehen, auf Himmel beschneiden.
+    Liefert (Bild linear, Maßstab, Sonnenhöhe, Scheibenradius, Mittelhelligkeit, Sonnen-Spitze)."""
     h, w, _ = img.shape
     L = lum(img)
     # Sonne: hellster Punkt in der oberen Hälfte
     sy, sx = np.unravel_index(np.argmax(L[: h // 2]), (h // 2, w))
     elev = 90 - (sy + 0.5) / h * 180
+    # Sonnen-Spitze im Verhältnis zum Himmel (klein = bedeckt, Sonne kaum zu sehen)
+    peak = float(L[sy, sx]) / max(float(np.median(L[: h // 2])), 1e-6)
     # Winkelabstand jedes Pixels zur Sonne
     th = (np.arange(h) + 0.5) / h * math.pi
     ph = (np.arange(w) + 0.5) / w * 2 * math.pi
@@ -122,14 +155,10 @@ def main():
     img = img[:rows]
     L = lum(img)
     scale = float(np.percentile(L[: h // 2], 99.7)) * 1.15
-    srgb = np.clip(img / scale, 0, 1)
-    srgb = np.where(srgb <= 0.0031308, srgb * 12.92, 1.055 * np.power(srgb, 1 / 2.4) - 0.055)
-    out = Image.fromarray((srgb * 255 + 0.5).astype(np.uint8), "RGB")
-    out = out.resize((width, int(round(rows * width / w))), Image.LANCZOS)
-    out.save(dst, quality=88, optimize=True, progressive=True)
     # mittlere Himmelshelligkeit in 30–60 Grad Höhe (zum Abgleich im Spiel)
     band = L[int(h * 30 / 180) : int(h * 60 / 180)]
-    print(json.dumps({"file": dst.split("/")[-1], "scale": round(scale, 4), "sunElev": round(elev, 1), "discDeg": r0, "mid": round(float(np.median(band)) / scale, 4), "horizonDeg": 6, "size": out.size}))
+    return img, scale, elev, r0, float(np.median(band)) / scale, peak
 
 
-main()
+if __name__ == "__main__":
+    main()

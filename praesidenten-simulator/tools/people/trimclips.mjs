@@ -6,7 +6,13 @@ import { MeshoptDecoder, MeshoptEncoder } from "meshoptimizer";
 import fs from "node:fs";
 import path from "node:path";
 const [IN, OUT] = process.argv.slice(2);
-const LIMIT = { cheer: 9, angry: 9, talk: 10, sit: 12, trolley: 8, work: 11, clap: 8, idle2: 12, idle: 11.7 };
+const LIMIT = {
+  cheer: 9, angry: 9, talk: 10, sit: 12, trolley: 8, work: 11, clap: 8, idle2: 12, idle: 11.7,
+  // Version 2.0: Abwechslungen
+  idle_look: 12, idle_wait: 12, idle_breathe: 12, idle_scratch: 12, idle_hair: 12, phone: 12,
+  talk2: 10, talk3: 10, listen: 10, listen2: 10, cheer2: 9, cheer3: 9, clap2: 8, sit2: 12, sit3: 12,
+  dance: 16, dance2: 16, laugh: 8, shrug: 6,
+};
 const BL = 0.7;
 await MeshoptDecoder.ready;
 await MeshoptEncoder.ready;

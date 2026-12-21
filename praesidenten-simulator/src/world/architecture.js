@@ -178,13 +178,14 @@ export class WindowBatch {
 }
 
 // Wandmaterial je Fassadenstil (mit Normal- und Rauheitskarte)
-export function wallMaterial(q, style, color, w, h) {
-  const kind = style === "old" ? "stone" : style === "shop" ? "brick" : style === "glass" ? "concrete" : "plaster";
+// photo: Fassadenfoto (fbrick, fklinker, fsand, fbeton) statt der Art aus dem Stil; color tönt es nur
+export function wallMaterial(q, style, color, w, h, photo = null) {
+  const kind = photo || (style === "old" ? "stone" : style === "shop" ? "brick" : style === "glass" ? "concrete" : "plaster");
   // Backstein behält seine Farbe, die Hausfarbe tönt nur leicht
   if (kind === "brick") color = new Color(color).lerp(new Color("#c98a6a"), 0.78);
   const size = q.tex >= 512 ? 512 : q.tex >= 256 ? 256 : 128;
-  const tile = kind === "stone" ? 2.6 : kind === "brick" ? 3.2 : 4;
-  const set = pbrRepeat(pbrSet(kind, size), Math.max(1, w / tile), Math.max(1, h / tile));
+  const tile = photo ? 1 : kind === "stone" ? 2.6 : kind === "brick" ? 3.2 : 4;
+  const set = pbrRepeat(pbrSet(kind, size), photo ? w : Math.max(1, w / tile), photo ? h : Math.max(1, h / tile));
   if (q.name === "niedrig") return surface(color, { map: set.map });
   return surface(color, { map: set.map, normalMap: set.normalMap, roughnessMap: set.roughnessMap, roughness: 1 });
 }

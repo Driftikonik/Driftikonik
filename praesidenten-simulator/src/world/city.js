@@ -2,6 +2,7 @@
 //  3D-Stadt · Stadtbau
 //  Gebäude, Straßen, Gehwege, Laternen, Bänke, Brunnen, Plakate, Bäume, See.
 // =====================================================================
+import { buildTownhouses } from "./townhouses.js";
 import {
   Group, Mesh, BoxGeometry, CylinderGeometry, SphereGeometry, PlaneGeometry, CircleGeometry, RingGeometry, IcosahedronGeometry, ConeGeometry,
   CapsuleGeometry, TubeGeometry, QuadraticBezierCurve3, Vector3, TorusGeometry, Matrix4,
@@ -31,6 +32,14 @@ export const BUILDING_STYLE = {
   jobcenter: "glass", rathaus: "old", getraenke: "shop", markt: "shop", sparkasse: "glass", vhs: "classic", partei: "classic",
   kneipe: "classic", arzt: "classic", kiosk: "shop", presse: "glass", bundestag: "classic", ministerien: "glass", praesidialamt: "old", autohaus: "glass",
 };
+// Echte Fassaden (Fotoscans, Poly Haven CC0) und gedeckte Farben statt Pastell:
+// [Fassadenart, Tönung]; Fenster, Gesimse und Dächer bleiben wie im Stil vorgesehen
+const FACADE = {
+  jobcenter: ["fbeton", "#e6e6e2"], sparkasse: ["fklinker", "#ffffff"], presse: ["fbeton", "#d8dadb"], ministerien: ["fsand", "#f4efe6"],
+  autohaus: ["fbeton", "#f0f0ee"], vhs: ["fbrick", "#ffffff"], rathaus: ["fsand", "#ffffff"], bundestag: ["fsand", "#f6f2ea"],
+  markt: ["fbrick", "#efe6e0"], getraenke: ["fbeton", "#ece6d4"],
+};
+const MUTED = { partei: "#d6ccb8", arzt: "#ebe7df", kiosk: "#dccaa6", praesidialamt: "#efebe2" };
 const PITCHED = new Set(["kneipe", "home:eltern", "home:altbau", "home:villa", "home:zweizimmer", "home:sanierung", "home:eigenheim"]);
 
 export class City {
@@ -49,6 +58,8 @@ export class City {
     this.buildGround();
     this.buildRoads();
     for (const b of L.BUILDINGS) if (b.id !== "home" && !b.spot) this.buildBuilding(b);
+    // Häuserzeilen an den Straßen (vor den Fenstern, damit sie im selben Satz landen)
+    this.townhouses = buildTownhouses(this);
     this.windows.build(this.group, quality.shadows);
     this.homeHousing = null;
     this.setHome(housing);
@@ -309,7 +320,8 @@ export class City {
   // ---------------- Gebäude ----------------
   buildBuilding(b, homeStyle) {
     const w = homeStyle?.w ?? b.w, h = homeStyle?.h ?? b.h, d = b.d;
-    const color = homeStyle?.color ?? b.color, roofC = homeStyle?.roof ?? b.roof;
+    const fac = homeStyle ? null : FACADE[b.id];
+    const color = homeStyle?.color ?? fac?.[1] ?? MUTED[b.id] ?? b.color, roofC = homeStyle?.roof ?? b.roof;
     const style = homeStyle?.facade ?? BUILDING_STYLE[b.id] ?? "classic";
     const key = homeStyle ? `home:${homeStyle.key}` : b.id;
     const grp = new Group();
@@ -323,7 +335,9 @@ export class City {
     plinth.castShadow = plinth.receiveShadow = cast;
     grp.add(plinth);
     // Baukörper: Wand mit Putz/Stein/Backstein/Beton (Normal- und Rauheitskarte)
-    const mf = wallMaterial(this.q, style, color, w, h - 0.9), ms = wallMaterial(this.q, style, color, d, h - 0.9), mt = lam(darker(roofC, 1.1));
+    const mf = wallMaterial(this.q, style, color, w, h - 0.9, fac?.[0]), ms = wallMaterial(this.q, style, color, d, h - 0.9, fac?.[0]);
+    // Flachdächer: graue Dachhaut (Bitumen) statt bunter Fläche
+    const mt = lam(PITCHED.has(key) ? darker(roofC, 1.1) : "#5b5d61");
     const body = new Mesh(new BoxGeometry(w, h - 0.9, d), [ms, ms, mt, mt, mf, mf]);
     body.position.y = 0.9 + (h - 0.9) / 2;
     body.castShadow = body.receiveShadow = cast;

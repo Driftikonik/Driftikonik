@@ -75,6 +75,9 @@ export function cityEffects(g) {
     blackout: g.cityEvent?.type === "stromausfall" || crisisActive(g, "energie"),
     crisis: g.cityEvent?.type === "krise",
     weather: weatherOf(g),
+    day: g.day,
+    // Sommer, Sonne: Badegäste am Kesselsee
+    beach: weatherOf(g) === "klar" && [6, 7, 8].includes(dateOf(g.day).getMonth() + 1),
   };
 }
 export const effectsKey = (e) => JSON.stringify(e);

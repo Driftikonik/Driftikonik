@@ -304,6 +304,12 @@ const PHOTO = {};
 // Wie viele Fotos auf eine gemalte Kachel kommen (Fotos zeigen 2–2,5 m, die gemalten
 // Kacheln sind je Art verschieden groß)
 const PHOTO_SCALE = { asphalt: [2.4, 2.4], paving: [1, 1], plaster: [2, 2], stone: [1.1, 1.1], roof: [0.67, 0.5] };
+// Fassadenfotos der Häuserzeilen (tools/tex/make_facades.py). Diese Arten werden mit
+// Weltkoordinaten in Metern belegt: „scale“ ist hier die Wiederholung je Meter
+// (1 / Breite des Fotos in Metern). Ohne Fotos (Stufe Niedrig, file://) springt die
+// gemalte Verwandte ein, mit deren eigener Kachelgröße.
+const FACADE = { fbrick: [1.2, "brick", 3.2], fklinker: [1.1, "brick", 3.2], fsand: [2.2, "stone", 2.6], fbeton: [3.6, "concrete", 4] };
+for (const [k, [m]] of Object.entries(FACADE)) PHOTO_SCALE[k] = [1 / m, 1 / m];
 let photoP = null;
 export function loadPhotoTextures(tier, base = "assets/tex/", touch = false) {
   if (photoP) return photoP;
@@ -339,6 +345,15 @@ export function loadPhotoTextures(tier, base = "assets/tex/", touch = false) {
 // Liefert { map, normalMap, roughnessMap } (geteilt, je Art und Größe)
 export function pbrSet(kind, size = 512) {
   if (PHOTO[kind]) return PHOTO[kind];
+  if (FACADE[kind]) {
+    const [, alias, tile] = FACADE[kind];
+    const key = kind + size;
+    if (!cache[key]) {
+      cache[key] = { ...pbrSet(alias, size) };
+      Object.defineProperty(cache[key], "scale", { value: [1 / tile, 1 / tile], enumerable: false });
+    }
+    return cache[key];
+  }
   const key = kind + size;
   if (cache[key]) return cache[key];
   const R = rng(kind.length * 977 + size);

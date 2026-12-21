@@ -13,10 +13,11 @@ import { CityWorld, resolveQuality, webglAvailable } from "./CityWorld.js";
 import { fmtClock, loadSkyMaps } from "./sky.js";
 import { loadPhotoTextures } from "./pbr.js";
 import { loadModels } from "./models.js";
+import { ultraInit } from "./ultra.js";
 import { attachControls } from "./controls.js";
 import { JOBS, currentJob } from "../jobs.js";
 import { lookFor } from "./characters.js";
-import { loadPeople, ensureAvatar } from "./realpeople.js";
+import { loadPeople, ensureAvatar, ensureRole, JOB_ROLE } from "./realpeople.js";
 import * as L from "./layout.js";
 import { shopCart } from "../game/cart.js";
 import { shiftStore, useShift } from "../game/shift.js";
@@ -416,7 +417,7 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
         const wait = F?.load ? Promise.all(['700 40px "Barlow Condensed"', '400 22px "Barlow Condensed"', '700 20px "IBM Plex Mono"'].map((f) => F.load(f).catch(() => null))) : Promise.resolve();
         // Echte Menschen (Rocketbox-Figuren) laden; klappt das nicht in 15 s, bleiben die gebauten Figuren
         // Das gewählte Gesicht nachladen, falls die Charaktererstellung den Grundbestand schon ohne es gestartet hat
-        const people = loadPeople({ base: "assets/people/", tier: quality.name, touch: quality.touch, extra: [look.figur] })
+        const people = loadPeople({ base: "assets/people/", tier: quality.name, touch: quality.touch, extra: [look.figur], roles: [JOB_ROLE[g.player.job?.id]] })
           .then((ok) => (ok && look.figur && look.figur !== "auto" ? ensureAvatar(look.figur).then(() => ok) : ok))
           .catch(() => false);
         // Fotohimmel (zwei kleine Bilder) gleich mitladen, damit das erste Bild schon stimmt
@@ -424,7 +425,9 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
         // Oberflächenfotos (Asphalt, Platten, Putz, Stein, Dach) vor dem Bau der Stadt
         const tex = loadPhotoTextures(quality.name, undefined, quality.touch);
         const models = loadModels(quality.name);
-        Promise.all([Promise.race([wait, new Promise((ok) => setTimeout(ok, 1500))]), Promise.race([Promise.all([people, sky, tex, models]), new Promise((ok) => setTimeout(ok, 15000))])]).then(() => {
+        // Ultra-Pakete öffnen (nur das Inhaltsverzeichnis; die Dateien liest die Welt bei Bedarf)
+        const ultra = quality.ultra ? ultraInit().catch(() => null) : null;
+        Promise.all([Promise.race([wait, new Promise((ok) => setTimeout(ok, 1500))]), Promise.race([Promise.all([people, sky, tex, models, ultra]), new Promise((ok) => setTimeout(ok, 15000))])]).then(() => {
           if (!gone) setPainted(true);
         });
       }, 0);
@@ -621,7 +624,7 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
         if (km > 0) addKm(d, km);
       });
     };
-  }, [quality.name, err, rebuild, painted]);
+  }, [quality.name, quality.ultra, err, rebuild, painted]);
 
   // Position sichern, sobald die Welt pausiert (Handy, Pause) oder die App in den Hintergrund geht
   useEffect(() => {
@@ -761,6 +764,11 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
     w.snapCamera();
     toast({ title: "Guten Morgen", msg: "Du bist zu Hause aufgewacht.", tone: "neutral", ms: 2600 });
   }, [g.day]);
+  // Neuer Beruf: Kleidung der Kollegen (z. B. Feuerwehr-Uniform) im Hintergrund nachladen
+  const jobRole = JOB_ROLE[g.player.job?.id];
+  useEffect(() => {
+    if (jobRole) ensureRole(jobRole);
+  }, [jobRole]);
   // Uhrzeit aus dem Spielstand übernehmen (neuer Tag = 7 Uhr, Aktionen kosten Zeit)
   useEffect(() => {
     const w = worldRef.current;

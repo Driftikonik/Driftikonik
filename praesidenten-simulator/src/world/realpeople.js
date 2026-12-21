@@ -9,13 +9,16 @@
 //  bekommen dabei den Hautton des Gesichts.
 //  Spieleentwickler: Niyadim
 // =====================================================================
-import { Group, SkinnedMesh, Skeleton, AnimationMixer, LoopRepeat, BufferGeometry, BufferAttribute, DoubleSide, Vector3, Quaternion, Color, MeshPhysicalMaterial, MeshStandardMaterial, Mesh, CylinderGeometry, SphereGeometry, Object3D, Sphere } from "three";
+import { Group, SkinnedMesh, Skeleton, AnimationMixer, LoopRepeat, BufferGeometry, BufferAttribute, DoubleSide, Vector3, Quaternion, Color, MeshPhysicalMaterial, MeshStandardMaterial, Mesh, CylinderGeometry, SphereGeometry, BoxGeometry, Object3D, Sphere } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
 
 export const REAL = { ready: false, failed: false, loading: null, tier: null, manifest: null, cam: null };
 const AV = new Map(); // Name -> geladene Figur
+// alle lebenden Figuren (für das Nachladen schärferer Bilder auf „Ultra“)
+export const LIVE = new Set();
+export const avatarOf = (n) => AV.get(n);
 const CLIPS = new Map(); // Name -> AnimationClip (+ Ruhe-Hüfthöhe der Aufnahme)
 let HELP = { tag: null, blob: null };
 export const setRealHelpers = (h) => (HELP = { ...HELP, ...h });
@@ -24,6 +27,9 @@ const FACE_BONE = /Jaw|Mouth|Caninus|Nose|Eyebrow|Cheek|Lip|Masseter|Eye|Tongue/
 const BODYISH = /Spine|Clavicle|Pelvis|UpperArm|^Bip01$/;
 const ARM_BONE = /Clavicle|UpperArm|Forearm|Hand|Finger/;
 
+// Grundbewegungen laden vor dem Start; alle übrigen sind Abwechslung und kommen danach
+const BASE_CLIPS = new Set(["idle", "idle2", "walk", "walk_slow", "run", "sit", "trolley", "work", "cheer", "clap", "wave", "talk", "angry"]);
+const isVariant = (k) => !BASE_CLIPS.has(k.slice(2));
 const hash = (s) => {
   let h = 2166136261;
   for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
@@ -39,20 +45,37 @@ const linTone = (rgb) => rgb.map(srgbLin);
 const CORE = [
   "Male_Child_01", "Female_Child_01", "Male_Child_02", "Female_Child_02",
   "Business_Male_02", "Business_Female_04", "Male_Adult_08", "Female_Adult_01", "Male_Adult_20", "Female_Adult_12",
-  "Construction_Male_07", "Construction_Female_01", "Male_Adult_07", "Female_Adult_15", "Business_Male_06", "Female_Adult_13",
-  "Male_Adult_03", "Female_Adult_09", "Male_Adult_12", "Business_Female_01", "Business_Male_05", "Female_Party_02",
+  "Construction_Male_07", "Construction_Female_01", "Police_Male_01", "Sports_Female_02", "Sports_Male_04",
+  "Male_Adult_07", "Female_Adult_15", "Business_Male_06", "Female_Adult_13", "Male_Adult_03",
+  "Female_Adult_09", "Male_Adult_12", "Business_Female_01", "Business_Male_05", "Female_Party_02",
   "Medical_Female_02", "Police_Male_03", "Chef_Female_01", "Male_Adult_17", "Female_Adult_03",
 ];
-const LIMIT = { niedrig: 14, mittel: 27, hoch: 99 };
+const LIMIT = { niedrig: 14, mittel: 30, hoch: 70 };
+// Berufskleidung, die man nur an bestimmten Orten sieht: nicht im Grundbestand, sondern
+// nachgeladen, wenn die Spielfigur dort arbeitet (Kolleginnen und Kollegen)
+// (Badekleidung nur am See, Bereitschaftspolizei nur bei Demonstrationen)
+const SPECIAL = ["feuerwehr", "militaer", "pilot", "werkstatt", "strand", "einsatz"];
+// Beruf der Spielfigur -> Kleidung der Kollegen
+export const JOB_ROLE = { arzt: "arzt", psychologe: "arzt", pflege: "pflege", physio: "pflege", polizei: "polizei", feuerwehr: "feuerwehr", soldat: "militaer", bau: "arbeit", maurer: "arbeit", tischler: "arbeit", installateur: "arbeit", elektriker: "arbeit", mechaniker: "werkstatt", koch: "koch", baecker: "koch", lager: "lieferung", lkw: "lieferung", bus: "fahrer", taxi: "fahrer" };
+const roleNames = (manifest, cat, n = 6) => Object.keys(manifest.avatars).filter((k) => manifest.avatars[k].cats.includes(cat)).slice(0, n);
 
-export function poolFor(manifest, tier, extra = [], touch = false) {
-  const all = Object.keys(manifest.avatars);
+export function poolFor(manifest, tier, extra = [], touch = false, roles = []) {
+  const all = Object.keys(manifest.avatars).filter((n) => !manifest.avatars[n].cats.some((c) => SPECIAL.includes(c)));
   const order = [...CORE.filter((n) => all.includes(n)), ...all.filter((n) => !CORE.includes(n))];
   // Handys: weniger verschiedene Figuren (Grafikspeicher), auf „hoch“ immer noch reichlich Abwechslung
   const n = Math.min(LIMIT[tier] ?? LIMIT.mittel, touch ? (tier === "hoch" ? 40 : 20) : 99);
   const pool = new Set(order.slice(0, n));
   for (const e of extra) if (e && manifest.avatars[e]) pool.add(e);
+  for (const r of roles) if (r) for (const e of roleNames(manifest, r, touch ? 4 : 6)) pool.add(e);
   return [...pool];
+}
+// Ist für diese Kleidung schon eine Figur geladen?
+export const hasRole = (cat) => [...AV.values()].some((a) => a.info.cats.includes(cat));
+// Kollegen-Kleidung für einen neuen Beruf im Hintergrund nachladen
+export function ensureRole(cat) {
+  const m = REAL.manifest;
+  if (!cat || !m || REAL.failed) return Promise.resolve(false);
+  return Promise.all(roleNames(m, cat, REAL.touch ? 4 : 6).map((n) => ensureAvatar(n))).then((r) => r.some(Boolean));
 }
 
 // ---------------------------------------------------------------------
@@ -163,7 +186,7 @@ export function peopleManifest(base = "assets/people/") {
   return REAL.manifestP;
 }
 
-export function loadPeople({ base = "assets/people/", tier = "mittel", touch = false, extra = [] } = {}) {
+export function loadPeople({ base = "assets/people/", tier = "mittel", touch = false, extra = [], roles = [] } = {}) {
   if (REAL.loading) return REAL.loading;
   REAL.tier = tier;
   REAL.touch = touch;
@@ -175,7 +198,7 @@ export function loadPeople({ base = "assets/people/", tier = "mittel", touch = f
       const manifest = await peopleManifest(base);
       if (!manifest) throw new Error("people.json fehlt");
       const l = loader();
-      const names = poolFor(manifest, tier, extra, touch);
+      const names = poolFor(manifest, tier, extra, touch, roles);
       REAL.pool = names;
       const jobs = [
         ...names.map((n) => async () => {
@@ -185,15 +208,7 @@ export function loadPeople({ base = "assets/people/", tier = "mittel", touch = f
           await shrinkTextures(A, tier);
           AV.set(n, A);
         }),
-        ...Object.keys(manifest.clips).map((k) => async () => {
-          const g = await loadGLB(l, `${base}anim_${k}.glb${ver(manifest.clips[k])}`);
-          const clip = g.animations[0];
-          // kaputte Bewegungsdaten nie abspielen (könnten den Mixer blockieren)
-          if (!clip || !clip.validate()) throw new Error("Bewegung ungültig: " + k);
-          clip.name = k;
-          const rest = g.scene.getObjectByName("Bip01");
-          CLIPS.set(k, { clip, hip: rest ? rest.position.y : 0.9, speed: manifest.clips[k].speed || 0 });
-        }),
+        ...Object.keys(manifest.clips).filter((k) => !isVariant(k)).map((k) => () => loadClip(l, base, manifest, k)),
       ];
       // höchstens 4 Dateien gleichzeitig (schwache Handys)
       let i = 0;
@@ -211,6 +226,11 @@ export function loadPeople({ base = "assets/people/", tier = "mittel", touch = f
       await Promise.all([worker(), worker(), worker(), worker()]);
       if (!CLIPS.has("m_idle") || !CLIPS.has("m_walk") || !AV.size) throw new Error("unvollständig");
       REAL.ready = true;
+      // Abwechslungs-Bewegungen danach im Hintergrund (bis dahin die Grundbewegung)
+      const vars = Object.keys(manifest.clips).filter(isVariant);
+      REAL.variants = (async () => {
+        for (const k of vars) await loadClip(l, base, manifest, k).catch(() => {});
+      })();
     } catch (e) {
       console.warn("Echte Figuren nicht verfügbar – alte Figuren bleiben.", e);
       REAL.failed = true;
@@ -218,6 +238,23 @@ export function loadPeople({ base = "assets/people/", tier = "mittel", touch = f
     return REAL.ready;
   })();
   return REAL.loading;
+}
+const LEAD_IN = { phone: 2 };
+async function loadClip(l, base, manifest, k) {
+  const g = await loadGLB(l, `${base}anim_${k}.glb${ver(manifest.clips[k])}`);
+  const clip = g.animations[0];
+  // kaputte Bewegungsdaten nie abspielen (könnten den Mixer blockieren)
+  if (!clip || !clip.validate()) throw new Error("Bewegung ungültig: " + k);
+  clip.name = k;
+  // Handy-Aufnahmen beginnen mit dem Herausholen aus der Tasche: ohne diesen Teil
+  // springt die Hand bei jeder Wiederholung zurück zur Hüfte
+  const cut = LEAD_IN[k.slice(2)];
+  if (cut && clip.duration > cut + 4) {
+    for (const tr of clip.tracks) tr.trim(cut, clip.duration).shift(-cut);
+    clip.duration -= cut;
+  }
+  const rest = g.scene.getObjectByName("Bip01");
+  CLIPS.set(k, { clip, hip: rest ? rest.position.y : 0.9, speed: manifest.clips[k].speed || 0 });
 }
 // Eine Figur nachladen, die nicht im Grundbestand ist (gewähltes Gesicht der Spielfigur)
 const EXTRA = new Map();
@@ -263,7 +300,7 @@ export const avatarNames = () => [...AV.keys()];
 // Wer bekommt welche Figur?
 // ---------------------------------------------------------------------
 const OUTFIT_CAT = { casual: "freizeit", sport: "sport", sommer: "sommer", business: "buero", tracht: "tracht", abend: "abend", luxus: "luxus" };
-const ROLE_CAT = { arzt: "arzt", pflege: "pflege", polizei: "polizei", sicherheit: "sicherheit", koch: "koch", arbeit: "arbeit", buero: "buero", hemd: "hemd", senior: "senior", freizeit: "freizeit" };
+const ROLE_CAT = { arzt: "arzt", pflege: "pflege", polizei: "polizei", sicherheit: "sicherheit", koch: "koch", arbeit: "arbeit", buero: "buero", hemd: "hemd", senior: "senior", freizeit: "freizeit", feuerwehr: "feuerwehr", militaer: "militaer", fahrer: "fahrer", lieferung: "lieferung", garten: "garten", sport: "sport", einsatz: "einsatz", strand: "strand", werkstatt: "werkstatt", rettung: "rettung" };
 function rankCat(rank, age) {
   if (rank >= 4) return "buero";
   if (rank >= 2) return "hemd";
@@ -278,6 +315,17 @@ const toneOfOld = (hex) => {
 const TONES = ["hell", "mittel", "dunkel"];
 const toneDist = (a, b) => Math.abs(TONES.indexOf(a) - TONES.indexOf(b));
 
+const UNIFORM = ["arzt", "sicherheit", "arbeit", "pflege", "polizei", "koch", "feuerwehr", "militaer", "fahrer", "lieferung", "garten", "werkstatt", "einsatz", "rettung"];
+// Fehlt eine Kleidung (nicht geladen oder nur für ein Geschlecht): ähnliche nehmen
+const FALLBACK = { polizei: ["sicherheit", "hemd"], einsatz: ["polizei", "sicherheit"], militaer: ["sicherheit", "arbeit"], strand: ["sport", "sommer"], fahrer: ["hemd"], rettung: ["pflege"], sicherheit: ["hemd"] };
+function withFallback(cat, find) {
+  let list = find(cat);
+  for (const c of FALLBACK[cat] || (UNIFORM.includes(cat) ? ["arbeit"] : [])) {
+    if (list.length) break;
+    list = find(c);
+  }
+  return list;
+}
 function candidates({ sex, cat, kid = false, exclude = null }) {
   const out = [];
   for (const [n, a] of AV) {
@@ -340,12 +388,16 @@ export function chooseFigure({ id, look = {}, rank = 0 }) {
     if (!face) return null;
     const ft = AV.get(face).info.tone;
     // Körper älterer Passanten nur für ältere Gesichter
-    const oldOk = (n) => age >= 60 || !AV.get(n).info.cats.includes("senior") || ["arzt", "sicherheit", "arbeit", "pflege", "polizei", "koch"].includes(cat);
+    const oldOk = (n) => age >= 60 || !AV.get(n).info.cats.includes("senior") || UNIFORM.includes(cat);
     // und umgekehrt: Kapuzenpulli-Körper der Jugend nicht für Ältere
     const ageOk = (n) => oldOk(n) && (age < 40 || !AV.get(n).info.cats.includes("jung"));
-    let bodies = candidates({ sex, cat }).filter(ageOk);
-    if (!bodies.length) bodies = candidates({ sex, cat: rank >= 4 ? "buero" : "freizeit" }).filter(ageOk);
-    if (!bodies.length) bodies = candidates({ sex, cat: rank >= 4 ? "buero" : "freizeit" }).filter(oldOk);
+    const okBody = (n) => ageOk(n) && !AV.get(n).info.solo;
+    // Berufskleidung, die es nur für ein Geschlecht gibt (z. B. Paketbote): ähnliche Kleidung
+    let bodies = withFallback(cat, (c) => candidates({ sex, cat: c }).filter(okBody));
+    // Werkstatt: nicht alle Kollegen im Schweißerhelm – gemischt mit Arbeitskleidung
+    if (bodies.length && bodies.length < 3 && cat === "werkstatt") bodies = [...bodies, ...candidates({ sex, cat: "arbeit" }).filter(okBody)];
+    if (!bodies.length) bodies = candidates({ sex, cat: rank >= 4 ? "buero" : "freizeit" }).filter(okBody);
+    if (!bodies.length) bodies = candidates({ sex, cat: rank >= 4 ? "buero" : "freizeit" }).filter((n) => oldOk(n) && !AV.get(n).info.solo);
     if (bodies.includes(face)) return { face, body: face, scale: teen };
     // Körper mit möglichst gleichem Hautton (Hände!), dann fest nach Person gewählt
     const best = Math.min(...bodies.map((b) => toneDist(AV.get(b).info.tone, ft)));
@@ -354,7 +406,7 @@ export function chooseFigure({ id, look = {}, rank = 0 }) {
   }
   // Passanten: eine Figur aus der passenden Gruppe; Ältere sehen auch älter aus
   let list = age >= 64 && !look.outfit && !look.role ? candidates({ sex, cat: "senior" }) : [];
-  if (!list.length) list = candidates({ sex, cat });
+  if (!list.length) list = withFallback(cat, (c) => candidates({ sex, cat: c }));
   if (!list.length) list = candidates({ sex, cat: "freizeit" });
   if (age >= 40 && list.some((n) => !AV.get(n).info.cats.includes("jung"))) list = list.filter((n) => !AV.get(n).info.cats.includes("jung"));
   const body = pickBy(list, seed);
@@ -627,6 +679,7 @@ export function makeRealHuman({ id, name, look = {}, rank = 0, tag = "dark", sha
   });
   const root = new Group();
   root.add(model);
+  LIVE.add(root);
   // Kontaktschatten und Namensschild wie bei den alten Figuren
   const blob = HELP.blob ? HELP.blob() : null;
   if (blob) root.add(blob);
@@ -663,6 +716,11 @@ export function makeRealHuman({ id, name, look = {}, rank = 0, tag = "dark", sha
     work: false,
     react: null,
     t: (hash(id) % 100) / 10,
+    vseed: hash(id) >>> 5,
+    vturn: 0,
+    state: "",
+    plain: tag === "player",
+    pace: 0,
     speed: 0,
     last: null,
     skip: 0,
@@ -681,12 +739,62 @@ export function makeRealHuman({ id, name, look = {}, rank = 0, tag = "dark", sha
 // ---------------------------------------------------------------------
 // Bewegungen
 // ---------------------------------------------------------------------
+// Abwechslung: jede Person bekommt fest eine Variante; kommt sie wieder in denselben
+// Zustand (z. B. nach dem Gehen wieder stehen), nimmt sie die nächste. Spielfigur und
+// Vorschau bleiben bei der Grundbewegung (u.plain).
+const VARS = {
+  idle: ["idle", "idle2", "idle_look", "idle_wait", "idle_breathe", "idle_scratch", "idle_hair", "phone"],
+  walk: ["walk", "walk2", "stroll", "walk_fast"],
+  walk_slow: ["walk_slow", "stroll"],
+  run: ["run", "run2"],
+  talk: ["talk", "talk2", "talk3"],
+  cheer: ["cheer", "cheer2", "cheer3"],
+  clap: ["clap", "clap2"],
+  sit: ["sit", "sit2", "sit3"],
+  listen: ["listen", "listen2"],
+  dance: ["dance", "dance2"],
+};
+// Gehen: nur Aufnahmen, deren Schritttempo zur Person passt (sonst Trippeln/Schweben)
+function fits(u, k) {
+  const C = CLIPS.get(k);
+  if (!C || !/walk|stroll|run/.test(k)) return !!C;
+  if (!u.pace && /stroll|fast/.test(k)) return false;
+  const pace = u.pace || 1.4;
+  const r = (C.speed || pace) / (/run/.test(k) ? Math.max(pace, 2.6) : pace);
+  return r > 0.68 && r < 1.5;
+}
 function clipKey(u, state) {
   const p = u.pre;
-  const k = { idle: "idle", walk: u.senior ? "walk_slow" : "walk", run: "run", sit: "sit", wave: "wave", work: "work", cheer: "cheer", buh: "angry", clap: "clap", talk: "talk" }[state] || "idle";
+  const k = { idle: "idle", walk: u.senior ? "walk_slow" : "walk", run: "run", sit: "sit", wave: "wave", work: "work", cheer: "cheer", buh: "angry", clap: "clap", talk: "talk", listen: "listen", dance: "dance", phone: "phone", laugh: "laugh", shrug: "shrug" }[state] || "idle";
+  const list = !u.plain && VARS[k];
+  if (list) {
+    const ok = list.filter((v) => fits(u, p + v));
+    if (ok.length) return p + ok[(u.vseed + u.vturn) % ok.length];
+  }
   if (CLIPS.has(p + k)) return p + k;
   if (CLIPS.has("m_" + k)) return "m_" + k;
+  // neue Bewegungen laden erst nach dem Start: bis dahin die nächste passende
+  const near = { listen: "idle", dance: "cheer", phone: "idle", laugh: "talk", shrug: "talk" }[k];
+  if (near && CLIPS.has(p + near)) return p + near;
   return p + "idle";
+}
+// Handy in der rechten Hand, solange eine Handy-Bewegung läuft
+let PHONE_GEO = null, PHONE_MAT = null;
+function phoneProp(u, on) {
+  if (!on && !u.phoneProp) return;
+  if (!u.phoneProp) {
+    const hand = u.bones.Bip01_R_Hand;
+    if (!hand) return;
+    PHONE_GEO ||= new BoxGeometry(0.072, 0.148, 0.009);
+    PHONE_MAT ||= new MeshStandardMaterial({ color: "#16181c", roughness: 0.28, metalness: 0.4 });
+    const ph = new Mesh(PHONE_GEO, PHONE_MAT);
+    ph.name = "handy";
+    ph.position.set(0.085, 0.012, 0.035);
+    ph.rotation.set(0, 0, Math.PI / 2);
+    hand.add(ph);
+    u.phoneProp = ph;
+  }
+  u.phoneProp.visible = on;
 }
 function play(u, state, fade = 0.25) {
   const key = clipKey(u, state);
@@ -701,10 +809,13 @@ function play(u, state, fade = 0.25) {
   a.enabled = true;
   a.setEffectiveWeight(1);
   a.play();
+  // Handy heben/senken nicht ruckartig
+  if (fade > 0 && (key.endsWith("_phone") || u.curKey?.endsWith("_phone"))) fade = Math.max(fade, 0.55);
   if (u.cur && fade > 0) a.crossFadeFrom(u.cur, fade, false);
   else if (u.cur) u.cur.stop();
   u.cur = a;
   u.curKey = key;
+  phoneProp(u, key.endsWith("_phone"));
   // Sitz-Aufnahmen haben die Sitzhaltung als Ruhelage: zum Angleichen die Stehhöhe derselben Person nehmen
   u.clipHip = /sit/.test(key) ? (CLIPS.get(key.slice(0, 2) + "idle") || C).hip : C.hip;
   u.clipSpeed = C.speed;
@@ -770,9 +881,18 @@ export function animateReal(m, mode, dt) {
   else if (u.react === "buh") state = "buh";
   else if (u.react === "klatsch") state = "clap";
   else if (u.react === "murmeln") state = "talk";
+  else if (u.react === "lachen") state = "laugh";
+  else if (u.react === "schulter") state = "shrug";
   else if (!mode && u.wave > 0) state = "wave";
   else if (!mode && u.work) state = "work";
   else if (!mode && u.talk) state = "talk";
+  else if (!mode && u.phone) state = "phone";
+  else if (!mode && u.dance) state = "dance";
+  else if (!mode && u.listen) state = "listen";
+  if (state !== u.state) {
+    u.state = state;
+    u.vturn++;
+  }
   if (u.wave > 0) u.wave -= dt;
   const a = play(u, state);
   if (state === "walk" || state === "run") {
@@ -809,6 +929,7 @@ export function animateReal(m, mode, dt) {
 }
 
 export function disposeReal(m) {
+  LIVE.delete(m);
   m.traverse((o) => {
     if (o.isSkinnedMesh) o.skeleton?.dispose?.();
     if (o.material?.userData?.ownMat) o.material.dispose();

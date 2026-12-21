@@ -18,6 +18,8 @@ import { REAL } from "./realpeople.js";
 import { buildInterior, HAS_INTERIOR } from "./interiors.js";
 import { hash, rng } from "./textures.js";
 import { CityFX } from "./fx3d.js";
+import { UltraPeople } from "./ultrapeople.js";
+import { ULTRA } from "./ultra.js";
 import { makeCar, makeBike, flashLights, makeSchoolVehicle, makeDog } from "./vehicles.js";
 import { CLASSES, ROUTES, instruction } from "../fahrschule.js";
 
@@ -27,10 +29,13 @@ export const QUALITY = {
   mittel: { pr: 1.5, shadows: true, shadowSize: 2048, cars: 10, trees: 120, crowd: 8, aa: true, tex: 256, env: true, lampLights: 4 },
   niedrig: { pr: 1, shadows: false, shadowSize: 0, cars: 6, trees: 80, crowd: 4, aa: false, tex: 192 },
 };
-export const QUALITY_LABEL = { auto: "Automatisch", hoch: "Hoch", mittel: "Mittel", niedrig: "Niedrig (Akku sparen)" };
+export const QUALITY_LABEL = { auto: "Automatisch", ultra: "Ultra (mit Ultra-Paketen)", hoch: "Hoch", mittel: "Mittel", niedrig: "Niedrig (Akku sparen)" };
 export function resolveQuality(name, touch) {
-  const n = QUALITY[name] ? name : touch ? "mittel" : "hoch";
-  const q = { name: n, ...QUALITY[n], touch: !!touch };
+  // Ultra = alles wie „Hoch“ plus die Inhalte der Ultra-Pakete (Originaltexturen,
+  // HDR-Himmel …). Darum heißt die Stufe intern weiter „hoch“ (alle Hoch-Wege gelten).
+  const ultra = name === "ultra";
+  const n = ultra ? "hoch" : QUALITY[name] ? name : touch ? "mittel" : "hoch";
+  const q = { name: n, ...QUALITY[n], touch: !!touch, ultra };
   // Handy/Tablet: leichtere Schatten und weniger Statisten für flüssige 60 FPS
   if (touch) {
     q.shadowSize = Math.min(q.shadowSize, n === "hoch" ? 2048 : 1024);
@@ -167,6 +172,8 @@ export class CityWorld {
     this.npcs = new Map();
     this.remotes = new Map();
     this.fx = this.showcase ? null : new CityFX(this.scene, this.q);
+    // Ultra-Stufe mit eingelesenem Paket: Menschen in Kameranähe in Originalschärfe
+    this.ultraPeople = this.q.ultra && !this.showcase && [...ULTRA.files.keys()].some((k) => k.startsWith("people/")) ? new UltraPeople(this) : null;
     if (this.fx) this.fx.onThunder = () => this.onEvent?.("thunder");
     this.car = null;
     this.driving = false;
@@ -246,12 +253,23 @@ export class CityWorld {
   }
   addCitizen(i) {
     const id = "buerger" + i;
-    const mesh = makeHumanoid({ id, look: lookFor(id), rank: [0, 1, 1, 2, 2, 3, 4][i % 7], shadows: this.q.shadows, detail: this.q.name !== "niedrig" });
+    const look = lookFor(id);
+    // jeder Elfte joggt (in Sportkleidung, im Laufschritt)
+    const jog = i % 11 === 5;
+    if (jog) {
+      look.outfit = "sport";
+      look.alter = 19 + (hash(id) % 27);
+    }
+    const mesh = makeHumanoid({ id, look, rank: [0, 1, 1, 2, 2, 3, 4][i % 7], shadows: this.q.shadows, detail: this.q.name !== "niedrig" });
     const b = L.BUILDINGS[(i * 5) % L.BUILDINGS.length];
     const d = L.door(b);
     mesh.position.set(d.x + ((i % 5) - 2), 0, d.z);
     this.scene.add(mesh);
-    this.crowd.push({ id, mesh, path: [], wait: (i % 4) * 0.8, speed: 1.3 + (hash(id) % 8) / 10, places: null });
+    // Ältere gehen gemächlicher (passende Geh-Aufnahme: langsamer Schritt, Schlendern)
+    const speed = jog ? 2.7 + (hash(id) % 6) / 10 : look.alter >= 67 ? 0.85 + (hash(id) % 4) / 10 : 1.3 + (hash(id) % 8) / 10;
+    // Schritttempo für die passende Geh-Aufnahme
+    mesh.userData.pace = speed;
+    this.crowd.push({ id, mesh, path: [], wait: (i % 4) * 0.8, speed, jog, places: null });
   }
 
   // ---------------- KI-Mitspieler ----------------
@@ -350,7 +368,7 @@ export class CityWorld {
         }
       }
     }
-    animateHumanoid(m, moving ? 1 : 0, dt);
+    animateHumanoid(m, moving ? (n.jog ? 2 : 1) : 0, dt);
   }
 
   // ---------------- Online-Spieler (für den Multiplayer vorbereitet) ----------------
@@ -912,6 +930,8 @@ export class CityWorld {
   }
   setEffects(e) {
     this.fx?.setEffects(e);
+    // Ultra: jeden Spieltag ein anderer echter Himmel, passend zum Wetter
+    if (this.q.ultra) this.sky.ultraDay?.(e.day ?? 0, e.weather || "klar");
     if (this.city.groundMat) this.city.groundMat.color.set(e.weather === "schnee" ? "#eef2f5" : "#ffffff");
     this.city.blackout = !!e.blackout;
     this.city.wetTarget = e.weather === "regen" || e.weather === "gewitter" ? 1 : 0;
@@ -1022,6 +1042,12 @@ export class CityWorld {
       }
       this.player.rotation.y = angleLerp(this.player.rotation.y, Math.atan2(mx, mz), Math.min(1, dt * 12));
     }
+    // Handy offen: die eigene Figur schaut im Stehen aufs Handy
+    this.phoneT = (this.phoneT || 0) - dt;
+    if (this.phoneT <= 0) {
+      this.phoneT = 0.3;
+      this.player.userData.phone = typeof document !== "undefined" && !!document.getElementById("phone");
+    }
     if (!this.driving) animateHumanoid(this.player, this.moving ? (this.running ? 2 : 1) : 0, dt);
     // Wahlkampf-Bühne ist begehbar (0,7 m hoch)
     if (!inside && !this.driving) {
@@ -1048,6 +1074,7 @@ export class CityWorld {
     this.city.hours = this.hours; // Fassadenuhren zeigen die Spielzeit
     this.city.update(dt, this.time, this.light.night, this.sky);
     if (this.fx && !inside) this.fx.update(dt, this.time, this.camera, this.light.night);
+    this.ultraPeople?.update(dt);
     if (this.car) for (const e of this.car.escort) flashLights(e.mesh, this.time, this.light.night);
 
     if (inside) this.updateRoom(dt);
@@ -1872,6 +1899,7 @@ export class CityWorld {
     this.disposed = true;
     if (this.room) disposeTree(this.room.group);
     this.fx?.dispose();
+    this.ultraPeople?.dispose();
     this.post?.dispose();
     this.envGen?.dispose();
     disposeTree(this.scene);

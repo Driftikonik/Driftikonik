@@ -1,5 +1,5 @@
 // Gesichter-Auswahl bei „Neues Leben“ über HTTP (wie Netlify, damit die echten Figuren laden):
-// 8 Bildkarten je Geschlecht, Klick wählt, Geschlecht wechselt die Karten, das gewählte Gesicht
+// eine Bildkarte je wählbarem Gesicht (people.json), Klick wählt, Geschlecht wechselt die Karten, das gewählte Gesicht
 // landet im Spielstand und an der Spielfigur – auch ein Gesicht, das auf dem Handy erst
 // nachgeladen werden muss. Aufruf: node tools/faces-ui.mjs   (SHOTS=<ordner> für Fotos)
 import { createRequire } from "node:module";
@@ -11,6 +11,9 @@ const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
 const root = path.join(path.dirname(path.dirname(fileURLToPath(import.meta.url))), "dist/pwa");
 const SHOTS = process.env.SHOTS || "";
+// so viele wählbare Gesichter je Geschlecht liefert people.json (HD-Figuren ohne Kinder)
+const AVS = JSON.parse(fs.readFileSync(path.join(root, "assets/people/people.json"), "utf8")).avatars;
+const WANT = Object.fromEntries(["m", "w"].map((s) => [s, Object.values(AVS).filter((a) => a.hd && !a.kid && a.sex === s).length]));
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".webmanifest": "application/manifest+json", ".png": "image/png", ".jpg": "image/jpeg", ".css": "text/css", ".glb": "model/gltf-binary", ".mp3": "audio/mpeg", ".ogg": "audio/ogg" };
 const server = http.createServer((req, res) => {
   let p = decodeURIComponent(new URL(req.url, "http://x").pathname);
@@ -43,7 +46,7 @@ async function run(name, opts, want) {
   await page.click("#bio-unten").catch(() => {});
   await page.waitForSelector("#look-faces", { timeout: 20000 }).catch(() => errors.push(name + ": Gesichter-Auswahl fehlt"));
   const cards = await page.locator(".face-card").count();
-  if (cards !== 8) errors.push(`${name}: 8 Gesichter erwartet, ${cards} gefunden`);
+  if (cards !== WANT.w && cards !== WANT.m) errors.push(`${name}: ${WANT.m}/${WANT.w} Gesichter erwartet, ${cards} gefunden`);
   if ((await page.locator('.face-card[aria-checked="true"]').count()) !== 1) errors.push(name + ": genau ein Gesicht sollte vorausgewählt sein");
   await page.waitForTimeout(800);
   const widths = await page.$$eval(".face-card img", (l) => l.map((i) => i.naturalWidth));
