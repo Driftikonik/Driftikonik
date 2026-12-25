@@ -106,3 +106,64 @@ export function glass(color = "#20303c", extra = {}) {
   if (!pbr()) return new MeshLambertMaterial({ color, transparent: true, opacity: 0.55, ...lambertOnly(extra) });
   return new MeshStandardMaterial({ color, roughness: 0.04, metalness: 0.9, transparent: true, opacity: 0.62, envMapIntensity: 1.4, ...extra });
 }
+
+// Verwitterung für Hauswände: unten am Sockel dunkler (Spritzwasser, Straßenschmutz,
+// weniger Himmelslicht nah am Boden), großflächig leicht fleckig und feine senkrechte
+// Regenspuren. Echte Fassaden sind nie gleichmäßig hell – genau das ließ die Häuser
+// wie flache Pappaufsteller wirken. Nur senkrechte Flächen; Dächer und Simse bleiben.
+// Kostet fast nichts (ein paar Rechenschritte je Bildpunkt, keine Textur).
+export function weathered(mat, { base = 0, grime = 0.26, mottle = 0.09, streak = 0.06 } = {}) {
+  if (!pbr() || mat.userData.weathered) return mat;
+  mat.userData.weathered = true;
+  const prev = mat.onBeforeCompile;
+  const key = mat.customProgramCacheKey ? mat.customProgramCacheKey() : "";
+  mat.onBeforeCompile = (sh, r) => {
+    prev?.(sh, r);
+    sh.uniforms.weBase = { value: base };
+    sh.uniforms.weK = { value: [grime, mottle, streak] };
+    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vWeP;\nvarying vec3 vWeN;").replace(
+      "#include <project_vertex>",
+      `#include <project_vertex>
+      {
+        mat4 weM = modelMatrix;
+        #ifdef USE_INSTANCING
+          weM = modelMatrix * instanceMatrix;
+        #endif
+        vWeP = (weM * vec4(transformed, 1.0)).xyz;
+        vWeN = normalize(mat3(weM) * objectNormal);
+      }`
+    );
+    sh.fragmentShader = sh.fragmentShader
+      .replace(
+        "#include <common>",
+        `#include <common>
+        varying vec3 vWeP;
+        varying vec3 vWeN;
+        uniform float weBase;
+        uniform float weK[3];
+        float weH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float weNoise(vec2 p) {
+          vec2 i = floor(p), f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(weH(i), weH(i + vec2(1.0, 0.0)), f.x), mix(weH(i + vec2(0.0, 1.0)), weH(i + vec2(1.0, 1.0)), f.x), f.y);
+        }`
+      )
+      .replace(
+        "#include <color_fragment>",
+        `#include <color_fragment>
+        {
+          float weV = 1.0 - smoothstep(0.45, 0.75, abs(vWeN.y));
+          if (weV > 0.0) {
+            float u = dot(vWeP.xz, vec2(-vWeN.z, vWeN.x));
+            float hy = vWeP.y - weBase;
+            float g = 1.0 - weK[0] * (1.0 - smoothstep(0.0, 1.9, hy)) * (0.75 + 0.25 * weNoise(vec2(u * 1.3, 0.5)));
+            float m = 1.0 - weK[1] * weNoise(vec2(u, vWeP.y) * 0.32 + vWeP.x * 0.013);
+            float s = 1.0 - weK[2] * smoothstep(0.55, 1.0, weNoise(vec2(u * 2.6, vWeP.y * 0.09))) * smoothstep(0.0, 4.0, hy);
+            diffuseColor.rgb *= mix(1.0, g * m * s, weV);
+          }
+        }`
+      );
+  };
+  mat.customProgramCacheKey = () => key + "|we";
+  return mat;
+}

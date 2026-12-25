@@ -10,7 +10,7 @@
 // =====================================================================
 import { BufferGeometry, Float32BufferAttribute, Mesh, Color, CanvasTexture, SRGBColorSpace } from "three";
 import * as L from "./layout.js";
-import { surface, metal } from "./materials.js";
+import { surface, metal, weathered } from "./materials.js";
 import { pbrSet, pbrRepeat } from "./pbr.js";
 import { rng } from "./textures.js";
 
@@ -324,12 +324,12 @@ export function buildTownhouses(city) {
     return low ? surface("#ffffff", { map: s.map, vertexColors: true }) : surface("#ffffff", { map: s.map, normalMap: s.normalMap, roughnessMap: s.roughnessMap, roughness: 1, vertexColors: true });
   };
   const MATS = {
-    plaster: () => texMat("plaster", 1 / 4),
-    fbrick: () => texMat("fbrick", 1),
-    fklinker: () => texMat("fklinker", 1),
-    fsand: () => texMat("fsand", 1),
-    fbeton: () => texMat("fbeton", 1),
-    stone: () => texMat("stone", 1 / 2.6),
+    plaster: () => weathered(texMat("plaster", 1 / 4)),
+    fbrick: () => weathered(texMat("fbrick", 1), { grime: 0.18, mottle: 0.06 }),
+    fklinker: () => weathered(texMat("fklinker", 1), { grime: 0.18, mottle: 0.06 }),
+    fsand: () => weathered(texMat("fsand", 1)),
+    fbeton: () => weathered(texMat("fbeton", 1), { streak: 0.09 }),
+    stone: () => weathered(texMat("stone", 1 / 2.6), { grime: 0.2 }),
     roof: () => texMat("roof", 1 / 1.6, 1 / 1.2),
     plain: () => surface("#ffffff", { vertexColors: true, roughness: 0.78 }),
     metal: () => metal("#ffffff", { vertexColors: true, roughness: 0.42, metalness: 0.7 }),

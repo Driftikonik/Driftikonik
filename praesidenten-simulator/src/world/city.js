@@ -214,7 +214,7 @@ export class City {
     // Relief (Bump-Maps) nur bei mittlerer und hoher Grafikstufe
     const W = L.ROAD_W;
     const half = L.HALF;
-    const asph = (len) => this.pmat("asphalt", len / 6, W / 6, { color: "#b9b9b9" });
+    const asph = (len) => this.pmat("asphalt", len / 6, W / 6, { color: "#dedede" });
     // Texturkoordinaten der Gehweg- und Bordsteinstücke in Metern (siehe strip): ein Material für alle
     const walkMat = this.pmat("paving", 1, 1);
     const curbMat = this.pmat("concrete", 1, 1, { color: "#c9c7c0" });
@@ -267,7 +267,7 @@ export class City {
     // senkrechte Straßen
     for (const r of L.ROADS_X) {
       const len = r.to - r.from, cz = (r.from + r.to) / 2;
-      const m = new Mesh(new PlaneGeometry(W, len), this.roadWear(this.pmat("asphalt", W / 6, len / 6, { color: "#b9b9b9" }), "z", r.x - W / 2));
+      const m = new Mesh(new PlaneGeometry(W, len), this.roadWear(this.pmat("asphalt", W / 6, len / 6, { color: "#dedede" }), "z", r.x - W / 2));
       m.rotation.x = -Math.PI / 2;
       m.position.set(r.x, 0.035, cz);
       this.add(m, { receive: true });
@@ -348,7 +348,9 @@ export class City {
     const signText0 = homeStyle?.sign ?? b.sign;
     placeWindows(batch, at, { w, h, d }, style, { shopFront: shop, residential: !!homeStyle && !["notunterkunft", "penthouse", "etw"].includes(homeStyle.key), sign: signText0 && !homeStyle ? (b.id === "kneipe" ? { y: 3.86, w: 4.2 } : { y: Math.min(h - 1.4, 5.3), w: Math.min(w - 1.2, 9) }) : null });
     // Geschossgesims (Altbau) bzw. Traufgesims
-    const cornice = new Mesh(new BoxGeometry(w + 0.6, 0.34, d + 0.6), lam(darker(color, 0.86), { roughness: 0.8 }));
+    // Oberseite: bei Flachdächern die graue Dachhaut (sonst leuchtete das ganze Dach weiß wie das Gesims)
+    const cm = lam(darker(color, 0.86), { roughness: 0.8 });
+    const cornice = new Mesh(new BoxGeometry(w + 0.6, 0.34, d + 0.6), PITCHED.has(key) ? cm : [cm, cm, mt, cm, cm, cm]);
     cornice.position.y = h + 0.1;
     cornice.castShadow = cast;
     grp.add(cornice);
@@ -713,7 +715,9 @@ export class City {
       letters.position.set(0, 3.78, f * (d / 2 + 2.04));
       letters.rotation.y = f > 0 ? 0 : Math.PI;
       grp.add(beam, ped, ledge, letters);
-      const tower = new Mesh(new BoxGeometry(4, 10, 4), lam(color));
+      // Turm aus demselben Sandstein wie das Rathaus (vorher glatt und grellweiß)
+      const tower = new Mesh(new BoxGeometry(4, 10, 4), wallMaterial(this.q, BUILDING_STYLE[b.id] ?? "classic", color, 4, 10, FACADE[b.id]?.[0]));
+      tower.receiveShadow = cast;
       tower.position.set(0, h + 5, 0);
       tower.castShadow = cast;
       const cap = new Mesh(new CylinderGeometry(0.01, 3.3, 4.2, 4), lam(roofC));

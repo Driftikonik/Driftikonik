@@ -5,7 +5,7 @@
 //  Für Multiplayer vorbereitet: upsertRemote / remoteState / removeRemote.
 //  Spieleentwickler: Niyadim
 // =====================================================================
-import { Scene, PerspectiveCamera, WebGLRenderer, Color, FogExp2, HemisphereLight, DirectionalLight, PointLight, SpotLight, PCFSoftShadowMap, PCFShadowMap, SRGBColorSpace, AgXToneMapping, ACESFilmicToneMapping, Vector3, Group, Mesh, CylinderGeometry, ConeGeometry, MeshBasicMaterial, AdditiveBlending, DoubleSide, RingGeometry, MeshStandardMaterial, Shape, ExtrudeGeometry, BoxGeometry } from "three";
+import { Scene, PerspectiveCamera, WebGLRenderer, Color, FogExp2, HemisphereLight, DirectionalLight, PointLight, SpotLight, PCFSoftShadowMap, PCFShadowMap, SRGBColorSpace, ACESFilmicToneMapping, Vector3, Group, Mesh, CylinderGeometry, ConeGeometry, MeshBasicMaterial, AdditiveBlending, DoubleSide, RingGeometry, MeshStandardMaterial, Shape, ExtrudeGeometry, BoxGeometry } from "three";
 import { setMaterialTier, paintReflections, setNearFade } from "./materials.js";
 import { SkyEnvironment, PostFX, roomEnvironment } from "./render.js";
 import * as L from "./layout.js";
@@ -75,6 +75,7 @@ const angleLerp = (a, b, t) => {
   if (d < -Math.PI) d += Math.PI * 2;
   return a + d * t;
 };
+const _shadowFwd = new Vector3();
 const cWarm = new Color("#ffb27a"), cDay = new Color("#fff3dc"), cMoon = new Color("#b2bfe6"), cGrey = new Color("#8d949c");
 
 // Rekursiv aufräumen, aber geteilte Figuren-Geometrien nicht anfassen
@@ -112,9 +113,8 @@ export class CityWorld {
     this.prBase = Math.min(dpr, this.q.pr, MAX_PR);
     this.renderer.setPixelRatio(this.prBase);
     this.renderer.outputColorSpace = SRGBColorSpace;
-    // AgX-Tonemapping (wie in der Grafik-Probe): natürlichere Farben als ACES, helle
-    // Wolken und Lichter laufen weich aus statt grell zu kippen
-    this.renderer.toneMapping = AgXToneMapping;
+    // ACES-Tonemapping: mehr Kontrast zwischen Sonne und Schatten als AgX (siehe render())
+    this.renderer.toneMapping = ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.08;
     if (this.q.shadows) {
       this.renderer.shadowMap.enabled = true;
@@ -1559,7 +1559,16 @@ export class CityWorld {
     this.hemi.groundColor.copy(this.sky.groundLight);
     const sd = this.sky.sunDir;
     const moon = res.sun < 0.35;
-    const center = this.player && this.mode === "city" ? this.player.position : { x: 0, z: -6 };
+    // Schatten-Bereich nach vorn in Blickrichtung schieben: dort, wo man hinschaut, werfen auch
+    // weiter entfernte Häuser noch Schatten (sonst wirkt die Ferne flach und ausgeleuchtet)
+    const base = this.debugCam ? this.camera.position : this.player && this.mode === "city" ? this.player.position : { x: 0, z: -6 };
+    let center = base;
+    if (this.mode === "city" && this.shadowExt && !this.showcase) {
+      this.camera.getWorldDirection(_shadowFwd);
+      const fl = Math.hypot(_shadowFwd.x, _shadowFwd.z) || 1;
+      const off = this.shadowExt * 0.55;
+      center = { x: base.x + (_shadowFwd.x / fl) * off, z: base.z + (_shadowFwd.z / fl) * off };
+    }
     // Schatten-Kamera am Texelraster ausrichten (weniger Flimmern)
     const step = this.shadowExt ? (this.shadowExt * 2) / this.q.shadowSize : 1;
     const cxs = Math.round(center.x / step) * step, czs = Math.round(center.z / step) * step;
@@ -1576,10 +1585,13 @@ export class CityWorld {
     // Mit Schatten: tagsüber kräftigere Sonne und weniger Rundum-Licht, damit die
     // Schatten klar zu sehen sind (Grafik-Probe). Nachts und ohne Schatten wie bisher.
     const day = this.q.shadows ? 1 - res.night : 0;
+    // Schattenseite deutlich dunkler als die Sonnenseite (vorher kaum Unterschied: alles wirkte
+    // gleich hell und damit flach wie ein Foto auf Pappe). Gemessen: Himmels- und Umgebungslicht
+    // zusammen waren fast so stark wie die Sonne auf einer Hauswand.
     if (!moon) this.sun.intensity *= 1 + 0.7 * day;
-    this.hemi.intensity *= 1 - 0.4 * day;
+    this.hemi.intensity *= 1 - 0.61 * day;
     this.scene.fog.color.copy(res.fog);
-    this.scene.fog.density = 0.0068;
+    this.scene.fog.density = 0.0056;
     if (this.fx) {
       const m = this.fx.lightMod();
       this.sun.intensity *= m.sun;
@@ -1599,7 +1611,7 @@ export class CityWorld {
       this.envPhoto = !!this.sky.hasPhoto;
       this.scene.environment = this.envGen.update(this.sky, this.groundTint.copy(this.sky.groundLight).multiplyScalar(0.8));
     }
-    this.scene.environmentIntensity = (0.18 + Math.min(1, res.sun / 2.2) * 0.42) * (1 - 0.2 * day);
+    this.scene.environmentIntensity = (0.18 + Math.min(1, res.sun / 2.2) * 0.42) * (1 - 0.52 * day);
     // ohne Nachbearbeitung (mittel) fehlt die Belichtungsanpassung: Lack dort nachts stärker spiegeln lassen
     if (this.scene.environment) paintReflections(this.scene.environment, this.scene.environmentIntensity * (1 + res.night * (this.q.post ? 4 : 9)));
     // Die Umgebungs-Map liefert schon indirektes Licht: Halbkugellicht etwas zurücknehmen
@@ -1611,7 +1623,7 @@ export class CityWorld {
       this.hemi.color.lerp(cNightSky, res.night * 0.55);
       this.hemi.groundColor.lerp(cLampBounce, res.night * 0.5);
     }
-    this.cityExposure = 1.08 + res.night * 0.34;
+    this.cityExposure = (1.08 + res.night * 0.34) * 0.92;
     if (this.fill && this.player) {
       // zwischen Figur und Kamera, leicht erhöht
       const p = this.player.position, c = this.camera.position;
@@ -1878,9 +1890,9 @@ export class CityWorld {
     REAL.cam = this.camera; // echte Figuren: ferne seltener bewegen
     // Statistik über alle Durchgänge eines Bildes (Schatten, Szene, Post)
     this.renderer.toneMappingExposure = this.mode === "interior" ? 1.08 : this.cityExposure || 1.08;
-    // Innenräume sind auf ACES abgestimmt (kräftige Teppiche, Wände); draußen AgX.
-    // three.js merkt sich beide Shader-Fassungen, das Umschalten kostet nur beim ersten Mal.
-    this.renderer.toneMapping = this.mode === "interior" ? ACESFilmicToneMapping : AgXToneMapping;
+    // Drinnen und draußen ACES: kräftigere Kontraste und Farben als AgX (das ließ die Stadt
+    // grau und flach wirken). cityTM bleibt als Prüf-Schalter für Vergleichsfotos.
+    this.renderer.toneMapping = this.mode === "interior" ? ACESFilmicToneMapping : this.cityTM || ACESFilmicToneMapping;
     const info = this.renderer.info;
     info.autoReset = false;
     info.reset();

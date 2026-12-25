@@ -11,9 +11,9 @@
 //  Alle Fenster einer Stadt sind wenige InstancedMeshes (schnell).
 //  Spieleentwickler: Niyadim
 // =====================================================================
-import { Group, Mesh, InstancedMesh, Object3D, BoxGeometry, PlaneGeometry, CylinderGeometry, LatheGeometry, Vector2, Shape, ExtrudeGeometry, MeshBasicMaterial, Color, CanvasTexture, SRGBColorSpace, DoubleSide } from "three";
+import { Group, Mesh, InstancedMesh, Object3D, BoxGeometry, PlaneGeometry, CylinderGeometry, LatheGeometry, Vector2, Shape, ExtrudeGeometry, MeshBasicMaterial, Color, CanvasTexture, SRGBColorSpace, DoubleSide, Float32BufferAttribute } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { surface, metal, glass, paint, materialTier } from "./materials.js";
+import { surface, metal, glass, paint, materialTier, weathered } from "./materials.js";
 import { carParts } from "./carmodel.js";
 import { pbrSet, pbrRepeat } from "./pbr.js";
 import { rng } from "./textures.js";
@@ -26,11 +26,30 @@ const ni = (g) => {
 const merge = (list) => mergeGeometries(list.map(ni));
 const box = (w, h, d, x = 0, y = 0, z = 0) => new BoxGeometry(w, h, d).translate(x, y, z);
 
+// Innenseiten einer Fensterlaibung abdunkeln (Vertexfarben): Sturz-Unterseite am dunkelsten,
+// seitliche Laibungen mittel, Fensterbank-Seite hell (sie sieht den Himmel)
+function revealShade(g) {
+  const p = g.attributes.position, n = g.attributes.normal;
+  const c = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) {
+    const nx = n.getX(i), ny = n.getY(i), nz = n.getZ(i);
+    let k = 1;
+    if (Math.abs(nz) < 0.5 && nx * p.getX(i) + ny * p.getY(i) < 0) k = ny < -0.5 ? 0.42 : ny > 0.5 ? 0.82 : 0.56;
+    else if (nz < -0.5) k = 0.5;
+    else if (Math.abs(nz) < 0.5) k = 0.9;
+    c[i * 3] = c[i * 3 + 1] = c[i * 3 + 2] = k;
+  }
+  g.setAttribute("color", new Float32BufferAttribute(c, 3));
+  return g;
+}
 // Einheitsfenster (1 × 1, Blick nach +z, Wandfläche bei z = 0)
 const UNIT = {
-  frame: () => merge([box(1.08, 0.08, 0.12, 0, 0.5, 0.06), box(1.08, 0.08, 0.12, 0, -0.5, 0.06), box(0.08, 1.0, 0.12, -0.5, 0, 0.06), box(0.08, 1.0, 0.12, 0.5, 0, 0.06)]),
+  // Faschen/Laibung 20 cm tief: die Scheibe liegt sichtbar in der Wand statt wie ein Aufkleber
+  // darauf. Die Innenseiten sind über Vertexfarben abgedunkelt (dort kommt kaum Himmelslicht hin –
+  // oben am Sturz am wenigsten), so wirkt das Fenster auch auf der Schattenseite eingetieft.
+  frame: () => revealShade(merge([box(1.1, 0.09, 0.2, 0, 0.5, 0.1), box(1.1, 0.09, 0.2, 0, -0.5, 0.1), box(0.09, 1.0, 0.2, -0.5, 0, 0.1), box(0.09, 1.0, 0.2, 0.5, 0, 0.1)])),
   mullion: () => merge([box(0.035, 0.94, 0.04, 0, 0, 0.045), box(0.94, 0.035, 0.04, 0, 0.18, 0.045)]),
-  sill: () => box(1.22, 0.06, 0.22, 0, -0.56, 0.1),
+  sill: () => box(1.22, 0.06, 0.28, 0, -0.56, 0.14),
   glass: () => new PlaneGeometry(0.94, 0.94).translate(0, 0, 0.03),
   back: () => new PlaneGeometry(0.94, 0.94).translate(0, 0, 0.006),
   lit: () => new PlaneGeometry(0.94, 0.94).translate(0, 0, 0.012),
@@ -107,9 +126,10 @@ export class WindowBatch {
   build(parent, shadows) {
     const U = ugeo();
     // helle, spiegelnde Scheiben (zeigen den Himmel), dahinter dunkler Raum
-    const G = glass("#a3b7c7", { opacity: 0.8, roughness: 0.035, metalness: 0.92, envMapIntensity: 1.5 });
+    // etwas dunkler als früher: echte Scheiben wirken tagsüber dunkel und spiegeln nur den Himmel
+    const G = glass("#8496a6", { opacity: 0.82, roughness: 0.04, metalness: 0.92, envMapIntensity: 1.25 });
     const mats = {
-      frame: surface("#e9e6df", { roughness: 0.5 }),
+      frame: surface("#e9e6df", { roughness: 0.62, vertexColors: true }),
       mullion: surface("#e9e6df", { roughness: 0.5 }),
       sill: surface("#d7d2c8", { roughness: 0.7 }),
       key: surface("#d9cfbd", { roughness: 0.8 }),
@@ -187,7 +207,7 @@ export function wallMaterial(q, style, color, w, h, photo = null) {
   const tile = photo ? 1 : kind === "stone" ? 2.6 : kind === "brick" ? 3.2 : 4;
   const set = pbrRepeat(pbrSet(kind, size), photo ? w : Math.max(1, w / tile), photo ? h : Math.max(1, h / tile));
   if (q.name === "niedrig") return surface(color, { map: set.map });
-  return surface(color, { map: set.map, normalMap: set.normalMap, roughnessMap: set.roughnessMap, roughness: 1 });
+  return weathered(surface(color, { map: set.map, normalMap: set.normalMap, roughnessMap: set.roughnessMap, roughness: 1 }), kind === "brick" || kind === "fbrick" || kind === "fklinker" ? { grime: 0.18, mottle: 0.06 } : undefined);
 }
 
 // Fenster auf allen vier Seiten eines Quaders verteilen
