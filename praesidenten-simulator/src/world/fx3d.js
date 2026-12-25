@@ -372,7 +372,8 @@ export class CityFX {
     return {
       sun: w === "gewitter" ? 0.35 : w === "regen" ? 0.55 : w === "nebel" ? 0.6 : w === "wolken" ? 0.8 : w === "schnee" ? 0.75 : 1,
       fogNear: w === "nebel" ? 8 : w === "regen" || w === "gewitter" ? 35 : w === "schnee" ? 30 : 70,
-      fogFar: w === "nebel" ? 70 : w === "regen" || w === "gewitter" ? 150 : w === "schnee" ? 140 : 230,
+      // klare Sicht: weiter als früher (hinter der Stadt liegen Vorstadt, Felder und Hügel)
+      fogFar: w === "nebel" ? 70 : w === "regen" || w === "gewitter" ? 150 : w === "schnee" ? 140 : w === "wolken" ? 280 : 330,
       flash: this.flash,
       snow: w === "schnee",
     };

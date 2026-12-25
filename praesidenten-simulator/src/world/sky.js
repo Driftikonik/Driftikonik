@@ -139,6 +139,10 @@ export class Sky {
         void main(){ vec3 d = normalize(vDir); float h = clamp(d.y, 0.0, 1.0);
           vec3 col = mix(bottom, top, pow(h, 0.55));
           if (skyW.w > 0.0) col = col * (1.0 - skyW.w) + skyHdr(d);
+          // Horizont in Dunstfarbe: Das Foto zeigt unten seine eigene (dunkle) Landschaft. Von oben
+          // gesehen lag sie als grauer Streifen über den Hügeln – jetzt geht der Himmel dort in
+          // denselben Dunst über wie Stadt und Hügel.
+          col = mix(col, bottom, (1.0 - smoothstep(-0.02, 0.12, d.y)) * 0.85);
           float s = max(dot(d, normalize(sunDir)), 0.0);
           col += vec3(1.0, 0.86, 0.6) * (pow(s, 900.0) * 3.0 + pow(s, 10.0) * 0.18) * sunStrength;
           gl_FragColor = vec4(col, 1.0);

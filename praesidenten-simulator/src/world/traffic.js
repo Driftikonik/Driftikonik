@@ -14,15 +14,20 @@ import { paint, materialTier } from "./materials.js";
 
 const COLORS = ["#c0392b", "#2c3e50", "#ecf0f1", "#2980b9", "#16a085", "#f39c12", "#7f8c8d", "#1b1b1b", "#8e44ad", "#d35400"];
 
+// Straßen, die am Stadtrand enden, laufen als Landstraße weiter (outskirts.js): Autos fahren
+// dort hinaus und kommen von dort herein, statt am Rand plötzlich zu verschwinden
+export const LANE_OUT = 46;
 function lanes() {
   const out = [];
+  const E = L.HALF + LANE_OUT;
   for (const z of L.ROADS_Z) {
-    out.push({ axis: "x", line: z + 2, dir: 1, from: -L.HALF, to: L.HALF });
-    out.push({ axis: "x", line: z - 2, dir: -1, from: -L.HALF, to: L.HALF });
+    out.push({ axis: "x", line: z + 2, dir: 1, from: -E, to: E });
+    out.push({ axis: "x", line: z - 2, dir: -1, from: -E, to: E });
   }
   for (const r of L.ROADS_X) {
-    out.push({ axis: "z", line: r.x - 2, dir: 1, from: r.from, to: r.to });
-    out.push({ axis: "z", line: r.x + 2, dir: -1, from: r.from, to: r.to });
+    const from = r.from <= -L.HALF + 1 ? -E : r.from, to = r.to >= L.HALF - 1 ? E : r.to;
+    out.push({ axis: "z", line: r.x - 2, dir: 1, from, to });
+    out.push({ axis: "z", line: r.x + 2, dir: -1, from, to });
   }
   return out;
 }

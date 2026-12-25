@@ -3,6 +3,7 @@
 //  Gebäude, Straßen, Gehwege, Laternen, Bänke, Brunnen, Plakate, Bäume, See.
 // =====================================================================
 import { buildTownhouses } from "./townhouses.js";
+import { buildCourtyards, CY } from "./courtyards.js";
 import {
   Group, Mesh, BoxGeometry, CylinderGeometry, SphereGeometry, PlaneGeometry, CircleGeometry, RingGeometry, IcosahedronGeometry, ConeGeometry,
   CapsuleGeometry, TubeGeometry, QuadraticBezierCurve3, Vector3, TorusGeometry, Matrix4,
@@ -16,7 +17,8 @@ import { facade, textTexture, posterTexture, rng, hash, glowTexture, beamTexture
 import { makeWaterMaterial, updateWater, makeWaterPBR, updateWaterPBR } from "./water.js";
 import { pbrSet, pbrRepeat } from "./pbr.js";
 import { MODELS } from "./models.js";
-import { wind, buildForest, buildBushField, buildGrass, buildShore, makeDuck, buildTreeline } from "./nature.js";
+import { wind, buildForest, buildBushField, buildGrass, buildShore, makeDuck } from "./nature.js";
+import { buildOutskirts } from "./outskirts.js";
 import { buildStreetDetails, buildNeon } from "./details.js";
 import { WindowBatch, wallMaterial, placeWindows, gableRoof, gutters, parapet, shopWindow, shopGlow } from "./architecture.js";
 
@@ -60,6 +62,8 @@ export class City {
     for (const b of L.BUILDINGS) if (b.id !== "home" && !b.spot) this.buildBuilding(b);
     // Häuserzeilen an den Straßen (vor den Fenstern, damit sie im selben Satz landen)
     this.townhouses = buildTownhouses(this);
+    // Höfe: Vorplätze, Wege, Hof-Parkplätze, Hecken statt durchgehender Wiese
+    this.courtyards = buildCourtyards(this);
     this.windows.build(this.group, quality.shadows);
     this.homeHousing = null;
     this.setHome(housing);
@@ -76,8 +80,8 @@ export class City {
     this.buildParking();
     this.buildBushes();
     this.buildJetty();
-    // Waldrand am Horizont statt harter Bodenkante
-    buildTreeline(this.group, { radius: L.HALF + 32 });
+    // Stadtrand: Vorstadt, Landstraßen, Felder und Hügel statt eines runden Waldrings (Insel-Eindruck)
+    this.outskirts = buildOutskirts(this, { showcase });
     // Straßendetails dürfen auf Gehwege, aber nicht in Häuser, Kreuzungen oder Laternen
     buildStreetDetails(this.group, this.q, { isFree: (x, z, pad) => this.propFree(x, z, pad) });
     this.neonMats = buildNeon(this.group, this.neonList());
@@ -144,6 +148,7 @@ export class City {
   }
   propFree(x, z, pad = 0.4) {
     if (this.colliders.some((c) => x > c.minX - pad && x < c.maxX + pad && z > c.minZ - pad && z < c.maxZ + pad)) return false;
+    if (this.courtyardAt(x, z) >= CY.LOT || this.onLot(x, z, pad + 0.3)) return false;
     if (L.CROSSINGS.some((k) => Math.abs(k.x - x) < 7 && Math.abs(k.z - z) < 7)) return false;
     if (L.BUILDINGS.some((b) => { const d = L.door(b); return Math.hypot(d.x - x, d.z - z) < 2.4; })) return false;
     if ((this.lampPts || []).some(([lx, lz]) => Math.hypot(lx - x, lz - z) < 1.2)) return false;
@@ -151,6 +156,7 @@ export class City {
     return !L.BUS_STOPS.some((b) => Math.hypot(b.x - x, b.z - z) < 4);
   }
   grassFree(x, z) {
+    if (this.courtyardAt(x, z) >= CY.PAVED) return false;
     if (this.blocked(x, z, 0.7)) return false;
     // Grundstück des Zuhauses (Garten, Pool, Baustelle wechseln je Wohnung)
     if (Math.abs(x + 18) < 16 && Math.abs(z - 29) < 8.5) return false;
@@ -182,19 +188,44 @@ export class City {
 
   // ---------------- Boden & Straßen ----------------
   buildGround() {
-    const size = L.HALF * 2 + 80;
+    // reicht bis unter die Hügel am Horizont (Stadtrand, siehe outskirts.js)
+    const size = 1700;
     // Rasen: PBR-Karte, zweite verdrehte Abtastung gegen Kachelmuster, großflächige Farbflecken
     const gm = this.pmat("grass", size / 4.5, size / 4.5);
+    this.groundNight = { value: 0 };
     gm.onBeforeCompile = (sh) => {
+      sh.uniforms.uGroundNight = this.groundNight;
       sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vGW;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvGW = (modelMatrix * vec4(transformed, 1.0)).xz;");
-      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec2 vGW;").replace(
+      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec2 vGW;\nuniform float uGroundNight;").replace(
         "#include <map_fragment>",
         `#include <map_fragment>
         vec3 g2 = texture2D(map, vGW * vec2(0.083, 0.071) + vec2(0.37, 0.11)).rgb;
         diffuseColor.rgb = mix(diffuseColor.rgb, g2, 0.45);
         float mn = sin(vGW.x * 0.071) * sin(vGW.y * 0.093 + 1.3) + 0.5 * sin(vGW.x * 0.23 + vGW.y * 0.17);
         diffuseColor.rgb *= 0.9 + 0.1 * mn;
-        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.14, 1.06, 0.78), smoothstep(0.5, 1.3, mn) * 0.55);`
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.14, 1.06, 0.78), smoothstep(0.5, 1.3, mn) * 0.55);
+        // Hinter der Vorstadt: Felder in Streifen (Weizen, Acker mit Furchen, Raps, junges Getreide,
+        // Wiese) mit dunkleren Feldrainen – wie eine Landschaft von oben statt endloser Rasen
+        float fdC = max(abs(vGW.x), abs(vGW.y));
+        float fK = smoothstep(236.0, 262.0, fdC);
+        if (fK > 0.0) {
+          vec2 fq = mat2(0.955, -0.296, 0.296, 0.955) * vGW;
+          vec2 fcs = vec2(74.0, 118.0);
+          vec2 fcell = floor(fq / fcs), ff = fract(fq / fcs);
+          float fh = fract(sin(dot(fcell, vec2(41.3, 289.1))) * 43758.5453);
+          float fur = 0.5 + 0.5 * sin((fh > 0.5 ? ff.x * fcs.x : ff.y * fcs.y) * 4.2);
+          float det = clamp(dot(g2, vec3(0.333)) * 4.0, 0.7, 1.3);
+          vec3 fc = diffuseColor.rgb * vec3(1.02, 1.0, 0.9);
+          if (fh > 0.3 && fh < 0.52) fc = mix(vec3(0.5, 0.4, 0.17), vec3(0.62, 0.52, 0.25), fur) * det;
+          else if (fh >= 0.52 && fh < 0.7) fc = mix(vec3(0.2, 0.14, 0.085), vec3(0.29, 0.21, 0.13), fur) * det;
+          else if (fh >= 0.7 && fh < 0.78) fc = mix(vec3(0.58, 0.54, 0.1), vec3(0.68, 0.62, 0.14), fur * 0.5) * det;
+          else if (fh >= 0.78) fc = mix(vec3(0.15, 0.24, 0.08), vec3(0.2, 0.3, 0.11), fur) * det;
+          float fe = min(min(ff.x, 1.0 - ff.x) * fcs.x, min(ff.y, 1.0 - ff.y) * fcs.y);
+          fc = mix(diffuseColor.rgb * 0.7, fc, smoothstep(1.0, 2.6, fe));
+          diffuseColor.rgb = mix(diffuseColor.rgb, fc, fK);
+        }
+        // nachts liegt das Land außerhalb der Stadt im Dunkeln (keine Laternen)
+        diffuseColor.rgb *= 1.0 - uGroundNight * 0.55 * smoothstep(82.0, 120.0, fdC);`
       );
     };
     gm.customProgramCacheKey = () => "rasen";
@@ -1251,8 +1282,17 @@ export class City {
       Math.hypot(x - L.LAKE.x, z - L.LAKE.z) < L.LAKE.r + 3 ||
       (z < -40 && z > -50 && Math.abs(x) < 20) ||
       (Math.abs(x - L.PARKING.x) < L.PARKING.w / 2 + pad && Math.abs(z - L.PARKING.z) < L.PARKING.d / 2 + pad) ||
-      L.PLAZAS.some((q) => Math.abs(x - q.x) < q.w / 2 + 1 && Math.abs(z - q.z) < q.d / 2 + 1)
+      L.PLAZAS.some((q) => Math.abs(x - q.x) < q.w / 2 + 1 && Math.abs(z - q.z) < q.d / 2 + 1) ||
+      this.courtyardAt(x, z) >= CY.LOT
     );
+  }
+  // Zellart der Höfe (courtyards.js): Pflaster, Hof-Parkplatz, Hecke … (O(1) über das Raster)
+  courtyardAt(x, z) {
+    return this.courtyards ? this.courtyards.plan.at(x, z) : CY.LAWN;
+  }
+  // Hof-Parkplätze (courtyards.js): dort keine Bäume, Bänke oder Gras
+  onLot(x, z, pad = 0.5) {
+    return (this.lots || []).some((l) => x > l.x0 - pad && x < l.x1 + pad && z > l.z0 - pad && z < l.z1 + pad);
   }
   buildTrees() {
     const R = rng(4711);
@@ -1793,7 +1833,8 @@ export class City {
     // Stellplätze für parkende Autos (werden vom Verkehr gezeichnet)
     const R = rng(8);
     const colors = ["#c0392b", "#2c3e50", "#ecf0f1", "#7f8c8d", "#1b1b1b", "#2980b9"];
-    this.parkedCars = lines.slice(0, -1).filter(() => R() < 0.75).map((x, i) => ({ x: x + 1.12, z: P.z - P.d / 2 + 2.6, rot: 0, color: colors[i % colors.length] }));
+    // Hof-Parkplätze (courtyards.js) haben ihre Autos schon eingetragen
+    this.parkedCars = [...(this.parkedCars || []), ...lines.slice(0, -1).filter(() => R() < 0.75).map((x, i) => ({ x: x + 1.12, z: P.z - P.d / 2 + 2.6, rot: 0, color: colors[i % colors.length] }))];
   }
   buildBushes() {
     const R = rng(2024);
@@ -1863,6 +1904,10 @@ export class City {
   update(dt, t, night, sky) {
     this.frameNo = (this.frameNo || 0) + 1; // für die Seespiegelung (einmal je Bild)
     this.applyWet(dt);
+    // Stadtrand nachts dunkler: dort fällt kein Laternenlicht, nur etwas Mond (sonst leuchteten
+    // Vorstadt und Hügel wie am Tag, weil sie außerhalb der Schattenkarte liegen)
+    if (this.outskirts?.dim) this.outskirts.dim(night);
+    if (this.groundNight) this.groundNight.value = night;
     if (this.tlLamps) this.updateLights(t);
     wind.value = t;
     if (this.waterMat) this.waterPBR ? updateWaterPBR(this.waterMat, { t, ducks: this.ducks, night }) : updateWater(this.waterMat, { t, sky, night, ducks: this.ducks });

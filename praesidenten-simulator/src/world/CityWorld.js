@@ -5,7 +5,7 @@
 //  Für Multiplayer vorbereitet: upsertRemote / remoteState / removeRemote.
 //  Spieleentwickler: Niyadim
 // =====================================================================
-import { Scene, PerspectiveCamera, WebGLRenderer, Color, FogExp2, HemisphereLight, DirectionalLight, PointLight, SpotLight, PCFSoftShadowMap, PCFShadowMap, SRGBColorSpace, ACESFilmicToneMapping, Vector3, Group, Mesh, CylinderGeometry, ConeGeometry, MeshBasicMaterial, AdditiveBlending, DoubleSide, RingGeometry, MeshStandardMaterial, Shape, ExtrudeGeometry, BoxGeometry } from "three";
+import { Scene, PerspectiveCamera, WebGLRenderer, Color, FogExp2, HemisphereLight, DirectionalLight, PointLight, SpotLight, PCFSoftShadowMap, PCFShadowMap, SRGBColorSpace, ACESFilmicToneMapping, Vector3, Group, Mesh, CylinderGeometry, ConeGeometry, MeshBasicMaterial, AdditiveBlending, DoubleSide, RingGeometry, MeshStandardMaterial, Shape, ExtrudeGeometry, BoxGeometry, Float32BufferAttribute, ShaderChunk } from "three";
 import { setMaterialTier, paintReflections, setNearFade } from "./materials.js";
 import { SkyEnvironment, PostFX, roomEnvironment } from "./render.js";
 import * as L from "./layout.js";
@@ -76,6 +76,19 @@ const angleLerp = (a, b, t) => {
   return a + d * t;
 };
 const _shadowFwd = new Vector3();
+// Dunst wie in echter Luft (Luftperspektive): nah wie bisher (exp²), in der Ferne aber begrenzt,
+// damit Vorstadt, Wälder und Hügel als blasse Landschaft sichtbar bleiben statt als weiße Wand.
+// Bei Nebel, Regen und Schnee (höhere Dichte) geht die Grenze gegen 1 – dann verschwindet alles.
+ShaderChunk.fog_fragment = `#ifdef USE_FOG
+  #ifdef FOG_EXP2
+    float fogK = fogDensity * vFogDepth;
+    float fogMax = clamp(0.6 + (fogDensity - 0.0047) * 45.0, 0.6, 1.0);
+    float fogFactor = fogMax * (1.0 - exp(-fogK * fogK / fogMax));
+  #else
+    float fogFactor = smoothstep(fogNear, fogFar, vFogDepth);
+  #endif
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, fogFactor);
+#endif`;
 const cWarm = new Color("#ffb27a"), cDay = new Color("#fff3dc"), cMoon = new Color("#b2bfe6"), cGrey = new Color("#8d949c");
 
 // Rekursiv aufräumen, aber geteilte Figuren-Geometrien nicht anfassen
@@ -411,10 +424,18 @@ export class CityWorld {
 
   // ---------------- Wegmarkierung (Missionsziel) ----------------
   buildWaypoint() {
-    this.wpBeamMat = new MeshBasicMaterial({ color: "#ffd36b", transparent: true, opacity: 0.2, depthWrite: false, blending: AdditiveBlending, side: DoubleSide, fog: false });
+    this.wpBeamMat = new MeshBasicMaterial({ color: "#ffd36b", transparent: true, opacity: 0.2, depthWrite: false, blending: AdditiveBlending, side: DoubleSide, fog: false, vertexColors: true });
     this.wpArrowGeo = new ConeGeometry(0.55, 1.2, 4);
     this.wpArrowMat = new MeshBasicMaterial({ color: "#ffd36b", fog: false });
-    const beam = new Mesh(new CylinderGeometry(1.15, 1.15, 80, 24, 1, true), this.wpBeamMat);
+    // Lichtschein statt fester Säule: unten hell, nach oben weich auslaufend (additiv: Schwarz = unsichtbar)
+    const beamGeo = new CylinderGeometry(1.15, 1.15, 80, 24, 8, true);
+    const bp = beamGeo.attributes.position, bc = [];
+    for (let i = 0; i < bp.count; i++) {
+      const k = (bp.getY(i) + 40) / 80, f = Math.pow(1 - k, 1.8);
+      bc.push(f, f, f);
+    }
+    beamGeo.setAttribute("color", new Float32BufferAttribute(bc, 3));
+    const beam = new Mesh(beamGeo, this.wpBeamMat);
     beam.position.y = 40;
     beam.renderOrder = 5;
     this.wpArrow = new Mesh(this.wpArrowGeo, this.wpArrowMat);
@@ -951,6 +972,8 @@ export class CityWorld {
     if (st && this.fx.layers.rally?.children.length && x > st.minX - R_CHAR && x < st.maxX + R_CHAR && z > st.minZ - R_CHAR && z < st.maxZ + R_CHAR) return true;
     if (!ignoreCar && this.car && !this.driving) for (const v of [this.car, ...(this.car.escort || [])]) if (this.boxHit(v.mesh, x, z, R_CHAR)) return true;
     if (Math.hypot(x - L.LAKE.x, z - L.LAKE.z) < L.LAKE.r + 0.2) return true;
+    // Hecken und Zäune an den Gehwegen (courtyards.js) – mit Lücken als Durchgang
+    for (const c of this.city.hedgeBoxes || []) if (x > c.minX - R_CHAR && x < c.maxX + R_CHAR && z > c.minZ - R_CHAR && z < c.maxZ + R_CHAR) return true;
     for (const t of this.city.treePts || []) if (Math.abs(t[0] - x) < 0.8 && Math.abs(t[1] - z) < 0.8 && Math.hypot(t[0] - x, t[1] - z) < 0.35 * t[2] + R_CHAR) return true;
     return cars && this.traffic.blocks(x, z, R_CHAR);
   }
@@ -1591,7 +1614,8 @@ export class CityWorld {
     if (!moon) this.sun.intensity *= 1 + 0.7 * day;
     this.hemi.intensity *= 1 - 0.61 * day;
     this.scene.fog.color.copy(res.fog);
-    this.scene.fog.density = 0.0056;
+    // klarere Sicht als früher: hinter der Stadt liegen jetzt Vorstadt, Felder und Hügel
+    this.scene.fog.density = 0.0036;
     if (this.fx) {
       const m = this.fx.lightMod();
       this.sun.intensity *= m.sun;
