@@ -516,7 +516,7 @@ function bladeTexture() {
     const bx = 6 + R() * 116, h = 60 + R() * 64, lean = (R() - 0.5) * 26;
     const g = x.createLinearGradient(0, 128, 0, 128 - h);
     g.addColorStop(0, "#47702f");
-    g.addColorStop(1, ["#7fb04f", "#8cbc58", "#6ea245", "#9cc463"][i % 4]);
+    g.addColorStop(1, ["#78a44c", "#84ae54", "#699a45", "#90b75e"][i % 4]);
     x.fillStyle = g;
     x.beginPath();
     x.moveTo(bx - 2.2, 128);

@@ -334,8 +334,8 @@ function treeGeos() {
   // Laubballen: Ikosaeder, je Eckpunkt etwas ein- oder ausgebeult. Der Versatz hängt nur von der
   // Lage des Punkts ab (doppelte Eckpunkte bekommen denselben, sonst entstünden Risse); danach
   // zusammengeführt, damit die Krone weich schattiert wird statt kantig.
-  const blob = (r, x, y, z, seed) => {
-    const g = new IcosahedronGeometry(r, 1);
+  const blob = (r, x, y, z, seed, det = 1) => {
+    const g = new IcosahedronGeometry(r, det);
     g.deleteAttribute("uv");
     g.deleteAttribute("normal");
     const p = g.attributes.position;
@@ -347,7 +347,9 @@ function treeGeos() {
     }
     return mergeVertices(g, 1e-4);
   };
-  const crown = mergeGeometries([blob(2.3, 0, 4.6, 0, 1), blob(1.7, 1.1, 3.9, 0.5, 2), blob(1.8, -0.9, 4.1, -0.6, 3), blob(1.4, 0.2, 5.9, -0.2, 4)]);
+  // nur der große Ballen fein, die kleinen grob: 140 statt 320 Dreiecke je Baum (aus 100–400 m
+  // Entfernung nicht zu unterscheiden, auf dem Handy aber deutlich schneller)
+  const crown = mergeGeometries([blob(2.3, 0, 4.6, 0, 1), blob(1.7, 1.1, 3.9, 0.5, 2, 0), blob(1.8, -0.9, 4.1, -0.6, 3, 0), blob(1.4, 0.2, 5.9, -0.2, 4, 0)]);
   crown.computeVertexNormals();
   const trunk = new CylinderGeometry(0.14, 0.24, 3.6, 5);
   trunk.translate(0, 1.8, 0);
@@ -429,20 +431,26 @@ export function buildOutskirts(city, { showcase = false } = {}) {
   const leaf = surface("#ffffff", { roughness: 0.92 }), bark = surface("#5a4434", { roughness: 0.95 });
   const decid = plan.trees.filter((t) => !t[4]), firs = plan.trees.filter((t) => t[4]);
   const o = new Object3D(), c = new Color();
-  const inst = (geo, mat, list, colorFn) => {
-    if (!list.length) return;
-    const m = new InstancedMesh(geo, mat, list.length);
-    list.forEach(([x, z, s, r], i) => {
-      o.position.set(x, 0, z);
-      o.rotation.set(0, r * 40, 0);
-      o.scale.set(s, s * (0.9 + r * 0.25), s);
-      o.updateMatrix();
-      m.setMatrixAt(i, o.matrix);
-      if (colorFn) m.setColorAt(i, colorFn(r, c));
-    });
-    m.userData.outskirts = "trees";
-    group.add(m);
-    meshes.push(m);
+  // je Himmelsrichtung ein eigener Satz: was hinter der Kamera liegt, wird gar nicht gezeichnet
+  const SECT = 4;
+  const inst = (geo, mat, all, colorFn) => {
+    for (let k = 0; k < SECT; k++) {
+      const list = all.filter(([x, z]) => Math.floor(((Math.atan2(z, x) + Math.PI) / (2 * Math.PI)) * SECT) % SECT === k);
+      if (!list.length) continue;
+      const m = new InstancedMesh(geo, mat, list.length);
+      list.forEach(([x, z, s, r], i) => {
+        o.position.set(x, 0, z);
+        o.rotation.set(0, r * 40, 0);
+        o.scale.set(s, s * (0.9 + r * 0.25), s);
+        o.updateMatrix();
+        m.setMatrixAt(i, o.matrix);
+        if (colorFn) m.setColorAt(i, colorFn(r, c));
+      });
+      m.computeBoundingSphere();
+      m.userData.outskirts = "trees";
+      group.add(m);
+      meshes.push(m);
+    }
   };
   inst(T.trunk, bark, plan.trees);
   inst(T.crown, leaf, decid, (r, cc) => cc.setRGB(0.2 + r * 0.08, 0.34 + r * 0.1, 0.12 + r * 0.05));

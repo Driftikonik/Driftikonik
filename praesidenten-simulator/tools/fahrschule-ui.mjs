@@ -137,9 +137,16 @@ try {
   await W("w.startDrive('B', true);");
   await must("#drive-overlay[data-exam='1']", "Prüfungs-Overlay");
   // Fehler: rote Ampel überfahren (Kreuzung bei Rot mit Tempo)
+  // Nur die Ampel prüfen: Verkehr kurz ausblenden, sonst steht dort evtl. ein an der Ampel
+  // wartendes Auto und es zählt zusätzlich ein (berechtigter) Zusammenstoß
+  const near = await W("return w.traffic.cars.map((c) => w.traffic.xz(c)).filter(([x, z]) => Math.abs(x - 39) < 5 && Math.abs(z - 40) < 3).length");
+  await W("w._tb = w.traffic.blocks; w.traffic.blocks = () => false;");
   await W("const k = w.lesson.route[0]; w.lesson.inCross = null; w.car.speed = 9; w.car.x = 36 + 3; w.car.z = 40; w.car.ry = -Math.PI / 2; w.time = w.lesson.t0 = 11; w.updateLesson(0.016);");
   await page.waitForTimeout(300);
   const f = await page.textContent("#drive-faults").catch(() => "");
+  // erst nach dem Ablesen: Auto anhalten, Verkehr wieder als Hindernis
+  await W("w.car.speed = 0; w.traffic.blocks = w._tb; delete w._tb;");
+  if (near) console.log(`  (an der Kreuzung standen ${near} Autos des Verkehrs)`);
   if (!/1/.test(f)) errors.push(`Ampelfehler nicht gezählt (${f})`);
   await page.click("#drive-abort");
   // der Spielstand wird verzögert gespeichert: unter Last auf den Fehlversuch warten

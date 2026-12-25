@@ -11,7 +11,7 @@
 //  Alle Fenster einer Stadt sind wenige InstancedMeshes (schnell).
 //  Spieleentwickler: Niyadim
 // =====================================================================
-import { Group, Mesh, InstancedMesh, Object3D, BoxGeometry, PlaneGeometry, CylinderGeometry, LatheGeometry, Vector2, Shape, ExtrudeGeometry, MeshBasicMaterial, Color, CanvasTexture, SRGBColorSpace, DoubleSide, Float32BufferAttribute } from "three";
+import { Group, Mesh, InstancedMesh, Object3D, BoxGeometry, PlaneGeometry, CylinderGeometry, LatheGeometry, Vector2, Shape, ExtrudeGeometry, MeshBasicMaterial, Color, CanvasTexture, SRGBColorSpace, DoubleSide, Float32BufferAttribute, BufferGeometry } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { surface, metal, glass, paint, materialTier, weathered } from "./materials.js";
 import { carParts } from "./carmodel.js";
@@ -298,6 +298,130 @@ export function gableRoof(q, grp, { w, h, d, color }, shadows) {
   const gable = new ExtrudeGeometry(gs, { depth: d - 0.02, bevelEnabled: false });
   gable.translate(0, h + 0.02, -(d - 0.02) / 2);
   return { roof, gable, rh };
+}
+// Walmdach (Hip roof) für ältere Hauptgebäude: vier geneigte Flächen mit Ziegeln, Dachüberstand
+// mit Untersicht und Traufbrett, Gauben mit Fenstern auf den Längsseiten, Schornsteine.
+// So sehen Rathaus, Schule oder Sparkasse aus wie in einer echten Altstadt statt wie Kartons.
+// Gibt die Glasmaterialien der Gauben zurück (nachts teils erleuchtet).
+export function hipRoof(q, grp, { w, h, d, color, pitch = 38, dormers = false, chimneys = 1, seed = 1 }, shadows) {
+  const o = 0.5, W = w + 2 * o, D = d + 2 * o;
+  const alongX = W >= D;
+  const L = alongX ? W : D, S = alongX ? D : W; // lange und kurze Seite
+  const t = Math.tan((pitch * Math.PI) / 180);
+  const rh = (S / 2) * t, half = (L - S) / 2; // Firsthöhe, halbe Firstlänge
+  const y0 = h + 0.06;
+  // Eckpunkte im Dach-Koordinatensystem (u entlang der langen Seite, v quer), dann nach x/z
+  const P = (u, v, y) => (alongX ? [u, y, v] : [v, y, u]);
+  const pos = [], uv = [], nrm = [];
+  const tri = (a, b, c, ua, ub, uc) => {
+    // Flächennormale (nach außen/oben)
+    const ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], ac = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+    let n = [ab[1] * ac[2] - ab[2] * ac[1], ab[2] * ac[0] - ab[0] * ac[2], ab[0] * ac[1] - ab[1] * ac[0]];
+    if (n[1] < 0) {
+      [b, c] = [c, b];
+      [ub, uc] = [uc, ub];
+      n = n.map((x) => -x);
+    }
+    const l = Math.hypot(...n) || 1;
+    for (const [p, u] of [[a, ua], [b, ub], [c, uc]]) {
+      pos.push(...p);
+      uv.push(...u);
+      nrm.push(n[0] / l, n[1] / l, n[2] / l);
+    }
+  };
+  const slope = Math.hypot(S / 2, rh); // Länge der Dachfläche von Traufe bis First
+  const TU = 1.6, TV = 1.2; // Ziegel-Kachel in Metern
+  // Längsseiten (Trapeze): Traufe bei v = ±S/2, First bei v = 0
+  for (const sv of [-1, 1]) {
+    const e0 = P(-L / 2, (sv * S) / 2, y0), e1 = P(L / 2, (sv * S) / 2, y0), r0 = P(-half, 0, y0 + rh), r1 = P(half, 0, y0 + rh);
+    const ue0 = [-L / 2 / TU, 0], ue1 = [L / 2 / TU, 0], ur0 = [-half / TU, slope / TV], ur1 = [half / TU, slope / TV];
+    tri(e0, e1, r1, ue0, ue1, ur1);
+    tri(e0, r1, r0, ue0, ur1, ur0);
+  }
+  // Walmflächen (Dreiecke) an den Schmalseiten
+  const hipSlope = Math.hypot((L - 2 * half) / 2, rh);
+  for (const su of [-1, 1]) {
+    const e0 = P((su * L) / 2, -S / 2, y0), e1 = P((su * L) / 2, S / 2, y0), r = P(su * half, 0, y0 + rh);
+    tri(e0, e1, r, [-S / 2 / TU, 0], [S / 2 / TU, 0], [0, hipSlope / TV]);
+  }
+  const g = new BufferGeometry();
+  g.setAttribute("position", new Float32BufferAttribute(pos, 3));
+  g.setAttribute("normal", new Float32BufferAttribute(nrm, 3));
+  g.setAttribute("uv", new Float32BufferAttribute(uv, 2));
+  const size = q.tex >= 512 ? 512 : 256;
+  const set = q.name === "niedrig" ? null : pbrRepeat(pbrSet("roof", size), 1, 1);
+  const mat = set ? surface(color, { map: set.map, normalMap: set.normalMap, roughnessMap: set.roughnessMap, roughness: 1, side: DoubleSide }) : surface(color, { side: DoubleSide });
+  const roof = new Mesh(g, mat);
+  roof.castShadow = roof.receiveShadow = shadows;
+  grp.add(roof);
+  // Traufbrett rundum und dunkle Untersicht des Überstands
+  const fasc = surface(new Color(color).multiplyScalar(0.55), { roughness: 0.8 });
+  const fg = mergeGeometries([box(W, 0.2, 0.06, 0, y0 - 0.08, D / 2), box(W, 0.2, 0.06, 0, y0 - 0.08, -D / 2), box(0.06, 0.2, D, W / 2, y0 - 0.08, 0), box(0.06, 0.2, D, -W / 2, y0 - 0.08, 0)]);
+  const fm = new Mesh(fg, fasc);
+  fm.castShadow = shadows;
+  grp.add(fm);
+  const soffit = new Mesh(new BoxGeometry(W, 0.04, D), surface("#3b3631", { roughness: 0.9 }));
+  soffit.position.y = y0 - 0.17;
+  soffit.receiveShadow = shadows;
+  grp.add(soffit);
+  // Gauben auf beiden Längsseiten
+  const panes = [];
+  const R = rng(seed);
+  if (dormers && rh > 2.2 && half > 1.5) {
+    const n = Math.max(1, Math.min(5, Math.floor((2 * half + 2) / 4.2)));
+    const dw = 1.5, dh = 1.5;
+    const dz = 0.42; // Lage auf der Dachfläche (Anteil von Traufe zum First)
+    const vEdge = (S / 2) * (1 - dz), yBase = y0 + rh * dz;
+    const wallM = surface(new Color(color).lerp(new Color("#e9e4da"), 0.75), { roughness: 0.8 });
+    const glassM = glass("#3a4652", { opacity: 0.92, roughness: 0.06, metalness: 0.7, emissive: "#ffcf8a", emissiveIntensity: 0 });
+    panes.push(glassM);
+    const parts = [], cheeks = [], panesG = [];
+    for (const sv of [-1, 1])
+      for (let i = 0; i < n; i++) {
+        const u = n === 1 ? 0 : -half + 0.5 + (i * (2 * half - 1)) / (n - 1);
+        // Gaubenkörper: vorne senkrecht, reicht nach hinten bis in die Dachfläche
+        const depth = (dh + 0.2) / t + 0.3;
+        const cv = sv * (vEdge - depth / 2 + 0.05);
+        const bx = alongX ? box(dw, dh, depth, u, yBase + dh / 2, cv) : box(depth, dh, dw, cv, yBase + dh / 2, u);
+        cheeks.push(bx);
+        // Fenster vorne
+        const fv = sv * (vEdge + 0.06);
+        panesG.push(alongX ? box(dw - 0.36, dh - 0.4, 0.04, u, yBase + dh / 2 + 0.02, fv) : box(0.04, dh - 0.4, dw - 0.36, fv, yBase + dh / 2 + 0.02, u));
+        // kleines Satteldach der Gaube (zwei Platten)
+        const rw = dw / 2 + 0.18, rr = 0.55;
+        for (const sx of [-1, 1]) {
+          const plate = new BoxGeometry(Math.hypot(rw, rr), 0.08, depth + 0.25);
+          plate.rotateZ(sx * Math.atan2(rr, rw) * -1);
+          plate.translate((sx * rw) / 2, yBase + dh + rr / 2, 0);
+          if (!alongX) plate.rotateY(Math.PI / 2);
+          plate.translate(alongX ? u : cv + sv * 0.1, 0, alongX ? cv + sv * 0.1 : u);
+          parts.push(plate);
+        }
+      }
+    const cm = new Mesh(mergeGeometries(cheeks), wallM);
+    cm.castShadow = cm.receiveShadow = shadows;
+    const pm = new Mesh(mergeGeometries(panesG), glassM);
+    const rm = new Mesh(mergeGeometries(parts), mat);
+    rm.castShadow = shadows;
+    grp.add(cm, pm, rm);
+  }
+  // Schornsteine aus Backstein mit Abdeckplatte
+  if (chimneys > 0) {
+    const brick = surface("#8a4b3a", { roughness: 0.9 });
+    const cg = [];
+    for (let i = 0; i < chimneys; i++) {
+      const u = (R() - 0.5) * Math.max(0.5, 2 * half - 1), v = (R() < 0.5 ? -1 : 1) * (0.6 + R() * (S / 2 - 2.2) * 0.5);
+      const yRoof = y0 + rh * (1 - Math.abs(v) / (S / 2));
+      const top = y0 + rh + 0.7;
+      const hh = top - yRoof + 0.3;
+      const [cx, cz] = alongX ? [u, v] : [v, u];
+      cg.push(box(0.7, hh + 0.9, 0.55, cx, yRoof - 1.2 + (hh + 0.9) / 2, cz), box(0.86, 0.1, 0.7, cx, top + 0.05, cz));
+    }
+    const cm = new Mesh(mergeGeometries(cg), brick);
+    cm.castShadow = shadows;
+    grp.add(cm);
+  }
+  return { roof, rh, panes };
 }
 export function gutters(grp, { w, h, d }, shadows) {
   const m = metal("#8c8f93", { roughness: 0.45, metalness: 0.8 });

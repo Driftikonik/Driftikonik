@@ -20,7 +20,7 @@ import { MODELS } from "./models.js";
 import { wind, buildForest, buildBushField, buildGrass, buildShore, makeDuck } from "./nature.js";
 import { buildOutskirts } from "./outskirts.js";
 import { buildStreetDetails, buildNeon } from "./details.js";
-import { WindowBatch, wallMaterial, placeWindows, gableRoof, gutters, parapet, shopWindow, shopGlow } from "./architecture.js";
+import { WindowBatch, wallMaterial, placeWindows, gableRoof, hipRoof, gutters, parapet, shopWindow, shopGlow } from "./architecture.js";
 
 const lam = (c, x = {}) => surface(c, x);
 // Regierungsbauten: Goldschrift auf Naturstein statt Leuchtkasten
@@ -42,6 +42,15 @@ const FACADE = {
   markt: ["fbrick", "#efe6e0"], getraenke: ["fbeton", "#ece6d4"],
 };
 const MUTED = { partei: "#d6ccb8", arzt: "#ebe7df", kiosk: "#dccaa6", praesidialamt: "#efebe2" };
+// Walmdächer mit Gauben für die älteren Hauptgebäude (vorher alle flach wie Kartons)
+const HIP = {
+  rathaus: { pitch: 46, color: "#8c4f38", dormers: true, chimneys: 2 },
+  praesidialamt: { pitch: 30, color: "#5f6368", dormers: true, chimneys: 2 },
+  partei: { pitch: 40, color: "#545a62", dormers: true, chimneys: 1 },
+  vhs: { pitch: 38, color: "#97503a", dormers: true, chimneys: 1 },
+  arzt: { pitch: 34, color: "#7c4535", dormers: false, chimneys: 1 },
+  sparkasse: { pitch: 34, color: "#6a2f27", dormers: false, chimneys: 1 },
+};
 const PITCHED = new Set(["kneipe", "home:eltern", "home:altbau", "home:villa", "home:zweizimmer", "home:sanierung", "home:eigenheim"]);
 
 export class City {
@@ -204,6 +213,8 @@ export class City {
         float mn = sin(vGW.x * 0.071) * sin(vGW.y * 0.093 + 1.3) + 0.5 * sin(vGW.x * 0.23 + vGW.y * 0.17);
         diffuseColor.rgb *= 0.9 + 0.1 * mn;
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.14, 1.06, 0.78), smoothstep(0.5, 1.3, mn) * 0.55);
+        // echter Rasen ist gedämpfter als Spielzeug-Grün: etwas entsättigt und dunkler
+        diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), diffuseColor.rgb, 0.86) * 0.93;
         // Hinter der Vorstadt: Felder in Streifen (Weizen, Acker mit Furchen, Raps, junges Getreide,
         // Wiese) mit dunkleren Feldrainen – wie eine Landschaft von oben statt endloser Rasen
         float fdC = max(abs(vGW.x), abs(vGW.y));
@@ -413,6 +424,9 @@ export class City {
         cross2.rotation.z = Math.PI / 2;
         grp.add(ring, pane, cross, cross2);
       }
+    } else if (HIP[key] && !homeStyle) {
+      const hr = hipRoof(this.q, grp, { w, h: h + 0.27, d, ...HIP[key], seed: hash(key) }, cast);
+      for (const m of hr.panes) this.nightMats.push(m);
     } else {
       // Flachdach mit Attika und Technik
       parapet(grp, { w, h: h + 0.27, d, color }, cast);
