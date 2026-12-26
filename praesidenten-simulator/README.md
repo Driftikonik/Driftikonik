@@ -59,6 +59,18 @@ Der Spielstand wird automatisch im Gerät gespeichert (localStorage).
 | **Pausemenü** | Fortsetzen, Handy, Speichern, Einstellungen, Steuerung, Info & Credits, Admin-Konsole, Hauptmenü. |
 | **Szenen** | Ladebildschirm mit Tipps, Kapitel-Einblendung, Beförderungsszene mit deiner 3D-Figur im neuen Outfit. |
 
+### Neu in Version 1.9.1 – Dichte Stadt mit Tiefe
+
+- **Dichte Stadt:** 46 neue Wohn- und Geschäftshäuser an den Straßen (Altbau, Backstein, Nachkrieg, Geschäftshaus) mit Satteldächern, Gauben, Schornsteinen, Läden, Schildern und Markisen. Sie stehen auch auf der Minikarte, und man läuft nicht durch sie hindurch.
+- **Echte Fassaden:** Fotos von Backstein, Klinker, Sandstein und Beton (Poly Haven, CC0). Die Spielgebäude haben gedeckte Farben statt Pastell.
+- **Mehr Tiefe:** kräftigere Schatten, dunklere Schattenseiten, tiefe Fensterlaibungen und verwitterte Wände. Rathaus, Präsidialamt, Parteihaus, Schule, Ärztehaus und Sparkasse haben Walmdächer mit Ziegeln, Dachfenstern (nachts teils erleuchtet) und Schornsteinen.
+- **Höfe statt Rasenflächen:** Vorplätze, Wege, Pflaster, Randsteine, Hecken und Zäune am Gehweg und ein Hof-Parkplatz mit parkenden Autos. Der Rasen ist weniger knallig.
+- **Stadtrand statt Insel-Kante:** Vorstadt mit Häusern, Scheunen, Landstraßen, Feldern, Wald und Hügeln. Der Verkehr fährt aus der Stadt hinaus und wieder herein. In der Ferne liegt leichter Dunst, und der Horizont geht weich in den Himmel über.
+- **Menschen:** 115 echte Figuren mit 70 Bewegungen, das Handy wird vor der Brust gehalten, neue Porträts.
+- **Leichter für das Handy:** Die Bäume am Stadtrand sind einfacher gebaut, und was hinter der Kamera liegt, wird nicht gezeichnet.
+- **Fehler behoben – schwarzer Himmel:** Auf „Niedrig“ (und immer, wenn das Himmelsfoto nicht geladen war) war der Himmel tagsüber schwarz. Jetzt erscheint dort wieder der gemalte blaue Himmel mit Wolken. Der 3D-Test prüft das.
+- **Ultra-Pakete noch ausgeblendet:** Die Stufe „Ultra“ und das Einlesen der Pakete sind vorbereitet, erscheinen aber erst, wenn es die Pakete zum Herunterladen gibt.
+
 ### Neu in Version 1.9.0 – Echte Menschen und echte Stadt
 
 - **Echte Menschen:** Passanten, Kollegen, Familie und die eigene Figur sind jetzt 3D-Scans von echten Menschen mit Bewegungsaufnahmen (gehen, sitzen, winken, tragen …). Quelle: Microsoft Rocketbox, MIT-Lizenz.

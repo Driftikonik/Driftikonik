@@ -47,7 +47,9 @@ vec3 skyHdr(vec3 d) {
   c = mix(c, vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), skyOv.x) * skyOv.y;
   return c;
 }`;
-const skyUniforms = () => ({ skyDay: { value: null }, skyDusk: { value: null }, skyW: { value: new Vector4() }, skyOv: { value: new Vector2(0, 1) } });
+// Vector4() beginnt mit w = 1 – das hieße „100 % Fotohimmel“, auch wenn gar kein Foto geladen ist
+// (Stufe „Niedrig“, Einzeldatei, Ladefehler): Der Himmel wäre schwarz. Darum ausdrücklich 0.
+const skyUniforms = () => ({ skyDay: { value: null }, skyDusk: { value: null }, skyW: { value: new Vector4(0, 0, 0, 0) }, skyOv: { value: new Vector2(0, 1) } });
 // Helligkeit je Bild (gleicht die unterschiedliche Belichtung der Fotos aus)
 const GAIN_DAY = 2.7, GAIN_DUSK = 1.35;
 const sm = (a, b, x) => {

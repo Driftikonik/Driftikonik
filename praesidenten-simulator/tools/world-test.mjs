@@ -209,6 +209,17 @@ const moved = Math.hypot(after.x - before.x, after.z - before.z);
 console.log(`Handy: Figur bewegt sich per Joystick um ${moved.toFixed(1)} m`);
 if (moved < 1) errors.push("Joystick bewegt die Figur nicht");
 
+// Himmel ohne Foto (hier per file:// wie auf „Niedrig“): gemalter Himmel muss sichtbar sein,
+// nicht schwarz (früher stand der Foto-Anteil von Anfang an auf 1)
+await phone.evaluate(() => window.__praesimWorld.setClock(13));
+await phone.waitForTimeout(400);
+const skyNoPhoto = await phone.evaluate(() => {
+  const s = window.__praesimWorld.sky;
+  return { photo: !!s.hasPhoto, w: s.mat.uniforms.skyW.value.w, top: s.top.getHexString() };
+});
+if (!skyNoPhoto.photo && skyNoPhoto.w !== 0) errors.push(`Himmel ohne Foto wird schwarz (Foto-Anteil ${skyNoPhoto.w})`);
+else console.log(`Handy: Himmel mittags ${skyNoPhoto.photo ? "mit Foto" : "gemalt, #" + skyNoPhoto.top}`);
+
 // Jobcenter: vor die Tür stellen, hineingehen, Schalter 1 benutzen (geöffnet ab 7:30 Uhr)
 await phone.evaluate(() => window.__praesimWorld.setClock(9));
 await teleport(phone, -18, 3.2, 0);

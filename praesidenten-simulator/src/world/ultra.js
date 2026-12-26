@@ -24,6 +24,11 @@ const DB = "praesim-ultra";
 const MIME = { webp: "image/webp", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", json: "application/json", hdr: "application/octet-stream", glb: "model/gltf-binary", bin: "application/octet-stream" };
 const mimeOf = (p) => MIME[p.slice(p.lastIndexOf(".") + 1).toLowerCase()] || "application/octet-stream";
 
+// Erst auf true stellen, wenn es Ultra-Pakete wirklich zum Herunterladen gibt.
+// Bis dahin zeigt das Spiel die Stufe „Ultra“ und das Einlesen nicht an
+// (außer jemand hat schon ein Paket eingelesen oder „Ultra“ gewählt).
+export const ULTRA_PUBLIC = false;
+
 // Gemeinsamer Zustand: alle eingelesenen Pakete und ihre Dateien
 export const ULTRA = { packs: [], files: new Map(), ready: null, where: "" };
 const listeners = new Set();

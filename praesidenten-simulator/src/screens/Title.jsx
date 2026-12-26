@@ -5,6 +5,7 @@ import { assetImage, hasMusic } from "../sound.js";
 import { CityBackdrop } from "../world/Backdrop.jsx";
 import { QUALITY_LABEL } from "../world/CityWorld.js";
 import { UltraPanel } from "./UltraPanel.jsx";
+import { ULTRA_PUBLIC, ultraSummary } from "../world/ultra.js";
 
 function useSecretTaps(onHit, n = 5) {
   const r = useRef({ n: 0, t: 0 });
@@ -164,6 +165,8 @@ export function SettingsModal({ open, onClose, onAdmin, onReset, hasSave, onSave
   const [confirm, setConfirm] = useState(false);
   const set = (k, v) => setSettings((s) => ({ ...s, [k]: v }));
   if (!open) return null;
+  // „Ultra“ erst anbieten, wenn es Pakete zum Herunterladen gibt (oder schon eins da ist)
+  const ultraShown = ULTRA_PUBLIC || settings.quality === "ultra" || ultraSummary().count > 0;
   const Toggle = ({ k, label, desc, id }) => (
     <label className="toggle-row" htmlFor={id}>
       <span>
@@ -197,15 +200,15 @@ export function SettingsModal({ open, onClose, onAdmin, onReset, hasSave, onSave
         <label className="field" htmlFor="set-quality">
           <span className="field-label">Grafikqualität der 3D-Stadt</span>
           <select id="set-quality" className="input" value={settings.quality || "auto"} onChange={(e) => set("quality", e.target.value)}>
-            {Object.entries(QUALITY_LABEL).map(([k, v]) => (
+            {Object.entries(QUALITY_LABEL).filter(([k]) => k !== "ultra" || ultraShown).map(([k, v]) => (
               <option key={k} value={k}>
                 {v}
               </option>
             ))}
           </select>
-          <span className="text-[11.5px] text-mute">Ultra: wie Hoch plus Originalbilder aus den Ultra-Paketen. Hoch: Schatten, mehr Autos und Bäume. Niedrig schont Akku und ältere Handys.</span>
+          <span className="text-[11.5px] text-mute">{ultraShown ? "Ultra: wie Hoch plus Originalbilder aus den Ultra-Paketen. " : ""}Hoch: Schatten, mehr Autos und Bäume. Niedrig schont Akku und ältere Handys.</span>
         </label>
-        <UltraPanel quality={settings.quality} onUltra={() => set("quality", "ultra")} />
+        {ultraShown && <UltraPanel quality={settings.quality} onUltra={() => set("quality", "ultra")} />}
         <label className="field" htmlFor="set-start">
           <span className="field-label">Startansicht</span>
           <select id="set-start" className="input" value={settings.startView || "stadt"} onChange={(e) => set("startView", e.target.value)}>
