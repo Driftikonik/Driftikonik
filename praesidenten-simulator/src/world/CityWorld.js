@@ -430,15 +430,42 @@ export class CityWorld {
         let ux = dx / dist, uz = dz / dist;
         const px = m.position.x, pz = m.position.z;
         if (this.pedBlocked(px + ux * 0.55, pz + uz * 0.55) && !this.pedBlocked(px, pz, 0.12)) {
-          const side = n.side || (n.side = this.R() < 0.5 ? 1 : -1);
+          const sd = n.side || (n.side = this.R() < 0.5 ? 1 : -1);
           for (const a of [0.6, 1.0, 1.4, 1.8, -0.6, -1.0, -1.4]) {
-            const c = Math.cos(a * side), sn = Math.sin(a * side);
+            const c = Math.cos(a * sd), sn = Math.sin(a * sd);
             const vx = ux * c - uz * sn, vz = ux * sn + uz * c;
             if (!this.pedBlocked(px + vx * 0.55, pz + vz * 0.55)) {
               ux = vx;
               uz = vz;
               break;
             }
+          }
+        }
+        // anderen Passanten und der Spielfigur ausweichen (sonst laufen Gruppen ineinander):
+        // wer näher als 0,9 m ist, schiebt weg; wer vorn steht, lässt einen zur eigenen Seite ausweichen
+        let rx = 0, rz = 0;
+        const side = n.side || (n.side = this.R() < 0.5 ? 1 : -1);
+        const push = (o) => {
+          if (o === m || !o.visible) return;
+          const ex = px - o.position.x, ez = pz - o.position.z, d2 = ex * ex + ez * ez;
+          if (d2 > 0.81 || d2 < 1e-6) return;
+          const d = Math.sqrt(d2), f = (0.9 - d) / 0.9;
+          rx += (ex / d) * f;
+          rz += (ez / d) * f;
+          if (-(ex * ux + ez * uz) / d > 0.3) {
+            rx -= uz * side * f;
+            rz += ux * side * f;
+          }
+        };
+        for (const o of this.crowd) push(o.mesh);
+        for (const o of this.npcs.values()) push(o.mesh);
+        if (this.player && !this.driving && this.mode === "city") push(this.player);
+        if (rx || rz) {
+          let vx = ux + rx * 1.6, vz = uz + rz * 1.6;
+          const l = Math.hypot(vx, vz);
+          if (l > 1e-3 && !this.pedBlocked(px + (vx / l) * 0.55, pz + (vz / l) * 0.55)) {
+            ux = vx / l;
+            uz = vz / l;
           }
         }
         // nicht in Autos laufen: kurz warten, wenn eins kommt

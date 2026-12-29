@@ -63,7 +63,7 @@ const res = await W(`
   const inside = (x, z) => obs.some((b) => x > b.minX - 0.1 && x < b.maxX + 0.1 && z > b.minZ - 0.1 && z < b.maxZ + 0.1);
   const nearObs = (x, z) => obs.some((b) => x > b.minX - 0.7 && x < b.maxX + 0.7 && z > b.minZ - 0.7 && z < b.maxZ + 0.7);
   const walkers = w.crowd;
-  let samples = 0, hits = 0, moved = 0;
+  let samples = 0, hits = 0, moved = 0, overlaps = 0, pairs = 0;
   const last = new Map(), stuck = new Set();
   const STEPS = 2400; // 120 s Spielzeit
   for (let k = 0; k < STEPS; k++) {
@@ -77,6 +77,14 @@ const res = await W(`
       samples++;
       if (inside(m.position.x, m.position.z)) hits++;
     }
+    // ineinander: zwei Passanten unterwegs näher als 0,4 m (Körper stecken ineinander)
+    const on = walkers.filter((n) => n.mesh.visible && n.wait <= 0);
+    for (let i = 0; i < on.length; i++)
+      for (let j = i + 1; j < on.length; j++) {
+        pairs++;
+        const a = on[i].mesh.position, b = on[j].mesh.position;
+        if (Math.hypot(a.x - b.x, a.z - b.z) < 0.4) overlaps++;
+      }
     // an einem Hindernis hängen geblieben: unterwegs (Weg offen, nicht wartend), in 20 s weniger als 1 m
     // bewegt und dicht an einem Hindernis (Warten auf Autos an Übergängen zählt nicht)
     if (k % 400 === 0) {
@@ -88,7 +96,7 @@ const res = await W(`
       }
     }
   }
-  return { obs: obs.length, walkers: walkers.length, samples, hits, stuck: [...stuck], moved: Math.round(moved) };
+  return { obs: obs.length, walkers: walkers.length, samples, hits, stuck: [...stuck], moved: Math.round(moved), overlaps, pairs };
 `);
 console.log(`  (${res.walkers} Passanten, ${res.obs} Hindernisse, ${res.samples} Stichproben, zusammen ${res.moved} m gegangen)`);
 check(res.obs > 200, `Hindernisse auf den Gehwegen gefunden (${res.obs})`);
@@ -96,6 +104,7 @@ check(res.samples > 1000, `genug Stichproben (${res.samples})`);
 const share = res.hits / Math.max(1, res.samples);
 check(share < 0.002, `Passanten stehen fast nie in einem Hindernis (${res.hits} von ${res.samples}, ${(share * 100).toFixed(2)} %)`);
 check(res.stuck.length <= 1, `niemand bleibt an einem Hindernis hängen (${res.stuck.length}${res.stuck.length ? ": " + res.stuck.slice(0, 5).join(", ") : ""})`);
+check(res.overlaps <= res.samples * 0.002, `Passanten laufen nicht ineinander (${res.overlaps}-mal näher als 0,4 m bei ${res.samples} Stichproben)`);
 check(res.moved > res.walkers * 30, `die Passanten kommen voran (${res.moved} m)`);
 check(errs.length === 0, "keine Fehler in der Konsole" + (errs.length ? ": " + errs.slice(0, 3).join(" | ") : ""));
 
