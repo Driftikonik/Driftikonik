@@ -5,7 +5,7 @@
 //  Für Multiplayer vorbereitet: upsertRemote / remoteState / removeRemote.
 //  Spieleentwickler: Niyadim
 // =====================================================================
-import { Scene, PerspectiveCamera, WebGLRenderer, Color, FogExp2, HemisphereLight, DirectionalLight, PointLight, SpotLight, PCFSoftShadowMap, PCFShadowMap, SRGBColorSpace, ACESFilmicToneMapping, Vector3, Group, Mesh, CylinderGeometry, ConeGeometry, MeshBasicMaterial, AdditiveBlending, DoubleSide, RingGeometry, MeshStandardMaterial, Shape, ExtrudeGeometry, BoxGeometry, Float32BufferAttribute, ShaderChunk } from "three";
+import { Scene, PerspectiveCamera, WebGLRenderer, Color, FogExp2, HemisphereLight, DirectionalLight, PointLight, SpotLight, PCFSoftShadowMap, PCFShadowMap, SRGBColorSpace, ACESFilmicToneMapping, Vector3, Group, Mesh, CylinderGeometry, ConeGeometry, MeshBasicMaterial, AdditiveBlending, DoubleSide, RingGeometry, MeshStandardMaterial, Shape, ExtrudeGeometry, BoxGeometry, Float32BufferAttribute, ShaderChunk, CubeCamera, WebGLCubeRenderTarget, HalfFloatType } from "three";
 import { setMaterialTier, paintReflections, setNearFade } from "./materials.js";
 import { SkyEnvironment, PostFX, roomEnvironment } from "./render.js";
 import * as L from "./layout.js";
@@ -20,7 +20,9 @@ import { hash, rng } from "./textures.js";
 import { CityFX } from "./fx3d.js";
 import { UltraPeople } from "./ultrapeople.js";
 import { ULTRA } from "./ultra.js";
-import { makeCar, makeBike, flashLights, makeSchoolVehicle, makeDog } from "./vehicles.js";
+import { makeCar, makeBike, flashLights, makeSchoolVehicle, makeDog, carMats } from "./vehicles.js";
+import { metal, glass } from "./materials.js";
+import { CAMERAS, SPEED_LIMIT, pumpAt, nearWash } from "../carlife.js";
 import { CLASSES, ROUTES, instruction } from "../fahrschule.js";
 import { newDrive, stepDrive, selectGear, gearLabel } from "./drive.js";
 import { buildCockpit, updateCockpit, disposeCockpit } from "./cockpit.js";
@@ -33,6 +35,8 @@ export const QUALITY = {
   mittel: { pr: 1.5, shadows: true, shadowSize: 2048, cars: 10, trees: 120, crowd: 8, aa: true, tex: 256, env: true, lampLights: 4 },
   niedrig: { pr: 1, shadows: false, shadowSize: 0, cars: 6, trees: 80, crowd: 4, aa: false, tex: 192 },
 };
+const DIRT_COLOR = new Color("#6e5c46");
+const RIM_COLOR = { silber: "#c9ced6", schwarz: "#17181b", gold: "#c9a24a", chrom: "#eef2f5" };
 export const QUALITY_LABEL = { auto: "Automatisch", ultra: "Ultra (sehr starke Geräte)", hoch: "Hoch", mittel: "Mittel", niedrig: "Niedrig (Akku sparen)" };
 // Ultra (2.1): alles von „Hoch“, dazu volle Auflösung, große weiche Schatten, Umgebungsverdeckung
 // auch am Handy, schärfere Bodentexturen, mehr Verkehr, Bäume, Menschen und echte Laternenlichter.
@@ -518,7 +522,7 @@ export class CityWorld {
     }
     const d = L.door(L.byId[this.wp.target]);
     const dir = Math.atan2(d.x - p.x, d.z - p.z);
-    return { dist: Math.hypot(d.x - p.x, d.z - p.z), rel: this.yaw + Math.PI - dir };
+    return { target: this.wp.target, dist: Math.hypot(d.x - p.x, d.z - p.z), rel: this.yaw + Math.PI - dir };
   }
   animateWaypoint() {
     const t = this.time;
@@ -639,8 +643,19 @@ export class CityWorld {
   }
   // spec: { id, model, style, color, speed, accel, escort } · pose: { x, z, ry }
   setCar(spec, pose) {
-    const same = this.car && spec && this.car.spec.id === spec.id && this.car.spec.color === spec.color;
-    if (same) return;
+    const same = this.car && spec && this.car.spec.id === spec.id && this.car.spec.color === spec.color && (this.car.spec.look || "") === (spec.look || "");
+    if (same) {
+      // Schmutz, Wachs und Tank ändern sich laufend – dafür kein Neubau
+      const c = this.car;
+      if (c.spec.dirt !== spec.dirt || c.spec.wax !== spec.wax) {
+        c.spec.dirt = spec.dirt;
+        c.spec.wax = spec.wax;
+        this.carLook(c);
+      }
+      c.spec.fuelPerM = spec.fuelPerM;
+      if (spec.tank != null) this.syncFuel(spec.tank);
+      return;
+    }
     if (this.driving) this.exitCar();
     if (this.car) {
       disposeCockpit(this.car.cockpit);
@@ -655,6 +670,8 @@ export class CityWorld {
     const P = pose && Number.isFinite(pose.x) ? pose : L.HOME_PARK;
     const car = { spec, mesh, x: P.x, z: P.z, ry: P.ry || 0, speed: 0, odo: 0, trail: [], escort: [] };
     this.equipCar(car);
+    car.fuel = spec.tank ?? null;
+    this.carLook(car);
     if (spec.escort) {
       car.escort.push({ mesh: makeBike(this.q.shadows), back: 5.4, off: -0.95 }, { mesh: makeBike(this.q.shadows), back: 5.4, off: 0.95 }, { mesh: makeCar({ style: "van", color: "#16181d", shadows: this.q.shadows, blue: true }), back: 11.2, off: 0 });
     }
@@ -662,6 +679,49 @@ export class CityWorld {
     this.car = car;
     this.resetTrail();
     this.placeCar();
+  }
+  // Tuning und Pflegezustand am 3D-Auto (2.3): Felgen, Tieferlegung, Tönung, Schmutz, Wachs
+  carLook(car) {
+    const u = car.mesh.userData, s = car.spec;
+    const pm = u.ownMats?.[0];
+    if (pm) {
+      pm.userData.base ||= { color: pm.color.clone(), rough: pm.roughness ?? 0.5, cc: pm.clearcoat ?? 0 };
+      const b = pm.userData.base, d = Math.max(0, Math.min(1, s.dirt || 0)), wax = s.wax ? 1 : 0;
+      pm.color.copy(b.color).lerp(DIRT_COLOR, d * 0.42);
+      if ("roughness" in pm) pm.roughness = Math.max(0.04, Math.min(1, b.rough + d * 0.45 - wax * 0.1));
+      if ("clearcoat" in pm) pm.clearcoat = Math.min(1, b.cc * (1 - d * 0.8) + wax * 0.15);
+    }
+    if (car.tuned === s.look) return;
+    car.tuned = s.look;
+    const M = carMats();
+    const t = s.tune || {};
+    if (t.felgen && u.wheels) {
+      const rim = metal(RIM_COLOR[t.felgen] || "#c9ced6", { roughness: t.felgen === "chrom" ? 0.06 : t.felgen === "schwarz" ? 0.22 : 0.28, metalness: t.felgen === "schwarz" ? 0.6 : 0.95 });
+      (u.ownMats ||= []).push(rim);
+      for (const w of u.wheels) w.steer.traverse((o) => o.isMesh && o.material === M.metal && (o.material = rim));
+    }
+    if (t.tiefer && u.body) u.body.position.y = -0.035;
+    if (t.toenung && u.body) {
+      const tint = glass("#14191e", { opacity: 0.86, metalness: 0.9 });
+      (u.ownMats ||= []).push(tint);
+      u.body.traverse((o) => o.isMesh && o.material === M.glass && (o.material = tint));
+    }
+  }
+  // Tankstand aus dem Spielstand (abzüglich der noch nicht gespeicherten Strecke)
+  syncFuel(frac) {
+    const c = this.car;
+    if (!c) return;
+    c.fuel = Math.max(0, frac - this.carKm * 1000 * (c.spec.fuelPerM || 0));
+    if (c.fuel > 0.001) this.fuelEmpty = false;
+  }
+  // Wo steht das Auto gerade? (Zapfsäule, Ladesäule, Waschanlage)
+  carSpot() {
+    const c = this.car;
+    if (!c || !this.driving || Math.abs(c.speed) > 0.8) return null;
+    if (nearWash(c.x, c.z)) return "wash";
+    if (pumpAt(c.x, c.z, !!c.spec.ev)) return c.spec.ev ? "charger" : "pump";
+    if (pumpAt(c.x, c.z, !c.spec.ev)) return c.spec.ev ? "pump-ev" : "charger-fuel";
+    return null;
   }
   // Innenraum, Fahrphysik und Lichtkegel für ein selbst gefahrenes Auto
   equipCar(car) {
@@ -1013,7 +1073,14 @@ export class CityWorld {
       } else if (st.handbrake && (gas > 0.1 || brake > 0.1)) st.handbrake = false;
     }
     const gearBefore = st.gear;
-    const r = stepDrive(st, { gas, brake, steer, handbrake: !!input.handbrake }, dt);
+    // Tank leer: kein Vortrieb mehr, das Auto rollt aus
+    const dry = c.fuel != null && c.fuel <= 0 && !this.lesson;
+    if (dry && !this.fuelEmpty) {
+      this.fuelEmpty = true;
+      this.hudDirty = true;
+      this.onEvent?.("fuelEmpty");
+    }
+    const r = stepDrive(st, { gas: dry ? 0 : gas, brake, steer, handbrake: !!input.handbrake }, dt);
     if (st.gear !== gearBefore) this.hudDirty = true;
     c.speed = st.speed;
     const nry = c.ry + r.turn;
@@ -1032,7 +1099,10 @@ export class CityWorld {
       c.z = nz;
       c.ry = nry;
       c.odo += d;
-      if (!this.lesson) this.carKm += d / 1000;
+      if (!this.lesson) {
+        this.carKm += d / 1000;
+        if (c.fuel != null) c.fuel = Math.max(0, c.fuel - d * (c.spec.fuelPerM || 0));
+      }
       const last = c.trail[c.trail.length - 1];
       if (c.odo - last.s > 0.5) {
         c.trail.push({ x: c.x, z: c.z, ry: c.ry, s: c.odo });
@@ -1044,12 +1114,29 @@ export class CityWorld {
       c.beltT += dt;
       if (c.beltT < 30 && Math.floor(c.beltT / 2) !== Math.floor((c.beltT - dt) / 2)) this.onEvent?.("chime");
     } else if (st.belt) c.beltT = 0;
+    this.checkCameras(c, st);
     this.placeCar();
     this.applyCarVisuals(c, dt, { gas, brake });
     this.player.position.set(c.x, 0, c.z);
     this.player.rotation.y = c.ry;
     // Kamera hinter dem Auto, solange nicht von Hand gedreht wird
     if (this.manualCam <= 0) this.yaw = angleLerp(this.yaw, c.ry + Math.PI, Math.min(1, dt * 2.4));
+  }
+  // Blitzer: einmal je Vorbeifahrt messen, über Tempo 50 (+3 km/h Toleranz) blitzt es
+  checkCameras(c, st) {
+    if (this.lesson || c.spec.lease) return;
+    const hit = (c.camHit ||= {});
+    for (const cam of CAMERAS) {
+      const d = Math.hypot(cam.x - c.x, cam.z - c.z);
+      if (d < 8 && !hit[cam.id]) {
+        hit[cam.id] = true;
+        const kmh = Math.abs(st.speed) * 3.6;
+        if (kmh > SPEED_LIMIT + 3) {
+          this.city.station?.flashCam?.(cam.id);
+          this.onEvent?.("blitz", { cam, kmh });
+        }
+      } else if (d > 16 && hit[cam.id]) hit[cam.id] = false;
+    }
   }
   // Räder, Karosserie, Lichter, Blinker, Wischer, Lenkrad und Anzeigen
   applyCarVisuals(c, dt, inp) {
@@ -1108,6 +1195,7 @@ export class CityWorld {
         clock: fmtClock(this.hours || 0),
         temp: this.fx?.weather === "schnee" ? -2 : this.fx?.weather === "regen" || this.fx?.weather === "gewitter" ? 11 : 19,
         odo: (c.spec.km || 0) + c.odo / 1000,
+        fuel: c.fuel,
         x: c.x,
         z: c.z,
         ry: c.ry,
@@ -1238,6 +1326,7 @@ export class CityWorld {
   // ---------------- Hauptschleife ----------------
   update(dt, input) {
     this.time += dt;
+    this.lastDt = dt;
     if (dt > 0) this.fpsAvg += (Math.min(120, 1 / dt) - this.fpsAvg) * 0.03;
     this.adaptResolution(dt);
     // in der Stadt läuft die Uhr bis in die Nacht weiter (kein Sprung auf 0 Uhr), im Titelbild endlos
@@ -2188,8 +2277,49 @@ export class CityWorld {
     else this.slowTicks = 0;
     if (this.slowTicks >= 4 && this.post?.ao) this.post.disableAO();
   }
+  // Ultra: echte Spiegelungen im Lack des eigenen Autos. Eine kleine Würfelkamera am Auto
+  // fotografiert die Umgebung (Häuser, Himmel, Bäume, Laternen) und dient als Umgebungsbild
+  // für Lack, Felgen und getönte Scheiben – beim Fahren 5× pro Sekunde, im Stand selten.
+  updateReflections(dt) {
+    const c = this.car;
+    if (!this.q.ultra || this.showcase || this.mode !== "city" || !c?.mesh) return;
+    const cam = this.camera.position;
+    if (Math.hypot(cam.x - c.x, cam.z - c.z) > 45) return;
+    const R = (this.reflect ||= (() => {
+      const rt = new WebGLCubeRenderTarget(this.q.reflectRes || 128, { type: HalfFloatType });
+      const cc = new CubeCamera(0.4, 420, rt); // weit genug für die Himmelskuppel (320 m)
+      return { rt, cc, t: 99, mats: null };
+    })());
+    R.t += dt;
+    const every = this.driving && Math.abs(c.speed) > 0.5 ? 0.2 : 1.5;
+    if (R.t < every) return;
+    R.t = 0;
+    const u = c.mesh.userData;
+    if (R.mats !== u.ownMats || R.n !== (u.ownMats?.length || 0)) {
+      R.mats = u.ownMats;
+      R.n = u.ownMats?.length || 0;
+      for (const m of u.ownMats || []) if (m.isMeshStandardMaterial) {
+        m.userData.liveEnv = R.rt.texture;
+        m.userData.liveInt = m.metalness > 0.5 ? 1.15 : 1.0;
+        m.envMap = R.rt.texture;
+        m.envMapIntensity = m.userData.liveInt;
+        m.needsUpdate = true;
+      }
+    }
+    R.cc.position.set(c.mesh.position.x, 0.9, c.mesh.position.z);
+    const r = this.renderer, auto = r.shadowMap.autoUpdate;
+    r.shadowMap.autoUpdate = false;
+    c.mesh.visible = false;
+    const pv = this.player.visible;
+    this.player.visible = false;
+    R.cc.update(r, this.scene);
+    c.mesh.visible = true;
+    this.player.visible = pv;
+    r.shadowMap.autoUpdate = auto;
+  }
   render() {
     const sc = this.mode === "interior" && this.iscene ? this.iscene : this.scene;
+    if (sc === this.scene) this.updateReflections(this.lastDt || 0.016);
     REAL.cam = this.camera; // echte Figuren: ferne seltener bewegen
     // Statistik über alle Durchgänge eines Bildes (Schatten, Szene, Post)
     this.renderer.toneMappingExposure = this.mode === "interior" ? 1.08 : this.cityExposure || 1.08;
@@ -2232,6 +2362,7 @@ export class CityWorld {
     this.fx?.dispose();
     this.ultraPeople?.dispose();
     this.post?.dispose();
+    this.reflect?.rt.dispose();
     this.envGen?.dispose();
     disposeTree(this.scene);
     this.renderer.dispose();

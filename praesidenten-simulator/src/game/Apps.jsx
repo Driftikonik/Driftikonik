@@ -10,6 +10,8 @@ import { useDo } from "./useDo.js";
 import { ensureNetwork, CONTACT_TYPES, MEETINGS, meet, stockTip, donation, coverUp, scandalTargets } from "../network.js";
 import { CARS, garage, setActiveCar } from "../cars.js";
 import { CarArt } from "./Panels.jsx";
+import { TankGauge, TaxiSection } from "./CarLife.jsx";
+import { carColor, dirtOf, banned } from "../carlife.js";
 import { heirs, estateOf, inheritanceTax } from "../dynasty.js";
 import { renoProgress, isReno } from "../renovation.js";
 
@@ -120,14 +122,20 @@ export function GarageApp() {
           <div className="grid gap-2">
             {list.map((c) => (
               <div key={c.id} className="flex items-center gap-2 flex-wrap">
-                <CarArt model={c.model} color={c.color} size={80} />
+                <CarArt model={c.model} color={carColor(c)} size={80} />
                 <span className="flex-1 min-w-0">
                   <b className="block text-[13.5px]">{CARS[c.model].name}</b>
                   <span className="block text-[11.5px] text-mute num">
                     {Math.round(c.km * 10)} km · {CARS[c.model].perDay ? `${fmtEUR(CARS[c.model].perDay * 30)}/Monat Steuer+Versicherung` : "Kosten trägt der Staat"}
+                    {dirtOf(c) > 0.3 ? ` · ${dirtOf(c) > 0.6 ? "sehr schmutzig" : "schmutzig"}` : ""}
                   </span>
                 </span>
                 {p.carActive === c.id ? <Chip toneName="good">vor dem Haus</Chip> : <Btn small kind="ghost" onClick={() => doIt((d) => setActiveCar(d, c.id))}>Vor dem Haus parken</Btn>}
+                {p.carActive === c.id && (
+                  <div className="w-full">
+                    <TankGauge car={c} />
+                  </div>
+                )}
               </div>
             ))}
           </div>
@@ -135,7 +143,15 @@ export function GarageApp() {
         <Btn className="mt-2" small onClick={() => ctx.openAutohaus?.()} id="btn-autohaus">
           <Icon name="car" size={14} /> Autohaus öffnen
         </Btn>
+        {(p.punkte > 0 || banned(g) || p.flags?.blitz > 0) && (
+          <div className="text-[12px] mt-2" id="car-punkte">
+            <b>Fahreignungsregister:</b> {p.punkte || 0} von 8 Punkten
+            {p.flags?.blitz ? ` · ${p.flags.blitz}× geblitzt` : ""}
+            {banned(g) ? <span className="text-bad"> · Fahrverbot bis {fmtDay(p.fahrverbot)}</span> : ""}
+          </div>
+        )}
       </Card>
+      {list.length > 0 && <TaxiSection onStart={() => ctx.closePhone?.()} />}
     </div>
   );
 }

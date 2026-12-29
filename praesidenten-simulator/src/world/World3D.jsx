@@ -26,7 +26,8 @@ import { worldStatus, worldClock, worldBus } from "../game/status.js";
 import { isOpen } from "../time.js";
 import { cityEffects, effectsKey } from "../effects.js";
 import { rallyOf } from "../rally.js";
-import { activeCar, CARS, addKm, canDriveCar } from "../cars.js";
+import { activeCar, CARS, canDriveCar } from "../cars.js";
+import { driveKm, speedTicket, breakdownHelp, rideStep, rideFinish, banned, tankInfo, fuelPerMeter, tunedSpec, carColor, tuneOf, dirtOf } from "../carlife.js";
 import { CLASSES as FS_CLASSES } from "../fahrschule.js";
 import { citizenOf } from "../dialogs.js";
 import { TravelMap } from "../game/Travel.jsx";
@@ -173,7 +174,15 @@ function carSpec(p) {
   const c = activeCar(p);
   if (!c) return null;
   const C = CARS[c.model];
-  return { id: c.id, model: c.model, style: C.style, color: c.color, speed: C.speed, accel: C.accel, escort: !!C.escort, ev: !!C.ev, km: Math.round((c.km || 0) * 10) / 10 };
+  const t = tuneOf(c);
+  const sp = tunedSpec(c, { speed: C.speed, accel: C.accel });
+  const look = [t.felgen || "", t.tiefer ? "tief" : "", t.toenung ? "tint" : "", t.chip ? "chip" : ""].join("|");
+  const T = tankInfo(c);
+  return {
+    id: c.id, model: c.model, style: C.style, color: carColor(c), speed: sp.speed, accel: sp.accel, grip: sp.grip, escort: !!C.escort, ev: !!C.ev, lease: !!C.lease,
+    km: Math.round((c.km || 0) * 10) / 10, tune: t, look, sport: !!t.auspuff, dirt: Math.round(dirtOf(c) * 20) / 20, wax: (c.wax || 0) > 0,
+    tank: T ? Math.round(T.frac * 1000) / 1000 : null, fuelPerM: fuelPerMeter(C),
+  };
 }
 function rallySpec(g) {
   const r = rallyOf(g);
@@ -223,6 +232,9 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
   const inputRef = useRef(null);
   const activeRef = useRef(active);
   activeRef.current = active;
+  // Taxifahrt (KesselRide): das Navi führt zum Fahrgast bzw. zu seinem Ziel
+  const taxi = g.player.taxi;
+  if (taxi) objective = { target: taxi.stage === "pickup" ? taxi.from : taxi.to, taxi: true };
   const objRef = useRef(objective);
   objRef.current = objective;
   const readyRef = useRef(onReady);
@@ -271,6 +283,7 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
     if (nav.sleep) return doSleep();
     if (nav.laptop) return ctx.openLaptop?.();
     if (nav.autohaus) return ctx.openAutohaus?.();
+    if (nav.station) return ctx.openStation?.(worldRef.current?.carSpot?.() || null);
     if (nav.fahrschule) return ctx.openFahrschule?.();
     if (nav.more) return setOpen(true);
     if (nav.press) return ctx.openPress?.();
@@ -356,6 +369,7 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
   const tryEnterCar = () => {
     const why = canDriveCar(gRef.current, activeCar(gRef.current.player));
     if (why !== true) return toast({ title: "Kein Führerschein", msg: why, tone: "neutral", ms: 4200 });
+    if (banned(gRef.current) && !CARS[activeCar(gRef.current.player)?.model]?.lease) return toast({ title: "Fahrverbot", msg: "Du hast gerade Fahrverbot (Blitzer). Bis es abgelaufen ist, geht es zu Fuß, mit Bus oder Taxi weiter.", tone: "bad", ms: 4600 });
     if (worldRef.current?.enterCar()) sfx?.("engine");
   };
   const interact = (manual = false) => {
@@ -409,8 +423,55 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
     worldRef.current?.waveCitizen(i);
     ctx.openTalk?.({ kind: "buerger", i });
   };
+  // Blitzer: Bußgeldbescheid, Punkte, Blitzlicht auf dem Bildschirm
+  const [flash, setFlash] = useState(0);
+  const blitz = ({ cam, kmh }) => {
+    setFlash(Date.now());
+    sfx?.("camera");
+    run((d) => {
+      const r = speedTicket(d, cam, kmh);
+      if (!r) return;
+      if (d.player.taxi?.stage === "drive") d.player.taxi.flashed = true;
+      toast({ title: `Geblitzt! ${Math.round(kmh)} km/h statt ${50}`, msg: r.msg + " Die Rechnung kommt per Post.", tone: "bad", ms: 6000 });
+    });
+  };
+  const fuelEmpty = () => {
+    const car = activeCar(gRef.current.player);
+    const ev = !!CARS[car?.model]?.ev;
+    toast({ title: ev ? "Akku leer" : "Tank leer", msg: ev ? "Das Auto rollt aus. Ruf den Pannendienst (Knopf in der Bedienleiste) und lade danach an der Kessel-Tank-Ladesäule." : "Das Auto rollt aus. Ruf den Pannendienst (Knopf in der Bedienleiste) und tank danach bei Kessel-Tank.", tone: "bad", ms: 6500 });
+  };
+  const pannendienst = () =>
+    run((d) => {
+      const r = breakdownHelp(d);
+      if (r.error) return toast({ msg: r.error, tone: "neutral" });
+      const T = tankInfo(activeCar(d.player));
+      if (T) worldRef.current?.syncFuel(T.frac);
+      toast({ title: r.title, msg: r.msg, tone: "neutral", deltas: r.deltas, ms: 5000 });
+    });
+  // Taxi: am Abholort bzw. Ziel anhalten (langsamer als 5 km/h, höchstens 9 m von der Tür)
+  const taxiTick = (w) => {
+    const R = gRef.current.player.taxi;
+    if (!R || !w.driving || !w.car || Math.abs(w.car.speed) > 1.4) return;
+    const id = R.stage === "pickup" ? R.from : R.to;
+    const d = L.door(L.byId[id]);
+    if (Math.hypot(d.x - w.car.x, d.z - w.car.z) > 9) return;
+    if (R.stage === "pickup") {
+      run((dd) => {
+        const r = rideStep(dd);
+        if (r) toast({ title: "KesselRide", msg: r.msg, tone: "good", ms: 4200 });
+      });
+      sfx?.("success");
+    } else {
+      const secs = R.t0 ? (Date.now() - R.t0) / 1000 : 60;
+      run((dd) => {
+        const r = rideFinish(dd, { secs, bumps: R.bumps || 0, flashed: !!R.flashed });
+        if (!r.error) toast({ title: "Fahrt beendet", msg: r.msg, tone: "good", deltas: r.deltas, ms: 6000 });
+      });
+      sfx?.("coin");
+    }
+  };
   const actRef = useRef({});
-  actRef.current = { interact };
+  actRef.current = { interact, blitz, fuelEmpty };
 
   // Stadt erst bauen, nachdem der Ladebildschirm einmal gezeichnet wurde (sonst
   // blockiert der Aufbau den Hauptthread, bevor die Ladeanzeige sichtbar ist)
@@ -489,6 +550,9 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
     cv.addEventListener("webglcontextrestored", onRestored);
     world.onEvent = (e, arg) => {
       if (e === "radio") return arg >= 0 ? radioPlay(arg) : radioStop();
+      if (e === "blitz") return actRef.current.blitz?.(arg);
+      if (e === "fuelEmpty") return actRef.current.fuelEmpty?.();
+      if (e === "crash" && gRef.current.player.taxi?.stage === "drive") ctxRef.current.run((d) => d.player.taxi && (d.player.taxi.bumps = (d.player.taxi.bumps || 0) + 1));
       ctxRef.current.sfx?.(e === "crash" ? "fail" : e);
     };
     world.onLesson = (e) => ctxRef.current.onLesson?.(e);
@@ -559,7 +623,7 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
       const dv = world.driving && world.car?.drive;
       if (dv && dv.engine) {
         const lvl = dv.ev ? Math.min(1, Math.abs(dv.speed) / Math.max(8, dv.vmax)) * 0.45 : Math.max(0, Math.min(1, (dv.rpm - 800) / 5600));
-        engineSound(lvl, world.car.spec?.style === "lkw" || world.car.spec?.style === "bus" ? "lkw" : world.car.spec?.style || "pkw");
+        engineSound(lvl, (world.car.spec?.style === "lkw" || world.car.spec?.style === "bus" ? "lkw" : world.car.spec?.style || "pkw") + (world.car.spec?.sport ? "+sport" : ""));
       } else if (world.driving && world.car && !dv) engineSound(Math.min(1, Math.abs(world.car.speed) / Math.max(8, world.car.spec?.speed || 20)), world.car.spec?.style || "pkw");
       else engineSound(-1);
       if (world.mode === "city") net.sendPos(world.player.position.x, world.player.position.z, world.player.rotation.y, world.driving ? "drive" : world.moving ? (world.running ? "run" : "walk") : "idle");
@@ -567,7 +631,10 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
       if (hudT > 0.15) {
         hudT = 0;
         const n = { ...world.nearby(), clock: fmtClock(world.hours) };
-        setHud((prev) => (prev.mode === n.mode && prev.near === n.near && prev.npc === n.npc && prev.point === n.point && prev.guest === n.guest && prev.zone === n.zone && prev.clock === n.clock && prev.car === n.car && prev.citizen === n.citizen && prev.speed === n.speed && prev.nearHome === n.nearHome && prev.stop === n.stop && prev.spot === n.spot && prev.drive === n.drive ? prev : n));
+        n.cspot = world.mode === "city" ? world.carSpot?.() || null : null;
+        n.dry = !!(world.driving && world.fuelEmpty);
+        taxiTick(world);
+        setHud((prev) => (prev.mode === n.mode && prev.near === n.near && prev.npc === n.npc && prev.point === n.point && prev.guest === n.guest && prev.zone === n.zone && prev.clock === n.clock && prev.car === n.car && prev.citizen === n.citizen && prev.speed === n.speed && prev.nearHome === n.nearHome && prev.stop === n.stop && prev.spot === n.spot && prev.drive === n.drive && prev.cspot === n.cspot && prev.dry === n.dry ? prev : n));
         worldClock.hours = world.hours;
         worldClock.pos = world.mode === "city" ? { x: world.player.position.x, z: world.player.position.z } : worldClock.pos;
         ctxRef.current.checkNight?.(world.hours);
@@ -631,7 +698,7 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
       run((d) => {
         d.world = { ...pose, car };
         d.clock = h;
-        if (km > 0) addKm(d, km);
+        if (km > 0) driveKm(d, km);
       });
     }, 15000);
     return () => {
@@ -657,7 +724,7 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
       if (window.__praesimWorld === world) window.__praesimWorld = null;
       run((d) => {
         d.world = pose;
-        if (km > 0) addKm(d, km);
+        if (km > 0) driveKm(d, km);
       });
     };
   }, [quality.name, quality.ultra, err, rebuild, painted]);
@@ -715,6 +782,12 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
   useEffect(() => {
     worldRef.current?.spectate(spectate?.id || null);
   }, [spectate?.id]);
+  // Waschanlage: Portal fährt über das Auto, danach ist es sauber
+  useEffect(() => {
+    const on = () => worldRef.current?.city?.station?.startWash(6);
+    worldBus.addEventListener("wash", on);
+    return () => worldBus.removeEventListener("wash", on);
+  }, []);
   useEffect(() => {
     const on = (e) => worldRef.current?.rallyReact(e.detail.reaction);
     worldBus.addEventListener("rally", on);
@@ -1135,6 +1208,15 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
         </div>
       )}
 
+      {flash > 0 && <div key={flash} className="w-flash" aria-hidden="true" />}
+      {driving && taxi && !lessonCls && (
+        <div className="w-taxi" id="w-taxi">
+          <Icon name="car" size={14} />
+          <span>
+            <b>KesselRide</b> · {taxi.stage === "pickup" ? `${taxi.pax} abholen: ${L.byId[taxi.from]?.name.replace(/ Kesselbach$/, "")}` : `${taxi.pax} → ${L.byId[taxi.to]?.name.replace(/ Kesselbach$/, "")} · ${fmtEUR(taxi.fare, true)}`}
+          </span>
+        </div>
+      )}
       {driving ? (
         <>
           <div className={`w-dash ${touch ? "w-dash-touch" : ""} ${lessonCls ? "w-dash-lesson" : ""}`} id="w-panel-drive">
@@ -1160,6 +1242,9 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
               <DashBtn icon="power" label="Motor" on={cs.engine} warn={!cs.engine} onClick={() => carCmd("engine")} id="w-engine" k={!touch && "Z"} />
               <DashBtn icon="horn" label="Hupe" onClick={() => sfx?.("horn")} id="w-horn" k={!touch && "H"} />
               {hud.nearHome && !lessonCls && <DashBtn icon="home" label="Parken" onClick={() => worldRef.current?.parkHome()} id="w-park-home" />}
+              {!lessonCls && (hud.cspot === "pump" || hud.cspot === "charger") && <DashBtn icon={hud.cspot === "charger" ? "zap" : "fuel"} label={hud.cspot === "charger" ? "Laden" : "Tanken"} on onClick={() => ctx.openStation?.(hud.cspot)} id="w-tanken" />}
+              {!lessonCls && hud.cspot === "wash" && <DashBtn icon="drop" label="Waschen" on onClick={() => ctx.openStation?.("wash")} id="w-waschen" />}
+              {!lessonCls && hud.dry && <DashBtn icon="phone" label="Panne" warn onClick={pannendienst} id="w-panne" />}
               <DashBtn icon="door" label={lessonCls ? "Abbrechen" : "Aussteigen"} onClick={() => worldRef.current?.exitCar()} id="w-car-exit" k={!touch && "E"} />
             </div>
           </div>

@@ -387,12 +387,15 @@ export function engineSound(level, kind = "pkw") {
     eng = { o1, o2, n, lp, g, kind };
   }
   const t = c.currentTime;
-  const base = kind === "lkw" || kind === "bus" ? 32 : kind === "roller" ? 70 : kind === "motorrad" ? 55 : 42;
+  // Sportauspuff (Tuning): tieferes Grollen, offener und lauter
+  const sport = kind.endsWith("+sport");
+  const k = sport ? kind.slice(0, -6) : kind;
+  const base = k === "lkw" || k === "bus" ? 32 : k === "roller" ? 70 : k === "motorrad" ? 55 : sport ? 34 : 42;
   const f = base * (1 + level * 2.4);
   eng.o1.frequency.setTargetAtTime(f, t, 0.08);
   eng.o2.frequency.setTargetAtTime(f * 0.5, t, 0.08);
-  eng.lp.frequency.setTargetAtTime(320 + level * 900, t, 0.1);
-  eng.g.gain.setTargetAtTime(0.1 + level * 0.12, t, 0.1);
+  eng.lp.frequency.setTargetAtTime((sport ? 420 : 320) + level * (sport ? 1300 : 900), t, 0.1);
+  eng.g.gain.setTargetAtTime((sport ? 0.14 : 0.1) + level * (sport ? 0.17 : 0.12), t, 0.1);
 }
 
 // ---------------- Hintergrundmusik (prozedural, dezent) ----------------

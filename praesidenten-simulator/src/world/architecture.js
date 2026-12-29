@@ -558,6 +558,25 @@ function storeBackTexture() {
   return _storeBack;
 }
 // kleine Leinwand-Textur für Schaufenster-Inhalte (Zeitungsseiten, Plakate)
+// weicher, länglicher Schatten (Alphamaske) – einmal erzeugt, von allen Ausstellungswagen geteilt
+let CONTACT_TEX = null;
+function contactShadowTex() {
+  if (CONTACT_TEX) return CONTACT_TEX;
+  const c = document.createElement("canvas");
+  // Plane: Breite = x (Wagenbreite), Höhe = Länge
+  c.width = 64;
+  c.height = 128;
+  const x = c.getContext("2d");
+  x.fillStyle = "#000";
+  x.fillRect(0, 0, 64, 128);
+  x.filter = "blur(7px)";
+  x.fillStyle = "#fff";
+  x.beginPath();
+  x.roundRect ? x.roundRect(12, 16, 40, 96, 16) : x.rect(12, 16, 40, 96);
+  x.fill();
+  CONTACT_TEX = new CanvasTexture(c);
+  return CONTACT_TEX;
+}
 function canvasTex(wd, ht, draw) {
   const c = document.createElement("canvas");
   c.width = wd;
@@ -632,6 +651,7 @@ export function shopWindow(grp, { w, d, f }, kind, shadows) {
       const floor = new Mesh(new PlaneGeometry(ww, depth), shopLit(surface("#d9dcdf", { roughness: 0.25, metalness: 0.1 })));
       floor.rotation.x = -Math.PI / 2;
       floor.position.set(cx, y0 + 0.005, (z0 + z1) / 2);
+      floor.userData.noAO = true;
       grp.add(floor);
       const style = side < 0 ? "sport" : "suv";
       const P = carParts(style, materialTier() === "hoch" ? "hi" : materialTier() === "mittel" ? "mid" : "lo");
@@ -641,10 +661,16 @@ export function shopWindow(grp, { w, d, f }, kind, shadows) {
         const mesh = new Mesh(g, m);
         mesh.castShadow = shadows;
         mesh.userData.sharedGeo = true;
+        mesh.userData.noAO = true;
         car.add(mesh);
       }
       const sc = Math.min(0.92, (ww - 0.3) / P.dims.L);
       car.scale.setScalar(sc);
+      // weicher Kontaktschatten unter dem Ausstellungswagen (Showroom zählt nicht zur Umgebungsverdeckung)
+      const shadow = new Mesh(new PlaneGeometry((P.dims.W || 1.9) * 1.2, P.dims.L * 1.08), new MeshBasicMaterial({ color: "#000000", alphaMap: contactShadowTex(), transparent: true, opacity: 0.62, depthWrite: false }));
+      shadow.rotation.x = -Math.PI / 2;
+      shadow.position.y = 0.01 / sc;
+      car.add(shadow);
       car.rotation.y = side * Math.PI / 2 + 0.25 * side; // leicht schräg ausgestellt
       car.position.set(cx, y0 + 0.01, (z0 + z1) / 2 + f * 0.05);
       grp.add(car);

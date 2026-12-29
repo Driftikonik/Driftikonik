@@ -156,10 +156,19 @@ export function QuestTracker({ mission, dailies, focus, tracked, setTracked, onO
       )}
       <div className="hud-obj-foot">
         {where}
-        {focus && (focus.tab || focus.form) && (
-          <button className="hud-mini-btn" onClick={() => onOpenGoal(focus)} id="hud-quest-open">
-            {focus.form ? "Antrag" : "Öffnen"}
-          </button>
+        {focus?.story?.k === "talk" ? (
+          (ws.room === focus.target || ws.near === focus.target) && (
+            <button className="hud-mini-btn hud-story-btn" onClick={() => onOpenGoal(focus)} id="hud-story-talk">
+              Gespräch
+            </button>
+          )
+        ) : (
+          focus &&
+          (focus.tab || focus.form) && (
+            <button className="hud-mini-btn" onClick={() => onOpenGoal(focus)} id="hud-quest-open">
+              {focus.form ? "Antrag" : "Öffnen"}
+            </button>
+          )
         )}
       </div>
       {open && (

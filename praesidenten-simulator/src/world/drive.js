@@ -43,6 +43,7 @@ export function newDrive(spec = {}, dims = {}) {
     wheelR: dims.wheel || 0.34,
     vmax: spec.speed || 18,
     accel: spec.accel || 8,
+    grip: spec.grip || 1, // Tieferlegung (Tuning): etwas mehr Kurvenhalt
     ev: !!spec.ev,
   };
 }
@@ -50,7 +51,7 @@ export function newDrive(spec = {}, dims = {}) {
 // Höchster Lenkwinkel: im Stand 34°, bei Tempo so, dass die Querbeschleunigung
 // nicht über ~1,2 g geht (sonst fährt das Auto wie auf Schienen um jede Ecke)
 export function maxSteer(st, v) {
-  const lat = 11.5;
+  const lat = 11.5 * (st.grip || 1);
   return Math.min(0.6, Math.atan((st.wb * lat) / Math.max(1, v * v)));
 }
 

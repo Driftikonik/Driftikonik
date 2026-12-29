@@ -15,6 +15,8 @@ import { pressSetup, pressFinish, canPress, PRESS_SECONDS } from "../press.js";
 import { GIFTS, TOPICS, rallyOf, rallySetup, rallyGift, rallySpeechTopic, rallyFinish, canRally } from "../rally.js";
 import { heirs, successionPreview, succession, ensureDynasty } from "../dynasty.js";
 import { worldBus } from "./status.js";
+import { TuningSection } from "./CarLife.jsx";
+import { carColor } from "../carlife.js";
 
 // ---------------- Auto-Silhouette ----------------
 export function CarArt({ model, color, size = 120 }) {
@@ -70,7 +72,7 @@ export function AutohausPanel({ open, onClose }) {
             <div className="grid gap-1.5">
               {own.map((c) => (
                 <div key={c.id} className="flex items-center gap-2 flex-wrap" id={`garage-${c.model}`}>
-                  <CarArt model={c.model} color={c.color} size={70} />
+                  <CarArt model={c.model} color={carColor(c)} size={70} />
                   <span className="flex-1 min-w-0">
                     <b className="block text-[13px] truncate">{CARS[c.model].name}</b>
                     <span className="text-[11.5px] text-mute num">{Math.round(c.km * 10)} km · Wert {fmtEUR(c.value)}</span>
@@ -90,6 +92,7 @@ export function AutohausPanel({ open, onClose }) {
             </div>
           </div>
         )}
+        {own.length > 0 && <TuningSection />}
         <div className="car-grid">
           {CAR_ORDER.map((k) => {
             const C = CARS[k];
@@ -125,8 +128,15 @@ export function AutohausPanel({ open, onClose }) {
 }
 
 // ---------------- Gespräch ----------------
+// Meldung zu einem Schritt eines Hauptauftrags (Gespräch oder Ankunft)
+export function storyToast(toast, r) {
+  if (!r || !toast) return;
+  if (r.finished) toast({ title: `★ Hauptauftrag erledigt: ${r.title}`, msg: r.text + (r.bonus ? " Dazu ein Bonus, weil du so schnell warst!" : ""), tone: "good", deltas: r.out, ms: 6000 });
+  else toast({ title: r.bonus ? `★ ${r.title} · Schnell-Bonus!` : `★ ${r.title}`, msg: `Weiter: ${r.next}`, tone: "good", deltas: r.out?.length ? r.out : undefined, ms: 3800 });
+}
+
 export function TalkPanel({ who, onClose }) {
-  const { g, run, sfx } = useGame();
+  const { g, run, sfx, toast } = useGame();
   const script = useMemo(() => (who ? talkScript(g, who) : null), [who?.kind, who?.id, who?.i]);
   const [node, setNode] = useState("start");
   const [lines, setLines] = useState([]);
@@ -152,7 +162,8 @@ export function TalkPanel({ who, onClose }) {
   const N = script.nodes[node];
   const finish = () => {
     stopSpeech();
-    if (!doneRef.current && lines.length > 1) {
+    // ein Hauptauftrag-Gespräch zählt erst, wenn eine Antwort gewählt wurde
+    if (!doneRef.current && lines.length > 1 && who.kind !== "story") {
       doneRef.current = true;
       run((d) => talkEnd(d, who, script, mood));
     }
@@ -172,7 +183,11 @@ export function TalkPanel({ who, onClose }) {
     if (next?.say) say(next.say, voice, { queue: true });
     if (next?.end) {
       doneRef.current = true;
-      run((d) => talkEnd(d, who, script, mood + m));
+      const r = run((d) => talkEnd(d, who, script, mood + m));
+      if (who.kind === "story") {
+        storyToast(toast, r);
+        if (r?.finished) sfx?.("levelup");
+      }
     }
   };
   const face = mood > 0 ? "😊" : mood < 0 ? "😠" : "🙂";

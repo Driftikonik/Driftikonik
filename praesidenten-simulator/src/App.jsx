@@ -16,7 +16,9 @@ import { syncContacts } from "./romance.js";
 import { MINI_ACTIONS, miniBonus } from "./minijobs.js";
 import { MiniGame } from "./game/MiniGames.jsx";
 import { RenoPanel } from "./game/RenoPanel.jsx";
-import { AutohausPanel, TalkPanel, PressPanel, RallyPanel, DynastyModal } from "./game/Panels.jsx";
+import { AutohausPanel, TalkPanel, PressPanel, RallyPanel, DynastyModal, storyToast } from "./game/Panels.jsx";
+import { StationPanel } from "./game/CarLife.jsx";
+import { storyArrived, storyAdvance, storyStageStart } from "./story.js";
 import { GameCtx, Icon, Bar, tone, Delta, Modal, Btn } from "./ui.jsx";
 import { sfx as playSfx, configureSound, unlockAudio, vibrate, loadAssets, playMusic, musicState } from "./sound.js";
 import { configureSpeech, unlockSpeech, say, voiceFor, stopSpeech } from "./speech.js";
@@ -33,7 +35,7 @@ import { StudioIntro } from "./game/Studio.jsx";
 import { Laptop } from "./game/Laptop.jsx";
 import { InstallModal } from "./game/InstallModal.jsx";
 import { showInstall } from "./game/install.js";
-import { worldStatus, worldClock, useWorldStatus } from "./game/status.js";
+import { worldStatus, worldClock, useWorldStatus, worldBus } from "./game/status.js";
 import { onsite, isHere, placeText } from "./places.js";
 import { shopCart } from "./game/cart.js";
 import { shiftPlan, shiftStore, homeworkSpec } from "./game/shift.js";
@@ -161,6 +163,7 @@ export default function App({ initial }) {
   const [mini, setMini] = useState(null);
   const [reno, setReno] = useState(null);
   const [autohaus, setAutohaus] = useState(false);
+  const [station, setStation] = useState(null);
   const [talk, setTalk] = useState(null);
   const [shop, setShop] = useState(null);
   const [fahr, setFahr] = useState(false);
@@ -615,7 +618,7 @@ export default function App({ initial }) {
       }
     }
   };
-  const ctx = { g, run, act, openFahrschule: () => setFahr(true), openTheory: (cls) => (setToasts([]), setTheory(cls)), startDrive, onLesson, info, toast, sfx, settings, setSettings, openForm: () => ((g?.player.alter ?? 30) < 18 ? toast({ title: "Erst ab 18", msg: "Bürgergeld beantragen kann man erst als Volljährige/r. Bis dahin sorgen deine Eltern für dich.", tone: "neutral" }) : setFormOpen(true)), openLetter: setLetter, setTab, sub, setSub, openAdmin, saveNow, lastSave, nextDay, checkNight, openLaptop: () => setLaptopOpen(true), startMini, openReno: (focus) => setReno({ focus: focus || null }), openAutohaus: () => setAutohaus(true), openTalk: (who) => setTalk(who), openShop: (kind) => setShop(kind), guideTo, openPress: () => setPress(true), openRally: () => setRally(true), openDynasty: (item) => setDynasty(item), openZeugnis: (z) => setZeugnis({ z, name: `${gref.current.player.vorname} ${gref.current.player.nachname}` }), openLive: () => (adminAllowed() ? (setAdmin(false), setLive(true)) : setAdminLogin(true)) };
+  const ctx = { g, run, act, openFahrschule: () => setFahr(true), openTheory: (cls) => (setToasts([]), setTheory(cls)), startDrive, onLesson, info, toast, sfx, settings, setSettings, openForm: () => ((g?.player.alter ?? 30) < 18 ? toast({ title: "Erst ab 18", msg: "Bürgergeld beantragen kann man erst als Volljährige/r. Bis dahin sorgen deine Eltern für dich.", tone: "neutral" }) : setFormOpen(true)), openLetter: setLetter, setTab, sub, setSub, openAdmin, saveNow, lastSave, nextDay, checkNight, openLaptop: () => setLaptopOpen(true), startMini, openReno: (focus) => setReno({ focus: focus || null }), openAutohaus: () => setAutohaus(true), openStation: (spot) => setStation({ spot: spot || null }), closePhone: () => setPhone((ph) => ({ ...ph, open: false })), openTalk: (who) => setTalk(who), openStory: (goal) => goal?.story && setTalk({ kind: "story", mid: goal.story.mid }), openShop: (kind) => setShop(kind), guideTo, openPress: () => setPress(true), openRally: () => setRally(true), openDynasty: (item) => setDynasty(item), openZeugnis: (z) => setZeugnis({ z, name: `${gref.current.player.vorname} ${gref.current.player.nachname}` }), openLive: () => (adminAllowed() ? (setAdmin(false), setLive(true)) : setAdminLogin(true)) };
 
   // Missionen
   const mission = useMemo(() => (g ? mainMission(g) : null), [g]);
@@ -668,6 +671,18 @@ export default function App({ initial }) {
   // Während des Tutorials (Passwort → Zuhause → Laptop) zeigt die Lichtsäule auf den Laptop
   const tutStep = g?.tutorial && !g.tutorial.done && !g.tutorial.kid && !g.tutorial.short ? g.tutorial.step || 0 : -1;
   const focus = useMemo(() => (tutStep >= 5 && tutStep <= 7 ? { id: "tut-laptop", kind: "main", text: "Laptop zu Hause entsperren", target: "home", point: "laptop" } : guide || focusBase), [tutStep, focusBase, guide]);
+  // Hauptaufträge: am Ziel eines „Hingehen/Hinfahren“-Schritts geht die Geschichte weiter
+  useEffect(() => {
+    if (!mission || screen !== "game" || loading) return;
+    const st = mission.steps.find((x) => x.story?.k === "go" && !x.done && storyArrived(x, wsNow, focus?.id === x.id));
+    if (!st) return;
+    const t0 = storyStageStart(gref.current.player, st.story.mid);
+    const fast = !!st.story.fast && t0 != null && Date.now() - t0 <= st.story.fast * 1000;
+    const r = run((d) => storyAdvance(d, st.story.mid, { fast }));
+    if (!r) return;
+    storyToast(toast, r);
+    sfx?.(r.finished ? "levelup" : "ping");
+  }, [mission, wsNow.room, wsNow.near, wsNow.mode, wsNow.wp?.dist]);
   // Gesprochene Tipps: neues Ziel (mit Wegbeschreibung) und Hinweise bei Erschöpfung/Hunger
   const tipRef = useRef({ id: null, t: 0, low: -1 });
   useEffect(() => {
@@ -1005,6 +1020,7 @@ export default function App({ initial }) {
       )}
       {!admin && <RenoPanel open={!!reno} focus={reno?.focus} onClose={() => setReno(null)} />}
       {!admin && <AutohausPanel open={autohaus} onClose={() => setAutohaus(false)} />}
+      {!admin && <StationPanel open={!!station} spot={station?.spot} onClose={() => setStation(null)} onWash={() => (setStation(null), worldBus.dispatchEvent(new CustomEvent("wash")))} />}
       {!admin && talk && <TalkPanel who={talk} onClose={() => setTalk(null)} />}
       {!admin && shop && <ShopPanel shop={shop} onClose={() => setShop(null)} />}
       {!admin && <FahrschuleModal open={fahr} onClose={() => setFahr(false)} />}

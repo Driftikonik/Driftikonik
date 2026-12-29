@@ -4,6 +4,8 @@
 // =====================================================================
 import { buildTownhouses } from "./townhouses.js";
 import { buildCourtyards, CY } from "./courtyards.js";
+import { buildStation } from "./station.js";
+import { STATION, inStation } from "../carlife.js";
 import {
   Group, Mesh, BoxGeometry, CylinderGeometry, SphereGeometry, PlaneGeometry, CircleGeometry, RingGeometry, IcosahedronGeometry, ConeGeometry,
   CapsuleGeometry, TubeGeometry, QuadraticBezierCurve3, Vector3, TorusGeometry, Matrix4,
@@ -69,6 +71,10 @@ export class City {
     this.buildGround();
     this.buildRoads();
     for (const b of L.BUILDINGS) if (b.id !== "home" && !b.spot) this.buildBuilding(b);
+    // Tankstelle Kessel-Tank (vor den Häuserzeilen, damit dort kein Haus und kein Hof entsteht)
+    const SR = STATION.rect;
+    this.pavedRects.push([(SR.x0 + SR.x1) / 2, (SR.z0 + SR.z1) / 2, SR.x1 - SR.x0, SR.z1 - SR.z0]);
+    this.station = buildStation(this);
     // Häuserzeilen an den Straßen (vor den Fenstern, damit sie im selben Satz landen)
     this.townhouses = buildTownhouses(this);
     // Höfe: Vorplätze, Wege, Hof-Parkplätze, Hecken statt durchgehender Wiese
@@ -156,6 +162,7 @@ export class City {
     return m;
   }
   propFree(x, z, pad = 0.4) {
+    if (inStation(x, z, pad + 0.6)) return false;
     if (this.colliders.some((c) => x > c.minX - pad && x < c.maxX + pad && z > c.minZ - pad && z < c.maxZ + pad)) return false;
     if (this.courtyardAt(x, z) >= CY.LOT || this.onLot(x, z, pad + 0.3)) return false;
     if (L.CROSSINGS.some((k) => Math.abs(k.x - x) < 7 && Math.abs(k.z - z) < 7)) return false;
@@ -1297,7 +1304,8 @@ export class City {
       (z < -40 && z > -50 && Math.abs(x) < 20) ||
       (Math.abs(x - L.PARKING.x) < L.PARKING.w / 2 + pad && Math.abs(z - L.PARKING.z) < L.PARKING.d / 2 + pad) ||
       L.PLAZAS.some((q) => Math.abs(x - q.x) < q.w / 2 + 1 && Math.abs(z - q.z) < q.d / 2 + 1) ||
-      this.courtyardAt(x, z) >= CY.LOT
+      this.courtyardAt(x, z) >= CY.LOT ||
+      inStation(x, z, 1)
     );
   }
   // Zellart der Höfe (courtyards.js): Pflaster, Hof-Parkplatz, Hecke … (O(1) über das Raster)
@@ -1935,6 +1943,10 @@ export class City {
     const lit = this.blackout ? 0 : night;
     // mit Bloom (Hoch) dezenter, sonst etwas kräftiger
     for (const m of this.nightMats) m.emissiveIntensity = lit * (this.q.post ? 0.62 : this.q.tex >= 256 ? 1.1 : 1.0);
+    if (this.station) {
+      this.station.setNight(lit);
+      this.station.update(dt);
+    }
     this.lampMat.emissiveIntensity = lit * (this.q.post ? 2.4 : 1.6);
     this.windows.setNight(lit);
     this.home?.grp.userData.batch?.setNight(lit);

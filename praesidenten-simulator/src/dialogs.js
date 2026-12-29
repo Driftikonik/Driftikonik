@@ -10,6 +10,7 @@ import { clamp, pick } from "./util.js";
 import { citizenProfile, contactOf, meet, canRomance, DATE_SPOTS } from "./romance.js";
 import { genderOf, lifeMark } from "./life.js";
 import * as L from "./world/layout.js";
+import { storyScript, storyAdvance } from "./story.js";
 // „Zum Jobcenter“, „Zur Sparkasse“, „Zu den Ministerien“ (vorher immer „Zur …“, Bericht V-12)
 const zuOrt = (name) => (/^Ministerien/.test(name) ? "Zu den" : /^(Sparkasse|Schule|Redaktion|Fahrschule|Kita|Bibliothek|Polizei|Wache|Kirche|Werkstatt|Bäckerei|Apotheke|Post|Bank|Klinik|Praxis|Universität|Hochschule|Börse|Tafel|Kneipe|Bar|Halle|Tankstelle)/.test(name) ? "Zur" : "Zum");
 
@@ -170,6 +171,7 @@ function kidBotNodes(g, b) {
 
 export function talkScript(g, who) {
   const p = g.player;
+  if (who.kind === "story") return storyScript(g, who);
   if (who.kind === "bot") {
     const b = person(g, who.id);
     if (!b) return null;
@@ -239,6 +241,7 @@ export function talkKey(who) {
   return who.kind === "bot" ? "talk_" + who.id : "talk_c" + who.i;
 }
 export function canTalk(g, who) {
+  if (who.kind === "story") return true;
   if (g.today[talkKey(who)]) return "Mit dieser Person hast du heute schon gesprochen.";
   if (g.player.energie < 4) return "Zu müde zum Reden.";
   return true;
@@ -287,6 +290,8 @@ export function talkApply(g, who, eff) {
 }
 export function talkEnd(g, who, script, moodSum) {
   const p = g.player;
+  // Hauptauftrag: das Gespräch ist ein Schritt der Geschichte (kein Tageslimit, keine Müdigkeit)
+  if (who.kind === "story") return storyAdvance(g, who.mid);
   g.today[talkKey(who)] = true;
   fx(p, { energie: -4 }, null, g);
   lifeMark(g, "freunde");

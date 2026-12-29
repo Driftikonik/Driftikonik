@@ -59,6 +59,25 @@ Der Spielstand wird automatisch im Gerät gespeichert (localStorage).
 | **Pausemenü** | Fortsetzen, Handy, Speichern, Einstellungen, Steuerung, Info & Credits, Admin-Konsole, Hauptmenü. |
 | **Szenen** | Ladebildschirm mit Tipps, Kapitel-Einblendung, Beförderungsszene mit deiner 3D-Figur im neuen Outfit. |
 
+### Neu in Version 2.3.0 – Tankstelle, Taxi, Tuning und Hauptaufträge
+
+**Rund ums Auto (2.3)**
+- **Tankstelle „Kessel-Tank“** an der Oststraße (im Stadtplan und in der Schnellreise): Tankdach mit Licht, vier Zapfsäulen, zwei Schnellladesäulen für E-Autos mit Solardach, Preistafel, Shop mit Café (24 h), Luft- und Staubsaugersäule und eine Portal-Waschanlage. Alle Namen sind erfunden.
+- **Tank und Akku:** Jedes eigene Auto hat jetzt einen Tank (oder Akku) mit echter Reichweite. Beim Fahren sinkt er, die Anzeige steht in der Garage und im Tankfenster. Ist er leer, rollt das Auto aus – dann hilft der **Pannendienst** (79 €, Knopf „Panne“). Sprit und Strom zahlst du an der Säule (Super E10 1,79 €/l, Strom 0,49 €/kWh, mit dem Klimaschutz-Programm 20 % billiger), nicht mehr pauschal am Tagesende.
+- **Tanken und Laden:** Neben einer Zapfsäule (Benziner) oder auf einem grünen Ladeplatz (E-Auto) anhalten → Knopf „Tanken“ bzw. „Laden“ → volltanken oder für 20 €.
+- **Waschanlage:** Autos werden mit jedem Kilometer schmutziger (bei Regen schneller) – man sieht es am Lack. In der Waschhalle unter dem Portal halten → „Waschen“: Basis 8 € oder Premium 15 € mit Wachs (7 Tage Glanz). Die Bürsten fahren dabei sichtbar über das Auto.
+- **Blitzer:** Drei feste Blitzer (Ost-, West- und Hauptstraße) mit Tempo-50-Schild. Wer zu schnell ist, wird geblitzt (weißer Blitz): Bußgeld nach Katalog per Post, ab 21 km/h zu schnell Punkte, ab 31 km/h zusätzlich 7 Tage Fahrverbot, bei 8 Punkten ist der Führerschein weg.
+- **Taxi „KesselRide“** (Garage-App, ab 21 Jahren mit Führerschein und eigenem Auto): Fahrt annehmen, das Navi führt zum Fahrgast, dann ans Ziel. Schnell und sicher fahren gibt 5 Sterne und Trinkgeld; Unfälle und Blitzer kosten Sterne.
+- **Werkstatt & Tuning** im Autohaus: Folierung in zehn Farben, Sportfelgen (Silber, Schwarz, Gold, Chrom), Tieferlegung (mehr Kurvenhalt), Leistungssteigerung (mehr Kraft und Spitze), Sportauspuff (kräftigerer Klang) und getönte Scheiben – alles sieht man am 3D-Auto.
+
+**Hauptaufträge (2.2)**
+- **20 Hauptaufträge in 10 Kapiteln** – zwei pro Rang, von „Ein Neuanfang“ (Tafel und Kiosk) bis „Ansprache an die Nation“. Jeder Auftrag hat mehrere Schritte: an einen Ort gehen oder fahren, mit einer Person sprechen und eine Antwort wählen (mit Folgen für Ansehen, Netzwerk, Karma …).
+- Am Ziel erscheint der Knopf „Gespräch“. Im Auto zählt die Ankunft an der Wegmarke. Wer schnell ist, bekommt einen Bonus.
+
+**Grafik (2.1)**
+- **Echte Spiegelungen auf Ultra:** Im Lack, in den Felgen und in den getönten Scheiben des eigenen Autos spiegeln sich Himmel, Häuser, Bäume und Laternen live.
+- **Autohaus:** Der graue Rauschfleck im Schaufenster ist weg; die Ausstellungswagen haben einen weichen Bodenschatten.
+
 ### Neu in Version 2.0.0 – Richtig Auto fahren
 
 - **Neue Autos:** Alle Autos haben glatte, echte Karosserien mit Scheinwerfern, Rückleuchten, Türgriffen, Spiegeln, Felgen, Bremsen, Kennzeichen und einem eigenen Logo. Neu im Autohaus: **Nordstern Linea** (edler Kompaktwagen) und **Volta Pfeil E** (Elektro-Limousine mit Glasdach und Lichtband). Alle Namen und Logos sind erfunden – echte Marken dürfen ohne Erlaubnis der Hersteller nicht ins Spiel.
@@ -614,6 +633,11 @@ node tools/sim.mjs 6 300          # 6 Durchläufe × 300 Spieltage mit Zufallsak
 node tools/features-test.mjs      # neue Systeme ohne Browser (Renovierung, Autos, Dialoge, Presse, Dynastie, Netzwerk, Admin)
 node tools/life-test.mjs          # Lebenssimulation: Biografie, Alterung, Berufe, Dating, Läden, Fahrschule, Bedürfnisse
 node tools/extras-test.mjs        # Kleidung, Haustiere, Märkte, Imperium, Polizei, Rivale, Medien, Politik, Erfolge
+node tools/story-test.mjs         # Hauptaufträge: alle 20 Aufträge, Schritte, Gespräche, Belohnungen, Schnell-Bonus
+node tools/carlife-test.mjs       # Tank, Tanken/Laden, Pannendienst, Waschen, Tuning, Blitzer, Punkte, Fahrverbot, Taxi
+node tools/story-ui.mjs           # Browser: Hauptauftrag „Ein Neuanfang“ zu Fuß und mit dem Auto spielen
+node tools/carlife-ui.mjs         # Browser: Tankstelle, Waschanlage, Blitzer, Panne, Taxi-Fahrt, Tuning im Autohaus
+node tools/station-shots.mjs      # Fotos: Tankstelle, Ladesäule, Waschanlage, Blitzer, Nacht
 node tools/fahrschule-ui.mjs      # Browser: Theorieprüfung, Fahrstunde und Praxisprüfung in 3D
 node tools/needs-ui.mjs           # Browser: Prolog, Navigationspfeil, Haltestelle, Bus, Taxi, Bäckerei
 node tools/extras-ui.mjs          # Browser: neue Handy-Apps, Hund und Leibwächter in 3D, Selfie

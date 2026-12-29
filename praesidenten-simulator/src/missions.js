@@ -10,6 +10,7 @@ import { fmtDay, fmtDate, fmtEUR, weekday, isWeekend, plural} from "./util.js";
 import { lifeStatus, eduN } from "./life.js";
 import { currentJob, isWorkday, jobZeit, fmtHour, jobLabel, promoStatus } from "./jobs.js";
 import { PLACE } from "./places.js";
+import { storySteps } from "./story.js";
 
 export const CHAPTERS = [
   { title: "Ganz unten", intro: "Kesselbach, Januar 2027. Kein Job, kaum Geld, ein Bett in der Notunterkunft. Erst einmal musst du über die Runden kommen." },
@@ -106,6 +107,8 @@ export function mainMission(g) {
     if (!p.job) steps.push({ id: "bg", text: "Bürgergeld beantragen", hint: "Jobcenter, Schalter 1", done: p.bg.status !== "none", target: "jobcenter", point: "schalter1", form: true });
     if (p.bg.status === "nachforderung") steps.push({ id: "nachreichen", text: `Fehlende Unterlagen nachreichen (bis ${fmtDate(p.bg.deadline)})`, hint: "Jobcenter, Schalter 1", done: false, target: "jobcenter", point: "schalter1", tab: "amt" });
   }
+  // Hauptaufträge des Kapitels (2.2): kleine Geschichten in der Stadt, vor den Voraussetzungen
+  steps.push(...storySteps(g));
   if (rank < 9) {
     // aktive Voraussetzungen zuerst, „Tage im Amt“ läuft nebenher
     const reqs = reqStatus(g, p, rank + 1).map((r) => reqStep(g, r, rank));
@@ -176,6 +179,7 @@ export function focusObjective(g, trackedId) {
 // Ein Ziel öffnen (Handy-App oder Formular)
 export function openGoal(ctx, goal) {
   if (!goal) return;
+  if (goal.story?.k === "talk") return ctx.openStory?.(goal);
   if (goal.form) return ctx.openForm();
   if (goal.tab) {
     ctx.setTab(goal.tab);

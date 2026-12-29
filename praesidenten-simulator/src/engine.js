@@ -8,6 +8,7 @@ import * as D from "./data.js";
 import { socialDay } from "./social.js";
 import { renoDaily } from "./renovation.js";
 import { carDaily } from "./cars.js";
+import { carLifeDaily } from "./carlife.js";
 import { networkDaily, resolveFavor } from "./network.js";
 import { weatherDaily } from "./effects.js";
 import { dynastyDaily } from "./dynasty.js";
@@ -2943,6 +2944,7 @@ export function endDay(g) {
   socialDay(g);
   renoDaily(g);
   carDaily(g);
+  carLifeDaily(g, ["regen", "gewitter", "schnee"].includes(g.weather?.type));
   networkDaily(g);
   weatherDaily(g);
   dynastyDaily(g);

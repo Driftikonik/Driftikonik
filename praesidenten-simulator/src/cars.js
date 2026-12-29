@@ -69,7 +69,7 @@ export function buyCar(g, model, color) {
   if (price) fx(p, { geld: -price, psyche: 3 }, out, g);
   if (model === "gt" || model === "suv") fx(p, { beliebtheit: -1.5, ansehen: 1 }, out, g);
   if (C.ev) fx(p, { beliebtheit: 0.5 }, out, g);
-  p.garage = [...garage(p), { id: uid(), model, color: C.colors.includes(color) ? color : C.colors[0], km: 0, value: price, bought: g.day }];
+  p.garage = [...garage(p), { id: uid(), model, color: C.colors.includes(color) ? color : C.colors[0], km: 0, value: price, bought: g.day, tank: 1, dirt: 0 }];
   p.carActive = p.garage[p.garage.length - 1].id;
   log(g, "leben", `${C.lease ? "Übernommen" : "Gekauft"}: ${C.name}${price ? ` für ${fmtEUR(price)}` : ""}.`, "good");
   addMail(g, { from: C.lease ? "Fahrbereitschaft des Bundes" : "Autohaus Kesselbach", subject: C.lease ? `Übergabe: ${C.name}` : `Kaufvertrag ${C.name}`, body: C.lease ? `Das Fahrzeug „${C.name}“ steht ab sofort vor Ihrem Wohnsitz bereit.${C.escort ? " Die Eskorte (zwei Polizeimotorräder, ein Begleitfahrzeug) begleitet jede Fahrt." : ""}\n\nFahrbereitschaft` : `Vielen Dank für Ihren Kauf!\n\nFahrzeug: ${C.name} (${C.sub})\nPreis: ${fmtEUR(price)}\nZulassung: KB-${String(p.nachname || "X").slice(0, 2).toUpperCase()} ${100 + (g.day % 899)}\n\nDas Auto parkt vor Ihrem Haus. Gute Fahrt!\nIhr Autohaus Kesselbach` });
@@ -118,12 +118,7 @@ export function carDaily(g) {
   if (car) {
     const C = CARS[car.model];
     const km = p.carKmToday || 0;
-    // Spielwelt-Kilometer zählen zehnfach (die Stadt ist klein, der Alltag nicht)
-    const cost = round2(km * 10 * C.fuel * (C.ev && lawActive(g, "klima") ? 0.8 : 1));
-    if (cost > 0) {
-      p.money = round2(p.money - cost);
-      log(g, "finanzen", `${C.ev ? "Strom" : "Sprit"} für ${round2(km * 10)} km: ${fmtEUR(cost, true)}.`, "neutral");
-    }
+    // Sprit und Strom bezahlt man seit 2.3 an der Zapf- bzw. Ladesäule (carlife.js, echter Tank)
     if (C.panne && km > 0.3 && chance(C.panne)) {
       p.money = round2(p.money - 380);
       fx(p, { stress: 6 }, null, g);

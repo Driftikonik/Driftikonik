@@ -94,11 +94,14 @@ export function paint(color, extra = {}) {
 // Stadtlicht kräftiger, damit auch schwarze Wagen ihre Form zeigen
 export function paintReflections(env, intensity) {
   for (const m of PAINTS) {
-    if (m.envMap !== env) {
-      if (!m.envMap !== !env) m.needsUpdate = true;
-      m.envMap = env;
+    // Ultra: das eigene Auto spiegelt seine echte Umgebung (Würfelkamera) – das bleibt
+    const live = m.userData.liveEnv;
+    const e = live || env;
+    if (m.envMap !== e) {
+      if (!m.envMap !== !e) m.needsUpdate = true;
+      m.envMap = e;
     }
-    m.envMapIntensity = intensity;
+    m.envMapIntensity = live ? m.userData.liveInt || 1 : intensity;
   }
 }
 // Glas (Fenster, Autoscheiben): spiegelt die Umgebung, leicht getönt

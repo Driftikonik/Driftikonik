@@ -96,7 +96,8 @@ class CityAO extends GTAOPass {
     this.scene.traverse((o) => {
       cache.set(o, o.visible);
       const m = o.material;
-      if (o.isPoints || o.isLine || o.isSprite || (m && !Array.isArray(m) && (m.transparent || m.alphaTest > 0 || m.isMeshBasicMaterial || m.isShaderMaterial))) o.visible = false;
+      // noAO: hell erleuchtete Schaufenster-Innenräume (sonst graue Rauschflecken auf weißem Boden)
+      if (o.isPoints || o.isLine || o.isSprite || o.userData.noAO || (m && !Array.isArray(m) && (m.transparent || m.alphaTest > 0 || m.isMeshBasicMaterial || m.isShaderMaterial))) o.visible = false;
     });
   }
 }
