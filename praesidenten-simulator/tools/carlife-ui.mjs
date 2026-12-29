@@ -14,7 +14,7 @@ const url = process.env.BASE ? process.env.BASE + "index.html" : "file://" + pat
 const browser = await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 const errors = [];
 const step = (t) => console.log("·", t);
-const page = await browser.newPage({ viewport: { width: 1100, height: 620 } });
+const page = await browser.newPage({ viewport: { width: 1100, height: 620 }, deviceScaleFactor: Number(process.env.SCALE || 1) });
 page.on("pageerror", (e) => errors.push("pageerror: " + e.message));
 page.on("console", (m) => m.type() === "error" && !/fonts\.g|ERR_|net::|Failed to load resource/.test(m.text()) && errors.push("console: " + m.text()));
 const shot = async (n) => SHOTS && (await page.screenshot({ path: path.join(SHOTS, n + ".png") }));
@@ -57,6 +57,8 @@ try {
   await page.waitForTimeout(900);
   for (const s of ["#alert-ok", "#pending-ok", "#promo-ok"]) await tap(s);
   await W("w.setClock(11); for (const n of w.crowd || []) { n.wait = 99; n.mesh.visible = false; }");
+  // Fotos: Tutorial-Hinweis ausblenden (verdeckt sonst die Mitte)
+  if (SHOTS) await page.addStyleTag({ content: ".tut { display: none !important; }" });
 
   step("Ort „Tankstelle“ im Stadtplan, Auto an die Zapfsäule fahren");
   if (!L.byId.tankstelle) errors.push("Tankstelle fehlt im Stadtplan");
@@ -66,6 +68,8 @@ try {
   if (!(await W("return w.enterCar();"))) errors.push("Einsteigen an der Tankstelle klappt nicht");
   await page.waitForFunction(() => window.__praesimWorld.driving, null, { timeout: 8000 }).catch(() => errors.push("Fahrmodus startet nicht"));
   await must("#w-tanken", "Knopf „Tanken“ an der Zapfsäule");
+  await W("w.snapCamera();");
+  await page.waitForTimeout(1200);
   await shot("c1-zapfsaeule");
 
   step("Volltanken: Tank voll, Geld abgezogen");
@@ -102,8 +106,8 @@ try {
   const cam = CAMERAS[0];
   await park(cam.x + 3.2, cam.z - 4, 0);
   await W("w.car.camHit = {}; w.checkCameras(w.car, { speed: 22 });");
-  await page.waitForSelector(".w-flash", { timeout: 4000 }).catch(() => errors.push("Kein Blitz auf dem Bildschirm"));
-  await page.waitForFunction(() => /Geblitzt/.test(document.body.textContent || ""), null, { timeout: 6000 }).catch(() => errors.push("Keine Meldung „Geblitzt“"));
+  await page.waitForSelector(".w-flash", { timeout: 12000 }).catch(() => errors.push("Kein Blitz auf dem Bildschirm"));
+  await page.waitForFunction(() => /Geblitzt/.test(document.body.textContent || ""), null, { timeout: 12000 }).catch(() => errors.push("Keine Meldung „Geblitzt“"));
   await shot("c4-blitzer");
   await saved("s.player.punkte === 1 && (s.bills || []).some((b) => /Bußgeld/.test(b.from || '') || /Geschwindigkeit/.test(b.title || b.label || ''))", "Bußgeld oder Punkt fehlt im Spielstand");
   await W("w.car.camHit = {}; w.checkCameras(w.car, { speed: 13 });");

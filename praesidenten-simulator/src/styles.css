@@ -1609,6 +1609,6 @@ body.in-lesson .drive-ov { bottom: calc(var(--dash-h, 160px) + 22px + env(safe-a
 /* 2.3: Blitzer-Blitz und Taxi-Anzeige */
 .w-flash { position: fixed; inset: 0; z-index: 60; pointer-events: none; background: radial-gradient(circle at 70% 40%, rgba(255, 255, 255, 0.95), rgba(255, 240, 230, 0.55) 45%, rgba(255, 255, 255, 0) 80%); animation: w-flash 0.7s ease-out forwards; }
 @keyframes w-flash { 0% { opacity: 0; } 8% { opacity: 1; } 22% { opacity: 0.2; } 30% { opacity: 0.9; } 100% { opacity: 0; } }
-.w-taxi { position: fixed; top: calc(64px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); z-index: 34; display: flex; gap: 8px; align-items: center; max-width: min(520px, calc(100% - 300px)); padding: 6px 12px; border-radius: 999px; background: rgba(12, 16, 24, 0.86); border: 1px solid rgba(255, 210, 60, 0.6); color: #f3f1ea; font-size: 12.5px; pointer-events: none; }
+.w-taxi { position: fixed; bottom: calc(var(--dash-h, 120px) + 22px + env(safe-area-inset-bottom, 0px)); left: 50%; transform: translateX(-50%); z-index: 34; display: flex; gap: 8px; align-items: center; max-width: min(520px, calc(100% - 300px)); padding: 6px 12px; border-radius: 999px; background: rgba(12, 16, 24, 0.86); border: 1px solid rgba(255, 210, 60, 0.6); color: #f3f1ea; font-size: 12.5px; pointer-events: none; }
 .w-taxi span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-@media (max-width: 700px) { .w-taxi { max-width: calc(100% - 24px); top: calc(96px + env(safe-area-inset-top, 0px)); } }
+@media (max-width: 700px) { .w-taxi { max-width: calc(100% - 24px); } }
