@@ -159,10 +159,14 @@ for (const id of (process.env.ROOMS || "").split(",").filter(Boolean)) {
     const ok = await page.waitForFunction(() => window.__praesimWorld.mode === "interior", null, { timeout: 15000 }).then(() => true).catch(() => false);
     if (!ok) { console.log("Raum nicht betreten:", id); continue; }
     await W("w.pitch = 0.55; w.dist = 5.5; w.camDist = 5.5; w.snapCamera();");
+    // ROOMCAM={"kneipe":[[x,y,z],[x,y,z]]}: feste Kamera im Raum (Raum-Koordinaten), für Nahaufnahmen
+    const rc = JSON.parse(process.env.ROOMCAM || "{}")[id];
+    if (rc) await W("const g = w.room.group; g.updateMatrixWorld(); const v = (p) => g.localToWorld(w.camera.position.clone().set(p[0], p[1], p[2])); const a0 = v(a[0]), a1 = v(a[1]); w.debugCam = { pos: [a0.x, a0.y, a0.z], at: [a1.x, a1.y, a1.z] };", rc);
     await W("w._shotT = w.time;");
     await page.waitForFunction(() => window.__praesimWorld.time > window.__praesimWorld._shotT + 0.1, null, { timeout: 120000 }).catch(() => {});
     await page.waitForTimeout(800);
     await page.screenshot({ path: path.join(OUT, `${PHONE ? "phone-" : ""}${Q}-raum-${id}-${hour < 18 ? "tag" : "nacht"}.png`) });
+    await W("w.debugCam = null;");
     await page.evaluate(() => document.querySelector("#w-exit")?.click());
     await page.waitForFunction(() => window.__praesimWorld.mode === "city", null, { timeout: 15000 }).catch(() => {});
   }

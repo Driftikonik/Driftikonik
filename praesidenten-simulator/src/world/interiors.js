@@ -746,7 +746,8 @@ function home(r, ctx) {
     r.point("bett", "Dein Bett", "Schlafen beendet den Tag", -r.w / 2 + 1.6, -r.d / 2 + 2.9, [], { nav: { label: "Schlafen · Tag beenden", sleep: true } });
     r.point("spind", "Spind", "Deine Habseligkeiten", r.w / 2 - 1.5, -1, [A("essen", "kochen"), A("akt", "meditation")], { nav: { label: "Leben verwalten", tab: "leben" } });
     // Gemeinschafts-PC mit eigenem Benutzerkonto
-    r.desk(3.3, 2.6, Math.PI / 2, "#9a8c78");
+    // Sitzseite des Tisches zeigt nach −x (dort steht der Stuhl)
+    r.desk(3.3, 2.6, -Math.PI / 2, "#9a8c78");
     r.box(0.5, 0.03, 0.36, "#2b2f36", 3.3, 0.81, 2.6, { cast: false });
     r.plane(screenTexture(["Anmelden", "••••••••"], { size: 40 }), 0.46, 0.28, 3.15, 0.98, 2.6, -Math.PI / 2);
     r.chair(2.5, 2.6, Math.PI / 2, "#444444");
@@ -904,6 +905,16 @@ function shop(r, ctx, kind) {
       const cx = -5.9 + i * 0.6;
       r.box(0.52, 0.04, 0.42, "#a4794d", cx, 0.87, 4.3, { cast: false });
       for (const [bw, bd, bx, bz] of [[0.52, 0.03, 0, -0.195], [0.52, 0.03, 0, 0.195], [0.03, 0.42, -0.245, 0], [0.03, 0.42, 0.245, 0]]) r.box(bw, 0.16, bd, "#b08456", cx + bx, 0.95, 4.3 + bz, { cast: false });
+      // echtes Obst (Äpfel, Zitronen, Limetten, Bananen); ohne Modelle bunte Kugeln
+      const kind = ["apfel", "zitrone", "limette", "bananen"][i];
+      if (r.detail && hasProp(kind)) {
+        const FR = rng(77 + i);
+        const n = kind === "bananen" ? [[-0.12, -0.07], [0.12, -0.07], [-0.12, 0.09], [0.12, 0.09]] : [];
+        if (!n.length) for (let a = 0; a < 4; a++) for (let b = 0; b < 3; b++) n.push([-0.18 + a * 0.12, -0.12 + b * 0.12]);
+        n.forEach(([fx, fz], k) => r.model(kind, cx + fx + (FR() - 0.5) * 0.02, 4.3 + fz + (FR() - 0.5) * 0.02, FR() * 6.28, { scale: kind === "bananen" ? 1 : 0.95 + FR() * 0.12, y: 0.89 + (kind !== "bananen" && k % 2 ? 0.012 : 0) }));
+        if (kind !== "bananen") for (let k = 0; k < 4; k++) r.model(kind, cx - 0.12 + (k % 2) * 0.12 + (FR() - 0.5) * 0.03, 4.3 - 0.06 + Math.floor(k / 2) * 0.12, FR() * 6.28, { y: 0.95 });
+        continue;
+      }
       const [fc, fr] = fruit[i];
       const fm = lam(fc, { roughness: 0.6 });
       for (let k = 0; k < (r.detail ? 9 : 4); k++) {
@@ -1027,14 +1038,20 @@ function bar(r, ctx) {
   r.sign("GASTHAUS GOLDENER HIRSCH", 0, 2.9, 5);
   r.counter(5, 1.1, 0.7, "#6b3f22", -1, -r.d / 2 + 1.6, { top: "#3e2414", rot: Math.PI });
   r.box(5, 2.2, 0.4, "#4e2d18", -1, 1.6, -r.d / 2 + 0.2, { cast: false });
-  for (let i = 0; i < 6; i++) r.box(0.12, 0.3, 0.12, ["#2e7d32", "#c62828", "#f9a825"][i % 3], -3 + i * 0.8, 1.35, -r.d / 2 + 0.45, { cast: false });
+  // Flaschenbord hinter der Theke: echte Weinflaschen auf einem Brett (sonst bunte Klötze)
+  if (r.detail && hasProp("wein")) {
+    r.box(4.6, 0.04, 0.22, "#3e2414", -1, 1.18, -r.d / 2 + 0.5, { cast: false });
+    r.box(4.6, 0.04, 0.22, "#3e2414", -1, 1.68, -r.d / 2 + 0.5, { cast: false });
+    for (const [x, y] of [[-2.7, 1.2], [-1.4, 1.2], [0.3, 1.2], [-2.1, 1.7], [-0.4, 1.7], [0.9, 1.7]]) r.model("wein", x, -r.d / 2 + 0.5, x > 0 ? 0.04 : -0.03, { y });
+  } else for (let i = 0; i < 6; i++) r.box(0.12, 0.3, 0.12, ["#2e7d32", "#c62828", "#f9a825"][i % 3], -3 + i * 0.8, 1.35, -r.d / 2 + 0.45, { cast: false });
   // Barhocker an der Theke (echtes Modell; sonst gedrehte Säulen)
   for (let i = 0; i < 4; i++) if (!r.model("barhocker", -3 + i * 1.3, -r.d / 2 + 2.4, i * 0.7, { scale: 1.02 })) r.cyl(0.2, 0.75, "#3b2a1a", -3 + i * 1.3, 0.38, -r.d / 2 + 2.4, { collide: false });
   for (const [x, z] of [[3, 0], [3, 2.6], [-3, 2]]) {
     r.cyl(0.6, 0.06, "#8a5a34", x, 0.75, z, { collide: true });
     r.cyl(0.08, 0.72, "#3a2a1a", x, 0.37, z);
   }
-  r.cyl(0.35, 0.04, "#2c2c2c", r.w / 2 - 0.05, 1.7, -1).rotation.z = Math.PI / 2;
+  // Dartscheibe an der Seitenwand (Mitte auf 1,73 m, wie vorgeschrieben)
+  if (!r.model("dart", r.w / 2 - 0.03, -1, -Math.PI / 2, { y: 1.73 - 0.225 })) r.cyl(0.35, 0.04, "#2c2c2c", r.w / 2 - 0.05, 1.7, -1).rotation.z = Math.PI / 2;
   r.person({ id: "wirt", name: "Wirtin", look: { ...lookFor("wirt"), gender: "w", alter: 45, role: "koch" }, rank: 1, x: -1, z: -r.d / 2 + 0.9, ry: 0, info: "„Was darf's sein?“" });
   ctx.byRank(3, 5).slice(0, 2).forEach((b, i) => r.person({ id: b.id, name: `${b.vorname} ${b.nachname}`, rank: b.rank, accent: b.color, x: 3 + (i ? 0 : 0.9), z: i ? 2.6 + 0.9 : 0, ry: i ? Math.PI : -Math.PI / 2, botId: b.id, bot: b }));
   r.point("theke", "Theke", "Ein Feierabendbier oder Kellnern", -1, -r.d / 2 + 2.8, [A("akt", "kneipe"), A("mj_kellnern")]);
@@ -1372,12 +1389,30 @@ function decorate(r, id, hid) {
       const c = Math.cos(ct.rot), s = Math.sin(ct.rot), lx = ct.w / 2 - 0.45;
       r.model("kasse", ct.x + lx * c, ct.z - lx * s, ct.rot, { scale: 0.8, y: ct.h });
     }
+  // Kronleuchter über dem Kabinetts- bzw. Amtstisch
+  if ((id === "praesidialamt" || id === "ministerien") && hasProp("kronleuchter")) r.model("kronleuchter", 0, -1, 0, { scale: 1.15, y: r.h - 0.8 * 1.15 - 0.02 });
+  // Standuhr im Rathaus und im Amtszimmer: in einer freien Ecke an der Rückwand
+  if ((id === "rathaus" || id === "praesidialamt") && hasProp("standuhr")) {
+    const sz = propSize("standuhr");
+    for (const x of [W - 2.2, -W + 2.2, W - 3.4, -W + 3.4]) {
+      const z = -D + sz.d / 2 + 0.03;
+      if (!free(x, z, sz.w / 2, sz.d / 2, 0.5) || !wallFree(x, sz.h / 2, sz.w, sz.h)) continue;
+      r.model("standuhr", x, z, 0, { collide: true });
+      (r.wallItems ||= []).push({ x, y: sz.h / 2, w: sz.w, h: sz.h });
+      break;
+    }
+  }
   // Couchtisch vor dem Sofa, Kissen darauf
   for (const sf of r.sofas || []) {
     const fx = Math.sin(sf.rot), fz = Math.cos(sf.rot);
     if (hasProp("kissen")) r.model("kissen", sf.x - fx * 0.12, sf.z - fz * 0.12, sf.rot, { scale: 0.62, y: 0.42 });
     const x = sf.x + fx * 1.05, z = sf.z + fz * 1.05;
-    if (free(x, z, 0.62, 0.32, 0.3)) r.model("couchtisch2", x, z, sf.rot + Math.PI / 2, { collide: true });
+    if (free(x, z, 0.62, 0.32, 0.3) && r.model("couchtisch2", x, z, sf.rot + Math.PI / 2, { collide: true })) {
+      // Schachbrett und Teekanne auf dem Couchtisch (Tisch liegt quer vor dem Sofa)
+      const th = propSize("couchtisch2").h, ax = Math.cos(sf.rot), az = -Math.sin(sf.rot);
+      r.model("schach", x - ax * 0.28, z - az * 0.28, sf.rot + 0.1, { scale: 0.92, y: th });
+      r.model("teekanne", x + ax * 0.36, z + az * 0.36, sf.rot + 2.4, { y: th });
+    }
   }
 }
 

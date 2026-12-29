@@ -93,8 +93,14 @@ async function shrink0(tex, size, alpha) {
 }
 async function convMat(src, name, size) {
   // Blätter: ausgestanzt (MASK); Glas: durchsichtig (BLEND)
-  const alpha = !!(src.alphaTest > 0);
-  const blend = !alpha && !!src.transparent;
+  // Blüten und Blätter, die als BLEND gespeichert sind, werden ebenfalls ausgestanzt (sauberere Ränder,
+  // keine Sortierfehler); echtes Glas bleibt durchsichtig
+  const cutout = !!src.transparent && !!src.map && !(src.transmission > 0) && !/glass|glas/i.test(src.name || "");
+  const alpha = !!(src.alphaTest > 0) || cutout;
+  // Glas mit Lichtdurchlass (KHR_materials_transmission, z. B. Weinflaschen) kann das Spiel
+  // nicht teuer brechen: es wird halbdurchsichtig, die Farbe kommt aus der Glas-Textur
+  const glass = !alpha && (src.transmission || 0) > 0;
+  const blend = !alpha && (!!src.transparent || glass);
   const m = new THREE.MeshStandardMaterial({ name });
   m.color.copy(src.color || new THREE.Color(1, 1, 1));
   m.map = await shrink(src.map, size, alpha);
@@ -122,7 +128,8 @@ async function convMat(src, name, size) {
   }
   if (blend) {
     m.transparent = true;
-    m.opacity = src.opacity ?? 0.3;
+    // Glas fast klar, Flüssigkeit darin (Wein) kräftig
+    m.opacity = glass ? (/glass/i.test(src.name || "") ? 1 - 0.6 * src.transmission : 0.88) : src.opacity ?? 0.3;
     m.depthWrite = false;
   }
   if (src.side === THREE.DoubleSide) m.side = THREE.DoubleSide;

@@ -103,7 +103,9 @@ export function buildStreetProps(city) {
         if (inCol(x, z, 0.08) || doors(x, z, 2.5) || near(x, z, 0.9) || !city.propFree(x, z, 0.05)) continue;
         const key = (id.length + side) % 2 ? "pflanzkasten" : "pflanzkasten2";
         add(key, x, z, f > 0 ? 0 : Math.PI, 1, 0, 0.9);
-        add("farn", x, z, R() * 6, key === "pflanzkasten" ? 0.4 : 0.5, 0.36, 0);
+        // Bepflanzung: Farn oder blühende Gazanien (Mittagsgold)
+        if (R() < 0.5 && add("blumen1", x, z, f > 0 ? 0 : Math.PI, key === "pflanzkasten" ? 0.56 : 0.76, 0.37, 0)) { /* Blumen */ }
+        else add("farn", x, z, R() * 6, key === "pflanzkasten" ? 0.4 : 0.5, 0.36, 0);
         block(x, z, key === "pflanzkasten" ? 0.92 : 1.26, 0.46, 0, 0.45);
         break;
       }
@@ -166,6 +168,23 @@ export function buildStreetProps(city) {
     if (!city.grassFree(x, z) || lakeD(x, z) < L.LAKE.r + 2.5 || near(x, z, 1)) continue;
     add("farn", x, z, R() * 6, 0.5 + R() * 0.35, 0, 0.8);
     ferns++;
+  }
+  // Blumen am Parkrand und am Ufer: Gazanien, Ursinien, Heliophila, Löwenzahn auf der Wiese
+  let flowers = 0;
+  for (let i = 0; i < 60 && flowers < 22; i++) {
+    const x = (R() - 0.5) * 56, z = 46 + R() * 34;
+    const ld = lakeD(x, z);
+    if (ld < L.LAKE.r + 1.6 || !city.grassFree(x, z) || trees(x, z, 1.2) || near(x, z, 1.6) || inCol(x, z, 1)) continue;
+    const key = ["blumen1", "blumen2", "blumen3", "loewenzahn", "blumen1", "blumen3"][flowers % 6];
+    // Wiesenblumen im hohen Parkgras etwas höher, damit sie über die Halme ragen
+    add(key, x, z, R() * 6.28, key === "loewenzahn" ? 1.3 : 1.5 + R() * 0.5, 0, 0);
+    flowers++;
+  }
+  // Rettungsring am Steg: hängt außen am Geländer, kurz vor dem Ufer (Steg wie city.buildJetty)
+  {
+    const rr = L.LAKE.r - 1.1 + 1.2, ox = Math.sin(jettyA), oz = -Math.cos(jettyA);
+    const x = L.LAKE.x + Math.cos(jettyA) * rr + ox * 0.8, z = L.LAKE.z + Math.sin(jettyA) * rr + oz * 0.8;
+    add("rettungsring", x, z, Math.PI - jettyA, 1, 0.14, 0);
   }
 
   // ---------- Hinterhöfe: Rückseiten der Häuser ----------
@@ -286,7 +305,7 @@ export function buildStreetProps(city) {
   const meshes = [];
   for (const [key, pts] of Object.entries(sets)) {
     // durchbrochene Blätter und flache Kleinteile werfen keinen eigenen Schatten (spart Rechenzeit)
-    const small = key === "farn" || key === "karton" || key === "kamera" || key === "zwerg";
+    const small = key === "farn" || key === "karton" || key === "kamera" || key === "zwerg" || key.startsWith("blumen") || key === "loewenzahn";
     meshes.push(...placeProps(city.group, key, pts, { cast: cast && !small, receive: q.shadows }));
   }
   return { sets, meshes, count: Object.values(sets).reduce((a, p) => a + p.length, 0) };

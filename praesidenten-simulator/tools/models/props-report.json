@@ -1,4 +1,236 @@
 {
+ "strasse/hydrant": {
+  "src": "fire_hydrant",
+  "vorher": 43158,
+  "nachher": 2500,
+  "b": 0.27,
+  "h": 0.8,
+  "t": 0.32
+ },
+ "strasse/stromkasten": {
+  "src": "utility_box_01",
+  "vorher": 4404,
+  "nachher": 525,
+  "b": 0.52,
+  "h": 1.12,
+  "t": 0.43
+ },
+ "strasse/stromkasten2": {
+  "src": "utility_box_02",
+  "vorher": 6268,
+  "nachher": 573,
+  "b": 0.92,
+  "h": 1.12,
+  "t": 0.43
+ },
+ "strasse/verteiler": {
+  "src": "power_box_01",
+  "vorher": 21272,
+  "nachher": 3972,
+  "b": 0.46,
+  "h": 0.5,
+  "t": 0.4
+ },
+ "strasse/barriere": {
+  "src": "concrete_road_barrier",
+  "vorher": 60928,
+  "nachher": 300,
+  "b": 1.55,
+  "h": 0.83,
+  "t": 0.64
+ },
+ "strasse/kamera": {
+  "src": "security_camera_01",
+  "vorher": 13571,
+  "nachher": 585,
+  "b": 0.17,
+  "h": 0.29,
+  "t": 0.55
+ },
+ "strasse/klima": {
+  "src": "exterior_aircon_unit",
+  "vorher": 9493,
+  "nachher": 1089,
+  "b": 0.8,
+  "h": 0.93,
+  "t": 0.37
+ },
+ "strasse/tonne": {
+  "src": "metal_trash_can",
+  "vorher": 6428,
+  "nachher": 539,
+  "b": 0.78,
+  "h": 0.91,
+  "t": 0.56
+ },
+ "strasse/tonne_rost": {
+  "src": "metal_trash_can",
+  "vorher": 7532,
+  "nachher": 579,
+  "b": 0.77,
+  "h": 0.91,
+  "t": 0.55
+ },
+ "strasse/muellsack": {
+  "src": "trashbag",
+  "vorher": 4482,
+  "nachher": 400,
+  "b": 0.53,
+  "h": 0.57,
+  "t": 0.46
+ },
+ "strasse/karton": {
+  "src": "cardboard_box_01",
+  "vorher": 16952,
+  "nachher": 218,
+  "b": 0.39,
+  "h": 0.34,
+  "t": 0.52
+ },
+ "strasse/kiste": {
+  "src": "wooden_crate_01",
+  "vorher": 6576,
+  "nachher": 416,
+  "b": 0.83,
+  "h": 0.35,
+  "t": 0.41
+ },
+ "strasse/fass": {
+  "src": "Barrel_01",
+  "vorher": 2682,
+  "nachher": 532,
+  "b": 0.56,
+  "h": 0.88,
+  "t": 0.56
+ },
+ "strasse/pflanzkasten": {
+  "src": "planter_box_01",
+  "vorher": 8094,
+  "nachher": 1500,
+  "b": 0.91,
+  "h": 0.42,
+  "t": 0.41
+ },
+ "strasse/pflanzkasten2": {
+  "src": "planter_box_02",
+  "vorher": 10944,
+  "nachher": 1499,
+  "b": 1.25,
+  "h": 0.45,
+  "t": 0.47
+ },
+ "strasse/cafe": {
+  "src": "outdoor_table_chair_set_01",
+  "vorher": 9828,
+  "nachher": 4107,
+  "b": 0.74,
+  "h": 0.86,
+  "t": 1.72
+ },
+ "strasse/picknick": {
+  "src": "wooden_picnic_table",
+  "vorher": 10210,
+  "nachher": 1048,
+  "b": 2.24,
+  "h": 0.75,
+  "t": 3.02
+ },
+ "strasse/gartenstuhl": {
+  "src": "plastic_monobloc_chair_01",
+  "vorher": 3356,
+  "nachher": 638,
+  "b": 0.64,
+  "h": 0.88,
+  "t": 0.63
+ },
+ "strasse/zwerg": {
+  "src": "garden_gnome",
+  "vorher": 28858,
+  "nachher": 700,
+  "b": 0.26,
+  "h": 0.6,
+  "t": 0.21
+ },
+ "strasse/pferd": {
+  "src": "horse_statue_01",
+  "vorher": 22388,
+  "nachher": 5001,
+  "b": 0.16,
+  "h": 0.22,
+  "t": 0.11
+ },
+ "strasse/felsen": {
+  "src": "boulder_01",
+  "vorher": 66122,
+  "nachher": 1197,
+  "b": 1.27,
+  "h": 1,
+  "t": 1.83
+ },
+ "strasse/farn": {
+  "src": "fern_02",
+  "vorher": 6232,
+  "nachher": 1499,
+  "b": 1.97,
+  "h": 0.43,
+  "t": 1.72
+ },
+ "strasse/abdeckung": {
+  "src": "covered_car",
+  "vorher": 12592,
+  "nachher": 2495,
+  "b": 1.79,
+  "h": 1.41,
+  "t": 4.38
+ },
+ "strasse/reifen": {
+  "src": "old_tyre",
+  "vorher": 2880,
+  "nachher": 500,
+  "b": 0.6,
+  "h": 0.6,
+  "t": 0.16
+ },
+ "strasse/rettungsring": {
+  "src": "lifebuoy",
+  "vorher": 10728,
+  "nachher": 707,
+  "b": 0.78,
+  "h": 0.84,
+  "t": 0.16
+ },
+ "strasse/blumen1": {
+  "src": "flower_gazania",
+  "vorher": 14340,
+  "nachher": 2901,
+  "b": 1.48,
+  "h": 0.17,
+  "t": 0.7
+ },
+ "strasse/blumen2": {
+  "src": "flower_ursinia",
+  "vorher": 24933,
+  "nachher": 1781,
+  "b": 2.19,
+  "h": 0.17,
+  "t": 0.34
+ },
+ "strasse/blumen3": {
+  "src": "flower_heliophila",
+  "vorher": 101621,
+  "nachher": 1574,
+  "b": 2.75,
+  "h": 0.4,
+  "t": 1.42
+ },
+ "strasse/loewenzahn": {
+  "src": "dandelion_01",
+  "vorher": 54764,
+  "nachher": 3011,
+  "b": 4.21,
+  "h": 0.17,
+  "t": 0.26
+ },
  "innen/sofa": {
   "src": "Sofa_01",
   "vorher": 4101,
@@ -319,196 +551,92 @@
   "h": 0.22,
   "t": 0.26
  },
- "strasse/hydrant": {
-  "src": "fire_hydrant",
-  "vorher": 43158,
-  "nachher": 2500,
-  "b": 0.27,
-  "h": 0.8,
-  "t": 0.32
+ "innen/apfel": {
+  "src": "food_apple_01",
+  "vorher": 7012,
+  "nachher": 210,
+  "b": 0.1,
+  "h": 0.09,
+  "t": 0.1
  },
- "strasse/stromkasten": {
-  "src": "utility_box_01",
-  "vorher": 4404,
-  "nachher": 525,
-  "b": 0.52,
-  "h": 1.12,
-  "t": 0.43
+ "innen/zitrone": {
+  "src": "lemon",
+  "vorher": 4012,
+  "nachher": 232,
+  "b": 0.07,
+  "h": 0.1,
+  "t": 0.07
  },
- "strasse/stromkasten2": {
-  "src": "utility_box_02",
-  "vorher": 6268,
-  "nachher": 573,
-  "b": 0.92,
-  "h": 1.12,
-  "t": 0.43
+ "innen/birne": {
+  "src": "food_pears_asian_01",
+  "vorher": 2604,
+  "nachher": 200,
+  "b": 0.06,
+  "h": 0.04,
+  "t": 0.05
  },
- "strasse/verteiler": {
-  "src": "power_box_01",
-  "vorher": 21272,
-  "nachher": 3972,
-  "b": 0.46,
-  "h": 0.5,
-  "t": 0.4
+ "innen/limette": {
+  "src": "food_lime_01",
+  "vorher": 8100,
+  "nachher": 199,
+  "b": 0.06,
+  "h": 0.08,
+  "t": 0.06
  },
- "strasse/barriere": {
-  "src": "concrete_road_barrier",
-  "vorher": 60928,
-  "nachher": 300,
-  "b": 1.55,
-  "h": 0.83,
-  "t": 0.64
+ "innen/bananen": {
+  "src": "bananas",
+  "vorher": 25876,
+  "nachher": 650,
+  "b": 0.13,
+  "h": 0.18,
+  "t": 0.22
  },
- "strasse/kamera": {
-  "src": "security_camera_01",
-  "vorher": 13571,
-  "nachher": 585,
-  "b": 0.17,
-  "h": 0.29,
-  "t": 0.55
+ "innen/wein": {
+  "src": "wine_bottles_01",
+  "vorher": 28848,
+  "nachher": 1219,
+  "b": 0.68,
+  "h": 0.33,
+  "t": 0.08
  },
- "strasse/klima": {
-  "src": "exterior_aircon_unit",
-  "vorher": 9493,
-  "nachher": 1089,
-  "b": 0.8,
-  "h": 0.93,
-  "t": 0.37
- },
- "strasse/tonne": {
-  "src": "metal_trash_can",
-  "vorher": 6428,
-  "nachher": 539,
-  "b": 0.78,
-  "h": 0.91,
-  "t": 0.56
- },
- "strasse/tonne_rost": {
-  "src": "metal_trash_can",
-  "vorher": 7532,
-  "nachher": 579,
-  "b": 0.77,
-  "h": 0.91,
-  "t": 0.55
- },
- "strasse/muellsack": {
-  "src": "trashbag",
-  "vorher": 4482,
-  "nachher": 400,
-  "b": 0.53,
-  "h": 0.57,
-  "t": 0.46
- },
- "strasse/karton": {
-  "src": "cardboard_box_01",
-  "vorher": 16952,
-  "nachher": 218,
-  "b": 0.39,
-  "h": 0.34,
-  "t": 0.52
- },
- "strasse/kiste": {
-  "src": "wooden_crate_01",
-  "vorher": 6576,
-  "nachher": 416,
-  "b": 0.83,
-  "h": 0.35,
-  "t": 0.41
- },
- "strasse/fass": {
-  "src": "Barrel_01",
-  "vorher": 2682,
-  "nachher": 532,
-  "b": 0.56,
-  "h": 0.88,
-  "t": 0.56
- },
- "strasse/pflanzkasten": {
-  "src": "planter_box_01",
-  "vorher": 8094,
-  "nachher": 1500,
-  "b": 0.91,
-  "h": 0.42,
-  "t": 0.41
- },
- "strasse/pflanzkasten2": {
-  "src": "planter_box_02",
-  "vorher": 10944,
-  "nachher": 1499,
-  "b": 1.25,
-  "h": 0.45,
-  "t": 0.47
- },
- "strasse/cafe": {
-  "src": "outdoor_table_chair_set_01",
-  "vorher": 9828,
-  "nachher": 4107,
-  "b": 0.74,
-  "h": 0.86,
-  "t": 1.72
- },
- "strasse/picknick": {
-  "src": "wooden_picnic_table",
-  "vorher": 10210,
-  "nachher": 1048,
-  "b": 2.24,
-  "h": 0.75,
-  "t": 3.02
- },
- "strasse/gartenstuhl": {
-  "src": "plastic_monobloc_chair_01",
-  "vorher": 3356,
-  "nachher": 638,
-  "b": 0.64,
-  "h": 0.88,
-  "t": 0.63
- },
- "strasse/zwerg": {
-  "src": "garden_gnome",
-  "vorher": 28858,
-  "nachher": 700,
-  "b": 0.26,
-  "h": 0.6,
-  "t": 0.21
- },
- "strasse/pferd": {
-  "src": "horse_statue_01",
-  "vorher": 22388,
-  "nachher": 5001,
+ "innen/teekanne": {
+  "src": "tea_set_01",
+  "vorher": 12144,
+  "nachher": 726,
   "b": 0.16,
-  "h": 0.22,
-  "t": 0.11
+  "h": 0.16,
+  "t": 0.27
  },
- "strasse/felsen": {
-  "src": "boulder_01",
-  "vorher": 66122,
-  "nachher": 1197,
-  "b": 1.27,
-  "h": 1,
-  "t": 1.83
+ "innen/dart": {
+  "src": "dartboard",
+  "vorher": 6800,
+  "nachher": 800,
+  "b": 0.45,
+  "h": 0.45,
+  "t": 0.04
  },
- "strasse/farn": {
-  "src": "fern_02",
-  "vorher": 6232,
-  "nachher": 1499,
-  "b": 1.97,
-  "h": 0.43,
-  "t": 1.72
+ "innen/schach": {
+  "src": "chess_set",
+  "vorher": 76920,
+  "nachher": 3216,
+  "b": 0.55,
+  "h": 0.11,
+  "t": 0.55
  },
- "strasse/abdeckung": {
-  "src": "covered_car",
-  "vorher": 12592,
-  "nachher": 2495,
-  "b": 1.79,
-  "h": 1.41,
-  "t": 4.38
+ "innen/kronleuchter": {
+  "src": "Chandelier_01",
+  "vorher": 26860,
+  "nachher": 4407,
+  "b": 0.75,
+  "h": 0.8,
+  "t": 0.82
  },
- "strasse/reifen": {
-  "src": "old_tyre",
-  "vorher": 2880,
-  "nachher": 500,
-  "b": 0.6,
-  "h": 0.6,
-  "t": 0.16
+ "innen/standuhr": {
+  "src": "vintage_grandfather_clock_01",
+  "vorher": 8582,
+  "nachher": 2498,
+  "b": 0.63,
+  "h": 2.19,
+  "t": 0.43
  }
 }

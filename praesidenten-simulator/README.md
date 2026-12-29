@@ -59,6 +59,13 @@ Der Spielstand wird automatisch im Gerät gespeichert (localStorage).
 | **Pausemenü** | Fortsetzen, Handy, Speichern, Einstellungen, Steuerung, Info & Credits, Admin-Konsole, Hauptmenü. |
 | **Szenen** | Ladebildschirm mit Tipps, Kapitel-Einblendung, Beförderungsszene mit deiner 3D-Figur im neuen Outfit. |
 
+### Neu in Version 2.4.0 – Echte 3D-Gegenstände in Stadt und Räumen
+
+- **Zwei neue Modell-Pakete mit 80 echten 3D-Modellen** (Poly Haven, CC0): draußen 29, drinnen 51. Die meisten stehen schon in Stadt und Räumen, einige sind für spätere Räume vorbereitet. Jedes Modell wurde vereinfacht und auf den Boden gestellt. „Ultra“ lädt eine feinere Fassung mit doppelt so vielen Dreiecken und größeren Bildern, „Niedrig“ lädt keine Modelle und bleibt schnell.
+- **Stadt:** echte Hydranten, Strom- und Verteilerkästen an den Kreuzungen, Pflanzkästen mit Farn oder Blumen neben den Ladentüren, Café-Tische vor Kneipe, Kiosk und Bäckerei, Betonsperren und Kameras vor dem Regierungsviertel, Picknicktische, Felsen und Wiesenblumen im Park, ein Rettungsring am Steg. In den Hinterhöfen Mülltonnen, Säcke, Kisten, Kartons, Reifen, Klimageräte an der Wand, ein abgedecktes Auto, Gartenstühle und Gartenzwerge. Die Ufersteine am See sind jetzt echte Felsen.
+- **Innenräume:** echte Stühle, Schreibtische aus Stahlblech, Schulbänke mit Schalenstühlen in der Volkshochschule, Ledersofas mit Couchtisch, Schachbrett und Teekanne, Zimmerpflanzen im Tontopf, Schreibtischlampen und Ordner, Wanduhren, Bücherregale mit Büchern, Marmorbüsten im Amt, Kronleuchter im Amtszimmer und Kabinettssaal, eine Standuhr im Rathaus, Barhocker, Weinflaschen und eine Dartscheibe in der Kneipe, echtes Obst (Äpfel, Zitronen, Limetten, Bananen) an der Tafel im Supermarkt.
+- Gegenstände sind kleine Hindernisse: Man läuft drumherum, Türen und Wege bleiben frei. Ein neuer Test (`tools/props-test.mjs`) prüft das in allen drei Stufen.
+
 ### Neu in Version 2.3.0 – Tankstelle, Taxi, Tuning und Hauptaufträge
 
 **Rund ums Auto (2.3)**

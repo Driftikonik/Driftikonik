@@ -29,6 +29,11 @@ export const PACKS = {
     { key: "farn", src: "fern_02", tris: 1500, tex: 512 },
     { key: "abdeckung", src: "covered_car", tris: 2500, tex: 512 },
     { key: "reifen", src: "old_tyre", tris: 500, tex: 256 },
+    { key: "rettungsring", src: "lifebuoy", tris: 600, tex: 256 },
+    { key: "blumen1", src: "flower_gazania", tris: 2400, tex: 512 },
+    { key: "blumen2", src: "flower_ursinia", tris: 2000, tex: 512 },
+    { key: "blumen3", src: "flower_heliophila", tris: 1600, tex: 512 },
+    { key: "loewenzahn", src: "dandelion_01", tris: 1200, tex: 256 },
   ],
   // drinnen: Wohnung, Büros, Schule, Läden, Gasthaus
   innen: [
@@ -72,5 +77,16 @@ export const PACKS = {
     { key: "pflanze2", src: "anthurium_botany_01", only: "_01_b$", tris: 1500, tex: 512 },
     { key: "pflanze3", src: "pachira_aquatica_01", only: "_b$", tris: 2500, tex: 512 },
     { key: "topf", src: "planter_pot_clay", tris: 600, tex: 256 },
+    { key: "apfel", src: "food_apple_01", tris: 200, tex: 256 },
+    { key: "zitrone", src: "lemon", tris: 200, tex: 256 },
+    { key: "birne", src: "food_pears_asian_01", only: "_a$", tris: 200, tex: 256 },
+    { key: "limette", src: "food_lime_01", tris: 200, tex: 256 },
+    { key: "bananen", src: "bananas", only: "_bunch$", tris: 600, tex: 256 },
+    { key: "wein", src: "wine_bottles_01", tris: 1200, tex: 256 },
+    { key: "teekanne", src: "tea_set_01", only: "teapot_01(_lid)?$", tris: 700, tex: 256 },
+    { key: "dart", src: "dartboard", tris: 800, tex: 512 },
+    { key: "schach", src: "chess_set", tris: 3000, tex: 512 },
+    { key: "kronleuchter", src: "Chandelier_01", tris: 3000, tex: 512 },
+    { key: "standuhr", src: "vintage_grandfather_clock_01", tris: 2500, tex: 512 },
   ],
 };
