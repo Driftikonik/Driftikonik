@@ -72,6 +72,11 @@ Der Spielstand wird automatisch im Gerät gespeichert (localStorage).
 - **Zweites Ultra-Paket „Gegenstände in Originalgröße“** (`Praesidenten-Simulator-Ultra-Gegenstaende.prsultra`, 82 MB): die Bilder der 80 Gegenstände in Stadt und Räumen (Poly Haven, CC0) aus den 2k-Vorlagen – Farbe und Relief bis 2048 Pixel, Rauheit/Metall bis 1024 Pixel, 112 Materialien. Ohne Paket haben die Gegenstände höchstens 1024 Pixel. Mit dem Paket bekommen Gegenstände bis 14 m vor der Kamera die großen Bilder (Handy höchstens 1024, PC 2048 Pixel, höchstens 4 bzw. 10 Gegenstände gleichzeitig), entfernte wieder die kleinen.
   - **Einlesen** wie beim Menschen-Paket; beide Pakete können gleichzeitig eingelesen sein.
   - **Bauen:** `PH_SRC=<Ordner mit den 2k-glTF-Vorlagen> PAKET_OUT=<paket> node tools/models/make_props.mjs paket` (braucht wie der normale Bau `meshoptimizer`, z. B. über `MESHOPT_DIR`), danach `node tools/ultra/pack.mjs gegenstaende "Gegenstände in Originalgröße" <paket> <datei.prsultra> 2.4.0`. Test: `node tools/ultra-test.mjs <datei.prsultra> [fotoordner]` (prüft Tausch in der Nähe, Zurücktausch, weit entfernte Gegenstände, Entfernen).
+- **Drittes Ultra-Paket „Echte Himmel“** (`Praesidenten-Simulator-Ultra-Himmel.prsultra`, 154 MB): 59 echte Himmel aus Poly Haven (CC0) als HDR-Bilder mit 2048 Pixeln Breite – 27 Tageshimmel (davon 7 bedeckt), 28 Abendhimmel (davon 7 trüb) und 4 Nachthimmel mit Mond und Sternen. Ohne Paket gibt es nur einen Tag- und einen Abendhimmel als JPG. Mit dem Paket bekommt jeder Spieltag einen anderen Himmel: Jeder Platz (Tag, Abend, Nacht) geht eine fest gemischte Liste der Reihe nach durch, ein Himmel kommt erst wieder, wenn alle anderen dran waren. An Regen-, Gewitter-, Nebel- und Schneetagen nimmt das Spiel einen bedeckten Tag- und einen trüben Abendhimmel (kein klarer Sonnenuntergang im Regen).
+  - Die HDR-Dateien sind verlustfrei gepackt (Radiance-RLE, etwa ein Drittel kleiner als ungepackt, gleiche Bildpunkte).
+  - **Fehler behoben:** Ein Himmel-Paket, das während des Spiels eingelesen wurde, wirkte erst nach einem Neustart (die Himmelsliste blieb im Speicher). Jetzt liest das Spiel die Liste nach jedem Einlesen oder Entfernen neu.
+  - **Bauen:** die 59 `*_puresky`-HDRs in 2k aus Poly Haven laden, dann `python3 -I tools/sky/make_ultra_skies.py <hdr-ordner> <paket>` und `node tools/ultra/pack.mjs himmel "Echte Himmel" <paket> <datei.prsultra> 2.4.0`. Test: `node tools/ultra-test.mjs <datei.prsultra> [fotoordner]` (prüft Tag-, Abend- und Nachthimmel, volle Größe, 6 verschiedene Himmel in 6 Tagen, trüben Himmel am Regentag, Entfernen; macht Fotos mittags, abends und nachts).
+  - Alle drei Pakete können gleichzeitig eingelesen sein (zusammen etwa 600 MB).
 
 ### Neu in Version 2.3.0 – Tankstelle, Taxi, Tuning und Hauptaufträge
 
@@ -111,7 +116,7 @@ Der Spielstand wird automatisch im Gerät gespeichert (localStorage).
 - **Menschen:** 115 echte Figuren mit 70 Bewegungen, das Handy wird vor der Brust gehalten, neue Porträts.
 - **Leichter für das Handy:** Die Bäume am Stadtrand sind einfacher gebaut, und was hinter der Kamera liegt, wird nicht gezeichnet.
 - **Fehler behoben – schwarzer Himmel:** Auf „Niedrig“ (und immer, wenn das Himmelsfoto nicht geladen war) war der Himmel tagsüber schwarz. Jetzt erscheint dort wieder der gemalte blaue Himmel mit Wolken. Der 3D-Test prüft das.
-- **Ultra-Pakete:** Das Einlesen erscheint in den Einstellungen, sobald „Ultra“ gewählt ist (seit 2.4.0 gibt es zwei Pakete: Menschen und Gegenstände, siehe oben).
+- **Ultra-Pakete:** Das Einlesen erscheint in den Einstellungen, sobald „Ultra“ gewählt ist (seit 2.4.0 gibt es drei Pakete: Menschen, Gegenstände und Himmel, siehe oben).
 
 ### Neu in Version 1.9.0 – Echte Menschen und echte Stadt
 
