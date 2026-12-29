@@ -9,7 +9,10 @@
 #   tag    Sonne über 14 Grad, Sonne im Süden (wie die Mittagssonne im Spiel)
 #   abend  Sonne unter 14 Grad, Sonne im Westen (morgens spiegelt das Spiel nach Osten)
 #   trueb  zusätzlich, wenn die Sonne kaum durchkommt (für Wolken- und Regentage)
-# Ausgabe: sky/<name>.hdr und sky/skies.json mit Maßstab und Helligkeit je Bild.
+#   nacht  Sternenhimmel (nach Ansicht eingeteilt, siehe NACHT): ersetzt nachts den
+#          gezeichneten Himmel; der Mond wird wie die Sonne zugemalt
+# Ausgabe: sky/<name>.hdr (verlustfrei lauflängenkodiert) und sky/skies.json mit
+# Maßstab und Helligkeit je Bild.
 import json
 import os
 import sys
@@ -18,6 +21,10 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from make_sky import prepare, read_hdr, write_hdr  # noqa: E402
+
+# Sterne sichtbar, Sonne unter dem Horizont (Poly Haven belichtet jedes Bild auf
+# mittlere Helligkeit, darum lässt sich Nacht nicht an der Helligkeit erkennen)
+NACHT = {"qwantani_night_puresky", "qwantani_moonrise_puresky", "qwantani_moon_noon_puresky", "kloppenheim_02_puresky"}
 
 src, dst = sys.argv[1], sys.argv[2]
 os.makedirs(os.path.join(dst, "sky"), exist_ok=True)
@@ -29,12 +36,12 @@ for f in sorted(os.listdir(src)):
     raw = read_hdr(os.path.join(src, f))
     # erst Sonnenhöhe bestimmen (bestimmt die Zielrichtung)
     _, _, elev, _, _, _ = prepare(raw.copy(), 0, 1)
-    kind = "tag" if elev >= 14 else "abend"
+    kind = "nacht" if name in NACHT else "tag" if elev >= 14 else "abend"
     tx, tz = (0.0, 1.0) if kind == "tag" else (-1.0, 0.35)
     img, scale, elev, r0, mid, peak = prepare(raw, tx, tz)
     # gespeichert wird linear / Maßstab: dann ist der Himmel im Mittel < 1, Wolkenspitzen > 1
     write_hdr(os.path.join(dst, "sky", name + ".hdr"), (img / scale).astype(np.float32))
-    overcast = peak < 40  # Sonne kaum heller als der Himmel
+    overcast = kind != "nacht" and peak < 40  # Sonne kaum heller als der Himmel
     e = {"id": name, "file": f"sky/{name}.hdr", "kind": kind, "elev": round(elev, 1), "mid": round(mid, 4), "peak": round(peak, 1), "trueb": bool(overcast), "w": int(img.shape[1]), "h": int(img.shape[0])}
     out.append(e)
     print(json.dumps(e), flush=True)

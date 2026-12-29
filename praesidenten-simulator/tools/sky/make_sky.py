@@ -81,8 +81,44 @@ def main():
     print(json.dumps({"file": dst.split("/")[-1], "scale": round(scale, 4), "sunElev": round(elev, 1), "discDeg": r0, "mid": round(mid, 4), "horizonDeg": 6, "size": out.size}))
 
 
-def write_hdr(path, img):
-    """Radiance-HDR (RGBE) ohne Lauflängen-Kodierung schreiben (liest three.js RGBELoader)."""
+def _rle_row(v):
+    """Eine Bildzeile eines Kanals im Radiance-Lauflängenformat (wie read_hdr es liest)."""
+    out = bytearray()
+    n = len(v)
+    # Grenzen der Läufe gleicher Werte
+    cut = np.flatnonzero(np.diff(v)) + 1
+    starts = np.concatenate(([0], cut))
+    lens = np.diff(np.concatenate((starts, [n])))
+    lit = []  # gesammelte Einzelwerte
+    def flush():
+        i = 0
+        while i < len(lit):
+            k = min(128, len(lit) - i)
+            out.append(k)
+            out.extend(lit[i : i + k])
+            i += k
+        lit.clear()
+    for s0, ln in zip(starts.tolist(), lens.tolist()):
+        if ln >= 3:
+            flush()
+            val = int(v[s0])
+            while ln > 0:
+                k = min(127, ln)
+                if k < 3:  # Rest zu kurz für einen Lauf
+                    lit.extend([val] * k)
+                else:
+                    out.append(128 + k)
+                    out.append(val)
+                ln -= k
+        else:
+            lit.extend(v[s0 : s0 + ln].tolist())
+    flush()
+    return bytes(out)
+
+
+def write_hdr(path, img, rle=True):
+    """Radiance-HDR (RGBE) schreiben (liest three.js RGBELoader). rle: verlustfrei mit
+    Lauflängen-Kodierung je Zeile und Kanal – dieselben Werte, meist halb so groß."""
     h, w, _ = img.shape
     m = img.max(axis=2)
     e = np.zeros((h, w), np.int32)
@@ -97,7 +133,13 @@ def write_hdr(path, img):
     with open(path, "wb") as fo:
         fo.write(b"#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n")
         fo.write(("-Y %d +X %d\n" % (h, w)).encode())
-        fo.write(rgbe.tobytes())
+        if not rle or not (8 <= w < 32768):
+            fo.write(rgbe.tobytes())
+            return
+        for y in range(h):
+            fo.write(bytes((2, 2, w >> 8, w & 255)))
+            for c in range(4):
+                fo.write(_rle_row(rgbe[y, :, c]))
 
 
 def prepare(img, tx, tz):

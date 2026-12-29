@@ -5,7 +5,7 @@
 import { Mesh, SphereGeometry, ShaderMaterial, BackSide, Color, Points, BufferGeometry, Float32BufferAttribute, PointsMaterial, Vector2, Vector3, Vector4, Sprite, SpriteMaterial, CanvasTexture, SRGBColorSpace, Group, TextureLoader, LinearFilter, HalfFloatType, LinearSRGBColorSpace } from "three";
 import { rng } from "./textures.js";
 import { RGBELoader } from "three/addons/loaders/RGBELoader.js";
-import { ultraHas, ultraJSON, ultraURL } from "./ultra.js";
+import { ultraHas, ultraJSON, ultraURL, onUltraChange } from "./ultra.js";
 
 // Stützstellen: Stunde → Farben und Lichtstärken
 const KEYS = [
@@ -80,6 +80,9 @@ export function ultraSkyList() {
   return ultraListP;
 }
 export const resetUltraSkies = () => (ultraListP = null);
+// Paket eingelesen oder entfernt: Liste beim nächsten Spieltag neu lesen (sonst gälte bis zum
+// Neustart der App, was beim ersten Spiel da war)
+onUltraChange(resetUltraSkies);
 function loadHdr(e) {
   const url = ultraURL(e.file);
   if (!url) return Promise.resolve(null);
@@ -191,8 +194,9 @@ export class Sky {
     if (this.ultraKey === key) return;
     this.ultraKey = key;
     const tag = list.filter((e) => e.kind === "tag"), abend = list.filter((e) => e.kind === "abend"), nacht = list.filter((e) => e.kind === "nacht");
-    const dayPool = tag.filter((e) => e.trueb === TRUEB.has(weather));
-    const want = { day: pickOf(dayPool.length ? dayPool : tag, day * 3 + 1), dusk: pickOf(abend, day * 5 + 2), night: pickOf(nacht, day) };
+    // Regentag: auch Morgen und Abend trüb (kein Sonnenuntergang mit klarer Sonne)
+    const dayPool = tag.filter((e) => e.trueb === TRUEB.has(weather)), duskPool = abend.filter((e) => e.trueb === TRUEB.has(weather));
+    const want = { day: pickOf(dayPool.length ? dayPool : tag, day * 3 + 1), dusk: pickOf(duskPool.length ? duskPool : abend, day * 5 + 2), night: pickOf(nacht, day) };
     const U = (this.ultra ||= { tex: {}, id: {} });
     for (const slot of ["day", "dusk", "night"]) {
       const e = want[slot];

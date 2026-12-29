@@ -53,16 +53,25 @@ function readIndex(file) {
   const ibuf = Buffer.alloc(ilen);
   fs.readSync(fd, ibuf, 0, ilen, 12);
   fs.closeSync(fd);
-  return JSON.parse(ibuf.toString("utf8"));
+  return { ...JSON.parse(ibuf.toString("utf8")), base: 12 + ilen };
 }
 const IDXS = PACKS.map(readIndex);
-let people = 0, PROPS = false;
+let people = 0, PROPS = false, SKIES = null;
 IDXS.forEach((IDX, i) => {
   const n = Object.keys(IDX.files).filter((p) => /^people\/[^/]+\.json$/.test(p)).length;
   const pr = !!IDX.files["props/index.json"];
   people += n;
   PROPS ||= pr;
-  console.log(`Paket ${IDX.id} · ${Object.keys(IDX.files).length} Dateien · ${n} Figuren${pr ? " · Gegenstände" : ""} · ${(fs.statSync(PACKS[i]).size / 1e6).toFixed(0)} MB`);
+  // Himmel-Liste direkt aus der Paketdatei (zum Abgleich, was das Spiel wählt)
+  const sk = IDX.files["sky/skies.json"];
+  if (sk) {
+    const fd = fs.openSync(PACKS[i], "r");
+    const b = Buffer.alloc(sk[1]);
+    fs.readSync(fd, b, 0, sk[1], IDX.base + sk[0]);
+    fs.closeSync(fd);
+    SKIES = JSON.parse(b.toString("utf8")).skies;
+  }
+  console.log(`Paket ${IDX.id} · ${Object.keys(IDX.files).length} Dateien · ${n} Figuren${pr ? " · Gegenstände" : ""}${sk ? ` · ${SKIES.length} Himmel` : ""} · ${(fs.statSync(PACKS[i]).size / 1e6).toFixed(0)} MB`);
 });
 
 function watch(page) {
@@ -97,6 +106,21 @@ async function face(page, name) {
   if (SHOTS && name) await page.screenshot({ path: path.join(SHOTS, name + ".png") });
 }
 
+// Himmelsfotos: offener Blick über den See, mittags nach Süden (Sonne), abends nach Westen, nachts nach oben
+const SKY_SHOTS = [
+  ["mittag", 12.5, "[-46, 1.7, 30]", "[-46, 14, 70]"],
+  ["abend", 19.4, "[-46, 1.7, 30]", "[-86, 9, 34]"],
+  ["nacht", 23.2, "[-46, 1.7, 30]", "[-30, 40, 50]"],
+];
+async function skyShots(page, suffix) {
+  for (const [n, h, pos, at] of SKY_SHOTS) {
+    await W(page, `w.setClock(${h}); w.teleport(-46, 30, 0); w.snapCamera(); w.manualCam = 99; w.debugCam = { pos: ${pos}, at: ${at} };`);
+    await page.waitForTimeout(4000);
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `himmel-${n}-${suffix}.png`) });
+  }
+  await W(page, "w.debugCam = null; w.manualCam = 0; w.setClock(12.5);");
+}
+
 // ---------- 1) Ultra ohne Paket ----------
 {
   console.log("Ultra ohne Paket");
@@ -106,7 +130,8 @@ async function face(page, name) {
   await settings(page, "ultra");
   await play(page);
   check(!(await W(page, "return !!w.ultraPeople || !!w.ultraProps")), "ohne Paket kein Ultra-Tausch");
-  await face(page, "gesicht-ohne-paket");
+  if (people) await face(page, "gesicht-ohne-paket");
+  if (SKIES) await skyShots(page, "ohne-paket");
   check(errs.length === 0, "keine Fehler in der Konsole" + (errs.length ? ": " + errs.slice(0, 3).join(" | ") : ""));
   await page.context().close();
 }
@@ -137,6 +162,7 @@ async function face(page, name) {
   // Neu laden: Paket muss aus dem Speicher wieder da sein
   await page.reload();
   await play(page);
+  if (SKIES) await skyPart(page);
   if (PROPS) await propsPart(page);
   if (people) await peoplePart(page);
   check(errs.length === 0, "keine Fehler in der Konsole" + (errs.length ? ": " + errs.slice(0, 3).join(" | ") : ""));
@@ -166,6 +192,43 @@ console.log(fails.length ? `\n${fails.length} Fehler` : "\nAlle Prüfungen besta
 process.exit(fails.length ? 1 : 0);
 
 // ---------- Gegenstände: Hydrant/Café-Tisch in der Nähe scharf, weg wieder klein ----------
+async function skyPart(page) {
+  console.log("Himmel");
+  const ids = () => W(page, "const U = w.sky?.ultra; return U ? { ...U.id } : null;");
+  const byId = Object.fromEntries(SKIES.map((e) => [e.id, e]));
+  // Das Spiel wählt den Himmel, sobald es den Spieltag kennt (setEffects); Tag, Abend und Nacht
+  const got = await page.waitForFunction(() => { const U = window.__praesimWorld?.sky?.ultra; return !!(U && U.id.day && U.id.dusk && U.id.night); }, null, { timeout: 300000 }).then(() => true).catch(() => false);
+  let id = await ids();
+  check(got, `echte Himmel geladen (Tag ${id?.day}, Abend ${id?.dusk}, Nacht ${id?.night})`);
+  check(byId[id?.day]?.kind === "tag" && byId[id?.dusk]?.kind === "abend" && byId[id?.night]?.kind === "nacht", "jeder Platz hat die passende Sorte Himmel");
+  const tex = await W(page, "const t = w.sky.ultra.tex.day?.image; return t ? [t.width, t.height] : null;");
+  check(tex && tex[0] >= 2048, `Himmelsbild in voller Größe (${tex?.join("×")})`);
+  await W(page, "w.setClock(12.5);");
+  await page.waitForTimeout(1500);
+  check(await W(page, "return w.sky.u.skyDay.value === w.sky.ultra.tex.day && w.sky.u.skyW.value.w > 0.5;"), "der echte Himmel ist mittags zu sehen");
+  await skyShots(page, "mit-paket");
+  // jeden Tag ein anderer Himmel, Regentage trüb
+  const seen = new Set();
+  for (let d = 1; d <= 6; d++) {
+    await W(page, `w.sky.ultraDay(${d}, "klar");`);
+    await page.waitForFunction((d) => { const U = window.__praesimWorld.sky.ultra; return U && window.__praesimWorld.sky.ultraKey === d + "|k" && U.id.day; }, d, { timeout: 120000 }).catch(() => {});
+    await page.waitForTimeout(300);
+    id = await ids();
+    seen.add(id.day);
+  }
+  check(seen.size >= 4, `jeden Spieltag ein anderer Himmel (6 Tage: ${seen.size} verschiedene)`);
+  await W(page, `w.sky.ultraDay(7, "regen");`);
+  await page.waitForFunction(() => { const s = window.__praesimWorld.sky; return s.ultraKey === "7|t"; }, null, { timeout: 60000 }).catch(() => {});
+  const regenOk = await page.waitForFunction((list) => { const U = window.__praesimWorld.sky.ultra; return list.includes(U.id.day) && list.includes(U.id.dusk); }, SKIES.filter((e) => e.trueb).map((e) => e.id), { timeout: 120000 }).then(() => true).catch(() => false);
+  id = await ids();
+  check(regenOk, `Regentag: trüber Tag- und Abendhimmel (${id.day}, ${id.dusk})`);
+  if (SHOTS) {
+    await W(page, `w.setClock(12.5); w.teleport(-46, 30, 0); w.snapCamera(); w.manualCam = 99; w.debugCam = { pos: [-46, 1.7, 30], at: [-46, 14, 70] };`);
+    await page.waitForTimeout(4000);
+    await page.screenshot({ path: path.join(SHOTS, "himmel-regentag-mit-paket.png") });
+    await W(page, "w.debugCam = null; w.manualCam = 0;");
+  }
+}
 async function propsPart(page) {
   console.log("Gegenstände");
   check(await W(page, "return !!w.ultraProps"), "mit Paket: Ultra-Gegenstände aktiv");
