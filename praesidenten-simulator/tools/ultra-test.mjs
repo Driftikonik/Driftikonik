@@ -130,16 +130,25 @@ async function face(page, name) {
   check(st && st.up >= 1, `Figuren in der Nähe scharf geschaltet (${st?.up}: ${st?.on.slice(0, 4).join(", ")})`);
   check(st && st.max >= 2048, `Originalbilder geladen (größtes Bild ${st?.max} Pixel, ${st?.maps} Bilder)`);
   // Vergleich mit derselben Figur: scharfe Bilder kurz zurücktauschen, gleiches Foto noch einmal
-  await W(page, "const u = w.ultraPeople; u.busy = true; for (const n of [...u.on.keys()]) u.down(n);");
+  // erst einen laufenden Durchgang abwarten, dann den Tausch anhalten (wait) und zurücktauschen
+  await page.waitForFunction(() => !window.__praesimWorld.ultraPeople?.busy, null, { timeout: 30000 }).catch(() => {});
+  await W(page, "const u = w.ultraPeople; u.wait = 1e9; for (const n of [...u.on.keys()]) u.down(n);");
   await page.waitForTimeout(1500);
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "gesicht-gleiche-figur-ohne.png") });
   const back = await W(page, "return w.ultraPeople.on.size");
   check(back === 0, "Zurücktauschen auf die kleinen Bilder klappt");
-  await W(page, "w.ultraPeople.busy = false;");
+  await W(page, "w.ultraPeople.wait = 0;");
   await page.waitForFunction(() => (window.__praesimWorld.ultraPeople?.on.size || 0) >= 1, null, { timeout: 30000 }).catch(() => {});
   // Weggehen: scharf bleiben nur Figuren in Kameranähe (die eigene Spielfigur läuft mit)
   await W(page, "w.debugCam = null; w.manualCam = 0; w.teleport(58, -44, 0); w.snapCamera();");
-  await page.waitForTimeout(8000);
+  await page.waitForTimeout(4000);
+  // Passanten laufen weiter: bis zu 15 s warten, bis kein weit entferntes Bild mehr scharf ist
+  await page.waitForFunction(() => {
+    const u = window.__praesimWorld.ultraPeople;
+    if (!u) return true;
+    const near = new Set(u.wanted().slice(0, u.slots + 2).map(([n]) => n));
+    return [...u.on.keys()].every((n) => near.has(n));
+  }, null, { timeout: 15000, polling: 500 }).catch(() => {});
   const after = await W(page, `
     const u = w.ultraPeople; if (!u) return null;
     const near = new Set(u.wanted().slice(0, u.slots + 2).map(([n]) => n));
