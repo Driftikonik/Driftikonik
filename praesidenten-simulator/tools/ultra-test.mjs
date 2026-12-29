@@ -216,7 +216,7 @@ async function skyPart(page) {
     id = await ids();
     seen.add(id.day);
   }
-  check(seen.size >= 4, `jeden Spieltag ein anderer Himmel (6 Tage: ${seen.size} verschiedene)`);
+  check(seen.size === 6, `jeden Spieltag ein anderer Himmel (6 Tage: ${seen.size} verschiedene)`);
   await W(page, `w.sky.ultraDay(7, "regen");`);
   await page.waitForFunction(() => { const s = window.__praesimWorld.sky; return s.ultraKey === "7|t"; }, null, { timeout: 60000 }).catch(() => {});
   const regenOk = await page.waitForFunction((list) => { const U = window.__praesimWorld.sky.ultra; return list.includes(U.id.day) && list.includes(U.id.dusk); }, SKIES.filter((e) => e.trueb).map((e) => e.id), { timeout: 120000 }).then(() => true).catch(() => false);

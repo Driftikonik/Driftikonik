@@ -101,7 +101,13 @@ function loadHdr(e) {
       return null;
     });
 }
-const pickOf = (list, seed) => (list.length ? list[((seed * 2654435761) >>> 0) % list.length] : null);
+// Tag für Tag reihum durch eine fest gemischte Liste: Ein Himmel kommt erst wieder, wenn alle
+// anderen dran waren (vorher per Zufallszahl: in 6 Tagen oft nur 4 verschiedene)
+const pickOf = (list, day, salt) => {
+  if (!list.length) return null;
+  const R = rng(salt), order = list.map((e, i) => [R(), i]).sort((a, b) => a[0] - b[0]);
+  return list[order[((day % list.length) + list.length) % list.length][1]];
+};
 let skyTexP = null;
 // lädt beide Himmelsbilder einmal (Fehler → weiter mit gezeichnetem Himmel)
 export function loadSkyMaps(base = "assets/sky/") {
@@ -196,7 +202,7 @@ export class Sky {
     const tag = list.filter((e) => e.kind === "tag"), abend = list.filter((e) => e.kind === "abend"), nacht = list.filter((e) => e.kind === "nacht");
     // Regentag: auch Morgen und Abend trüb (kein Sonnenuntergang mit klarer Sonne)
     const dayPool = tag.filter((e) => e.trueb === TRUEB.has(weather)), duskPool = abend.filter((e) => e.trueb === TRUEB.has(weather));
-    const want = { day: pickOf(dayPool.length ? dayPool : tag, day * 3 + 1), dusk: pickOf(duskPool.length ? duskPool : abend, day * 5 + 2), night: pickOf(nacht, day) };
+    const want = { day: pickOf(dayPool.length ? dayPool : tag, day, 11), dusk: pickOf(duskPool.length ? duskPool : abend, day, 23), night: pickOf(nacht, day, 37) };
     const U = (this.ultra ||= { tex: {}, id: {} });
     for (const slot of ["day", "dusk", "night"]) {
       const e = want[slot];
