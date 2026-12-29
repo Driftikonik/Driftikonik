@@ -777,7 +777,11 @@ function home(r, ctx) {
         r.box(1.4, 0.5, 0.2, "#ff9a3c", -r.w / 2 + 0.66, 0.4, r.d / 2 - 3, { mat: lam("#ff9a3c", { emissive: "#ff7a1c", emissiveIntensity: 0.8 }) });
       }
     }
-    r.box(0.5, 0.9, 0.3, "#c0392b", -1.6, 0.45, r.d / 2 - 0.35, { collide: true });
+    // Post-Ablage neben der Tür: Beistelltischchen mit Briefen (ohne Modelle: roter Briefkasten)
+    if (r.model("beistell", -1.6, r.d / 2 - 0.3, Math.PI, { collide: true })) {
+      const ty = propSize("beistell").h;
+      ["#f4f1e8", "#e3ebf3", "#f1e2c8"].forEach((c, i) => r.box(0.24, 0.006, 0.16, c, -1.6 + (i - 1) * 0.04, ty + 0.004 + i * 0.007, r.d / 2 - 0.3 + (i - 1) * 0.02, { cast: false, rot: (i - 1) * 0.35 }));
+    } else r.box(0.5, 0.9, 0.3, "#c0392b", -1.6, 0.45, r.d / 2 - 0.35, { collide: true });
     // Wohnlichkeit: Teppich in der Sofa-Ecke, Pflanze, Bilder, Stehlampe
     if (!big && r.detail) r.box(3.0, 0.02, 2.3, "#8a7d6b", 1.75, 0.012, r.d / 2 - 3.25, { cast: false, mat: lam("#ffffff", { map: carpetTexture([1.5, 1.2], "#7d6f5f") }) });
     if (r.detail) {
