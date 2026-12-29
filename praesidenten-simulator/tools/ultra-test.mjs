@@ -106,15 +106,15 @@ async function face(page, name) {
   if (SHOTS && name) await page.screenshot({ path: path.join(SHOTS, name + ".png") });
 }
 
-// Himmelsfotos: offener Blick über den See, mittags nach Süden (Sonne), abends nach Westen, nachts nach oben
+// Himmelsfotos: von 7 m Höhe über den See, mittags nach Süden (Sonne), abends nach Westen, nachts nach oben
 const SKY_SHOTS = [
-  ["mittag", 12.5, "[-46, 1.7, 30]", "[-46, 14, 70]"],
-  ["abend", 19.4, "[-46, 1.7, 30]", "[-86, 9, 34]"],
-  ["nacht", 23.2, "[-46, 1.7, 30]", "[-30, 40, 50]"],
+  ["mittag", 12.5, "[4, 7, 38]", "[4, 16, 110]"],
+  ["abend", 19.4, "[14, 7, 46]", "[-60, 14, 50]"],
+  ["nacht", 23.2, "[4, 7, 38]", "[20, 45, 80]"],
 ];
 async function skyShots(page, suffix) {
   for (const [n, h, pos, at] of SKY_SHOTS) {
-    await W(page, `w.setClock(${h}); w.teleport(-46, 30, 0); w.snapCamera(); w.manualCam = 99; w.debugCam = { pos: ${pos}, at: ${at} };`);
+    await W(page, `w.setClock(${h}); w.teleport(4, 40, 0); w.snapCamera(); w.manualCam = 99; w.debugCam = { pos: ${pos}, at: ${at} };`);
     await page.waitForTimeout(4000);
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `himmel-${n}-${suffix}.png`) });
   }
@@ -223,7 +223,7 @@ async function skyPart(page) {
   id = await ids();
   check(regenOk, `Regentag: trüber Tag- und Abendhimmel (${id.day}, ${id.dusk})`);
   if (SHOTS) {
-    await W(page, `w.setClock(12.5); w.teleport(-46, 30, 0); w.snapCamera(); w.manualCam = 99; w.debugCam = { pos: [-46, 1.7, 30], at: [-46, 14, 70] };`);
+    await W(page, `w.setClock(12.5); w.teleport(4, 40, 0); w.snapCamera(); w.manualCam = 99; w.debugCam = { pos: [4, 7, 38], at: [4, 16, 110] };`);
     await page.waitForTimeout(4000);
     await page.screenshot({ path: path.join(SHOTS, "himmel-regentag-mit-paket.png") });
     await W(page, "w.debugCam = null; w.manualCam = 0;");
