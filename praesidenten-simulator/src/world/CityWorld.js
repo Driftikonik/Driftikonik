@@ -358,7 +358,43 @@ export class CityWorld {
     } else if (sA !== sB) pts.push({ x: to.x, z: zA + sA });
     const jitter = (R() - 0.5) * 3;
     pts.push({ x: to.x + jitter, z: zB + sB }, { x: to.x + jitter, z: to.z });
+    // kein Wegpunkt in einem Mülleimer, Pflanzkasten, Baum oder an einer Laterne
+    for (const p of pts) {
+      if (!this.pedBlocked(p.x, p.z)) continue;
+      const f = this.freeSpot(p.x, p.z, (x, z) => this.pedBlocked(x, z), 1.5);
+      if (f) [p.x, p.z] = f;
+    }
     n.path = pts;
+  }
+  // Kleine Hindernisse auf dem Gehweg für Passanten (Gegenstände aus streetprops.js, Baumstämme,
+  // Laternen) in einem 2-m-Raster; neu aufgebaut, wenn Gegenstände dazukommen (Modelle laden später)
+  pedGrid() {
+    const C = this.city, key = C.colliders.length + "|" + (C.treePts?.length || 0) + "|" + (C.lampPts?.length || 0);
+    if (this._pedGrid?.key === key) return this._pedGrid.cells;
+    const cells = new Map();
+    const put = (x, z, hx, hz) => {
+      const b = { minX: x - hx, maxX: x + hx, minZ: z - hz, maxZ: z + hz };
+      for (let ix = Math.floor(b.minX / 2); ix <= Math.floor(b.maxX / 2); ix++)
+        for (let iz = Math.floor(b.minZ / 2); iz <= Math.floor(b.maxZ / 2); iz++) {
+          const k = ix * 4096 + iz;
+          if (!cells.has(k)) cells.set(k, []);
+          cells.get(k).push(b);
+        }
+    };
+    for (const c of C.colliders) if (c.small) put((c.minX + c.maxX) / 2, (c.minZ + c.maxZ) / 2, (c.maxX - c.minX) / 2, (c.maxZ - c.minZ) / 2);
+    for (const t of C.treePts || []) put(t[0], t[1], 0.3 * (t[2] || 1), 0.3 * (t[2] || 1));
+    for (const l of C.lampPts || []) put(l[0], l[1], 0.14, 0.14);
+    this._pedGrid = { key, cells };
+    return cells;
+  }
+  pedBlocked(x, z, pad = 0.3) {
+    const cells = this.pedGrid();
+    for (let ix = Math.floor((x - pad) / 2); ix <= Math.floor((x + pad) / 2); ix++)
+      for (let iz = Math.floor((z - pad) / 2); iz <= Math.floor((z + pad) / 2); iz++) {
+        const list = cells.get(ix * 4096 + iz);
+        if (list) for (const b of list) if (x > b.minX - pad && x < b.maxX + pad && z > b.minZ - pad && z < b.maxZ + pad) return true;
+      }
+    return false;
   }
   stepWalker(n, dt) {
     const m = n.mesh;
@@ -380,7 +416,8 @@ export class CityWorld {
       const t = n.path[0];
       const dx = t.x - m.position.x, dz = t.z - m.position.z;
       const dist = Math.hypot(dx, dz);
-      if (dist < 0.3) {
+      // Wegpunkt liegt (noch) in einem Hindernis: nah genug gilt als erreicht
+      if (dist < 0.3 || (dist < 0.9 && this.pedBlocked(t.x, t.z))) {
         n.path.shift();
         if (!n.path.length) {
           n.wait = 3 + this.R() * 8;
@@ -388,13 +425,29 @@ export class CityWorld {
           if (this.R() < 0.45) m.visible = false;
         }
       } else {
+        // um Mülleimer, Pflanzkästen, Bäume und Laternen herumgehen: steht 0,55 m voraus etwas,
+        // seitlich ausweichen (immer zur selben Seite, damit niemand hin und her pendelt)
+        let ux = dx / dist, uz = dz / dist;
+        const px = m.position.x, pz = m.position.z;
+        if (this.pedBlocked(px + ux * 0.55, pz + uz * 0.55) && !this.pedBlocked(px, pz, 0.12)) {
+          const side = n.side || (n.side = this.R() < 0.5 ? 1 : -1);
+          for (const a of [0.6, 1.0, 1.4, 1.8, -0.6, -1.0, -1.4]) {
+            const c = Math.cos(a * side), sn = Math.sin(a * side);
+            const vx = ux * c - uz * sn, vz = ux * sn + uz * c;
+            if (!this.pedBlocked(px + vx * 0.55, pz + vz * 0.55)) {
+              ux = vx;
+              uz = vz;
+              break;
+            }
+          }
+        }
         // nicht in Autos laufen: kurz warten, wenn eins kommt
-        const nx = m.position.x + (dx / dist) * 0.9, nz = m.position.z + (dz / dist) * 0.9;
+        const nx = px + ux * 0.9, nz = pz + uz * 0.9;
         if (!this.traffic.blocks(nx, nz, 0.6)) {
           const step = Math.min(dist, n.speed * dt);
-          m.position.x += (dx / dist) * step;
-          m.position.z += (dz / dist) * step;
-          m.rotation.y = angleLerp(m.rotation.y, Math.atan2(dx, dz), Math.min(1, dt * 8));
+          m.position.x += ux * step;
+          m.position.z += uz * step;
+          m.rotation.y = angleLerp(m.rotation.y, Math.atan2(ux, uz), Math.min(1, dt * 8));
           moving = true;
         }
       }
