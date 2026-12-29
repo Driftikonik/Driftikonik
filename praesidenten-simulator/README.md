@@ -65,6 +65,9 @@ Der Spielstand wird automatisch im Gerät gespeichert (localStorage).
 - **Stadt:** echte Hydranten, Strom- und Verteilerkästen an den Kreuzungen, Pflanzkästen mit Farn oder Blumen neben den Ladentüren, Café-Tische vor Kneipe, Kiosk und Bäckerei, Betonsperren und Kameras vor dem Regierungsviertel, Picknicktische, Felsen und Wiesenblumen im Park, ein Rettungsring am Steg. In den Hinterhöfen Mülltonnen, Säcke, Kisten, Kartons, Reifen, Klimageräte an der Wand, ein abgedecktes Auto, Gartenstühle und Gartenzwerge. Die Ufersteine am See sind jetzt echte Felsen.
 - **Innenräume:** echte Stühle, Schreibtische aus Stahlblech, Schulbänke mit Schalenstühlen in der Volkshochschule, Ledersofas mit Couchtisch, Schachbrett und Teekanne, Zimmerpflanzen im Tontopf, Schreibtischlampen und Ordner, Wanduhren, Bücherregale mit Büchern, Marmorbüsten im Amt, Kronleuchter im Amtszimmer und Kabinettssaal, eine Standuhr im Rathaus, Barhocker, Hängelampen, Weinflaschen und eine Dartscheibe in der Kneipe, Sessel neben dem Sofa, Deckenventilatoren im Jobcenter und in der Praxis, Vasen auf den Empfangstresen, echtes Obst (Äpfel, Zitronen, Limetten, Bananen) an der Tafel im Supermarkt.
 - Gegenstände sind kleine Hindernisse: Man läuft drumherum, Türen und Wege bleiben frei. Ein neuer Test (`tools/props-test.mjs`) prüft das in allen drei Stufen.
+- **Erstes echtes Ultra-Paket „Menschen in Originalgröße“** (`Praesidenten-Simulator-Ultra-Menschen.prsultra`, 366 MB): die Originalbilder aller 115 Menschen aus Microsoft Rocketbox (MIT) mit 2048 Pixeln – Haut, Gesicht, Kleidung, dazu Oberflächenrelief und eine eigene Glanzkarte (matte Haut, glänzende Augen). Im Spiel sind die Bilder sonst auf 512 bzw. 1024 Pixel verkleinert. Mit dem Paket bekommen die Figuren in Kameranähe die Originalbilder (am Handy höchstens 1024, am PC 2048 Pixel), wer weggeht, wieder die kleinen – so bleibt der Grafikspeicher klein.
+  - **Einlesen:** Einstellungen → Grafikqualität „Ultra“ → „Ultra-Paket einlesen“ → Datei auswählen. Das Spiel kopiert sie in seinen eigenen Speicher (danach kann die heruntergeladene Datei gelöscht werden). Entfernen geht an derselben Stelle.
+  - **Bauen:** `PEOPLE_TOOLS=<Ordner mit fbx2gltf und @gltf-transform/cli> python3 -I tools/people/convert_people.py <Rocketbox-Teilklon> <Download-Ordner> <Ausgabe> ultra=<paket>/people nurultra`, danach `node tools/ultra/pack.mjs menschen "Menschen in Originalgröße" <paket> <datei.prsultra> 2.4.0`. Test: `node tools/ultra-test.mjs <datei.prsultra> [fotoordner]`.
 
 ### Neu in Version 2.3.0 – Tankstelle, Taxi, Tuning und Hauptaufträge
 
@@ -104,7 +107,7 @@ Der Spielstand wird automatisch im Gerät gespeichert (localStorage).
 - **Menschen:** 115 echte Figuren mit 70 Bewegungen, das Handy wird vor der Brust gehalten, neue Porträts.
 - **Leichter für das Handy:** Die Bäume am Stadtrand sind einfacher gebaut, und was hinter der Kamera liegt, wird nicht gezeichnet.
 - **Fehler behoben – schwarzer Himmel:** Auf „Niedrig“ (und immer, wenn das Himmelsfoto nicht geladen war) war der Himmel tagsüber schwarz. Jetzt erscheint dort wieder der gemalte blaue Himmel mit Wolken. Der 3D-Test prüft das.
-- **Ultra-Pakete noch ausgeblendet:** Die Stufe „Ultra“ und das Einlesen der Pakete sind vorbereitet, erscheinen aber erst, wenn es die Pakete zum Herunterladen gibt.
+- **Ultra-Pakete:** Das Einlesen erscheint in den Einstellungen, sobald „Ultra“ gewählt ist (seit 2.4.0 gibt es das erste Paket, siehe oben).
 
 ### Neu in Version 1.9.0 – Echte Menschen und echte Stadt
 

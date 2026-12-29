@@ -129,11 +129,23 @@ async function face(page, name) {
   `);
   check(st && st.up >= 1, `Figuren in der Nähe scharf geschaltet (${st?.up}: ${st?.on.slice(0, 4).join(", ")})`);
   check(st && st.max >= 2048, `Originalbilder geladen (größtes Bild ${st?.max} Pixel, ${st?.maps} Bilder)`);
-  // Weggehen: Figuren bekommen wieder die kleinen Bilder
+  // Vergleich mit derselben Figur: scharfe Bilder kurz zurücktauschen, gleiches Foto noch einmal
+  await W(page, "const u = w.ultraPeople; u.busy = true; for (const n of [...u.on.keys()]) u.down(n);");
+  await page.waitForTimeout(1500);
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "gesicht-gleiche-figur-ohne.png") });
+  const back = await W(page, "return w.ultraPeople.on.size");
+  check(back === 0, "Zurücktauschen auf die kleinen Bilder klappt");
+  await W(page, "w.ultraPeople.busy = false;");
+  await page.waitForFunction(() => (window.__praesimWorld.ultraPeople?.on.size || 0) >= 1, null, { timeout: 30000 }).catch(() => {});
+  // Weggehen: scharf bleiben nur Figuren in Kameranähe (die eigene Spielfigur läuft mit)
   await W(page, "w.debugCam = null; w.manualCam = 0; w.teleport(58, -44, 0); w.snapCamera();");
-  await page.waitForTimeout(6000);
-  const after = await W(page, "return w.ultraPeople ? { on: w.ultraPeople.on.size, down: w.ultraPeople.stats.down } : null");
-  check(after && after.down >= 1, `beim Weggehen wieder kleine Bilder (${after?.down} zurückgetauscht, ${after?.on} noch scharf)`);
+  await page.waitForTimeout(8000);
+  const after = await W(page, `
+    const u = w.ultraPeople; if (!u) return null;
+    const near = new Set(u.wanted().slice(0, u.slots + 2).map(([n]) => n));
+    return { on: [...u.on.keys()], far: [...u.on.keys()].filter((n) => !near.has(n)), down: u.stats.down };
+  `);
+  check(after && after.far.length === 0, `weit entfernte Figuren haben wieder kleine Bilder (scharf: ${after?.on.join(", ") || "keine"}; zu weit weg: ${after?.far.length})`);
   check(errs.length === 0, "keine Fehler in der Konsole" + (errs.length ? ": " + errs.slice(0, 3).join(" | ") : ""));
 
   // ---------- 3) Paket wieder entfernen ----------

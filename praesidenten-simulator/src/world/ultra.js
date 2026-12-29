@@ -213,15 +213,13 @@ export async function importUltraPack(file, onProgress = () => {}) {
       fh = await dir.getFileHandle(name, { create: true });
       if (typeof fh.createWritable === "function") {
         const w = await fh.createWritable();
-        const r = file.stream().getReader();
-        let done = 0;
+        // in 8-MB-Stücken schreiben: wenige große Schreibvorgänge und nur ~50 Fortschritts-Meldungen
+        // (vorher je 64-KB-Stück eine Meldung – das Einlesen dauerte dadurch viele Minuten)
+        const STEP = 8 << 20;
         try {
-          for (;;) {
-            const { value, done: end } = await r.read();
-            if (end) break;
-            await w.write(value);
-            done += value.byteLength;
-            onProgress(done / file.size);
+          for (let off = 0; off < file.size; off += STEP) {
+            await w.write(file.slice(off, Math.min(file.size, off + STEP)));
+            onProgress(Math.min(1, (off + STEP) / file.size));
           }
           await w.close();
           ok = true;
