@@ -3,7 +3,8 @@
 // Kameranähe bekommen ihre Originalbilder, keine Fehler in der Konsole, Paket
 // wieder entfernen. Macht dabei Vergleichsfotos ohne / mit Paket.
 //
-//   node tools/ultra-test.mjs <paket.prsultra> [fotoordner]
+//   node tools/ultra-test.mjs <paket.prsultra> [<paket2.prsultra> …] [fotoordner]
+// Mehrere Pakete: alle nacheinander einlesen, dann zusammen prüfen.
 // Spieleentwickler: Niyadim
 import { createRequire } from "node:module";
 import http from "node:http";
@@ -14,10 +15,11 @@ const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const dir = path.join(root, "dist/pwa");
-const PACK = process.argv[2];
-const SHOTS = process.argv[3] || "";
-if (!PACK || !fs.existsSync(PACK)) {
-  console.log("Aufruf: node tools/ultra-test.mjs <paket.prsultra> [fotoordner]");
+const ARGS = process.argv.slice(2);
+const PACKS = ARGS.filter((a) => a.endsWith(".prsultra"));
+const SHOTS = ARGS.find((a) => !a.endsWith(".prsultra")) || "";
+if (!PACKS.length || PACKS.some((f) => !fs.existsSync(f))) {
+  console.log("Aufruf: node tools/ultra-test.mjs <paket.prsultra> [<paket2.prsultra> …] [fotoordner]");
   process.exit(1);
 }
 if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
@@ -43,17 +45,25 @@ const check = (ok, msg) => {
 const W = (page, src, a) => page.evaluate(([s, a]) => new Function("w", "a", s)(window.__praesimWorld, a), [src, a]);
 
 // Paket-Kennung aus dem Inhaltsverzeichnis
-const fd = fs.openSync(PACK, "r");
-const head = Buffer.alloc(12);
-fs.readSync(fd, head, 0, 12, 0);
-const ilen = head.readUInt32LE(8);
-const ibuf = Buffer.alloc(ilen);
-fs.readSync(fd, ibuf, 0, ilen, 12);
-fs.closeSync(fd);
-const IDX = JSON.parse(ibuf.toString("utf8"));
-const people = Object.keys(IDX.files).filter((p) => /^people\/[^/]+\.json$/.test(p)).length;
-const PROPS = !!IDX.files["props/index.json"];
-console.log(`Paket ${IDX.id} · ${Object.keys(IDX.files).length} Dateien · ${people} Figuren${PROPS ? " · Gegenstände" : ""} · ${(fs.statSync(PACK).size / 1e6).toFixed(0)} MB`);
+function readIndex(file) {
+  const fd = fs.openSync(file, "r");
+  const head = Buffer.alloc(12);
+  fs.readSync(fd, head, 0, 12, 0);
+  const ilen = head.readUInt32LE(8);
+  const ibuf = Buffer.alloc(ilen);
+  fs.readSync(fd, ibuf, 0, ilen, 12);
+  fs.closeSync(fd);
+  return JSON.parse(ibuf.toString("utf8"));
+}
+const IDXS = PACKS.map(readIndex);
+let people = 0, PROPS = false;
+IDXS.forEach((IDX, i) => {
+  const n = Object.keys(IDX.files).filter((p) => /^people\/[^/]+\.json$/.test(p)).length;
+  const pr = !!IDX.files["props/index.json"];
+  people += n;
+  PROPS ||= pr;
+  console.log(`Paket ${IDX.id} · ${Object.keys(IDX.files).length} Dateien · ${n} Figuren${pr ? " · Gegenstände" : ""} · ${(fs.statSync(PACKS[i]).size / 1e6).toFixed(0)} MB`);
+});
 
 function watch(page) {
   const errs = [];
@@ -111,11 +121,19 @@ async function face(page, name) {
   await page.click("#btn-settings");
   await page.waitForSelector("#ultra-panel", { timeout: 15000 }).catch(() => {});
   check(await page.locator("#ultra-panel").count(), "Einstellungen zeigen „Ultra-Pakete“");
-  const t0 = Date.now();
-  await page.setInputFiles("#ultra-file", PACK);
-  await page.waitForSelector(`#ultra-pack-${IDX.id}`, { timeout: 600000 }).catch(() => {});
-  const msg = await page.evaluate(() => document.querySelector("#ultra-msg")?.textContent || "");
-  check(await page.locator(`#ultra-pack-${IDX.id}`).count(), `Paket eingelesen in ${((Date.now() - t0) / 1000).toFixed(0)} s („${msg}“)`);
+  for (const [i, IDX] of IDXS.entries()) {
+    const t0 = Date.now();
+    await page.setInputFiles("#ultra-file", PACKS[i]);
+    await page.waitForSelector(`#ultra-pack-${IDX.id}`, { timeout: 600000 }).catch(() => {});
+    // warten, bis das Einlesen ganz fertig ist (Knopf wieder frei), bevor das nächste kommt
+    await page.waitForFunction(() => !document.querySelector("#ultra-import")?.disabled, null, { timeout: 120000 }).catch(() => {});
+    const msg = await page.evaluate(() => document.querySelector("#ultra-msg")?.textContent || "");
+    check(await page.locator(`#ultra-pack-${IDX.id}`).count(), `Paket eingelesen in ${((Date.now() - t0) / 1000).toFixed(0)} s („${msg}“)`);
+  }
+  if (IDXS.length > 1) {
+    const total = await page.evaluate(() => document.querySelector("#ultra-total")?.textContent || "");
+    check(total.startsWith(`${IDXS.length} Pakete`), `alle ${IDXS.length} Pakete gleichzeitig eingelesen („${total}“)`);
+  }
   // Neu laden: Paket muss aus dem Speicher wieder da sein
   await page.reload();
   await play(page);
@@ -127,15 +145,18 @@ async function face(page, name) {
   console.log("Paket entfernen");
   await page.evaluate(() => localStorage.removeItem("praesim-save-v3"));
   await page.reload();
-  await page.click("#btn-settings");
-  await page.waitForSelector(`#ultra-del-${IDX.id}`, { timeout: 15000 }).catch(() => {});
-  await page.click(`#ultra-del-${IDX.id}`).catch(() => {});
-  await page.click(`#ultra-del-ok-${IDX.id}`).catch(() => {});
-  await page.waitForTimeout(3000);
-  await page.waitForSelector("#btn-settings", { timeout: 20000 }).catch(() => {});
-  if (await page.locator("#btn-settings").count()) await page.click("#btn-settings").catch(() => {});
-  await page.waitForTimeout(800);
-  check(!(await page.locator(`#ultra-pack-${IDX.id}`).count()), "Paket lässt sich wieder entfernen");
+  for (const IDX of IDXS) {
+    if (!(await page.locator(`#ultra-del-${IDX.id}`).count())) await page.click("#btn-settings").catch(() => {});
+    await page.waitForSelector(`#ultra-del-${IDX.id}`, { timeout: 15000 }).catch(() => {});
+    await page.click(`#ultra-del-${IDX.id}`).catch(() => {});
+    await page.click(`#ultra-del-ok-${IDX.id}`).catch(() => {});
+    await page.waitForTimeout(3000);
+    await page.waitForFunction(() => !document.querySelector("#ultra-import")?.disabled, null, { timeout: 120000 }).catch(() => {});
+    await page.waitForSelector("#btn-settings", { timeout: 20000 }).catch(() => {});
+    if (!(await page.locator("#ultra-panel").count()) && (await page.locator("#btn-settings").count())) await page.click("#btn-settings").catch(() => {});
+    await page.waitForTimeout(800);
+    check(!(await page.locator(`#ultra-pack-${IDX.id}`).count()), `Paket „${IDX.id}“ lässt sich wieder entfernen`);
+  }
   await page.context().close();
 }
 
