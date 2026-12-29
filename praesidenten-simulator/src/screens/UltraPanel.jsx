@@ -95,7 +95,7 @@ export function UltraPanel({ quality, onUltra }) {
           </Btn>
         )}
       </div>
-      {quality === "ultra" && sum.count === 0 && <p className="text-[12px] text-warn">„Ultra“ ist gewählt, aber noch kein Paket eingelesen – bis dahin sieht es aus wie „Hoch“.</p>}
+      {quality === "ultra" && sum.count === 0 && <p className="text-[12px] text-warn">„Ultra“ ist gewählt, aber noch kein Paket eingelesen – Spiegelungen, Licht und Schatten sind schon auf Ultra, nur die Menschen haben noch die kleineren Bilder.</p>}
     </div>
   );
 }
