@@ -1402,6 +1402,17 @@ function decorate(r, id, hid) {
       break;
     }
   }
+  // Hängelampen aus Industrieglas über den runden Kneipentischen
+  if (id === "kneipe" && hasProp("haengelampe")) for (const [x, z] of [[3, 0], [3, 2.6], [-3, 2]]) r.model("haengelampe", x, z, 0, { y: r.h - propSize("haengelampe").h });
+  // Deckenventilatoren: Wartebereich im Jobcenter, Praxis, Kiosk
+  if (hasProp("ventilator"))
+    for (const [x, z] of { jobcenter: [[-6.6, 2.6], [5, 0.5]], arzt: [[-3, 1.5]], kiosk: [[0, 0.8]] }[id] || []) r.model("ventilator", x, z, R() * 6.28, { y: r.h - propSize("ventilator").h - 0.01 });
+  // Vase am Ende des Empfangstresens
+  if (["arzt", "sparkasse"].includes(id) && hasProp("vase"))
+    for (const ct of (r.counters || []).slice(0, 1)) {
+      const c = Math.cos(ct.rot), s = Math.sin(ct.rot), lx = -(ct.w / 2 - 0.3);
+      r.model("vase", ct.x + lx * c, ct.z - lx * s, 0, { scale: 0.9, y: ct.h });
+    }
   // Couchtisch vor dem Sofa, Kissen darauf
   for (const sf of r.sofas || []) {
     const fx = Math.sin(sf.rot), fz = Math.cos(sf.rot);
@@ -1412,6 +1423,14 @@ function decorate(r, id, hid) {
       const th = propSize("couchtisch2").h, ax = Math.cos(sf.rot), az = -Math.sin(sf.rot);
       r.model("schach", x - ax * 0.28, z - az * 0.28, sf.rot + 0.1, { scale: 0.92, y: th });
       r.model("teekanne", x + ax * 0.36, z + az * 0.36, sf.rot + 2.4, { y: th });
+    }
+    // Sessel schräg neben dem Sofa, zum Couchtisch gedreht
+    const ax = Math.cos(sf.rot), az = -Math.sin(sf.rot);
+    for (const side of [1, -1]) {
+      const sx = sf.x + ax * side * 1.65 + fx * 0.95, sz = sf.z + az * side * 1.65 + fz * 0.95;
+      if (!free(sx, sz, 0.46, 0.46, 0.4)) continue;
+      r.model(r.sofaKind === "sofa" ? "sessel" : "sessel2", sx, sz, sf.rot - side * 1.1, { collide: true });
+      break;
     }
   }
 }

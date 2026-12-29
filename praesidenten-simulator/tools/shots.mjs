@@ -146,6 +146,11 @@ if (process.env.GEBAEUDE) {
 }
 // ROOMS=home,rathaus,…: Innenräume (über die Tür betreten, Kamera wie im Spiel)
 const LAY = await import("../src/world/layout.js");
+// HOUSING=altbau: andere Wohnung für Fotos von ROOMS=home
+if (process.env.HOUSING) {
+  await page.evaluate((h) => window.__praesimRun((d) => { d.player.housing = h; }), process.env.HOUSING);
+  await page.waitForTimeout(600);
+}
 for (const id of (process.env.ROOMS || "").split(",").filter(Boolean)) {
   const b = LAY.byId[id];
   if (!b) continue;
