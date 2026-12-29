@@ -49,7 +49,7 @@ if (process.env.NOSHADOW) await W("w.renderer.shadowMap.enabled = false; w.scene
 if (process.env.HOUSING) await W("w.setHome(a);", process.env.HOUSING);
 // AODEBUG=1: nur den entrauschten AO-Puffer zeigen (zum Einstellen)
 if (process.env.AODEBUG) await W("if (w.post && w.post.ao) w.post.ao.output = 5;");
-const views = [
+const VIEWS0 = [
   { n: "strasse", x: 12, z: -3, ry: 0.55, yaw: Math.PI + 0.55, pitch: 0.22, dist: 9 },
   { n: "rathaus", x: 18, z: -1.5, ry: 0, yaw: Math.PI, pitch: 0.18, dist: 11 },
   { n: "ueberblick", x: 0, z: 10, ry: 0, yaw: Math.PI * 0.75, pitch: 0.75, dist: 20 },
@@ -91,6 +91,10 @@ const views = [
   { n: "bundestag", x: 0, z: -44, ry: Math.PI, yaw: 0, pitch: 0.2, dist: 6, cam: { pos: [6, 4.5, -30], at: [0, 5, -49] } },
   { n: "praesidialamt", x: 58, z: -44, ry: Math.PI, yaw: 0, pitch: 0.2, dist: 6, cam: { pos: [64, 3.5, -34], at: [58, 4, -51] } },
 ];
+// VIEWS=<datei.json>: eigene Ansichten statt der festen Liste (gleicher Aufbau)
+const views = process.env.VIEWS ? JSON.parse(fs.readFileSync(process.env.VIEWS, "utf8")) : VIEWS0;
+// DUMP=<js>: Ausdruck in der Welt auswerten und ausgeben (z. B. Positionen prüfen)
+if (process.env.DUMP) console.log(JSON.stringify(await W(process.env.DUMP)));
 const stats = [];
 const HOURS = (process.env.HOURS || "13,21.5").split(",").map(Number);
 for (const hour of HOURS) {
@@ -98,6 +102,8 @@ for (const hour of HOURS) {
     if (ONLY.length && !ONLY.includes(v.n)) continue;
     await W("w.setClock(a.h); w.teleport(a.x, a.z, a.ry); w.yaw = a.yaw; w.pitch = a.pitch; w.dist = a.dist; w.camDist = a.dist; w.snapCamera(); w.manualCam = 99; w.debugCam = a.cam || null;", { ...v, h: hour });
     if (v.playerCam) await W("const p = w.player; const [an, ds, h, ay] = a.playerCam; const r = p.rotation.y + an; w.debugCam = { pos: [p.position.x + Math.sin(r) * ds, h, p.position.z + Math.cos(r) * ds], at: [p.position.x + Math.sin(p.rotation.y + Math.PI / 2) * -0.2, ay, p.position.z + Math.cos(p.rotation.y + Math.PI / 2) * -0.2] };", v);
+    // propCam: [Gegenstand, Nummer, Abstand, Höhe, Winkel]: Kamera vor einem echten Gegenstand (streetprops.js)
+    if (v.propCam) await W("const [k, i, ds, h, an = 0] = a.propCam; const p = (w.city.streetProps?.sets[k] || [])[i]; if (p) { const r = (p[2] || 0) + an; w.debugCam = { pos: [p[0] + Math.sin(r) * ds, (p[4] || 0) + h, p[1] + Math.cos(r) * ds], at: [p[0], (p[4] || 0) + 0.45, p[1]] }; }", v);
     // busCam: Kamera seitlich am ersten Linienbus (rechte Seite mit Türen = −x des Busses)
     if (v.busCam) await W("const b = w.traffic.buses[0].mesh; b.updateMatrixWorld(); const [an, ds, h] = a.busCam; const r = b.rotation.y + an; w.debugCam = { pos: [b.position.x + Math.sin(r) * ds, h, b.position.z + Math.cos(r) * ds], at: [b.position.x, 1.5, b.position.z] };", v);
     if (v.carCam) await W("const c = w.car && w.car.mesh; if (c) { const [an, ds, h] = a.carCam; const r = c.rotation.y + an; w.debugCam = { pos: [c.position.x + Math.sin(r) * ds, h, c.position.z + Math.cos(r) * ds], at: [c.position.x, 0.75, c.position.z] }; }", v);

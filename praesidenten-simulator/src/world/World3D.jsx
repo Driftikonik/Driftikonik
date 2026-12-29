@@ -93,7 +93,7 @@ function drawMinimap(cv, world) {
   x.arc(P(L.LAKE.x), P(L.LAKE.z), L.LAKE.r * k, 0, Math.PI * 2);
   x.fill();
   for (const c of world.colliders) {
-    if (c.id === "brunnen") continue;
+    if (c.id === "brunnen" || c.small) continue;
     x.fillStyle = c.id === "home" ? "#e7c463" : "#c9ccd2";
     x.fillRect(P(c.minX), P(c.minZ), (c.maxX - c.minX) * k, (c.maxZ - c.minZ) * k);
   }
@@ -495,7 +495,7 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
         const sky = quality.name === "niedrig" ? null : loadSkyMaps();
         // Oberflächenfotos (Asphalt, Platten, Putz, Stein, Dach) vor dem Bau der Stadt
         const tex = loadPhotoTextures(quality.name, undefined, quality.touch);
-        const models = loadModels(quality.name);
+        const models = loadModels(quality.name, undefined, quality.ultra);
         // Ultra-Pakete öffnen (nur das Inhaltsverzeichnis; die Dateien liest die Welt bei Bedarf)
         const ultra = quality.ultra ? ultraInit().catch(() => null) : null;
         Promise.all([Promise.race([wait, new Promise((ok) => setTimeout(ok, 1500))]), Promise.race([Promise.all([people, sky, tex, models, ultra]), new Promise((ok) => setTimeout(ok, 15000))])]).then(() => {

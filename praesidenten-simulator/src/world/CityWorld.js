@@ -113,7 +113,8 @@ function disposeTree(root) {
     }
     // geteilte Fahrzeug-Geometrien (Zwischenspeicher) nicht freigeben
     if (!o.userData?.sharedGeo) o.geometry?.dispose();
-    const ms = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
+    // echte Gegenstände (props.js) teilen ihre Materialien mit jedem weiteren Raum
+    const ms = o.userData?.sharedMat ? [] : Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
     for (const m of ms) {
       m.map?.dispose();
       m.emissiveMap?.dispose();

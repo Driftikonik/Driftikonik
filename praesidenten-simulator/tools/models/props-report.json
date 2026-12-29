@@ -1,0 +1,514 @@
+{
+ "innen/sofa": {
+  "src": "Sofa_01",
+  "vorher": 4101,
+  "nachher": 3000,
+  "b": 1.57,
+  "h": 0.8,
+  "t": 0.66
+ },
+ "innen/sofa2": {
+  "src": "sofa_02",
+  "vorher": 2728,
+  "nachher": 2728,
+  "b": 1.81,
+  "h": 0.71,
+  "t": 0.82
+ },
+ "innen/sessel": {
+  "src": "ArmChair_01",
+  "vorher": 5626,
+  "nachher": 2500,
+  "b": 0.85,
+  "h": 1.07,
+  "t": 0.77
+ },
+ "innen/sessel2": {
+  "src": "modern_arm_chair_01",
+  "vorher": 8916,
+  "nachher": 2498,
+  "b": 0.82,
+  "h": 1.02,
+  "t": 0.99
+ },
+ "innen/couchtisch": {
+  "src": "CoffeeTable_01",
+  "vorher": 10404,
+  "nachher": 1198,
+  "b": 1.54,
+  "h": 0.52,
+  "t": 0.97
+ },
+ "innen/couchtisch2": {
+  "src": "modern_coffee_table_01",
+  "vorher": 4504,
+  "nachher": 1200,
+  "b": 0.6,
+  "h": 0.39,
+  "t": 1.2
+ },
+ "innen/esstisch": {
+  "src": "dining_table",
+  "vorher": 1048,
+  "nachher": 1048,
+  "b": 2.26,
+  "h": 0.88,
+  "t": 1.39
+ },
+ "innen/stuhl": {
+  "src": "dining_chair_02",
+  "vorher": 22013,
+  "nachher": 1499,
+  "b": 0.43,
+  "h": 0.97,
+  "t": 0.58
+ },
+ "innen/holztisch": {
+  "src": "WoodenTable_01",
+  "vorher": 952,
+  "nachher": 952,
+  "b": 1.8,
+  "h": 0.55,
+  "t": 0.66
+ },
+ "innen/regal": {
+  "src": "Shelf_01",
+  "vorher": 182,
+  "nachher": 182,
+  "b": 1,
+  "h": 2.08,
+  "t": 0.26
+ },
+ "innen/buecherregal": {
+  "src": "wooden_bookshelf_worn",
+  "vorher": 10106,
+  "nachher": 2499,
+  "b": 1.37,
+  "h": 2.06,
+  "t": 0.58
+ },
+ "innen/beistell": {
+  "src": "side_table_01",
+  "vorher": 2756,
+  "nachher": 981,
+  "b": 0.55,
+  "h": 0.55,
+  "t": 0.45
+ },
+ "innen/buerotisch": {
+  "src": "metal_office_desk",
+  "vorher": 6898,
+  "nachher": 1499,
+  "b": 2,
+  "h": 0.79,
+  "t": 0.95
+ },
+ "innen/schulbank": {
+  "src": "SchoolDesk_01",
+  "vorher": 4162,
+  "nachher": 1198,
+  "b": 0.71,
+  "h": 0.88,
+  "t": 0.55
+ },
+ "innen/schulstuhl": {
+  "src": "SchoolChair_01",
+  "vorher": 5072,
+  "nachher": 999,
+  "b": 0.57,
+  "h": 1.01,
+  "t": 0.68
+ },
+ "innen/kommode": {
+  "src": "drawer_cabinet",
+  "vorher": 26406,
+  "nachher": 2076,
+  "b": 1.14,
+  "h": 1.88,
+  "t": 0.49
+ },
+ "innen/schrank": {
+  "src": "modern_wooden_cabinet",
+  "vorher": 24976,
+  "nachher": 3269,
+  "b": 2.44,
+  "h": 0.68,
+  "t": 0.52
+ },
+ "innen/barhocker": {
+  "src": "bar_chair_round_01",
+  "vorher": 14373,
+  "nachher": 1533,
+  "b": 0.48,
+  "h": 0.75,
+  "t": 0.49
+ },
+ "innen/hocker": {
+  "src": "Ottoman_01",
+  "vorher": 4240,
+  "nachher": 999,
+  "b": 0.88,
+  "h": 0.62,
+  "t": 0.62
+ },
+ "innen/tv": {
+  "src": "Television_01",
+  "vorher": 1918,
+  "nachher": 1499,
+  "b": 0.6,
+  "h": 0.46,
+  "t": 0.47
+ },
+ "innen/tv2": {
+  "src": "television_02",
+  "vorher": 2310,
+  "nachher": 1499,
+  "b": 0.4,
+  "h": 0.41,
+  "t": 0.35
+ },
+ "innen/kasse": {
+  "src": "CashRegister_01",
+  "vorher": 9927,
+  "nachher": 2224,
+  "b": 0.6,
+  "h": 0.62,
+  "t": 0.62
+ },
+ "innen/ventilator": {
+  "src": "ceiling_fan",
+  "vorher": 16356,
+  "nachher": 1500,
+  "b": 1.46,
+  "h": 0.52,
+  "t": 1.46
+ },
+ "innen/laptop": {
+  "src": "classic_laptop",
+  "vorher": 14450,
+  "nachher": 2369,
+  "b": 0.65,
+  "h": 0.54,
+  "t": 0.49
+ },
+ "innen/deckenlampe": {
+  "src": "modern_ceiling_lamp_01",
+  "vorher": 5602,
+  "nachher": 998,
+  "b": 0.43,
+  "h": 0.95,
+  "t": 0.43
+ },
+ "innen/schreibtischlampe": {
+  "src": "desk_lamp_arm_01",
+  "vorher": 24102,
+  "nachher": 1590,
+  "b": 0.2,
+  "h": 0.89,
+  "t": 0.61
+ },
+ "innen/haengelampe": {
+  "src": "hanging_industrial_lamp",
+  "vorher": 9530,
+  "nachher": 1163,
+  "b": 0.55,
+  "h": 1.36,
+  "t": 0.55
+ },
+ "innen/uhr": {
+  "src": "wall_clock",
+  "vorher": 3658,
+  "nachher": 655,
+  "b": 0.32,
+  "h": 0.32,
+  "t": 0.05
+ },
+ "innen/bild1": {
+  "src": "hanging_picture_frame_01",
+  "vorher": 2586,
+  "nachher": 345,
+  "b": 0.59,
+  "h": 0.84,
+  "t": 0.02
+ },
+ "innen/bild2": {
+  "src": "hanging_picture_frame_02",
+  "vorher": 3678,
+  "nachher": 360,
+  "b": 0.75,
+  "h": 0.5,
+  "t": 0.03
+ },
+ "innen/vase": {
+  "src": "ceramic_vase_01",
+  "vorher": 10296,
+  "nachher": 600,
+  "b": 0.2,
+  "h": 0.4,
+  "t": 0.2
+ },
+ "innen/kissen": {
+  "src": "throw_pillows_01",
+  "vorher": 6362,
+  "nachher": 1200,
+  "b": 0.94,
+  "h": 0.45,
+  "t": 0.45
+ },
+ "innen/buste": {
+  "src": "marble_bust_01",
+  "vorher": 17456,
+  "nachher": 3000,
+  "b": 0.27,
+  "h": 0.51,
+  "t": 0.3
+ },
+ "innen/buecher": {
+  "src": "book_encyclopedia_set_01",
+  "vorher": 67306,
+  "nachher": 1729,
+  "b": 0.55,
+  "h": 0.24,
+  "t": 0.16
+ },
+ "innen/ordner": {
+  "src": "binder_notebook",
+  "vorher": 18077,
+  "nachher": 1127,
+  "b": 0.58,
+  "h": 0.03,
+  "t": 0.2
+ },
+ "innen/tafel": {
+  "src": "standing_chalkboard_01",
+  "vorher": 2372,
+  "nachher": 804,
+  "b": 0.92,
+  "h": 1.51,
+  "t": 0.76
+ },
+ "innen/pflanze1": {
+  "src": "calathea_orbifolia_01",
+  "vorher": 3446,
+  "nachher": 1500,
+  "b": 0.35,
+  "h": 0.3,
+  "t": 0.44
+ },
+ "innen/pflanze2": {
+  "src": "anthurium_botany_01",
+  "vorher": 15544,
+  "nachher": 1500,
+  "b": 0.76,
+  "h": 0.47,
+  "t": 0.57
+ },
+ "innen/pflanze3": {
+  "src": "pachira_aquatica_01",
+  "vorher": 5091,
+  "nachher": 2498,
+  "b": 0.5,
+  "h": 0.74,
+  "t": 0.61
+ },
+ "innen/topf": {
+  "src": "planter_pot_clay",
+  "vorher": 3080,
+  "nachher": 600,
+  "b": 0.27,
+  "h": 0.22,
+  "t": 0.26
+ },
+ "strasse/hydrant": {
+  "src": "fire_hydrant",
+  "vorher": 43158,
+  "nachher": 2500,
+  "b": 0.27,
+  "h": 0.8,
+  "t": 0.32
+ },
+ "strasse/stromkasten": {
+  "src": "utility_box_01",
+  "vorher": 4404,
+  "nachher": 525,
+  "b": 0.52,
+  "h": 1.12,
+  "t": 0.43
+ },
+ "strasse/stromkasten2": {
+  "src": "utility_box_02",
+  "vorher": 6268,
+  "nachher": 573,
+  "b": 0.92,
+  "h": 1.12,
+  "t": 0.43
+ },
+ "strasse/verteiler": {
+  "src": "power_box_01",
+  "vorher": 21272,
+  "nachher": 3972,
+  "b": 0.46,
+  "h": 0.5,
+  "t": 0.4
+ },
+ "strasse/barriere": {
+  "src": "concrete_road_barrier",
+  "vorher": 60928,
+  "nachher": 300,
+  "b": 1.55,
+  "h": 0.83,
+  "t": 0.64
+ },
+ "strasse/kamera": {
+  "src": "security_camera_01",
+  "vorher": 13571,
+  "nachher": 585,
+  "b": 0.17,
+  "h": 0.29,
+  "t": 0.55
+ },
+ "strasse/klima": {
+  "src": "exterior_aircon_unit",
+  "vorher": 9493,
+  "nachher": 1089,
+  "b": 0.8,
+  "h": 0.93,
+  "t": 0.37
+ },
+ "strasse/tonne": {
+  "src": "metal_trash_can",
+  "vorher": 6428,
+  "nachher": 539,
+  "b": 0.78,
+  "h": 0.91,
+  "t": 0.56
+ },
+ "strasse/tonne_rost": {
+  "src": "metal_trash_can",
+  "vorher": 7532,
+  "nachher": 579,
+  "b": 0.77,
+  "h": 0.91,
+  "t": 0.55
+ },
+ "strasse/muellsack": {
+  "src": "trashbag",
+  "vorher": 4482,
+  "nachher": 400,
+  "b": 0.53,
+  "h": 0.57,
+  "t": 0.46
+ },
+ "strasse/karton": {
+  "src": "cardboard_box_01",
+  "vorher": 16952,
+  "nachher": 218,
+  "b": 0.39,
+  "h": 0.34,
+  "t": 0.52
+ },
+ "strasse/kiste": {
+  "src": "wooden_crate_01",
+  "vorher": 6576,
+  "nachher": 416,
+  "b": 0.83,
+  "h": 0.35,
+  "t": 0.41
+ },
+ "strasse/fass": {
+  "src": "Barrel_01",
+  "vorher": 2682,
+  "nachher": 532,
+  "b": 0.56,
+  "h": 0.88,
+  "t": 0.56
+ },
+ "strasse/pflanzkasten": {
+  "src": "planter_box_01",
+  "vorher": 8094,
+  "nachher": 1500,
+  "b": 0.91,
+  "h": 0.42,
+  "t": 0.41
+ },
+ "strasse/pflanzkasten2": {
+  "src": "planter_box_02",
+  "vorher": 10944,
+  "nachher": 1499,
+  "b": 1.25,
+  "h": 0.45,
+  "t": 0.47
+ },
+ "strasse/cafe": {
+  "src": "outdoor_table_chair_set_01",
+  "vorher": 9828,
+  "nachher": 4107,
+  "b": 0.74,
+  "h": 0.86,
+  "t": 1.72
+ },
+ "strasse/picknick": {
+  "src": "wooden_picnic_table",
+  "vorher": 10210,
+  "nachher": 1048,
+  "b": 2.24,
+  "h": 0.75,
+  "t": 3.02
+ },
+ "strasse/gartenstuhl": {
+  "src": "plastic_monobloc_chair_01",
+  "vorher": 3356,
+  "nachher": 638,
+  "b": 0.64,
+  "h": 0.88,
+  "t": 0.63
+ },
+ "strasse/zwerg": {
+  "src": "garden_gnome",
+  "vorher": 28858,
+  "nachher": 700,
+  "b": 0.26,
+  "h": 0.6,
+  "t": 0.21
+ },
+ "strasse/pferd": {
+  "src": "horse_statue_01",
+  "vorher": 22388,
+  "nachher": 5001,
+  "b": 0.16,
+  "h": 0.22,
+  "t": 0.11
+ },
+ "strasse/felsen": {
+  "src": "boulder_01",
+  "vorher": 66122,
+  "nachher": 1197,
+  "b": 1.27,
+  "h": 1,
+  "t": 1.83
+ },
+ "strasse/farn": {
+  "src": "fern_02",
+  "vorher": 6232,
+  "nachher": 1499,
+  "b": 1.97,
+  "h": 0.43,
+  "t": 1.72
+ },
+ "strasse/abdeckung": {
+  "src": "covered_car",
+  "vorher": 12592,
+  "nachher": 2495,
+  "b": 1.79,
+  "h": 1.41,
+  "t": 4.38
+ },
+ "strasse/reifen": {
+  "src": "old_tyre",
+  "vorher": 2880,
+  "nachher": 500,
+  "b": 0.6,
+  "h": 0.6,
+  "t": 0.16
+ }
+}

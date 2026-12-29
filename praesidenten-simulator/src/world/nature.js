@@ -14,6 +14,7 @@ import { surface } from "./materials.js";
 import { pbrSet } from "./pbr.js";
 import { rng } from "./textures.js";
 import { MODELS } from "./models.js";
+import { hasProp, placeProps } from "./props.js";
 
 export const wind = { value: 0 };
 const _c = new Color();
@@ -611,7 +612,17 @@ export function buildShore(group, q, lake) {
   });
   reeds.castShadow = q.shadows;
   group.add(reeds);
-  // Ufersteine
+  // Ufersteine: ab „Mittel“ der echte Felsen (Fotoscan, Poly Haven, CC0) in vielen Größen
+  if (hasProp("felsen")) {
+    const pts = [];
+    for (let i = 0; i < 70; i++) {
+      const a = R() * Math.PI * 2, r = lake.r + 0.2 + R() * 1.3;
+      const s = (0.4 + R() * 0.9) * 0.32;
+      pts.push([lake.x + Math.cos(a) * r, lake.z + Math.sin(a) * r, R() * 6.28, s, 0.04 - s * 0.18]);
+    }
+    placeProps(group, "felsen", pts, { cast: q.shadows, receive: q.shadows });
+    return;
+  }
   const stoneGeo = lump(0.35, lod ? 2 : 1, R, 0.35);
   const stones = new InstancedMesh(stoneGeo, surface("#8c877d", { roughness: 0.9, ...(q.name !== "niedrig" ? { normalMap: pbrSet("concrete", 256).normalMap } : {}) }), 70);
   for (let i = 0; i < 70; i++) {

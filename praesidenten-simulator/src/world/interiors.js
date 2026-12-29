@@ -19,6 +19,7 @@ import { bodyScale, genderOf } from "../life.js";
 // Berufskleidung der Kollegen (echte Figuren): Ärztin im Kittel, Bauarbeiter mit Weste …
 import { JOB_ROLE } from "./realpeople.js";
 import { plural } from "../util.js";
+import { hasProp, propObject, propSize, propParts } from "./props.js";
 
 // Katze (bzw. Hund) wartet zu Hause auf dem Teppich
 function makeCat(color = "#8a8580") {
@@ -318,6 +319,7 @@ class Room {
   // Möbelkorpus statt Kiste: überstehende Platte, zurückgesetzter Sockel, Füllungen auf der
   // Vorderseite (lokal −z; mit rot drehen). Ein Teil mit Vertexfarben (ein Draw-Call).
   counter(w, h, d, color, x, z, { rot = 0, top = null, panels = true, plinth = true } = {}) {
+    (this.counters ||= []).push({ w, h, d, x, z, rot });
     if (!this.detail) return this.box(w, h, d, color, x, h / 2, z, { collide: true, rot });
     const parts = [];
     const C = new Color(color), T = new Color(top || color), P = C.clone().multiplyScalar(0.32), F = C.clone().multiplyScalar(1.08);
@@ -384,6 +386,8 @@ class Room {
     return m;
   }
   plane(tex, w, h, x, y, z, rot = 0, basic = true) {
+    // Schilder und Tafeln an der Rückwand merken (dort hängt später keine Uhr)
+    if (Math.abs(z + this.d / 2) < 0.2) (this.wallItems ||= []).push({ x, y, w, h });
     const m = new Mesh(new PlaneGeometry(w, h), basic ? new MeshBasicMaterial({ map: tex }) : lam("#ffffff", { map: tex }));
     m.position.set(x, y, z);
     m.rotation.y = rot;
@@ -422,11 +426,42 @@ class Room {
     this.colliders.push({ minX: x - 0.35, maxX: x + 0.35, minZ: z - 0.35, maxZ: z + 0.35 });
     return m;
   }
+  // Echtes Möbelstück (props.js, Poly Haven, CC0). fit = [Breite, Tiefe, Höhe] in Metern vor
+  // dem Drehen; fehlende Maße wachsen wie das erste angegebene. Ohne Modelle (Niedrig): null.
+  model(key, x, z, rot = 0, { fit = null, scale = 1, y = 0, collide = false } = {}) {
+    if (!this.detail || !hasProp(key)) return null;
+    const o = propObject(key, { cast: this.shadows, receive: this.shadows });
+    const sz = propSize(key);
+    if (fit) {
+      const [fw, fd, fh] = fit;
+      const k = fw ? fw / sz.w : fd ? fd / sz.d : fh / sz.h;
+      o.scale.set(fw ? fw / sz.w : k, fh ? fh / sz.h : k, fd ? fd / sz.d : k);
+    } else o.scale.setScalar(scale);
+    o.position.set(x, y, z);
+    o.rotation.y = rot;
+    this.group.add(o);
+    if (collide) {
+      const turned = Math.abs(Math.sin(rot)) > 0.5;
+      const w = sz.w * o.scale.x, d = sz.d * o.scale.z;
+      const hw = (turned ? d : w) / 2, hd = (turned ? w : d) / 2;
+      this.colliders.push({ minX: x - hw, maxX: x + hw, minZ: z - hd, maxZ: z + hd });
+    }
+    return o;
+  }
   // Möbel
   desk(x, z, rot = 0, color = "#b08458") {
+    (this.desks ||= []).push({ x, z, rot });
+    const c = Math.cos(rot), s = Math.sin(rot);
+    // Klassenzimmer: zwei Schulbänke nebeneinander; sonst ein Büroschreibtisch aus Stahlblech
+    if (this.deskKind === "schulbank" && this.detail && hasProp("schulbank")) {
+      for (const dx of [-0.38, 0.38]) this.model("schulbank", x + dx * c, z - dx * s, rot, { fit: [0.74, 0.62, 0.77] });
+      const sw = Math.abs(s) > 0.5;
+      this.colliders.push({ minX: x - (sw ? 0.4 : 0.8), maxX: x + (sw ? 0.4 : 0.8), minZ: z - (sw ? 0.8 : 0.4), maxZ: z + (sw ? 0.8 : 0.4) });
+      return;
+    }
+    if (this.model("buerotisch", x, z, rot, { fit: [1.6, 0.8, 0.78], collide: true })) return;
     this.box(1.6, 0.06, 0.8, color, x, 0.76, z, { collide: true, rot });
     for (const [dx, dz] of [[-0.72, -0.34], [0.72, -0.34], [-0.72, 0.34], [0.72, 0.34]]) {
-      const c = Math.cos(rot), s = Math.sin(rot);
       this.box(0.06, 0.74, 0.06, "#4a4a4a", x + dx * c + dz * s, 0.37, z - dx * s + dz * c, { cast: false });
     }
   }
@@ -435,6 +470,9 @@ class Room {
     this.box(0.08, 0.2, 0.08, "#333333", x, 0.86, z, { rot, cast: false });
   }
   chair(x, z, rot = 0, color = "#3b5b8a") {
+    // echter Stuhl: Polsterstuhl, in Ämtern und Schule der Kunststoff-Schalenstuhl
+    const kind = this.chairKind || "stuhl";
+    if (this.model(kind, x, z, rot, { scale: kind === "schulstuhl" ? 0.92 : 1 })) return;
     this.box(0.46, 0.08, 0.46, color, x, 0.46, z, { rot });
     const bx = x - Math.sin(rot) * 0.21, bz = z - Math.cos(rot) * 0.21;
     this.box(0.46, 0.5, 0.06, color, bx, 0.74, bz, { rot });
@@ -442,6 +480,17 @@ class Room {
   }
   // Zimmerpflanze: Topf, Erde und einzelne, schräg abstehende Blätter (keine grüne Kugel)
   plant(x, z, size = 1) {
+    // echte Zimmerpflanze (Calathea, Anthurie oder Glückskastanie) im Tontopf
+    if (this.detail && hasProp("topf") && hasProp("pflanze3")) {
+      const R = rng(Math.round(x * 100 + z * 7) + 99);
+      const ps = 1.75 * size;
+      this.model("topf", x, z, R() * 6.28, { scale: ps });
+      const kind = ["pflanze1", "pflanze2", "pflanze3", "pflanze3"][Math.floor(R() * 4)];
+      const sc = { pflanze1: 1.9, pflanze2: 1.15, pflanze3: 1.75 }[kind] * size;
+      this.model(kind, x, z, R() * 6.28, { scale: sc, y: propSize("topf").h * ps * 0.8 });
+      this.colliders.push({ minX: x - 0.26, maxX: x + 0.26, minZ: z - 0.26, maxZ: z + 0.26 });
+      return;
+    }
     const pot = new Mesh(new CylinderGeometry(0.24 * size, 0.18 * size, 0.46 * size, 16), lam("#b4694a", { roughness: 0.8 }));
     pot.position.set(x, 0.23 * size, z);
     pot.castShadow = this.shadows;
@@ -587,6 +636,13 @@ class Room {
     this.box(wide * 0.7, 0.14, 0.4, "#ffffff", x - Math.sin(rot) * 0.75, 0.66, z - Math.cos(rot) * 0.75, { rot, cast: false });
   }
   sofa(x, z, rot = 0, color = "#6b7a8f") {
+    (this.sofas ||= []).push({ x, z, rot });
+    // echtes Sofa: Chesterfield-Leder, in Altbau und Villa das helle Stilsofa
+    if (this.model(this.sofaKind || "sofa2", x, z, rot, { fit: [2.1] })) {
+      const sw = Math.abs(Math.sin(rot)) > 0.5;
+      this.colliders.push({ minX: x - (sw ? 0.48 : 1.1), maxX: x + (sw ? 0.48 : 1.1), minZ: z - (sw ? 1.1 : 0.48), maxZ: z + (sw ? 1.1 : 0.48) });
+      return;
+    }
     this.box(2.2, 0.45, 0.9, color, x, 0.25, z, { collide: true, rot });
     this.box(2.2, 0.55, 0.22, color, x - Math.sin(rot) * 0.4, 0.7, z - Math.cos(rot) * 0.4, { rot });
   }
@@ -972,7 +1028,8 @@ function bar(r, ctx) {
   r.counter(5, 1.1, 0.7, "#6b3f22", -1, -r.d / 2 + 1.6, { top: "#3e2414", rot: Math.PI });
   r.box(5, 2.2, 0.4, "#4e2d18", -1, 1.6, -r.d / 2 + 0.2, { cast: false });
   for (let i = 0; i < 6; i++) r.box(0.12, 0.3, 0.12, ["#2e7d32", "#c62828", "#f9a825"][i % 3], -3 + i * 0.8, 1.35, -r.d / 2 + 0.45, { cast: false });
-  for (let i = 0; i < 4; i++) r.cyl(0.2, 0.75, "#3b2a1a", -3 + i * 1.3, 0.38, -r.d / 2 + 2.4, { collide: false });
+  // Barhocker an der Theke (echtes Modell; sonst gedrehte Säulen)
+  for (let i = 0; i < 4; i++) if (!r.model("barhocker", -3 + i * 1.3, -r.d / 2 + 2.4, i * 0.7, { scale: 1.02 })) r.cyl(0.2, 0.75, "#3b2a1a", -3 + i * 1.3, 0.38, -r.d / 2 + 2.4, { collide: false });
   for (const [x, z] of [[3, 0], [3, 2.6], [-3, 2]]) {
     r.cyl(0.6, 0.06, "#8a5a34", x, 0.75, z, { collide: true });
     r.cyl(0.08, 0.72, "#3a2a1a", x, 0.37, z);
@@ -1195,6 +1252,10 @@ export function buildInterior(id, ctx) {
     waiting: ctx.g.bots.filter((b) => b.rank <= 1 && ["eingereicht", "pruefung", "nachforderung"].includes(b.bg.status)).concat(ctx.g.bots.filter((b) => b.rank === 0)).filter((b, i, a) => a.indexOf(b) === i),
     byRank: (min, max = min) => ctx.g.bots.filter((b) => b.rank >= min && b.rank <= max && b.blockedUntil <= ctx.g.day),
   };
+  // Möbelarten je Raum: Kunststoff-Schalenstühle in Amt, Schule und Praxis; Schulbänke im Klassenzimmer
+  r.chairKind = ["jobcenter", "vhs", "arzt"].includes(id) ? "schulstuhl" : "stuhl";
+  if (id === "vhs") r.deskKind = "schulbank";
+  r.sofaKind = ["altbau", "villa", "penthouse", "etw"].includes(hid) ? "sofa" : "sofa2";
   if (id === "jobcenter") jobcenter(r, helpers);
   else if (id === "home" && (hid === "sanierung" || hid === "eigenheim") && ctx.g.player.reno) renoHome(r, helpers);
   else if (id === "home") home(r, helpers);
@@ -1207,6 +1268,7 @@ export function buildInterior(id, ctx) {
   else if (id === "arzt") clinic(r, helpers);
   else if (id === "kiosk") kiosk(r, helpers);
   else office(r, helpers, id);
+  decorate(r, id, hid);
   // Arbeitsplatz: Kollegen und Vorgesetzte stehen im Raum und sind ansprechbar
   const job = ctx.g.player.job;
   if (job && JOB[job.id]?.place === id) {
@@ -1225,6 +1287,98 @@ export function buildInterior(id, ctx) {
     }
   }
   return r;
+}
+
+// Ausstattung mit echten Gegenständen (props.js): Schreibtischlampen, Wanduhr, Bücherregal,
+// Büsten im Amt, Kasse im Laden, Couchtisch vor dem Sofa. Nur wo Platz ist (keine Möbel,
+// keine Interaktionspunkte, keine Personen) – fehlen die Modelle (Niedrig), bleibt alles wie bisher.
+const BOOK_ROOMS = new Set(["home", "partei", "presse", "ministerien", "praesidialamt", "rathaus", "vhs", "arzt"]);
+const BUST_ROOMS = new Set(["rathaus", "praesidialamt", "ministerien", "bundestag", "partei"]);
+const LAMP_ROOMS = new Set(["home", "partei", "presse", "rathaus", "jobcenter", "sparkasse", "arzt", "ministerien", "praesidialamt"]);
+// Böden eines Regalmodells (Höhen mit vielen nach oben zeigenden Flächen), einmal je Modell
+const LEVELS = new Map();
+function shelfLevels(key) {
+  if (LEVELS.has(key)) return LEVELS.get(key);
+  const hist = new Map();
+  for (const { geometry: g } of propParts(key) || []) {
+    const pos = g.attributes.position, nor = g.attributes.normal;
+    if (!nor) continue;
+    for (let i = 0; i < pos.count; i++) if (nor.getY(i) > 0.92) {
+      const y = Math.round(pos.getY(i) * 50) / 50;
+      hist.set(y, (hist.get(y) || 0) + 1);
+    }
+  }
+  const sz = propSize(key);
+  const lv = [...hist.entries()].filter(([y, n]) => n >= 6 && y > 0.15 && y < sz.h - 0.25).map(([y]) => y).sort((a, b) => a - b);
+  // dicht beieinander liegende Höhen (Brettober- und -unterkante) zusammenfassen
+  const out = [];
+  for (const y of lv) if (!out.length || y - out[out.length - 1] > 0.18) out.push(y);
+  LEVELS.set(key, out);
+  return out;
+}
+function decorate(r, id, hid) {
+  if (!r.detail || !hasProp("uhr")) return;
+  const R = rng(hash(id + (hid || "")) + 5);
+  const W = r.w / 2, D = r.d / 2;
+  const free = (x, z, hw, hd, padPt = 0.9) =>
+    x - hw > -W + 0.02 && x + hw < W - 0.02 && z - hd > -D + 0.01 && z + hd < D - 1.2 &&
+    !r.colliders.some((c) => x + hw > c.minX + 0.02 && x - hw < c.maxX - 0.02 && z + hd > c.minZ + 0.02 && z - hd < c.maxZ - 0.02) &&
+    !r.points.some((p) => Math.abs(p.x - x) < hw + padPt && Math.abs(p.z - z) < hd + padPt) &&
+    !r.npcs.some((n) => Math.abs(n.mesh.position.x - x) < hw + 0.5 && Math.abs(n.mesh.position.z - z) < hd + 0.5);
+  const wallFree = (x, y, w, h) => !(r.wallItems || []).some((it) => Math.abs(it.x - x) < (it.w + w) / 2 + 0.25 && Math.abs(it.y - y) < (it.h + h) / 2 + 0.15);
+  // Schreibtischlampe auf jedem zweiten Schreibtisch (hinten rechts, Schirm zur Sitzseite)
+  if (LAMP_ROOMS.has(id) && !r.deskKind)
+    (r.desks || []).forEach((dk, i) => {
+      if (i % 2 && id !== "home") return;
+      const c = Math.cos(dk.rot), s = Math.sin(dk.rot), lx = 0.6, lz = -0.2;
+      r.model("schreibtischlampe", dk.x + lx * c + lz * s, dk.z - lx * s + lz * c, dk.rot + 0.5, { scale: 0.62, y: 0.785 });
+      if (R() < 0.6) r.model("ordner", dk.x - 0.45 * c + 0.05 * s, dk.z + 0.45 * s + 0.05 * c, dk.rot + (R() - 0.5) * 0.5, { scale: 0.75, y: 0.785 });
+    });
+  // Wanduhr an der Rückwand, wo kein Schild hängt
+  const uy = Math.min(r.h - 0.7, 2.95);
+  for (const x of [W - 1.4, -W + 1.4, W * 0.45, -W * 0.45, 0]) {
+    if (!wallFree(x, uy, 0.34, 0.34)) continue;
+    r.model("uhr", x, -D + 0.03, 0, { scale: 1.05, y: uy - 0.17 });
+    (r.wallItems ||= []).push({ x, y: uy, w: 0.34, h: 0.34 });
+    break;
+  }
+  // Bücherregal an der Rückwand, mit Büchern auf den Böden
+  if (BOOK_ROOMS.has(id) && hasProp("buecherregal")) {
+    const sz = propSize("buecherregal");
+    for (const x of [-W + 1.0, W - 1.0, -W + 2.6, W - 2.6, -W * 0.4, W * 0.4]) {
+      const z = -D + sz.d / 2 + 0.03;
+      if (!free(x, z, sz.w / 2 + 0.05, sz.d / 2, 0.6) || !wallFree(x, sz.h / 2, sz.w, sz.h)) continue;
+      r.model("buecherregal", x, z, 0, { collide: true });
+      (r.wallItems ||= []).push({ x, y: sz.h / 2, w: sz.w, h: sz.h });
+      const lv = shelfLevels("buecherregal");
+      lv.forEach((y, k) => {
+        if (k % 3 === 2) return; // nicht jedes Fach voll
+        for (const dx of [-0.32, 0.3]) if (R() < 0.8) r.model("buecher", x + dx, z + 0.02, (R() - 0.5) * 0.06, { scale: 0.95, y });
+      });
+      break;
+    }
+  }
+  // Büsten auf Beistelltischen in den hinteren Ecken der Amtsräume
+  if (BUST_ROOMS.has(id) && hasProp("buste") && hasProp("beistell"))
+    for (const sx of [-1, 1]) {
+      const x = sx * (W - 0.55), z = -D + 0.5;
+      if (!free(x, z, 0.3, 0.25, 0.6)) continue;
+      r.model("beistell", x, z, 0, { collide: true });
+      r.model("buste", x, z, sx > 0 ? -0.35 : 0.35, { scale: 1.1, y: propSize("beistell").h });
+    }
+  // Kasse auf der Ladentheke (Tasten zur Kassiererin hinter der Theke)
+  if (["markt", "getraenke", "kiosk"].includes(id) && hasProp("kasse"))
+    for (const ct of (r.counters || []).slice(0, id === "markt" ? 2 : 1)) {
+      const c = Math.cos(ct.rot), s = Math.sin(ct.rot), lx = ct.w / 2 - 0.45;
+      r.model("kasse", ct.x + lx * c, ct.z - lx * s, ct.rot, { scale: 0.8, y: ct.h });
+    }
+  // Couchtisch vor dem Sofa, Kissen darauf
+  for (const sf of r.sofas || []) {
+    const fx = Math.sin(sf.rot), fz = Math.cos(sf.rot);
+    if (hasProp("kissen")) r.model("kissen", sf.x - fx * 0.12, sf.z - fz * 0.12, sf.rot, { scale: 0.62, y: 0.42 });
+    const x = sf.x + fx * 1.05, z = sf.z + fz * 1.05;
+    if (free(x, z, 0.62, 0.32, 0.3)) r.model("couchtisch2", x, z, sf.rot + Math.PI / 2, { collide: true });
+  }
 }
 
 // Freie Stelle im Raum: nicht in Möbeln (Kollisionsboxen + 0,6 m), mind. 1,8 m von anderen Punkten

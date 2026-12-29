@@ -9,6 +9,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { surface, metal, paint } from "./materials.js";
 import { rng, textTexture } from "./textures.js";
 import * as L from "./layout.js";
+import { hasProp, placeProps } from "./props.js";
 
 const merge = (list) => mergeGeometries(list.map((g) => {
   const c = g.index ? g.toNonIndexed() : g;
@@ -90,7 +91,9 @@ export function buildStreetDetails(group, q, { isFree, lampPts = [] }) {
     const zz = z + (hydPts.length % 2 ? 1 : -1) * (off + 0.55);
     if (isFree(x + 3, zz, 0.3)) hydPts.push([x + 3, zz, R() * 6]);
   }
-  placeInst(group, hyd, paint("#c0261d"), hydPts, { cast });
+  // ab „Mittel“: echter Hydrant (Poly Haven, CC0), sonst der gedrehte Ersatz
+  if (hasProp("hydrant")) placeProps(group, "hydrant", hydPts, { cast });
+  else placeInst(group, hyd, paint("#c0261d"), hydPts, { cast });
 
   // --- Briefkästen (gelb) an Gebäuden ---
   const box = merge([

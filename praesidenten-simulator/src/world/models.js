@@ -1,4 +1,4 @@
-// Freie 3D-Modelle für die Stadt (Laterne, Bank: Poly Haven, CC0; Bäume: ez-tree, MIT),
+// Freie 3D-Modelle für die Stadt (Laterne, Bank, Gegenstände: Poly Haven, CC0; Bäume: ez-tree, MIT),
 // vorbereitet mit tools/models/make_models.mjs. Ab „Mittel“ geladen; fehlen sie
 // (Niedrig, Einzeldatei, kein Netz), bauen city.js und nature.js die gemalten Modelle.
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
@@ -7,7 +7,10 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 export const MODELS = {};
 let modelsP = null;
 
-export function loadModels(tier, base = "assets/models/") {
+// Echte Gegenstände (props.js): Straße und Innenräume, auf „Ultra“ die feinere Fassung
+// (doppelte Dreiecke, Texturen bis 1024 px). Je Gegenstand eine Liste von Teilen.
+const PROP_PACKS = ["props-strasse", "props-innen"];
+export function loadModels(tier, base = "assets/models/", ultra = false) {
   if (modelsP) return modelsP;
   if (tier === "niedrig" || (typeof location !== "undefined" && location.protocol === "file:")) return (modelsP = Promise.resolve(false));
   const L = new GLTFLoader();
@@ -19,11 +22,30 @@ export function loadModels(tier, base = "assets/models/") {
       });
       return parts;
     });
-  modelsP = Promise.all([one("laterne"), one("bank"), one("baeume")])
-    .then(([lamp, bench, trees]) => {
+  const props = (name) =>
+    L.loadAsync(`${base}${name}${ultra ? "-ultra" : ""}.glb?v=1`).then((g) => {
+      const by = {};
+      g.scene.updateMatrixWorld(true);
+      g.scene.traverse((o) => {
+        if (!o.isMesh) return;
+        const key = o.name.split("|")[0];
+        (by[key] ||= []).push({ geometry: o.geometry, material: o.material });
+      });
+      return by;
+    });
+  // Fehlen nur die Gegenstände, bleiben Laterne, Bank und Bäume trotzdem echt
+  const allProps = Promise.all(PROP_PACKS.map(props))
+    .then((list) => Object.assign({}, ...list))
+    .catch((e) => {
+      console.warn("Gegenstände fehlen:", e?.message || e);
+      return null;
+    });
+  modelsP = Promise.all([one("laterne"), one("bank"), one("baeume"), allProps])
+    .then(([lamp, bench, trees, props]) => {
       MODELS.lamp = lamp;
       MODELS.bench = bench;
       MODELS.trees = trees;
+      if (props) MODELS.props = props;
       return true;
     })
     .catch((e) => {
