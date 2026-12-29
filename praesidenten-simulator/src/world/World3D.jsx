@@ -32,7 +32,7 @@ import { citizenOf } from "../dialogs.js";
 import { TravelMap } from "../game/Travel.jsx";
 import { outfitLook, inJail } from "../extras.js";
 import { say, stopSpeech } from "../speech.js";
-import { engineSound } from "../sound.js";
+import { engineSound, radioPlay, radioStop } from "../sound.js";
 import { renoProgress } from "../renovation.js";
 import * as net from "../online/net.js";
 
@@ -145,6 +145,16 @@ function drawMinimap(cv, world) {
   x.restore();
 }
 
+// Knopf in der Auto-Bedienleiste
+function DashBtn({ icon, label, on = false, warn = false, onClick, id, k }) {
+  return (
+    <button className={`w-dbtn ${on ? "on" : ""} ${warn ? "warn" : ""}`} onClick={onClick} id={id} aria-pressed={on} title={k ? `${label} (${k})` : label}>
+      <Icon name={icon} size={17} />
+      <span>{label}</span>
+    </button>
+  );
+}
+
 // Wahlplakate: Parteien nach Umfrage, bei eigener Kandidatur das eigene Gesicht
 function posterList(g) {
   const p = g.player;
@@ -163,7 +173,7 @@ function carSpec(p) {
   const c = activeCar(p);
   if (!c) return null;
   const C = CARS[c.model];
-  return { id: c.id, model: c.model, style: C.style, color: c.color, speed: C.speed, accel: C.accel, escort: !!C.escort };
+  return { id: c.id, model: c.model, style: C.style, color: c.color, speed: C.speed, accel: C.accel, escort: !!C.escort, ev: !!C.ev, km: Math.round((c.km || 0) * 10) / 10 };
 }
 function rallySpec(g) {
   const r = rallyOf(g);
@@ -477,7 +487,10 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
     };
     cv.addEventListener("webglcontextlost", onLost);
     cv.addEventListener("webglcontextrestored", onRestored);
-    world.onEvent = (e) => ctxRef.current.sfx?.(e === "crash" ? "fail" : e);
+    world.onEvent = (e, arg) => {
+      if (e === "radio") return arg >= 0 ? radioPlay(arg) : radioStop();
+      ctxRef.current.sfx?.(e === "crash" ? "fail" : e);
+    };
     world.onLesson = (e) => ctxRef.current.onLesson?.(e);
     world.syncBots(gRef.current.bots, gRef.current.day);
     world.setHome(gRef.current.player.housing, gRef.current.player.reno);
@@ -502,6 +515,23 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
       knob: knobRef.current,
       onInteract: () => actRef.current.interact(),
       onToggleFull: toggleFs,
+      // Tasten im Auto: C Kamera, L Licht, , . Blinker, X Warnblinker, V Wischer, B Radio,
+      // G Gurt, Z Zündung (Motor), H Hupe, 1–4 = P R N D (M bleibt das Handy)
+      onCarKey: (k) => {
+        const w = worldRef.current;
+        if (!w?.driving) return false;
+        if (k === "handbrake-test") return true;
+        const map = { c: ["cam"], l: ["lights"], ",": ["ind", -1], ".": ["ind", 1], x: ["hazard"], v: ["wipers"], b: ["radio"], g: ["belt"], z: ["engine"], 1: ["gear", "P"], 2: ["gear", "R"], 3: ["gear", "N"], 4: ["gear", "D"] };
+        if (k === "h") {
+          ctxRef.current.sfx?.("horn");
+          return true;
+        }
+        const a = map[k];
+        if (!a) return false;
+        const msg = w.carCmd(...a);
+        if (msg) ctxRef.current.toast?.({ msg, tone: "neutral", ms: 1600 });
+        return true;
+      },
     });
     inputRef.current = input;
     input.setSprint(sprintRef.current);
@@ -525,14 +555,19 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
       }
       world.update(dt, input.state);
       world.render();
-      if (world.driving && world.car) engineSound(Math.min(1, Math.abs(world.car.speed) / Math.max(8, world.car.spec?.speed || 20)), world.car.spec?.style === "lkw" || world.car.spec?.style === "bus" ? "lkw" : world.car.spec?.style || "pkw");
+      // Motorklang folgt der Drehzahl (Elektroauto: leises Surren nach Tempo)
+      const dv = world.driving && world.car?.drive;
+      if (dv && dv.engine) {
+        const lvl = dv.ev ? Math.min(1, Math.abs(dv.speed) / Math.max(8, dv.vmax)) * 0.45 : Math.max(0, Math.min(1, (dv.rpm - 800) / 5600));
+        engineSound(lvl, world.car.spec?.style === "lkw" || world.car.spec?.style === "bus" ? "lkw" : world.car.spec?.style || "pkw");
+      } else if (world.driving && world.car && !dv) engineSound(Math.min(1, Math.abs(world.car.speed) / Math.max(8, world.car.spec?.speed || 20)), world.car.spec?.style || "pkw");
       else engineSound(-1);
       if (world.mode === "city") net.sendPos(world.player.position.x, world.player.position.z, world.player.rotation.y, world.driving ? "drive" : world.moving ? (world.running ? "run" : "walk") : "idle");
       hudT += dt;
       if (hudT > 0.15) {
         hudT = 0;
         const n = { ...world.nearby(), clock: fmtClock(world.hours) };
-        setHud((prev) => (prev.mode === n.mode && prev.near === n.near && prev.npc === n.npc && prev.point === n.point && prev.guest === n.guest && prev.zone === n.zone && prev.clock === n.clock && prev.car === n.car && prev.citizen === n.citizen && prev.speed === n.speed && prev.nearHome === n.nearHome && prev.stop === n.stop && prev.spot === n.spot ? prev : n));
+        setHud((prev) => (prev.mode === n.mode && prev.near === n.near && prev.npc === n.npc && prev.point === n.point && prev.guest === n.guest && prev.zone === n.zone && prev.clock === n.clock && prev.car === n.car && prev.citizen === n.citizen && prev.speed === n.speed && prev.nearHome === n.nearHome && prev.stop === n.stop && prev.spot === n.spot && prev.drive === n.drive ? prev : n));
         worldClock.hours = world.hours;
         worldClock.pos = world.mode === "city" ? { x: world.player.position.x, z: world.player.position.z } : worldClock.pos;
         ctxRef.current.checkNight?.(world.hours);
@@ -611,6 +646,7 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
       document.removeEventListener("fullscreenchange", onFs);
       input.detach();
       engineSound(-1);
+      radioStop();
       // laufende Fahrstunde endet mit der Welt (z. B. Grafik-Neuaufbau)
       if (world.lesson) world.endLesson(false);
       const pose = { ...world.pose(), car: world.carPose() };
@@ -856,6 +892,56 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
   const driving = hud.mode === "drive";
   const lessonCls = driving ? worldRef.current?.lesson?.cls || null : null;
   const myCar = activeCar(p);
+  useEffect(() => {
+    document.body.classList.toggle("is-driving", !!driving);
+    return () => document.body.classList.remove("is-driving");
+  }, [driving]);
+  // Auto-Bedienung: Zustand aus der Welt (wird über hud.drive neu gezeichnet)
+  const cs = (driving && worldRef.current?.carState()) || { engine: false, gear: "P", lights: 0, ind: 0, hazard: false, wipers: 0, belt: false, radio: -1, handbrake: true, cam: "chase", cockpit: false };
+  const carCmd = (c, a) => {
+    const m = worldRef.current?.carCmd(c, a);
+    if (m) toast({ msg: m, tone: "neutral", ms: 1600 });
+  };
+  const carName = lessonCls ? `Fahrschule · ${FS_CLASSES[lessonCls].fahrzeug}` : myCar ? CARS[myCar.model].name : "Auto";
+  const speedo = (
+    <span className="w-speedo num" id="w-speed">
+      {hud.speed}
+      <small>km/h</small>
+    </span>
+  );
+  const gears = (
+    <div className={`w-gears ${touch ? "w-gears-v" : ""}`} role="group" aria-label="Wählhebel">
+      {["P", "R", "N", "D"].map((gk) => (
+        <button key={gk} className={`w-gear ${cs.gear[0] === gk ? "on" : ""}`} onClick={() => carCmd("gear", gk)} id={`w-gear-${gk}`} aria-pressed={cs.gear[0] === gk}>
+          {gk === "D" && cs.gear[0] === "D" ? cs.gear : gk}
+        </button>
+      ))}
+    </div>
+  );
+  // Pedale: gedrückt halten (mehrere Finger gleichzeitig möglich)
+  const holdPedal = (k) => {
+    const set = (v) => {
+      const st = inputRef.current?.state;
+      if (st) st[k] = k === "handbrake" ? !!v : v;
+    };
+    return {
+      onPointerDown: (e) => {
+        e.preventDefault();
+        e.currentTarget.setPointerCapture?.(e.pointerId);
+        e.currentTarget.classList.add("on");
+        set(1);
+      },
+      onPointerUp: (e) => {
+        e.currentTarget.classList.remove("on");
+        set(0);
+      },
+      onPointerCancel: (e) => {
+        e.currentTarget.classList.remove("on");
+        set(0);
+      },
+      onContextMenu: (e) => e.preventDefault(),
+    };
+  };
   const citizen = !inside && hud.citizen != null ? citizenOf(g, hud.citizen) : null;
   const stop = !inside && !driving && hud.stop != null ? L.BUS_STOPS[hud.stop] : null;
   const spot = !inside && !driving && hud.spot ? L.STREET_SPOTS.find((x) => x.id === hud.spot) : null;
@@ -1037,32 +1123,54 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
         </div>
       )}
 
-      {driving && lessonCls ? null : driving ? (
-        <div className="w-panel w-drive" id="w-panel-drive">
-          <div className="w-panel-h">
-            <span className="w-speedo num" id="w-speed">
-              {hud.speed}
-              <small>km/h</small>
-            </span>
-            <div className="min-w-0">
-              <b className="block truncate">{lessonCls ? `Fahrschule · ${FS_CLASSES[lessonCls].fahrzeug}` : myCar ? CARS[myCar.model].name : "Auto"}</b>
-              <span className="block text-[12px] text-mute truncate">{touch ? "Joystick: hoch = Gas, runter = Bremse/Rückwärts, seitlich = lenken" : "W/S: Gas/Bremse · A/D: lenken"}{myCar && CARS[myCar.model].escort ? " · Eskorte folgt" : ""}</span>
+      {driving ? (
+        <>
+          <div className={`w-dash ${touch ? "w-dash-touch" : ""} ${lessonCls ? "w-dash-lesson" : ""}`} id="w-panel-drive">
+            {!touch && (
+              <div className="w-dash-top">
+                {speedo}
+                {gears}
+                <div className="min-w-0 w-dash-name">
+                  <b className="truncate">{carName}</b>
+                  <span>{!cs.engine ? "Motor aus – Start-Knopf drücken (Z)" : !cs.belt ? "Anschnallen nicht vergessen! (G)" : "W Gas · S Bremse/rückwärts · A/D lenken · Leertaste Handbremse · C Kamera"}</span>
+                </div>
+              </div>
+            )}
+            <div className="w-dash-btns">
+              <DashBtn icon="video" label={{ chase: "Kamera", cockpit: "Fahrersitz", hood: "Haube" }[cs.cam] || "Kamera"} on={cs.cam !== "chase"} onClick={() => carCmd("cam")} id="w-cam" k={!touch && "C"} />
+              <DashBtn icon="light" label={["Licht", "Licht", "Fernlicht"][cs.lights]} on={cs.lights > 0} onClick={() => carCmd("lights")} id="w-lights" k={!touch && "L"} />
+              <DashBtn icon="left" label="Blinker" on={cs.ind < 0} onClick={() => carCmd("ind", -1)} id="w-ind-l" k={!touch && ","} />
+              <DashBtn icon="hazard" label="Warnblink." on={cs.hazard} onClick={() => carCmd("hazard")} id="w-hazard" k={!touch && "X"} />
+              <DashBtn icon="right" label="Blinker" on={cs.ind > 0} onClick={() => carCmd("ind", 1)} id="w-ind-r" k={!touch && "."} />
+              <DashBtn icon="wiper" label="Wischer" on={cs.wipers > 0} onClick={() => carCmd("wipers")} id="w-wipers" k={!touch && "V"} />
+              <DashBtn icon="music" label="Radio" on={cs.radio >= 0} onClick={() => carCmd("radio")} id="w-radio" k={!touch && "B"} />
+              <DashBtn icon="belt" label={cs.belt ? "Gurt an" : "Gurt"} on={cs.belt} warn={!cs.belt} onClick={() => carCmd("belt")} id="w-belt" k={!touch && "G"} />
+              <DashBtn icon="power" label="Motor" on={cs.engine} warn={!cs.engine} onClick={() => carCmd("engine")} id="w-engine" k={!touch && "Z"} />
+              <DashBtn icon="horn" label="Hupe" onClick={() => sfx?.("horn")} id="w-horn" k={!touch && "H"} />
+              {hud.nearHome && !lessonCls && <DashBtn icon="home" label="Parken" onClick={() => worldRef.current?.parkHome()} id="w-park-home" />}
+              <DashBtn icon="door" label={lessonCls ? "Abbrechen" : "Aussteigen"} onClick={() => worldRef.current?.exitCar()} id="w-car-exit" k={!touch && "E"} />
             </div>
           </div>
-          <div className="flex gap-1.5 flex-wrap w-btnrow">
-            <Btn small onClick={() => worldRef.current?.exitCar()} id="w-car-exit">
-              {lessonCls ? "Fahrt abbrechen" : "Aussteigen"} {!touch && <span className="w-key">E</span>}
-            </Btn>
-            <Btn small kind="ghost" onClick={() => sfx?.("horn")} id="w-horn">
-              Hupen
-            </Btn>
-            {hud.nearHome && !lessonCls && (
-              <Btn small kind="ghost" onClick={() => worldRef.current?.parkHome()} id="w-park-home">
-                Vor dem Haus parken
-              </Btn>
-            )}
-          </div>
-        </div>
+          {touch && (
+            <div className="w-pedals" id="w-pedals">
+              <div className="w-pedal-side">
+                {speedo}
+                {gears}
+              </div>
+              <div className="w-pedal-col">
+                <button className={`w-pedal w-hb ${cs.handbrake ? "on" : ""}`} {...holdPedal("handbrake")} aria-label="Handbremse" id="w-pedal-hb">
+                  (P)
+                </button>
+                <button className="w-pedal w-brake" {...holdPedal("pbrake")} aria-label="Bremse" id="w-pedal-brake">
+                  Bremse
+                </button>
+              </div>
+              <button className="w-pedal w-gas" {...holdPedal("pgas")} aria-label="Gas" id="w-pedal-gas">
+                Gas
+              </button>
+            </div>
+          )}
+        </>
       ) : hud.car && myCar ? (
         <div className="w-panel" id="w-panel-car">
           <div className="w-panel-h">

@@ -11,6 +11,12 @@ export const GameCtx = createContext(null);
 export const useGame = () => useContext(GameCtx);
 
 const P = {
+  light: '<path d="M10 6C5.5 6 3 8.8 3 12s2.5 6 7 6h1.5V6z"/><path d="M15 8h6M15 12h6M15 16h6"/>',
+  hazard: '<path d="M12 3 2 20h20z"/><path d="M12 9.5 7.5 17h9z"/>',
+  wiper: '<path d="M3 19a13 13 0 0 1 18 0"/><path d="M12 19 6.5 8.5"/>',
+  belt: '<circle cx="12" cy="4.8" r="2.2"/><path d="M8 21v-7a4 4 0 0 1 8 0v7"/><path d="m7.5 9.5 9 8.5"/>',
+  power: '<path d="M12 3v8"/><path d="M6.3 7.2a8 8 0 1 0 11.4 0"/>',
+  horn: '<path d="M3 10v4h4l6 4V6L7 10z"/><path d="M16.5 9a4 4 0 0 1 0 6M19 6.5a7.5 7.5 0 0 1 0 11"/>',
   pin: '<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>',
   home: '<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/>',
   package: '<path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"/><path d="M12 22V12"/><path d="m3.3 7 7.703 4.734a2 2 0 0 0 1.994 0L20.7 7"/>',

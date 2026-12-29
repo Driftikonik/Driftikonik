@@ -26,7 +26,8 @@ export function configureSound(s) {
   if (musicEl) musicEl.volume = settings.volume * 0.45;
   if (master) master.gain.value = settings.sound ? 0.9 : 0;
   if (sfxBus) sfxBus.gain.value = settings.volume;
-  if (musicBus) musicBus.gain.value = settings.music ? settings.volume * 0.42 : 0;
+  if (musicBus) musicBus.gain.value = settings.music && !radio ? settings.volume * 0.42 : 0;
+  if (!settings.sound) radioStop();
   if (!settings.music) {
     musicEl?.pause();
     stopSynthMusic();
@@ -287,10 +288,28 @@ const SYNTH = {
     noise(0, 1.8, 0.5, 90, { type: "lowpass" });
     noise(0.15, 1.2, 0.3, 160, { type: "lowpass" });
   },
+  // Blinker-Relais: tick … tack
+  blink: () => {
+    blinkFlip = !blinkFlip;
+    noise(0, 0.018, 0.22, blinkFlip ? 2600 : 1900, { q: 4 });
+    tone(blinkFlip ? 1200 : 950, 0, 0.02, "square", 0.04);
+  },
+  // Gurtwarnung: weicher Zweiklang
+  chime: () => {
+    tone(1047, 0, 0.5, "sine", 0.16);
+    tone(784, 0.28, 0.6, "sine", 0.14);
+  },
+  // Start-Knopf: Anlasser, dann Leerlauf (der Dauerton kommt von engineSound)
+  start: () => {
+    for (let i = 0; i < 5; i++) noise(i * 0.07, 0.06, 0.26, 260, { type: "lowpass" });
+    tone(48, 0.35, 0.5, "sawtooth", 0.2, 70);
+  },
+  engineOff: () => tone(60, 0, 0.5, "sawtooth", 0.14, 30),
   promo: () => [392, 523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.1, 0.5, "triangle", 0.28)),
   success2: () => tone(880, 0, 0.2, "triangle", 0.25, 1320),
 };
 
+let blinkFlip = false;
 const lastAt = {};
 export function sfx(name) {
   // Testprotokoll (nur wenn ein Test es anlegt)
@@ -482,6 +501,141 @@ function stopSynthMusic() {
   }
   synthMusic = null;
 }
+
+// ---------------- Autoradio: drei Sender, live erzeugt (keine fremde Musik) ----------------
+export const RADIO_STATIONS = [
+  { id: "pop", name: "Hauptstadt FM", bpm: 112 },
+  { id: "klassik", name: "Klassik Mitte", bpm: 68 },
+  { id: "lounge", name: "Nacht-Lounge", bpm: 84 },
+];
+let radio = null;
+export function radioPlay(i) {
+  radioStop();
+  const c = ac();
+  const st = RADIO_STATIONS[i];
+  if (!c || !st || !settings.sound) return false;
+  const out = c.createGain();
+  out.gain.value = 0.0001;
+  out.gain.setTargetAtTime(0.85, c.currentTime, 0.25);
+  const lp = c.createBiquadFilter();
+  lp.type = "lowpass";
+  lp.frequency.value = st.id === "klassik" ? 5000 : 6800;
+  lp.connect(out).connect(sfxBus);
+  if (musicBus) musicBus.gain.setTargetAtTime(0, c.currentTime, 0.2);
+  const beat = 60 / st.bpm;
+  let next = c.currentTime + 0.15, step = 0;
+  const voice = (type, midi, t, dur, vol, { attack = 0.01, detune = 0, cut = 0 } = {}) => {
+    const o = c.createOscillator();
+    o.type = type;
+    o.frequency.value = mtof(midi);
+    o.detune.value = detune;
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    let node = o;
+    if (cut) {
+      const f = c.createBiquadFilter();
+      f.type = "lowpass";
+      f.frequency.value = cut;
+      node = o.connect(f);
+    }
+    node.connect(g).connect(lp);
+    o.start(t);
+    o.stop(t + dur + 0.05);
+  };
+  const drum = (t, kind) => {
+    if (kind === "kick") {
+      const o = c.createOscillator();
+      o.frequency.setValueAtTime(120, t);
+      o.frequency.exponentialRampToValueAtTime(42, t + 0.16);
+      const g = c.createGain();
+      g.gain.setValueAtTime(0.32, t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.24);
+      o.connect(g).connect(lp);
+      o.start(t);
+      o.stop(t + 0.26);
+      return;
+    }
+    const n = c.createBufferSource();
+    n.buffer = noiseBuffer(c);
+    const f = c.createBiquadFilter();
+    f.type = kind === "snare" ? "bandpass" : "highpass";
+    f.frequency.value = kind === "snare" ? 1800 : 7500;
+    const g = c.createGain();
+    const v = kind === "snare" ? 0.2 : 0.05;
+    const d = kind === "snare" ? 0.16 : 0.04;
+    g.gain.setValueAtTime(v, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    n.connect(f).connect(g).connect(lp);
+    n.start(t, Math.random(), d + 0.02);
+  };
+  // Akkordfolgen je Sender (MIDI)
+  const PR = {
+    pop: [[48, 52, 55], [43, 47, 50], [45, 48, 52], [41, 45, 48]],
+    klassik: [[45, 48, 52], [50, 53, 57], [43, 47, 50], [48, 52, 55], [41, 45, 48], [47, 50, 53], [40, 44, 47], [45, 48, 52]],
+    lounge: [[50, 53, 57, 60], [43, 47, 50, 53], [48, 52, 55, 59], [45, 49, 52, 55]],
+  }[st.id];
+  // kleine Melodie, die sich alle 4 Takte wiederholt (wirkt wie ein Lied, nicht wie Zufall)
+  const seed = [0, 2, 4, 2, 5, 4, 2, 1, 0, 4, 5, 7, 5, 4, 2, 4];
+  const tick = () => {
+    if (!radio) return;
+    if (typeof document !== "undefined" && document.hidden) return;
+    while (next < c.currentTime + 0.5) {
+      const e = step % 8, bar = Math.floor(step / 8);
+      const ch = PR[bar % PR.length];
+      const t = next;
+      if (st.id === "pop") {
+        if (e % 2 === 0) drum(t, "kick");
+        if (e === 2 || e === 6) drum(t, "snare");
+        drum(t + beat / 4, "hat");
+        voice("sawtooth", ch[0] - 12, t, beat * 0.45, 0.09, { cut: 600 });
+        if (e === 1 || e === 5) ch.forEach((m) => voice("square", m + 12, t, beat * 0.3, 0.025, { cut: 2400 }));
+        if (e % 2 === 0 && bar % 4 !== 3) {
+          const sc = [0, 2, 4, 7, 9, 12, 14, 16];
+          voice("triangle", 72 + sc[seed[(step / 2) % 16 | 0] % 8], t, beat * 0.9, 0.06);
+        }
+      } else if (st.id === "klassik") {
+        // gebrochene Akkorde (Klavier) und Streicherfläche
+        const arp = [0, 1, 2, 1, 2, 1, 0, 2];
+        voice("triangle", ch[arp[e]] + 12, t, beat * 1.6, 0.07, { attack: 0.004 });
+        voice("sine", ch[arp[e]] + 24, t, beat * 1.2, 0.025, { attack: 0.004 });
+        if (e === 0) ch.forEach((m, k) => voice("sawtooth", m + (k === 0 ? -12 : 0), t, beat * 8, 0.022, { attack: 0.8, cut: 1300, detune: k * 4 - 4 }));
+      } else {
+        // Lounge: Swing-Becken, weiche E-Piano-Akkorde, laufender Bass
+        const sw = e % 2 === 1 ? beat * 0.18 : 0;
+        drum(t + sw, "hat");
+        if (e === 0 || e === 4) drum(t, "kick");
+        if (e % 2 === 0) voice("sine", ch[(e / 2) % ch.length] - 12, t, beat * 0.95, 0.12);
+        if (e === 0 || e === 3) ch.forEach((m) => voice("sine", m + 12, t + sw, beat * 2.6, 0.03, { attack: 0.02, detune: 6 }));
+      }
+      next += beat / 2;
+      step++;
+    }
+  };
+  radio = { i, timer: setInterval(tick, 120), out, lp };
+  tick();
+  return true;
+}
+export function radioStop() {
+  if (!radio) return;
+  clearInterval(radio.timer);
+  const r = radio;
+  radio = null;
+  const c = ctx;
+  if (!c) return;
+  r.out.gain.setTargetAtTime(0.0001, c.currentTime, 0.08);
+  setTimeout(() => {
+    try {
+      r.lp.disconnect();
+      r.out.disconnect();
+    } catch {
+      /* schon getrennt */
+    }
+  }, 700);
+  if (musicBus) musicBus.gain.setTargetAtTime(settings.music ? settings.volume * 0.42 : 0, c.currentTime, 0.4);
+}
+export const radioOn = () => (radio ? radio.i : -1);
 
 export function vibrate(pattern) {
   if (!settings.haptics) return;

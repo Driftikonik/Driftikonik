@@ -22,6 +22,10 @@ import { UltraPeople } from "./ultrapeople.js";
 import { ULTRA } from "./ultra.js";
 import { makeCar, makeBike, flashLights, makeSchoolVehicle, makeDog } from "./vehicles.js";
 import { CLASSES, ROUTES, instruction } from "../fahrschule.js";
+import { newDrive, stepDrive, selectGear, gearLabel } from "./drive.js";
+import { buildCockpit, updateCockpit, disposeCockpit } from "./cockpit.js";
+import { fmtClock } from "./sky.js";
+import { RADIO_STATIONS } from "../sound.js";
 
 const _lampDir = new Vector3(), _lampWhite = new Color(1, 1, 1), _lampFade = new Color();
 export const QUALITY = {
@@ -632,6 +636,7 @@ export class CityWorld {
     if (same) return;
     if (this.driving) this.exitCar();
     if (this.car) {
+      disposeCockpit(this.car.cockpit);
       for (const v of [this.car, ...this.car.escort]) {
         this.scene.remove(v.mesh);
         disposeTree(v.mesh);
@@ -639,9 +644,10 @@ export class CityWorld {
       this.car = null;
     }
     if (!spec || this.showcase) return;
-    const mesh = makeCar({ style: spec.style, color: spec.color, shadows: this.q.shadows, flags: spec.style === "staat" });
+    const mesh = makeCar({ style: spec.style, color: spec.color, shadows: this.q.shadows, flags: spec.style === "staat", open: true });
     const P = pose && Number.isFinite(pose.x) ? pose : L.HOME_PARK;
     const car = { spec, mesh, x: P.x, z: P.z, ry: P.ry || 0, speed: 0, odo: 0, trail: [], escort: [] };
+    this.equipCar(car);
     if (spec.escort) {
       car.escort.push({ mesh: makeBike(this.q.shadows), back: 5.4, off: -0.95 }, { mesh: makeBike(this.q.shadows), back: 5.4, off: 0.95 }, { mesh: makeCar({ style: "van", color: "#16181d", shadows: this.q.shadows, blue: true }), back: 11.2, off: 0 });
     }
@@ -649,6 +655,26 @@ export class CityWorld {
     this.car = car;
     this.resetTrail();
     this.placeCar();
+  }
+  // Innenraum, Fahrphysik und Lichtkegel für ein selbst gefahrenes Auto
+  equipCar(car) {
+    const u = car.mesh.userData;
+    car.drive = newDrive(car.spec, u.dims || {});
+    if (u.cabin && u.body) {
+      car.cockpit = buildCockpit(u.style, u.dims, u.cabin, { shadows: this.q.shadows, lod: u.lod });
+      u.body.add(car.cockpit);
+      // Dachhimmel und Säulen des Autos hellen mit dem übrigen Innenraum auf
+      for (const im of u.innerMats || []) {
+        im.emissive.copy(im.color);
+        im.emissiveIntensity = 0;
+        car.cockpit.userData.fillMats.push(im);
+      }
+      const pool = car.cockpit.userData.pool;
+      car.mesh.add(pool);
+    }
+    car.blinkT = 0;
+    car.wipeT = 0;
+    car.beltT = 0;
   }
   resetTrail() {
     const c = this.car;
@@ -690,8 +716,86 @@ export class CityWorld {
     this.dist = 10.5;
     this.pitch = 0.34;
     this.yaw = this.car.ry + Math.PI;
-    this.onEvent?.("engine");
+    this.lookYaw = this.lookPitch = 0;
+    // Motor springt beim Einsteigen an (Start-Knopf schaltet ihn aus und wieder an)
+    const st = this.car.drive;
+    if (st) {
+      st.engine = true;
+      st.gear = "P";
+      st.handbrake = true;
+      st.belt = false;
+      this.car.beltT = 0;
+    }
+    this.onEvent?.("start");
     return true;
+  }
+  // Bedienung im Auto (Knöpfe im HUD und Tasten). Liefert eine kurze Meldung oder null.
+  carCmd(cmd, arg) {
+    const c = this.car;
+    const st = c?.drive;
+    if (!this.driving || !st) return null;
+    let msg = null;
+    switch (cmd) {
+      case "engine":
+        if (st.engine && Math.abs(st.speed) > 1) return "Erst anhalten, dann den Motor ausschalten.";
+        st.engine = !st.engine;
+        if (!st.engine) {
+          st.gear = "P";
+          st.handbrake = true;
+          st.speed = 0;
+        }
+        this.onEvent?.(st.engine ? "start" : "engineOff");
+        break;
+      case "lights":
+        st.lights = (st.lights + 1) % 3;
+        msg = ["Licht aus", "Abblendlicht an", "Fernlicht an"][st.lights];
+        break;
+      case "ind":
+        st.ind = st.ind === arg ? 0 : arg;
+        break;
+      case "hazard":
+        st.hazard = !st.hazard;
+        break;
+      case "wipers":
+        st.wipers = (st.wipers + 1) % 3;
+        msg = ["Scheibenwischer aus", "Scheibenwischer langsam", "Scheibenwischer schnell"][st.wipers];
+        break;
+      case "belt":
+        st.belt = !st.belt;
+        msg = st.belt ? "Angeschnallt" : "Gurt gelöst";
+        break;
+      case "gear":
+        msg = selectGear(st, arg);
+        if (!msg && arg !== "P") st.handbrake = false;
+        break;
+      case "handbrake":
+        st.handbrake = !st.handbrake;
+        break;
+      case "radio": {
+        const n = RADIO_STATIONS.length;
+        st.radio = arg === "off" ? -1 : st.radio + 1 >= n ? -1 : st.radio + 1;
+        this.onEvent?.("radio", st.radio);
+        msg = st.radio < 0 ? "Radio aus" : RADIO_STATIONS[st.radio].name;
+        break;
+      }
+      case "cam": {
+        const modes = c.cockpit ? ["chase", "cockpit", "hood"] : ["chase", "hood"];
+        this.camMode = modes[(modes.indexOf(this.camMode || "chase") + 1) % modes.length];
+        this.lookYaw = this.lookPitch = 0;
+        msg = { chase: "Kamera: hinter dem Auto", cockpit: "Kamera: Fahrersitz", hood: "Kamera: Motorhaube" }[this.camMode];
+        break;
+      }
+      default:
+        return null;
+    }
+    if (cmd !== "engine" && cmd !== "radio") this.onEvent?.("click");
+    this.hudDirty = true;
+    return msg;
+  }
+  carState() {
+    const st = this.car?.drive;
+    if (!st) return null;
+    return { engine: st.engine, gear: gearLabel(st), lights: st.lights, ind: st.ind, hazard: st.hazard, wipers: st.wipers, belt: st.belt, radio: st.radio, handbrake: st.handbrake, cam: this.camMode || "chase", cockpit: !!this.car.cockpit };
   }
   exitCar() {
     if (!this.driving) return;
@@ -700,6 +804,7 @@ export class CityWorld {
     const c = this.car;
     this.driving = false;
     c.speed = 0;
+    this.carParked(c);
     const s = Math.sin(c.ry), co = Math.cos(c.ry);
     const w = (c.mesh.userData.wid || 0.9) + 0.9;
     let spot = null;
@@ -717,6 +822,19 @@ export class CityWorld {
     this.dist = 9;
     this.pitch = 0.42;
   }
+  // Beim Aussteigen: P, Handbremse, Motor und Licht aus, Radio aus (wie bei echten Autos)
+  carParked(c) {
+    const st = c?.drive;
+    if (st) {
+      Object.assign(st, { speed: 0, gear: "P", handbrake: true, engine: false, lights: 0, ind: 0, wipers: 0, steer: 0, roll: 0, pitch: 0, rollV: 0, pitchV: 0, rpm: 0 });
+      if (st.radio >= 0) {
+        st.radio = -1;
+        this.onEvent?.("radio", -1);
+      }
+      this.applyCarVisuals(c, 0, {});
+    }
+    this.setCockpitCam(false);
+  }
   // ---------------- Fahrschule: Fahrstunde und Praxisprüfung ----------------
   startDrive(cls, exam = false) {
     const C = CLASSES[cls];
@@ -726,6 +844,9 @@ export class CityWorld {
     const mesh = makeSchoolVehicle(C.model, this.q.shadows);
     const S = ROUTES.start;
     const car = { spec: { id: "fahrschule", style: C.model, color: "#ffffff", speed: C.speed, accel: C.accel }, mesh, x: S.x, z: S.z, ry: S.ry, speed: 0, odo: 0, trail: [], escort: [] };
+    this.equipCar(car);
+    car.drive.engine = true;
+    this.lookYaw = this.lookPitch = 0;
     this.scene.add(mesh);
     this.car = car;
     this.resetTrail();
@@ -736,7 +857,7 @@ export class CityWorld {
     this.pitch = 0.34;
     this.yaw = car.ry + Math.PI;
     const route = exam ? ROUTES.exam : ROUTES.lesson;
-    this.lesson = { cls, exam, route, idx: 0, faults: [], speedT: 0, inCross: null, t0: this.time, hitT: -99, pedT: -99 };
+    this.lesson = { cls, exam, route, idx: 0, faults: [], speedT: 0, inCross: null, t0: this.time, hitT: -99, pedT: -99, beltFault: false };
     // goldener Ring am nächsten Kontrollpunkt
     const ring = new Mesh(new CylinderGeometry(3.2, 3.2, 3, 32, 1, true), new MeshBasicMaterial({ color: "#e7c463", transparent: true, opacity: 0.35, depthWrite: false, side: DoubleSide, blending: AdditiveBlending }));
     ring.position.set(route[0][0], 1.5, route[0][1]);
@@ -788,6 +909,11 @@ export class CityWorld {
       Ls.pedT = this.time;
       this.lessonFault("Fußgänger zu spät bemerkt", false);
     }
+    // ohne Gurt losgefahren (nur Auto-Klassen, einmal je Fahrt)
+    if (!Ls.beltFault && c.drive && c.cockpit && !c.drive.belt && Math.abs(c.speed) * 3.6 > 10) {
+      Ls.beltFault = true;
+      this.lessonFault("Nicht angeschnallt losgefahren", false);
+    }
     if (Ls.exam && this.time - Ls.t0 > 300) this.endLesson(false);
   }
   endLesson(completed) {
@@ -808,6 +934,8 @@ export class CityWorld {
     this.player.position.set(c.x - co * w, 0, c.z + s * w);
     this.player.rotation.y = c.ry;
     this.player.visible = !this.ghostHidden;
+    this.carParked(c);
+    disposeCockpit(c.cockpit);
     this.scene.remove(c.mesh);
     disposeTree(c.mesh);
     this.car = this.savedCar || null;
@@ -850,28 +978,49 @@ export class CityWorld {
   }
   updateCar(dt, input) {
     const c = this.car;
-    const S = c.spec;
+    const st = c.drive;
     const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-    const thr = clamp(input.ky || input.jy || 0, -1, 1);
+    // Pedale (Handy), Tasten W/S, oder Joystick hoch/runter als Ersatz
+    const ky = input.ky || 0, jy = input.jy || 0;
+    const usePedals = (input.pgas || 0) > 0 || (input.pbrake || 0) > 0;
+    const gas = clamp(Math.max(input.pgas || 0, ky > 0 ? ky : 0, !usePedals && jy > 0.12 ? (jy - 0.12) / 0.88 : 0), 0, 1);
+    const brake = clamp(Math.max(input.pbrake || 0, ky < 0 ? -ky : 0, !usePedals && jy < -0.12 ? (-jy - 0.12) / 0.88 : 0), 0, 1);
     const steer = clamp(input.kx || input.jx || 0, -1, 1);
-    const braking = thr * c.speed < -0.01;
-    if (Math.abs(thr) > 0.05) c.speed += thr * (braking ? S.accel * 2 : S.accel) * dt;
-    else c.speed *= Math.max(0, 1 - dt * 0.8);
-    if (Math.abs(c.speed) < 0.06 && Math.abs(thr) < 0.05) c.speed = 0;
-    c.speed = clamp(c.speed, -5, S.speed);
-    const turn = steer * dt * 1.75 * clamp(c.speed / 5, -1, 1);
-    const nry = c.ry - turn;
-    const nx = c.x + Math.sin(nry) * c.speed * dt, nz = c.z + Math.cos(nry) * c.speed * dt;
-    const hit = c.speed !== 0 ? this.carBlocked(nx, nz, nry) : false;
+    if (st.engine) {
+      // Wählhebel in P: Gas legt D ein, längeres Bremsen R – die elektrische Parkbremse löst sich selbst
+      if (st.gear === "P" || st.gear === "N") {
+        if (gas > 0.1) {
+          st.gear = "D";
+          st.auto = 1;
+          st.handbrake = false;
+          this.hudDirty = true;
+        } else if (brake > 0.2) {
+          st.pHold = (st.pHold || 0) + dt;
+          if (st.pHold > 0.45) {
+            st.gear = "R";
+            st.handbrake = false;
+            st.pHold = 0;
+            this.hudDirty = true;
+          }
+        } else st.pHold = 0;
+      } else if (st.handbrake && (gas > 0.1 || brake > 0.1)) st.handbrake = false;
+    }
+    const gearBefore = st.gear;
+    const r = stepDrive(st, { gas, brake, steer, handbrake: !!input.handbrake }, dt);
+    if (st.gear !== gearBefore) this.hudDirty = true;
+    c.speed = st.speed;
+    const nry = c.ry + r.turn;
+    const nx = c.x + Math.sin(nry) * r.dist, nz = c.z + Math.cos(nry) * r.dist;
+    const hit = r.dist !== 0 ? this.carBlocked(nx, nz, nry) : false;
     c.lastHit = hit;
     if (hit === "ped") {
       // vor Fußgängern sanft anhalten
-      c.speed = 0;
+      st.speed = c.speed = 0;
     } else if (hit) {
-      if (Math.abs(c.speed) > 7) this.onEvent?.("crash");
-      c.speed = -c.speed * 0.2;
-    } else if (c.speed !== 0) {
-      const d = Math.hypot(nx - c.x, nz - c.z);
+      if (Math.abs(st.speed) > 7) this.onEvent?.("crash");
+      st.speed = c.speed = -st.speed * 0.2;
+    } else if (r.dist !== 0) {
+      const d = Math.abs(r.dist);
       c.x = nx;
       c.z = nz;
       c.ry = nry;
@@ -882,12 +1031,89 @@ export class CityWorld {
         c.trail.push({ x: c.x, z: c.z, ry: c.ry, s: c.odo });
         if (c.trail.length > 120) c.trail.shift();
       }
-    }
+    } else if (r.turn && Math.abs(st.speed) > 0.01) c.ry = nry;
+    // Gurtwarnung: ab 15 km/h ohne Gurt alle 2 s ein Gong, höchstens 30 s lang
+    if (st.engine && !st.belt && Math.abs(st.speed) * 3.6 > 15 && c.cockpit) {
+      c.beltT += dt;
+      if (c.beltT < 30 && Math.floor(c.beltT / 2) !== Math.floor((c.beltT - dt) / 2)) this.onEvent?.("chime");
+    } else if (st.belt) c.beltT = 0;
     this.placeCar();
+    this.applyCarVisuals(c, dt, { gas, brake });
     this.player.position.set(c.x, 0, c.z);
     this.player.rotation.y = c.ry;
     // Kamera hinter dem Auto, solange nicht von Hand gedreht wird
     if (this.manualCam <= 0) this.yaw = angleLerp(this.yaw, c.ry + Math.PI, Math.min(1, dt * 2.4));
+  }
+  // Räder, Karosserie, Lichter, Blinker, Wischer, Lenkrad und Anzeigen
+  applyCarVisuals(c, dt, inp) {
+    const st = c.drive, u = c.mesh.userData;
+    if (!st) return;
+    for (const w of u.wheels || []) {
+      w.spin.rotation.x = st.wheelRot;
+      if (w.front) w.steer.rotation.y = -st.steer;
+    }
+    if (u.body) {
+      u.body.rotation.z = st.roll;
+      u.body.rotation.x = st.pitch;
+    }
+    const night = this.light?.night || 0;
+    // Blinker: 1,5 Hz mit Relais-Ticken
+    c.blinkT = (c.blinkT || 0) + dt;
+    const blinking = st.ind !== 0 || st.hazard;
+    const phase = blinking && c.blinkT % 0.7 < 0.37;
+    if (blinking && phase !== c.lastPhase && this.driving) this.onEvent?.("blink");
+    c.lastPhase = phase;
+    if (!blinking) c.blinkT = 0;
+    for (const b of u.blink?.l || []) b.visible = phase && (st.ind > 0 || st.hazard);
+    for (const b of u.blink?.r || []) b.visible = phase && (st.ind < 0 || st.hazard);
+    // Brems-, Rück- und Scheinwerfer
+    if (u.tail?.emissiveIntensity !== undefined) u.tail.emissiveIntensity = st.brakeOn && st.engine ? 3.2 : st.lights ? 1.1 : 0.2;
+    if (u.head?.emissiveIntensity !== undefined) u.head.emissiveIntensity = st.lights === 2 ? 3.6 : st.lights ? 2.6 : st.engine ? 0.9 : 0.12;
+    for (const rv of u.reverse || []) rv.visible = st.engine && st.gear === "R";
+    const pool = c.cockpit?.userData.pool;
+    if (pool) {
+      const on = st.engine && st.lights > 0 && night > 0.08;
+      pool.visible = on;
+      if (on) {
+        pool.material.opacity = (st.lights === 2 ? 0.62 : 0.42) * Math.min(1, night * 1.4);
+        pool.scale.set(1, st.lights === 2 ? 1.35 : 1, 1);
+        pool.position.z = (u.len || 2.3) + (st.lights === 2 ? 6.6 : 5.2);
+      }
+    }
+    // Scheibenwischer: hin und her, schnell oder mit Pause
+    if (u.wipers?.length) {
+      let a = 0;
+      if (st.wipers && st.engine) {
+        c.wipeT += dt * (st.wipers === 2 ? 1.6 : 0.9);
+        const cyc = c.wipeT % (st.wipers === 2 ? 1 : 2.2);
+        a = cyc < 1 ? Math.sin(Math.PI * cyc) * 1.45 : 0;
+      } else c.wipeT = 0;
+      for (const w of u.wipers) w.rotation.y = 0.06 + a;
+    }
+    if (c.cockpit) {
+      const wp = this.wp && L.byId[this.wp.target];
+      let target = null;
+      if (wp) {
+        const dd = L.door(wp);
+        target = { x: dd.x, z: dd.z, name: wp.name, dist: Math.round(Math.hypot(dd.x - c.x, dd.z - c.z) / 10) * 10 };
+      }
+      updateCockpit(c.cockpit, st, {
+        clock: fmtClock(this.hours || 0),
+        temp: this.fx?.weather === "schnee" ? -2 : this.fx?.weather === "regen" || this.fx?.weather === "gewitter" ? 11 : 19,
+        odo: (c.spec.km || 0) + c.odo / 1000,
+        x: c.x,
+        z: c.z,
+        ry: c.ry,
+        colliders: this.colliders,
+        target,
+        radio: st.radio >= 0 ? RADIO_STATIONS[st.radio].name : null,
+        blinkPhase: phase,
+        night,
+        input: inp,
+        view: this.camMode || "chase",
+        seated: this.driving && this.car === c,
+      }, dt);
+    }
   }
   // ---------------- Admin: Ghost, Zuschauen, Teleport, Freeze ----------------
   setGhost(on) {
@@ -1014,11 +1240,22 @@ export class CityWorld {
       return;
     }
     const inside = this.mode === "interior";
-    if (input.yawDelta) this.manualCam = 2;
+    if (input.yawDelta || input.pitchDelta) this.manualCam = 2;
     this.manualCam -= dt;
-    this.yaw -= input.yawDelta;
-    this.pitch = Math.max(inside ? 0.35 : 0.1, Math.min(inside ? 1.3 : 1.2, this.pitch + input.pitchDelta));
-    this.dist = Math.max(this.driving ? 5 : 1.6, Math.min(inside ? 11 : 20, this.dist + input.zoomDelta));
+    if (this.driving && this.camMode && this.camMode !== "chase") {
+      // im Auto: Kopf drehen (umschauen), lässt man los, schaut man wieder nach vorn
+      this.lookYaw = Math.max(-1.9, Math.min(1.9, (this.lookYaw || 0) - input.yawDelta));
+      this.lookPitch = Math.max(-0.75, Math.min(0.5, (this.lookPitch || 0) - input.pitchDelta));
+      if (this.manualCam <= 0) {
+        const k = Math.exp(-dt * 2.6);
+        this.lookYaw *= k;
+        this.lookPitch *= k;
+      }
+    } else {
+      this.yaw -= input.yawDelta;
+      this.pitch = Math.max(inside ? 0.35 : 0.1, Math.min(inside ? 1.3 : 1.2, this.pitch + input.pitchDelta));
+      this.dist = Math.max(this.driving ? 5 : 1.6, Math.min(inside ? 11 : 20, this.dist + input.zoomDelta));
+    }
     input.yawDelta = input.pitchDelta = input.zoomDelta = 0;
 
     const ix = input.kx || input.jx || 0;
@@ -1502,6 +1739,38 @@ export class CityWorld {
       this.onFlyEnd?.();
     }
   }
+  // Kamera im Auto: Fahrersitz (Augenhöhe, Kopf drehbar) oder über der Motorhaube.
+  // Hängt an der Karosserie und macht deren Wanken und Nicken mit.
+  setCockpitCam(on, fov = 66) {
+    const near = on ? 0.03 : 0.1;
+    const f = on ? fov : 58;
+    if (this.camera.near !== near || this.camera.fov !== f) {
+      this.camera.near = near;
+      this.camera.fov = f;
+      this.camera.updateProjectionMatrix();
+    }
+  }
+  updateCarCam() {
+    const c = this.car, u = c.mesh.userData, body = u.body || c.mesh;
+    const cockpit = this.camMode === "cockpit" && c.cockpit;
+    this.setCockpitCam(true, cockpit ? 66 : 62);
+    const eye = new Vector3();
+    if (cockpit) {
+      const lay = c.cockpit.userData.lay;
+      eye.set(lay.drvX, lay.eyeY, lay.eyeZ);
+    } else if (u.cabin) eye.set(0, u.cabin.top(u.cabin.zW + 0.2) + 0.3, u.cabin.zW + 0.2);
+    else eye.set(0, 1.6, 0.6);
+    body.updateWorldMatrix(true, false);
+    body.localToWorld(eye);
+    const ly = this.lookYaw || 0, lp = (this.lookPitch || 0) + (cockpit ? -0.07 : -0.05);
+    const dir = new Vector3(Math.sin(ly) * Math.cos(lp), Math.sin(lp), Math.cos(ly) * Math.cos(lp));
+    dir.transformDirection(body.matrixWorld);
+    this.camera.position.copy(eye);
+    this.camTarget.copy(eye).addScaledVector(dir, 6);
+    this.camera.lookAt(this.camTarget);
+    this.camDist = this.dist;
+    setNearFade(0, 0.01);
+  }
   updateCamera(dt) {
     if (this.fly && this.mode === "city") return this.updateFly(dt);
     if (this.selfie && this.mode === "city") return this.updateSelfie();
@@ -1511,6 +1780,8 @@ export class CityWorld {
       this.camera.lookAt(...this.debugCam.at);
       return;
     }
+    if (this.driving && this.mode === "city" && this.car?.drive && (this.camMode === "cockpit" || this.camMode === "hood")) return this.updateCarCam();
+    this.setCockpitCam(false);
     const sm = this.mode === "city" ? this.spectateMesh() : null;
     const p = sm ? sm.position : this.player.position;
     const tx = p.x, ty = (this.mode === "interior" ? 1.1 : this.driving ? 1.7 : 1.45) + (sm ? 0 : p.y || 0), tz = p.z;
@@ -1734,7 +2005,8 @@ export class CityWorld {
     if (this.driving) {
       const c = this.car;
       const home = Math.hypot(c.x - L.HOME_PARK.x, c.z - L.HOME_PARK.z) < 16;
-      return { mode: "drive", near: null, npc: null, point: null, guest: null, room: null, car: false, citizen: null, speed: Math.round(Math.abs(c.speed) * 3.6), nearHome: home, zone: L.zoneName(p.x, p.z) };
+      const cs = this.carState();
+      return { mode: "drive", near: null, npc: null, point: null, guest: null, room: null, car: false, citizen: null, speed: Math.round(Math.abs(c.speed) * 3.6), nearHome: home, zone: L.zoneName(p.x, p.z), drive: cs ? Object.values(cs).join("|") : "" };
     }
     let near = null, nd = 4.5;
     for (const b of L.BUILDINGS) {

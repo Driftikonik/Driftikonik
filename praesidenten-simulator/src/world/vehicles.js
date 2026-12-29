@@ -23,7 +23,11 @@ export function carMats() {
     metal: metal("#c9ced6", { roughness: 0.28 }),
     head: pbr ? new MeshStandardMaterial({ color: "#fffaf0", emissive: "#fff4d6", emissiveIntensity: 0.4, roughness: 0.08, metalness: 0.2 }) : new MeshBasicMaterial({ color: "#fff4d0" }),
     tail: pbr ? new MeshStandardMaterial({ color: "#7a0c0c", emissive: "#ff2a1a", emissiveIntensity: 0.25, roughness: 0.2 }) : new MeshBasicMaterial({ color: "#c0392b" }),
-    plate: surface("#f2f2ec", { roughness: 0.5 }),
+    plate: surface("#ffffff", { roughness: 0.45, map: plateTexture() }),
+    trim: pbr ? new MeshStandardMaterial({ color: "#0c0d0f", roughness: 0.3, metalness: 0.25 }) : surface("#111214"),
+    liner: surface("#b9b5ad", { roughness: 0.95 }),
+    pillar: surface("#55575b", { roughness: 0.88 }),
+    housing: pbr ? new MeshStandardMaterial({ color: "#d4d8de", roughness: 0.1, metalness: 1, emissive: "#fff4d6", emissiveIntensity: 0 }) : new MeshBasicMaterial({ color: "#dfe3e8" }),
     shadow: new MeshBasicMaterial({ map: blobTexture(), transparent: true, depthWrite: false, opacity: 0.6, color: "#000000" }),
   };
   SHARED[t].shadow.map = blobTexture();
@@ -31,13 +35,47 @@ export function carMats() {
   return SHARED[t];
 }
 
+// Kennzeichen (frei erfunden): weißes Schild mit blauem Länderfeld
+let PLATE = null;
+function plateTexture() {
+  if (PLATE) return PLATE;
+  const c = document.createElement("canvas");
+  c.width = 260;
+  c.height = 58;
+  const x = c.getContext("2d");
+  x.fillStyle = "#f7f7f2";
+  x.fillRect(0, 0, 260, 58);
+  x.strokeStyle = "#1a1a1a";
+  x.lineWidth = 4;
+  x.strokeRect(2, 2, 256, 54);
+  x.fillStyle = "#1f43a6";
+  x.fillRect(4, 4, 26, 50);
+  x.fillStyle = "#ffffff";
+  x.font = "bold 18px Arial, sans-serif";
+  x.textAlign = "center";
+  x.fillText("D", 17, 47);
+  x.fillStyle = "#151515";
+  x.font = "bold 38px Arial, sans-serif";
+  x.fillText("NY·D 2026", 146, 43);
+  PLATE = new CanvasTexture(c);
+  PLATE.colorSpace = SRGBColorSpace;
+  PLATE.anisotropy = 4;
+  return PLATE;
+}
+
 let POLICE = null;
-export function makeCar({ style = "kompakt", color = "#b8462e", shadows = true, blue = false, flags = false }) {
-  const P = carParts(style, lodOf());
+// Auto mit einzelnen Rädern (drehen sich, vordere lenken) und eigener Karosserie-Gruppe
+// (kann beim Bremsen/Kurvenfahren nicken und rollen). Eigene Licht-Materialien, damit
+// Bremslicht, Blinker und Scheinwerfer nur an diesem Wagen schalten.
+export function makeCar({ style = "kompakt", color = "#b8462e", shadows = true, blue = false, flags = false, open = false }) {
+  // eigenes Auto (open): mindestens mittlere Detailstufe, damit Wischer & Co. vorhanden sind
+  const lod = open && lodOf() === "lo" ? "mid" : lodOf();
+  const P = carParts(style, lod, { loose: true, open });
   const M = carMats();
   const root = new Group();
   const body = new Group();
   root.add(body);
+  const headM = M.head.clone(), tailM = M.tail.clone();
   const own = [];
   const add = (geom, material, cast = true) => {
     if (!geom) return null;
@@ -50,17 +88,78 @@ export function makeCar({ style = "kompakt", color = "#b8462e", shadows = true, 
   };
   const pm = paint(color);
   own.push(pm);
+  own.push(headM, tailM);
   add(P.paint, pm);
   add(P.dark, M.dark);
+  add(P.trim, M.trim);
   add(P.metal, M.metal);
   add(P.glass, M.glass, false);
-  add(P.heads, M.head, false);
-  add(P.tails, M.tail, false);
+  add(P.heads, headM, false);
+  add(P.tails, tailM, false);
+  add(P.housing, M.housing, false);
+  // Innenverkleidung je Auto (die Fahrersicht hellt sie bei Tag auf, siehe cockpit.js)
+  const inner = [];
+  if (P.liner) {
+    const lm = style === "staat" ? surface("#d8d0bf", { roughness: 0.95 }) : M.liner.clone();
+    own.push(lm);
+    inner.push(lm);
+    add(P.liner, lm, false);
+  }
+  if (P.pillar) {
+    const pl = M.pillar.clone();
+    own.push(pl);
+    inner.push(pl);
+    add(P.pillar, pl, false);
+  }
   add(P.plates, M.plate, false);
   const sh = new Mesh(P.shadow, M.shadow);
   sh.userData.sharedGeo = true;
   sh.renderOrder = 1;
-  body.add(sh);
+  root.add(sh);
+  // Räder: Lenk-Gruppe (vorn drehbar) → Dreh-Gruppe (rollt) → Reifen, Felge, Bremsscheibe
+  const wheels = [];
+  const WP = P.wheels;
+  if (WP) {
+    for (const [x, y, z, sx] of WP.pos) {
+      const steer = new Group();
+      steer.position.set(x, y, z);
+      const spin = new Group();
+      steer.add(spin);
+      const side = new Group();
+      if (sx < 0) side.rotation.y = Math.PI;
+      spin.add(side);
+      for (const [g, m] of [[WP.parts.dark, M.dark], [WP.parts.metal, M.metal], [WP.parts.trim, M.trim]]) {
+        if (!g) continue;
+        const mesh = new Mesh(g, m);
+        mesh.castShadow = shadows;
+        mesh.userData.sharedGeo = true;
+        side.add(mesh);
+      }
+      if (WP.parts.caliper) {
+        const cal = new Mesh(WP.parts.caliper, M.trim);
+        cal.userData.sharedGeo = true;
+        if (sx < 0) cal.rotation.y = Math.PI;
+        steer.add(cal);
+      }
+      root.add(steer);
+      wheels.push({ steer, spin, front: z > 0, r: y });
+    }
+  }
+  // Blinker (gelb) vorn, hinten und im Spiegel – nur sichtbar, wenn sie leuchten
+  const blink = { l: [], r: [] };
+  const amber = new MeshBasicMaterial({ color: "#ffb21e", toneMapped: false });
+  own.push(amber);
+  const mk = P.marks;
+  if (mk)
+    for (const sx of [1, -1])
+      for (const [pos, size] of [[mk.indF, [0.06, 0.035, 0.07]], [mk.indR, [0.06, 0.04, 0.06]], [mk.mirror, [0.05, 0.016, 0.05]]]) {
+        if (!pos) continue;
+        const b = new Mesh(new BoxGeometry(...size), amber);
+        b.position.set(pos[0] * sx, pos[1], pos[2]);
+        b.visible = false;
+        body.add(b);
+        blink[sx > 0 ? "r" : "l"].push(b);
+      }
   const lights = [];
   const d = P.dims;
   // Polizei: blaues Seitenband und Schriftzug auf beiden Flanken (flache Karosserieseiten)
@@ -108,7 +207,34 @@ export function makeCar({ style = "kompakt", color = "#b8462e", shadows = true, 
       body.add(pole, fl, st);
     }
   }
-  root.userData = { lights, head: M.head, len: P.len, wid: P.wid, ownMats: own };
+  // Scheibenwischer (nur eigenes Auto): Drehpunkt unten, wischen in der Scheibenebene
+  const wipers = [];
+  if (P.wipers)
+    for (const [x, y, z] of P.wipers.pivots) {
+      const piv = new Group();
+      piv.position.set(x, y, z);
+      piv.rotation.x = P.wipers.tilt;
+      const arm = new Mesh(P.wipers.geo, M.trim);
+      arm.userData.sharedGeo = true;
+      arm.rotation.y = 0.06;
+      piv.add(arm);
+      body.add(piv);
+      wipers.push(arm);
+    }
+  // Rückfahrlicht (weiß, nur im Rückwärtsgang)
+  const reverse = [];
+  if (open && P.marks?.rev) {
+    const rm = new MeshBasicMaterial({ color: "#f4f7ff", toneMapped: false });
+    own.push(rm);
+    for (const sx of [1, -1]) {
+      const r = new Mesh(new BoxGeometry(0.1, 0.035, 0.012), rm);
+      r.position.set(P.marks.rev[0] * sx, P.marks.rev[1], P.marks.rev[2]);
+      r.visible = false;
+      body.add(r);
+      reverse.push(r);
+    }
+  }
+  root.userData = { lights, head: headM, tail: tailM, len: P.len, wid: P.wid, ownMats: own, innerMats: inner, body, wheels, blink, wipers, reverse, dims: P.dims, cabin: P.cabin, style, lod };
   return root;
 }
 

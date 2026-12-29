@@ -3,8 +3,11 @@
 // rechte Hälfte = Kamera um die Figur drehen. Sprint-Knopf schaltet Rennen dauerhaft um.
 const MOVE_KEYS = ["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright", "shift"];
 
-export function attachControls({ canvas, joy, knob, onInteract, onToggleFull }) {
-  const state = { kx: 0, ky: 0, jx: 0, jy: 0, run: false, jrun: false, sprint: false, yawDelta: 0, pitchDelta: 0, zoomDelta: 0 };
+// Im Auto: Leertaste = Handbremse; weitere Tasten (Licht, Blinker …) gehen an onCarKey.
+// pgas/pbrake kommen von den Pedal-Knöpfen am Handy.
+const CAR_KEYS = ["c", "l", ",", ".", "x", "v", "b", "g", "z", "h", "1", "2", "3", "4"];
+export function attachControls({ canvas, joy, knob, onInteract, onToggleFull, onCarKey }) {
+  const state = { kx: 0, ky: 0, jx: 0, jy: 0, run: false, jrun: false, sprint: false, yawDelta: 0, pitchDelta: 0, zoomDelta: 0, pgas: 0, pbrake: 0, handbrake: false };
   const keys = new Set();
   const recompute = () => {
     state.kx = (keys.has("d") || keys.has("arrowright") ? 1 : 0) - (keys.has("a") || keys.has("arrowleft") ? 1 : 0);
@@ -23,9 +26,18 @@ export function attachControls({ canvas, joy, knob, onInteract, onToggleFull }) 
     }
     if (down && !e.repeat && (k === "e" || k === "enter")) onInteract?.();
     if (down && !e.repeat && k === "f") onToggleFull?.();
+    if (k === " ") {
+      if (onCarKey?.("handbrake-test")) {
+        state.handbrake = down;
+        e.preventDefault();
+      } else state.handbrake = false;
+    }
+    if (down && !e.repeat && CAR_KEYS.includes(k)) onCarKey?.(k);
   };
   const onBlur = () => {
     keys.clear();
+    state.handbrake = false;
+    state.pgas = state.pbrake = 0;
     recompute();
   };
   window.addEventListener("keydown", onKey);
@@ -133,6 +145,8 @@ export function attachControls({ canvas, joy, knob, onInteract, onToggleFull }) 
       camId = null;
       state.jx = state.jy = 0;
       state.jrun = false;
+      state.pgas = state.pbrake = 0;
+      state.handbrake = false;
       state.yawDelta = state.pitchDelta = state.zoomDelta = 0;
       if (knob) knob.style.transform = "translate(0px, 0px)";
       if (joy) {

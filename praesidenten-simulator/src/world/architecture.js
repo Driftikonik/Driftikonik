@@ -636,7 +636,7 @@ export function shopWindow(grp, { w, d, f }, kind, shadows) {
       const style = side < 0 ? "sport" : "suv";
       const P = carParts(style, materialTier() === "hoch" ? "hi" : materialTier() === "mittel" ? "mid" : "lo");
       const car = new Group();
-      const parts = [[P.paint, paint(side < 0 ? "#b0121b" : "#1e3f72")], [P.glass, glass("#5f7586", { opacity: 0.56, metalness: 0.88 })], [P.dark, surface("#17191d", { roughness: 0.82 })], [P.metal, metal("#c9ced6", { roughness: 0.28 })], [P.heads, surface("#fffaf0", { roughness: 0.1 })], [P.tails, surface("#7a0c0c", { roughness: 0.2 })], [P.plates, surface("#f2f2ec", { roughness: 0.5 })]];
+      const parts = [[P.paint, paint(side < 0 ? "#b0121b" : "#1e3f72")], [P.glass, glass("#5f7586", { opacity: 0.56, metalness: 0.88 })], [P.dark, surface("#17191d", { roughness: 0.82 })], [P.metal, metal("#c9ced6", { roughness: 0.28 })], [P.heads, surface("#fffaf0", { roughness: 0.1 })], [P.tails, surface("#7a0c0c", { roughness: 0.2 })], [P.plates, surface("#f2f2ec", { roughness: 0.5 })], [P.trim, surface("#0c0d0f", { roughness: 0.3 })], [P.housing, metal("#d4d8de", { roughness: 0.1 })]];
       for (const [g, m] of parts) if (g) {
         const mesh = new Mesh(g, m);
         mesh.castShadow = shadows;

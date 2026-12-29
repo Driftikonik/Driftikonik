@@ -118,7 +118,7 @@ export class Traffic {
         this.meshes.push(m);
         return m;
       };
-      const set = { P, n, parts: [mk(P.paint, this.paintMat, true), mk(P.dark, M.dark, true), mk(P.metal, M.metal, shadows && lod === "hi"), mk(P.glass, M.glass, false), mk(P.heads, M.head, false), mk(P.tails, M.tail, false), mk(P.plates, M.plate, false), mk(P.shadow, M.shadow, false)].filter(Boolean) };
+      const set = { P, n, parts: [mk(P.paint, this.paintMat, true), mk(P.dark, M.dark, true), mk(P.trim, M.trim, lod === "hi"), mk(P.metal, M.metal, shadows && lod === "hi"), mk(P.glass, M.glass, false), mk(P.heads, M.head, false), mk(P.tails, M.tail, false), mk(P.housing, M.housing, false), mk(P.plates, M.plate, false), mk(P.shadow, M.shadow, false)].filter(Boolean) };
       set.paint = set.parts[0];
       set.beams = mk(P.beam, null, false);
       moving.forEach((car, i) => {
@@ -239,6 +239,7 @@ export class Traffic {
     if (this.mats.head.emissiveIntensity !== undefined) {
       this.mats.head.emissiveIntensity = 0.4 + night * 2.6;
       this.mats.tail.emissiveIntensity = 0.25 + night * 1.6;
+      if (this.mats.housing?.emissiveIntensity !== undefined) this.mats.housing.emissiveIntensity = night * 0.9;
     }
     // Linienbusse: Innenraum nachts beleuchtet
     for (const b of this.buses || []) for (const m of b.mesh.userData.interior || []) if (m.emissiveIntensity !== undefined) m.emissiveIntensity = night * 0.28;
