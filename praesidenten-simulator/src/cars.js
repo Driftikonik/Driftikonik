@@ -12,6 +12,8 @@ export const CARS = {
   kompakt: { name: "Kessel Kompakt", sub: "Gebraucht · 14 Jahre · 186.000 km", price: 2900, style: "kompakt", speed: 15, accel: 7, perDay: 2.4, fuel: 0.11, panne: 0.025, colors: ["#b8462e", "#5d7f9e", "#c9c4b6"], desc: "Läuft. Meistens. TÜV noch 7 Monate." },
   kombi: { name: "Familien-Kombi Tourer", sub: "Gebraucht · 5 Jahre · 74.000 km", price: 9800, style: "kombi", speed: 17, accel: 8, perDay: 3.1, fuel: 0.12, panne: 0.008, colors: ["#2f4b6e", "#6b6f74", "#e8e6df"], desc: "Viel Platz für Kinder, Einkauf und Wahlplakate." },
   estadt: { name: "Stadtflitzer E", sub: "Neuwagen · elektrisch · 410 km Reichweite", price: 27900, style: "kompakt", speed: 18, accel: 11, perDay: 2.1, fuel: 0.05, ev: true, colors: ["#3fbcac", "#f2f2f0", "#e7c463"], desc: "Leise, sauber, Laden an den Säulen in der Stadt." },
+  linea: { name: "Nordstern Linea", sub: "Neuwagen · Kompaktklasse · 163 PS", price: 36500, style: "premium", speed: 20, accel: 10, perDay: 4.1, fuel: 0.1, minRank: 3, colors: ["#e9e9e7", "#1d2733", "#8a1c22", "#9aa1a8"], desc: "Edler Kompaktwagen mit großem Bildschirm-Cockpit und Ambientelicht." },
+  volta: { name: "Volta Pfeil E", sub: "Neuwagen · elektrisch · 520 km Reichweite", price: 47900, style: "ev", speed: 24, accel: 13, perDay: 3.0, fuel: 0.05, ev: true, minRank: 4, colors: ["#f2f2f0", "#16181c", "#2f5fa8", "#b3261e"], desc: "Elektro-Limousine mit Glasdach, Lichtband und fast ohne Knöpfe. Leise und sehr schnell." },
   limousine: { name: "Business-Limousine 5", sub: "Neuwagen · Diesel-Hybrid", price: 54000, style: "sedan", speed: 21, accel: 10, perDay: 5.8, fuel: 0.09, minRank: 4, colors: ["#1b1f26", "#4b5361", "#e6e6e6"], desc: "Seriöser Auftritt vor dem Rathaus." },
   suv: { name: "Premium-SUV X7", sub: "Neuwagen · Allrad", price: 86000, style: "suv", speed: 20, accel: 10, perDay: 7.9, fuel: 0.16, minRank: 5, colors: ["#0f1114", "#8a929c", "#7a1f24"], desc: "Groß, schwer, umstritten. Die Klima-Fraktion schaut kritisch." },
   gt: { name: "Sportwagen GT", sub: "Neuwagen · 520 PS", price: 168000, style: "sport", speed: 27, accel: 15, perDay: 12.5, fuel: 0.2, minRank: 6, colors: ["#d63b2f", "#f0c419", "#1d1d1d"], desc: "Schnell. Sehr schnell. Die Presse liebt solche Fotos." },
@@ -19,7 +21,7 @@ export const CARS = {
   dienst: { name: "Dienstwagen (Fahrbereitschaft)", sub: "Leasing durch den Bund · gepanzert B4", price: 0, lease: true, style: "sedan", speed: 21, accel: 10, perDay: 0, fuel: 0, minRank: 7, colors: ["#111317"], desc: "Gestellt vom Ministerium, solange du im Amt bist." },
   staat: { name: "Gepanzerte Präsidenten-Limousine", sub: "Staatskarosse · Panzerung VR10 · mit Eskorte", price: 0, lease: true, style: "staat", speed: 19, accel: 8, perDay: 0, fuel: 0, minRank: 8, escort: true, colors: ["#07080a"], desc: "Zwei Polizeimotorräder und ein Begleitfahrzeug fahren mit. Parkt vor deinem Haus." },
 };
-export const CAR_ORDER = ["kompakt", "kombi", "estadt", "limousine", "suv", "gt", "wahlkampf", "dienst", "staat"];
+export const CAR_ORDER = ["kompakt", "kombi", "estadt", "linea", "volta", "limousine", "suv", "gt", "wahlkampf", "dienst", "staat"];
 
 export function garage(p) {
   return p.garage || [];

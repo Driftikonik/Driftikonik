@@ -87,7 +87,7 @@ export class Traffic {
     const L2 = lanes();
     const lod = materialTier() === "hoch" ? "hi" : materialTier() === "mittel" ? "mid" : "lo";
     // Karosserieformen im Verkehr (auf „Niedrig“ nur eine)
-    const styles = lod === "lo" ? ["sedan"] : ["sedan", "kompakt", "kombi", "suv"];
+    const styles = lod === "lo" ? ["sedan"] : ["sedan", "kompakt", "premium", "kombi", "suv", "ev"];
     this.cars = [];
     for (let i = 0; i < count; i++) {
       const lane = L2[i % L2.length];

@@ -26,7 +26,10 @@ export function CarArt({ model, color, size = 120 }) {
     suv: "M5 40 L7 22 Q10 15 24 15 L80 15 Q88 16 90 26 L96 28 Q99 30 99 40 Z",
     sport: "M3 40 L8 34 Q22 30 34 24 Q46 20 60 21 Q74 23 84 30 L97 33 Q100 36 99 40 Z",
     staat: "M2 40 L6 30 Q16 28 26 21 Q36 16 60 16 Q76 17 84 27 L97 30 Q100 33 99 40 Z",
-  }[st];
+    premium: "M6 40 L11 30 Q20 28 30 21 Q38 18 52 18 L64 19 Q76 21 86 30 L95 32 Q99 34 99 40 Z",
+    ev: "M4 40 L8 33 Q18 31 30 23 Q42 18 58 18 Q76 19 88 30 L96 32 Q99 35 99 40 Z",
+    van: "M5 40 L7 20 Q9 12 22 12 L88 12 Q94 13 95 22 L97 30 Q99 33 99 40 Z",
+  }[st] || "M8 40 L14 28 Q18 22 30 21 L58 20 Q70 20 80 30 L92 32 Q98 34 98 40 Z";
   return (
     <svg viewBox="0 0 104 52" width={size} height={(size * 52) / 104} aria-hidden="true" className="car-art">
       <ellipse cx="52" cy="47" rx="48" ry="3.5" fill="rgba(0,0,0,.35)" />

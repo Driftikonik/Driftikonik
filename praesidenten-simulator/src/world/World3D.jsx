@@ -894,8 +894,20 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
   const myCar = activeCar(p);
   useEffect(() => {
     document.body.classList.toggle("is-driving", !!driving);
-    return () => document.body.classList.remove("is-driving");
-  }, [driving]);
+    document.body.classList.toggle("in-lesson", !!lessonCls);
+    // Höhe der Bedienleiste merken: die Fahrlehrer-Box steht in der Fahrstunde darüber
+    let ro = null;
+    const dash = driving && document.querySelector(".w-dash");
+    if (dash && typeof ResizeObserver !== "undefined") {
+      ro = new ResizeObserver(() => document.body.style.setProperty("--dash-h", Math.ceil(dash.getBoundingClientRect().height) + "px"));
+      ro.observe(dash);
+    }
+    return () => {
+      ro?.disconnect();
+      document.body.classList.remove("is-driving", "in-lesson");
+      document.body.style.removeProperty("--dash-h");
+    };
+  }, [driving, lessonCls]);
   // Auto-Bedienung: Zustand aus der Welt (wird über hud.drive neu gezeichnet)
   const cs = (driving && worldRef.current?.carState()) || { engine: false, gear: "P", lights: 0, ind: 0, hazard: false, wipers: 0, belt: false, radio: -1, handbrake: true, cam: "chase", cockpit: false };
   const carCmd = (c, a) => {

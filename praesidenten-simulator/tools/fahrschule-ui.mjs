@@ -109,7 +109,13 @@ try {
   const t0 = await page.textContent("#drive-say");
   if (!/abbiegen|geradeaus|Ampel|Kreuzung/i.test(t0)) errors.push(`Erste Ansage unklar: ${t0}`);
   if (!(await vis("#drive-abort"))) errors.push("Fahrt-abbrechen-Knopf fehlt");
-  if (await vis("#w-panel-drive")) errors.push("Normales Fahr-Panel überdeckt die Fahrstunde");
+  // Bedienleiste (Blinker, Licht …) ist in der Fahrstunde da, darf die Fahrlehrer-Box aber nicht verdecken
+  const overlap = await page.evaluate(() => {
+    const a = document.querySelector("#w-panel-drive")?.getBoundingClientRect(), b = document.querySelector("#drive-overlay")?.getBoundingClientRect();
+    if (!a || !b) return false;
+    return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+  });
+  if (overlap) errors.push("Bedienleiste überdeckt die Fahrlehrer-Box");
   // echtes Gasgeben: das Fahrschulauto bewegt sich
   const x0 = await W("return w.car.x");
   await page.keyboard.down("w");

@@ -33,13 +33,18 @@ export const QUALITY = {
   mittel: { pr: 1.5, shadows: true, shadowSize: 2048, cars: 10, trees: 120, crowd: 8, aa: true, tex: 256, env: true, lampLights: 4 },
   niedrig: { pr: 1, shadows: false, shadowSize: 0, cars: 6, trees: 80, crowd: 4, aa: false, tex: 192 },
 };
-export const QUALITY_LABEL = { auto: "Automatisch", ultra: "Ultra (mit Ultra-Paketen)", hoch: "Hoch", mittel: "Mittel", niedrig: "Niedrig (Akku sparen)" };
+export const QUALITY_LABEL = { auto: "Automatisch", ultra: "Ultra (sehr starke Geräte)", hoch: "Hoch", mittel: "Mittel", niedrig: "Niedrig (Akku sparen)" };
+// Ultra (2.1): alles von „Hoch“, dazu volle Auflösung, große weiche Schatten, Umgebungsverdeckung
+// auch am Handy, schärfere Bodentexturen, mehr Verkehr, Bäume, Menschen und echte Laternenlichter.
+// Ultra-Pakete (Originaltexturen, HDR-Himmel) kommen – wenn vorhanden – noch obendrauf.
+const ULTRA_EXTRA = { pr: 2, maxPr: 2, shadowSize: 4096, cars: 20, trees: 240, crowd: 20, lampLights: 12, ao: true, aniso: 16, softShadows: true };
 export function resolveQuality(name, touch) {
   // Ultra = alles wie „Hoch“ plus die Inhalte der Ultra-Pakete (Originaltexturen,
   // HDR-Himmel …). Darum heißt die Stufe intern weiter „hoch“ (alle Hoch-Wege gelten).
   const ultra = name === "ultra";
   const n = ultra ? "hoch" : QUALITY[name] ? name : touch ? "mittel" : "hoch";
   const q = { name: n, ...QUALITY[n], touch: !!touch, ultra };
+  if (ultra) return Object.assign(q, ULTRA_EXTRA);
   // Handy/Tablet: leichtere Schatten und weniger Statisten für flüssige 60 FPS
   if (touch) {
     q.shadowSize = Math.min(q.shadowSize, n === "hoch" ? 2048 : 1024);
@@ -127,7 +132,7 @@ export class CityWorld {
     const dpr = window.devicePixelRatio || 1;
     this.renderer = new WebGLRenderer({ canvas, antialias: this.q.aa, powerPreference: "high-performance", alpha: false });
     // Grundauflösung; sinkt die Bildrate, regelt die dynamische Auflösung nach (bis 60 %)
-    this.prBase = Math.min(dpr, this.q.pr, MAX_PR);
+    this.prBase = Math.min(dpr, this.q.pr, this.q.maxPr || MAX_PR);
     this.renderer.setPixelRatio(this.prBase);
     this.renderer.outputColorSpace = SRGBColorSpace;
     // ACES-Tonemapping: mehr Kontrast zwischen Sonne und Schatten als AgX (siehe render())
@@ -136,7 +141,7 @@ export class CityWorld {
     if (this.q.shadows) {
       this.renderer.shadowMap.enabled = true;
       // Hoch: weiche Schatten (PCFSoft, 4096), Mittel: gefiltert (PCF, 2048)
-      this.renderer.shadowMap.type = this.q.name === "hoch" && !this.q.touch ? PCFSoftShadowMap : PCFShadowMap;
+      this.renderer.shadowMap.type = (this.q.name === "hoch" && !this.q.touch) || this.q.softShadows ? PCFSoftShadowMap : PCFShadowMap;
     }
     this.scene = new Scene();
     // Tiefennebel: exponentiell, schluckt den Horizont weich
@@ -233,6 +238,8 @@ export class CityWorld {
     }
     this.camTarget = new Vector3();
     // Post-Processing (Bloom + ACES) nur auf „Hoch“
+    // Ultra: schärfere Böden und Fassaden auch im flachen Blickwinkel (anisotrope Filterung)
+    if (this.q.aniso) this.boostAniso(this.scene);
     this.post = this.q.post ? new PostFX(this.renderer, this.scene, this.camera, { samples: this.q.aa && !this.q.touch ? 4 : 0, ao: !!this.q.ao && !this.showcase }) : null;
     this.fpsAvg = 60;
     this.buildWaypoint();
@@ -2195,6 +2202,22 @@ export class CityWorld {
     if (this.post) this.post.render(sc, this.camera, this.mode === "interior" ? 0 : this.light?.night || 0, undefined, this.mode === "interior");
     else this.renderer.render(sc, this.camera);
     this.frameInfo = { calls: info.render.calls, triangles: info.render.triangles };
+  }
+  boostAniso(root) {
+    const a = Math.min(this.renderer.capabilities.getMaxAnisotropy?.() || 1, this.q.aniso || 1);
+    if (a <= 4) return;
+    const seen = new Set();
+    root.traverse((o) => {
+      const ms = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
+      for (const m of ms)
+        for (const k of ["map", "normalMap", "roughnessMap", "aoMap", "bumpMap"]) {
+          const t = m[k];
+          if (!t || seen.has(t) || t.anisotropy >= a) continue;
+          seen.add(t);
+          t.anisotropy = a;
+          t.needsUpdate = true;
+        }
+    });
   }
   resize() {
     const w = this.canvas.clientWidth || 300, h = this.canvas.clientHeight || 300;

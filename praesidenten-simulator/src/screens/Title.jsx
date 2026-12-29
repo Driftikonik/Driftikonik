@@ -200,13 +200,13 @@ export function SettingsModal({ open, onClose, onAdmin, onReset, hasSave, onSave
         <label className="field" htmlFor="set-quality">
           <span className="field-label">Grafikqualität der 3D-Stadt</span>
           <select id="set-quality" className="input" value={settings.quality || "auto"} onChange={(e) => set("quality", e.target.value)}>
-            {Object.entries(QUALITY_LABEL).filter(([k]) => k !== "ultra" || ultraShown).map(([k, v]) => (
+            {Object.entries(QUALITY_LABEL).map(([k, v]) => (
               <option key={k} value={k}>
                 {v}
               </option>
             ))}
           </select>
-          <span className="text-[11.5px] text-mute">{ultraShown ? "Ultra: wie Hoch plus Originalbilder aus den Ultra-Paketen. " : ""}Hoch: Schatten, mehr Autos und Bäume. Niedrig schont Akku und ältere Handys.</span>
+          <span className="text-[11.5px] text-mute">Ultra: volle Auflösung, große weiche Schatten, Licht in Ecken und Fugen, mehr Verkehr, Bäume und Menschen – nur für sehr starke Handys und PCs. Hoch: Schatten, mehr Autos und Bäume. Niedrig schont Akku und ältere Handys.</span>
         </label>
         {ultraShown && <UltraPanel quality={settings.quality} onUltra={() => set("quality", "ultra")} />}
         <label className="field" htmlFor="set-start">

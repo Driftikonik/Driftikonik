@@ -11,7 +11,7 @@
 //  Ergebnis: Geometrien je Material – ideal für InstancedMesh im Verkehr.
 //  Spieleentwickler: Niyadim
 // =====================================================================
-import { BufferGeometry, Float32BufferAttribute, Shape, Path, ExtrudeGeometry, BoxGeometry, CylinderGeometry, LatheGeometry, SphereGeometry, PlaneGeometry, CircleGeometry, Vector2, Vector3 } from "three";
+import { BufferGeometry, Float32BufferAttribute, Shape, Path, ExtrudeGeometry, BoxGeometry, CylinderGeometry, LatheGeometry, SphereGeometry, PlaneGeometry, CircleGeometry, TorusGeometry, Vector2, Vector3 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 // Karosserieformen (Maße in Metern, Front bei +z)
@@ -25,6 +25,11 @@ const STYLES = {
   sport: { L: 4.52, W: 1.95, belt: 0.84, roofH: 1.22, hood: 1.42, trunk: 0.5, ws: 1.08, rear: 0.98, ground: 0.18, wheel: 0.33, wb: 2.66, doors: 2, tumble: 0.17, nose: 0.24, spoiler: true },
   staat: { L: 5.75, W: 1.98, belt: 1.03, roofH: 1.53, hood: 1.3, trunk: 0.8, ws: 1.0, rear: 0.86, ground: 0.26, wheel: 0.38, wb: 3.65, doors: 4, tumble: 0.13, nose: 0.17, chrome: true },
   police: { L: 4.78, W: 1.85, belt: 0.98, roofH: 1.45, hood: 1.08, trunk: 0.62, ws: 1.0, rear: 0.78, ground: 0.24, wheel: 0.35, wb: 2.88, doors: 4, tumble: 0.14, nose: 0.23 },
+  // edler Kompakt-Fünftürer (Proportionen wie die bekannten Premium-Kompakten): lange Haube, flache Heckklappe
+  premium: { L: 4.42, W: 1.8, belt: 0.93, roofH: 1.43, hood: 1.06, trunk: 0.14, ws: 1.02, rear: 0.8, ground: 0.22, wheel: 0.34, wb: 2.73, hatch: true, doors: 4, tumble: 0.16, nose: 0.25, wedge: 0.075, roofDrop: 0.1, solidC: true },
+  // Elektro-Limousine mit Fließheck: kurze Haube ohne Kühlergrill, flache Frontscheibe,
+  // Glasdach, durchgehendes Lichtband hinten, bündige Türgriffe
+  ev: { L: 4.72, W: 1.85, belt: 0.94, roofH: 1.44, hood: 0.88, trunk: 0.26, ws: 1.2, rear: 1.2, ground: 0.22, wheel: 0.355, wb: 2.88, doors: 4, tumble: 0.17, nose: 0.3, ev: true, glassRoof: true, wedge: 0.055, roofDrop: 0.035 },
   van: { L: 5.0, W: 1.98, belt: 1.12, roofH: 2.0, hood: 0.8, trunk: 0.08, ws: 0.62, rear: 0.06, ground: 0.3, wheel: 0.37, wb: 3.1, hatch: true, doors: 4, tumble: 0.07, nose: 0.16 },
 };
 export const CAR_STYLES = Object.keys(STYLES);
@@ -157,7 +162,7 @@ function profile(d) {
     if (z >= zW) {
       const v = (z - zW) / (L2 - zW);
       y = yHood + (yNose - yHood) * Math.pow(v, 2.1);
-    } else if (z >= zR) y = d.belt + 0.02 + 0.035 * (zW - z) / (zW - zR);
+    } else if (z >= zR) y = d.belt + 0.02 + (d.wedge ?? 0.035) * (zW - z) / (zW - zR); // Fensterlinie steigt nach hinten
     else {
       const w = (zR - z) / Math.max(0.05, zR + L2);
       const yD = d.belt + (d.hatch ? 0.05 : 0.06), yE = d.belt - (d.hatch ? 0.08 : 0.02);
@@ -319,10 +324,10 @@ function buildLower(d, F, Q, bins, opts) {
 function cabinGeom(d, F) {
   const zRoofF = F.zW - d.ws, zRoofB = F.zR + d.rear;
   const zB = (zRoofF + zRoofB) / 2 + 0.06;
-  const zC = F.zR + d.rear * (d.hatch ? 0.25 : 0.5);
+  const zC = F.zR + d.rear * (d.solidC ? 0.62 : d.hatch ? 0.25 : 0.5);
   const base = (z) => F.top(z) - 0.012;
   const span = Math.max(0.1, zRoofF - zRoofB);
-  const roofMid = (z) => d.roofH - 0.02 * clamp((zRoofF - z) / span, 0, 1) + 0.012 * Math.sin(Math.PI * clamp((zRoofF - z) / span, 0, 1));
+  const roofMid = (z) => d.roofH - (d.roofDrop ?? 0.02) * clamp((zRoofF - z) / span, 0, 1) + 0.012 * Math.sin(Math.PI * clamp((zRoofF - z) / span, 0, 1));
   const roof = (z) => {
     if (z >= zRoofF) return base(z) + (roofMid(zRoofF) - base(z)) * glassCurve(clamp((F.zW - z) / d.ws, 0, 1));
     if (z <= zRoofB) return base(z) + (roofMid(zRoofB) - base(z)) * glassCurve(clamp((z - F.zR) / Math.max(0.05, d.rear), 0, 1));
@@ -388,7 +393,7 @@ function buildCabin(d, F, Q, bins, opts) {
       if (r === 0) return d.chrome ? "metal" : "trim"; // Fensterdichtung / Chromleiste
       if (z > F.zW - 0.035) return "trim";
       if (!twoDoor && z > C.zB - 0.055 && z < C.zB + 0.055) return "trim"; // B-Säule
-      if (z < C.zC) return d.hatch ? (z < F.zR + 0.03 ? "trim" : "glass") : "paint"; // C-Säule
+      if (z < C.zC) return d.hatch && !d.solidC ? (z < F.zR + 0.03 ? "trim" : "glass") : "paint"; // C-Säule
       return "glass";
     }
     if (corner) return r === nS ? "trim" : opts.blackRoof ? "trim" : "paint";
@@ -668,7 +673,7 @@ export function carParts(style = "sedan", lod = "hi", opts = {}) {
   const F = profile(d);
   const { L2, HW } = F;
   const bins = { paint: new Bin(), dark: new Bin(), trim: new Bin(), glass: new Bin(), metal: new Bin(), heads: new Bin(), tails: new Bin(), housing: new Bin(), liner: new Bin(), pillar: new Bin() };
-  const blackRoof = style === "sport";
+  const blackRoof = style === "sport" || !!d.glassRoof;
   buildLower(d, F, Q, bins, opts);
   const C = buildCabin(d, F, Q, bins, { blackRoof, inner: !!opts.open });
   const extra = { paint: [], dark: [], trim: [], metal: [], glass: [], heads: [], tails: [], housing: [] };
@@ -678,13 +683,15 @@ export function carParts(style = "sedan", lod = "hi", opts = {}) {
   const hlLen = Math.min(0.42, F.fr * 0.6);
   const zh0 = L2 - hlLen, zh1 = L2 - 0.012;
   const hTop = (z) => F.top(z) - 0.03 - 0.02 * F.tip(z);
-  const hBot = (z) => hTop(z) - (0.06 + 0.06 * Math.pow(clamp((z - zh0) / hlLen, 0, 1), 0.7));
+  const hk = d.ev ? 0.55 : 1; // Elektroauto: schmale Leuchtenschlitze
+  const hBot = (z) => hTop(z) - hk * (0.06 + 0.06 * Math.pow(clamp((z - zh0) / hlLen, 0, 1), 0.7));
   const nu = Q.details ? 9 : 3, nv = Q.details ? 4 : 1;
-  skinPatch(F, null, zh0, zh1, hBot, hTop, nu, nv, 0.004, (i, j) => (j === nv - 1 && Q.details ? "heads" : "housing"), bins);
+  const hous = d.ev ? "trim" : "housing"; // Elektroauto: schwarz hinterlegte LED-Schlitze statt Chromreflektor
+  skinPatch(F, null, zh0, zh1, hBot, hTop, nu, nv, 0.004, (i, j) => (j === nv - 1 && Q.details ? "heads" : hous), bins);
   {
     const zf = L2 - 0.012, yt = hTop(zf), yb = hBot(zf), h = yt - yb;
     const xe = F.hw(zf), x0 = F.hw(L2) * 0.42;
-    facePatch(F, bins, 1, x0, xe, yb, yt, Q.details ? 4 : 1, Q.details ? 4 : 1, (i, j) => (j === (Q.details ? 3 : 9) ? "heads" : "housing"));
+    facePatch(F, bins, 1, x0, xe, yb, yt, Q.details ? 4 : 1, Q.details ? 4 : 1, (i, j) => (j === (Q.details ? 3 : 9) ? "heads" : hous));
     if (Q.details)
       for (const sx of [1, -1]) {
         const lx = x0 + (xe - x0) * 0.55, ly = (yt + yb) / 2 - 0.01, lz = L2 + 0.006 + 0.025 * (1 - (lx / F.hw(L2)) ** 2) + 0.004;
@@ -703,7 +710,7 @@ export function carParts(style = "sedan", lod = "hi", opts = {}) {
     const zt = -L2 + 0.012, yt = tTop(zt), yb = tBot(zt);
     const xe = F.hw(zt), x0 = F.hw(-L2) * 0.5;
     facePatch(F, bins, -1, x0, xe, yb, yt, Q.details ? 3 : 1, 1, () => "tails");
-    if (Q.details && style !== "van") extra.tails.push(at(new BoxGeometry(x0 * 2, 0.026, 0.012), 0, yt - 0.03, -L2 - 0.031));
+    if (Q.details && style !== "van") extra.tails.push(at(new BoxGeometry(d.ev ? xe * 2 - 0.04 : x0 * 2, d.ev ? 0.034 : 0.026, 0.012), 0, yt - 0.03, -L2 - 0.031));
   }
   // Front: Kühlergrill, Lufteinlass, Kennzeichen; Heck: Diffusor, Kennzeichen, Endrohre
   const fh = F.top(L2) - F.bottom(L2);
@@ -731,8 +738,12 @@ export function carParts(style = "sedan", lod = "hi", opts = {}) {
     return g;
   };
   const gW = F.hw(L2) * 2 * gw;
-  extra.trim.push(at(slab(gW, gh, Math.min(0.05, gh * 0.3), 0.02), 0, gy, zEndF - 0.012));
-  if (Q.details) {
+  if (!d.ev) extra.trim.push(at(slab(gW, gh, Math.min(0.05, gh * 0.3), 0.02), 0, gy, zEndF - 0.012));
+  if (Q.details && d.ev) {
+    // Elektroauto: glatte Front, nur ein schmaler Lufteinlass unten und der Sensor in der Mitte
+    extra.trim.push(at(slab(F.hw(L2) * 2 * 0.62, fh * 0.11, 0.025, 0.02), 0, yF + fh * 0.16, zEndF - 0.022));
+    extra.dark.push(at(slab(0.09, 0.05, 0.012, 0.01, 0.002), 0, yF + fh * 0.36, zEndF - 0.003));
+  } else if (Q.details) {
     // Lamellen und Rahmen
     const nSl = d.chrome ? 7 : 4;
     for (let k = 0; k < nSl; k++) extra[d.chrome ? "metal" : "dark"].push(at(new BoxGeometry(gW * 0.92, 0.012, 0.012), 0, gy - gh * 0.4 + (gh * 0.8 * k) / (nSl - 1), zEndF + 0.016));
@@ -753,10 +764,33 @@ export function carParts(style = "sedan", lod = "hi", opts = {}) {
     plates.push(at(pr, 0, yRear, zEndR - 0.022));
     if (Q.details) extra.trim.push(at(slab(0.58, 0.15, 0.015, 0.008, 0.002), 0, yRear, zEndR - 0.004 - 0.01));
   }
+  // Markenzeichen (eigenes, erfundenes Logo: Ring mit „N“) vorn und hinten
+  if (Q.details && style !== "police") {
+    const badge = (r) => {
+      const ring = new TorusGeometry(r, r * 0.13, 6, 28);
+      const t = r * 0.16, hh = r * 1.05;
+      const l = new BoxGeometry(t, hh, t);
+      l.translate(-r * 0.36, 0, 0);
+      const rr = new BoxGeometry(t, hh, t);
+      rr.translate(r * 0.36, 0, 0);
+      const dg = new BoxGeometry(t, hh * 1.18, t);
+      dg.rotateZ(Math.atan2(r * 0.72, hh));
+      const g = merge([ring, l, rr, dg]);
+      return g;
+    };
+    const yFront = d.ev ? yF + fh * 0.6 : gy;
+    const zFront = d.ev ? L2 + 0.032 : zEndF + 0.026;
+    extra.metal.push(at(badge(d.chrome ? 0.05 : 0.038), 0, yFront, zFront));
+    extra.dark.push(at(new CircleGeometry(d.chrome ? 0.046 : 0.035, 20), 0, yFront, zFront - 0.003));
+    const yRearB = F.bottom(-L2) + (F.top(-L2) - F.bottom(-L2)) * 0.4 + 0.15;
+    const rb = badge(0.034);
+    rb.rotateY(Math.PI);
+    extra.metal.push(at(rb, 0, yRearB, zEndR - 0.012));
+  }
   if (Q.details) {
     const yB = F.bottom(-L2);
     extra.trim.push(at(slab(F.hw(-L2) * 2 * 0.8, 0.055, 0.02, 0.02), 0, yB + 0.04, zEndR - 0.01));
-    for (const sx of style === "sport" || d.chrome ? [-1, 1] : [-1]) {
+    for (const sx of d.ev ? [] : style === "sport" || d.chrome ? [-1, 1] : [-1]) {
       const ex = new CylinderGeometry(0.035, 0.035, 0.16, 12, 1, true);
       ex.rotateX(Math.PI / 2);
       extra.metal.push(at(ex, sx * F.hw(-L2) * 0.55, yB + 0.035, -L2 + 0.02));
@@ -779,8 +813,9 @@ export function carParts(style = "sedan", lod = "hi", opts = {}) {
     for (const z of handleZ)
       for (const sx of [1, -1]) {
         const y = d.belt - 0.11;
-        const h = new BoxGeometry(0.012, 0.022, 0.15);
-        extra[d.chrome ? "metal" : "paint"].push(at(h, sx * (skinX(F, z, y) + 0.004), y, z));
+        const h = new BoxGeometry(d.ev ? 0.005 : 0.012, d.ev ? 0.018 : 0.022, 0.15);
+        extra[d.chrome ? "metal" : d.ev ? "trim" : "paint"].push(at(h, sx * (skinX(F, z, y) + (d.ev ? 0.0012 : 0.004)), y, z));
+        if (d.ev) continue; // bündige Griffe: keine Griffmulde
         const rec = new BoxGeometry(0.004, 0.034, 0.17);
         extra.dark.push(at(rec, sx * (skinX(F, z, y) + 0.0012), y, z));
       }

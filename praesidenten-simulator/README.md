@@ -59,6 +59,15 @@ Der Spielstand wird automatisch im Gerät gespeichert (localStorage).
 | **Pausemenü** | Fortsetzen, Handy, Speichern, Einstellungen, Steuerung, Info & Credits, Admin-Konsole, Hauptmenü. |
 | **Szenen** | Ladebildschirm mit Tipps, Kapitel-Einblendung, Beförderungsszene mit deiner 3D-Figur im neuen Outfit. |
 
+### Neu in Version 2.0.0 – Richtig Auto fahren
+
+- **Neue Autos:** Alle Autos haben glatte, echte Karosserien mit Scheinwerfern, Rückleuchten, Türgriffen, Spiegeln, Felgen, Bremsen, Kennzeichen und einem eigenen Logo. Neu im Autohaus: **Nordstern Linea** (edler Kompaktwagen) und **Volta Pfeil E** (Elektro-Limousine mit Glasdach und Lichtband). Alle Namen und Logos sind erfunden – echte Marken dürfen ohne Erlaubnis der Hersteller nicht ins Spiel.
+- **Fahrersitz-Ansicht:** Mit dem Kamera-Knopf (oder Taste C) sitzt du im Auto: Armaturenbrett, Tacho mit Drehzahl, Navi-Bildschirm mit Karte, Lenkrad mit Händen, Pedale, Wählhebel, Sitze, Rückspiegel und Sonnenblenden. Durch Ziehen schaust du dich um. Dazu gibt es die Ansicht von der Motorhaube.
+- **Echtes Fahrgefühl:** Motor mit Drehzahl, 6-Gang-Automatik, Bremsen, Handbremse (Drift), kleinerer Lenkeinschlag bei Tempo, die Karosserie neigt sich in Kurven und beim Bremsen. Elektroautos haben keine Gänge und surren leise.
+- **Im Auto bedienen:** Motor starten, Wählhebel P/R/N/D, Licht und Fernlicht, Blinker links und rechts (mit Klick-Ton), Warnblinker, Scheibenwischer, Radio mit drei Sendern, Gurt (mit Warnton), Hupe. Am Handy: Gas- und Bremspedal rechts, links lenken. Am PC: W/S/A/D, Leertaste = Handbremse, C, L, Komma/Punkt, X, V, B, G, Z (Motor), H, 1–4.
+- **Fahrschule:** Losfahren ohne Gurt zählt als Fehler. Die Fahrlehrer-Box steht über der neuen Bedienleiste.
+- **Grafikstufe „Ultra“ für starke Geräte:** volle Auflösung, große weiche Schatten, Licht in Ecken und Fugen (auch am Handy), schärfere Böden, mehr Verkehr, Bäume, Menschen und Laternenlichter. Sie braucht keine Zusatzpakete mehr.
+
 ### Neu in Version 1.9.1 – Dichte Stadt mit Tiefe
 
 - **Dichte Stadt:** 46 neue Wohn- und Geschäftshäuser an den Straßen (Altbau, Backstein, Nachkrieg, Geschäftshaus) mit Satteldächern, Gauben, Schornsteinen, Läden, Schildern und Markisen. Sie stehen auch auf der Minikarte, und man läuft nicht durch sie hindurch.

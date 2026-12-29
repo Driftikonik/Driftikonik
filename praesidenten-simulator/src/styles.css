@@ -1602,3 +1602,6 @@ body:has(.w-panel) .hud-credit { opacity: 0; pointer-events: none; }
 @media (pointer: coarse) {
   body.is-driving .hud-actions { display: none; }
 }
+/* Fahrstunde: die Fahrlehrer-Box steht über der Bedienleiste (Blinker und Licht braucht man in der Prüfung) */
+body.in-lesson .drive-ov { bottom: calc(var(--dash-h, 160px) + 22px + env(safe-area-inset-bottom, 0px)); }
+@media (max-width: 700px) { body.in-lesson .drive-ov { bottom: auto; } }
