@@ -22,6 +22,15 @@ const W = (fn, arg) => page.evaluate(([src, a]) => new Function("w", "a", src)(w
 const save = () => page.evaluate(() => JSON.parse(localStorage.getItem("praesim-save-v3")));
 const tap = (sel) => page.evaluate((s) => document.querySelector(s)?.click(), sel);
 const has = (sel) => page.evaluate((s) => !!document.querySelector(s), sel);
+// Aktions-Knopf eines Punkts sichtbar machen: erst warten, bis das Fenster wirklich diesen Punkt zeigt
+// (unter Last steht dort kurz noch der vorige Punkt), dann „Aktionen“ aufklappen, falls nötig.
+async function openAct(act, label) {
+  if (label) await page.waitForFunction((l) => (document.querySelector("#w-panel-point")?.textContent || "").includes(l), label, { timeout: 8000 }).catch(() => {});
+  for (let i = 0; i < 20 && !(await has(`[data-act="${act}"]`)); i++) {
+    if (await page.evaluate(() => { const b = document.querySelector("#w-more"); return !!b && b.getAttribute("aria-expanded") !== "true"; })) await tap("#w-more");
+    await page.waitForTimeout(400);
+  }
+}
 
 try {
   await page.goto(url);
@@ -57,8 +66,7 @@ try {
   const kasse = await W("const p = w.room.points.find((x) => x.id === 'kasse'); return p && [p.x, p.z];");
   await W("w.player.position.set(a[0], 0, a[1]);", kasse);
   await page.waitForSelector("#w-panel-point", { timeout: 8000 }).catch(() => errors.push("Kassen-Panel fehlt"));
-  // Aktionen aufklappen, falls nötig
-  if (!(await has('[data-act="schicht"]'))) await tap("#w-more");
+  await openAct("schicht", "Kasse");
   await page.waitForSelector('[data-act="schicht"]', { timeout: 8000 }).catch(() => errors.push("Knopf „Schicht“ fehlt"));
   const money0 = (await save()).player.money;
   await page.evaluate(() => document.querySelector('[data-act="schicht"]')?.click());
@@ -102,7 +110,7 @@ try {
   await page.waitForTimeout(400);
   await W("w.player.position.set(a[0], 0, a[1]);", kasse);
   await page.waitForTimeout(600);
-  if (!(await has('[data-act="extraschicht"]'))) await tap("#w-more");
+  await openAct("extraschicht", "Kasse");
   await page.waitForSelector('[data-act="extraschicht"]', { timeout: 8000 }).catch(() => errors.push("Knopf „Zusatzschicht“ fehlt"));
   const m1 = (await save()).player.money;
   await page.evaluate(() => document.querySelector('[data-act="extraschicht"]')?.click());
@@ -179,7 +187,7 @@ try {
   const sch = await W("const p = w.room.points.find((x) => x.id === 'schalter1'); return p && [p.x, p.z];");
   await W("w.player.position.set(a[0], 0, a[1]);", sch);
   await page.waitForSelector("#w-panel-point", { timeout: 8000 }).catch(() => errors.push("Schalter-Panel fehlt"));
-  if (!(await has('[data-act="bg_nachreichen"]'))) await tap("#w-more");
+  await openAct("bg_nachreichen", "Schalter");
   await page.waitForSelector('[data-act="bg_nachreichen"]', { timeout: 8000 }).catch(async () => {
     // Diagnose: was war zu sehen? (Uhrzeit der Stadt, Wochentag, Antragsstatus, Feldinhalt)
     const diag = await page.evaluate(() => {
