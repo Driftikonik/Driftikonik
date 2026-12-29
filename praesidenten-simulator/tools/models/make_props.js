@@ -200,6 +200,72 @@ async function convert(p, k) {
   return { meshes, info: { src: p.src, vorher: total, nachher: after, b: +size.x.toFixed(2), h: +size.y.toFixed(2), t: +size.z.toFixed(2) } };
 }
 
+// ---------------------------------------------------------------------
+// Ultra-Paket „Gegenstände in Originalgröße“ (?paket=1): keine GLB, sondern
+// die Bilder der 2k-Vorlagen, je Material des Spiels benannt (gleiche Namen
+// wie in props-*.glb). Das Spiel (ultraprops.js) tauscht sie in Kameranähe ein.
+// ---------------------------------------------------------------------
+function matOrder(g, p) {
+  const only = p.only ? new RegExp(p.only) : null;
+  const mats = [], seen = new Set();
+  g.scene.traverse((o) => {
+    if (!o.isMesh || !o.visible) return;
+    if (only && !only.test(o.name) && !only.test(o.parent?.name || "")) return;
+    if (seen.has(o.material.uuid)) return;
+    seen.add(o.material.uuid);
+    mats.push(o.material);
+  });
+  return mats;
+}
+async function saveWebp(tex, size, file) {
+  const img = tex.image;
+  if (img && "decode" in img && !img.complete) await img.decode().catch(() => {});
+  const c = document.createElement("canvas");
+  c.width = Math.min(size, img.width || size);
+  c.height = Math.min(size, img.height || size);
+  const x = c.getContext("2d");
+  x.imageSmoothingQuality = "high";
+  x.drawImage(img, 0, 0, c.width, c.height);
+  const blob = await new Promise((ok) => c.toBlob(ok, "image/webp", 0.9));
+  await fetch("/save-tex/" + file, { method: "POST", body: blob });
+  return c.width;
+}
+async function packTextures(p) {
+  const [g1, g2] = await Promise.all([loader.loadAsync(`/src/${p.src}/1k/${p.src}_1k.gltf`), loader.loadAsync(`/src/${p.src}/2k/${p.src}_2k.gltf`)]);
+  const m1 = matOrder(g1, p), m2 = matOrder(g2, p);
+  if (m1.length !== m2.length || m1.some((m, i) => (m.name || "") !== (m2[i].name || ""))) throw new Error("2k-Vorlage anders aufgebaut als 1k");
+  const big = Math.min(2048, p.tex * 4), small = Math.min(1024, p.tex * 4);
+  const mats = {};
+  for (let i = 0; i < m1.length; i++) {
+    const name = `${p.key}_${i}_${(m1[i].name || "").replace(/[^A-Za-z0-9_]/g, "")}`;
+    const src = m2[i], kinds = {};
+    if (src.map) kinds.color = await saveWebp(src.map, big, name + "_color.webp");
+    if (src.normalMap) kinds.normal = await saveWebp(src.normalMap, big, name + "_normal.webp");
+    const arm = src.roughnessMap || src.metalnessMap;
+    if (arm) kinds.arm = await saveWebp(arm, small, name + "_arm.webp");
+    if (src.aoMap && src.aoMap !== arm) kinds.ao = await saveWebp(src.aoMap, small, name + "_ao.webp");
+    if (src.emissiveMap) kinds.emissive = await saveWebp(src.emissiveMap, small, name + "_emissive.webp");
+    if (Object.keys(kinds).length) mats[name] = kinds;
+  }
+  return mats;
+}
+if (new URLSearchParams(location.search).get("paket")) {
+  const mats = {}, report = {};
+  for (const [pack, list] of Object.entries(PACKS)) {
+    for (const p of list) {
+      try {
+        const r = await packTextures(p);
+        Object.assign(mats, r);
+        report[pack + "/" + p.key] = Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v]));
+      } catch (e) {
+        report[pack + "/" + p.key] = { fehler: String(e?.message || e) };
+      }
+    }
+  }
+  await fetch("/save-tex/index.json", { method: "POST", body: JSON.stringify({ format: 1, mats }) });
+  window.__done = { report, out: {} }; // die GLB-Schleife unten läuft dann nicht mehr
+}
+
 const report = {};
 const out = {};
 const KINDS = [
@@ -207,7 +273,7 @@ const KINDS = [
   { suffix: "-ultra", trisMul: 2, texMul: 2, err: 0.01 },
 ];
 const only = new URLSearchParams(location.search).get("only");
-for (const [pack, list] of Object.entries(PACKS)) {
+for (const [pack, list] of Object.entries(window.__done ? {} : PACKS)) {
   if (only && only !== pack) continue;
   for (const k of KINDS) {
     const meshes = [];
@@ -227,4 +293,4 @@ for (const [pack, list] of Object.entries(PACKS)) {
     SHRUNK.clear();
   }
 }
-window.__done = { report, out };
+if (!window.__done) window.__done = { report, out };

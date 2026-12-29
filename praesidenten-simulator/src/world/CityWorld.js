@@ -19,6 +19,7 @@ import { buildInterior, HAS_INTERIOR } from "./interiors.js";
 import { hash, rng } from "./textures.js";
 import { CityFX } from "./fx3d.js";
 import { UltraPeople } from "./ultrapeople.js";
+import { UltraProps, hasUltraProps } from "./ultraprops.js";
 import { ULTRA } from "./ultra.js";
 import { makeCar, makeBike, flashLights, makeSchoolVehicle, makeDog, carMats } from "./vehicles.js";
 import { metal, glass } from "./materials.js";
@@ -201,6 +202,7 @@ export class CityWorld {
     this.fx = this.showcase ? null : new CityFX(this.scene, this.q);
     // Ultra-Stufe mit eingelesenem Paket: Menschen in Kameranähe in Originalschärfe
     this.ultraPeople = this.q.ultra && !this.showcase && [...ULTRA.files.keys()].some((k) => k.startsWith("people/")) ? new UltraPeople(this) : null;
+    this.ultraProps = this.q.ultra && !this.showcase && hasUltraProps() ? new UltraProps(this) : null;
     if (this.fx) this.fx.onThunder = () => this.onEvent?.("thunder");
     this.car = null;
     this.driving = false;
@@ -1432,6 +1434,7 @@ export class CityWorld {
     this.city.update(dt, this.time, this.light.night, this.sky);
     if (this.fx && !inside) this.fx.update(dt, this.time, this.camera, this.light.night);
     this.ultraPeople?.update(dt);
+    this.ultraProps?.update(dt);
     if (this.car) for (const e of this.car.escort) flashLights(e.mesh, this.time, this.light.night);
 
     if (inside) this.updateRoom(dt);
@@ -2362,6 +2365,7 @@ export class CityWorld {
     if (this.room) disposeTree(this.room.group);
     this.fx?.dispose();
     this.ultraPeople?.dispose();
+    this.ultraProps?.dispose();
     this.post?.dispose();
     this.reflect?.rt.dispose();
     this.envGen?.dispose();

@@ -3,6 +3,8 @@
 // Aufruf (meshoptimizer einmalig bereitstellen, er kommt nicht ins Spiel):
 //   npm i --no-save meshoptimizer@0.22.0      (oder MESHOPT_DIR=/pfad/zu/meshoptimizer)
 //   PH_SRC=<ordner mit den Vorlagen> node tools/models/make_props.mjs [strasse|innen]
+//   Ultra-Paket: PH_SRC=… PAKET_OUT=<ordner> node tools/models/make_props.mjs paket
+//   (danach: node tools/ultra/pack.mjs gegenstaende "Gegenstände in Originalgröße" <ordner> <datei.prsultra>)
 import { createRequire } from "node:module";
 import fs from "node:fs";
 import path from "node:path";
@@ -33,6 +35,14 @@ await page.route("http://modelle.local/**", (route) => {
   const req = route.request();
   const p = decodeURIComponent(new URL(req.url()).pathname);
   if (p === "/") return route.fulfill({ body: page0, contentType: "text/html" });
+  if (req.method() === "POST" && p.startsWith("/save-tex/")) {
+    // Ultra-Paket: Bilder und index.json in PAKET_OUT/props/
+    const name = p.slice(10).replace(/[^A-Za-z0-9_.-]/g, "");
+    const d = path.join(process.env.PAKET_OUT || path.join(root, "ultra-gegenstaende"), "props");
+    fs.mkdirSync(d, { recursive: true });
+    fs.writeFileSync(path.join(d, name), req.postDataBuffer());
+    return route.fulfill({ body: "ok" });
+  }
   if (req.method() === "POST" && p.startsWith("/save/")) {
     const name = p.slice(6).replace(/[^a-z0-9-]/g, "");
     const f = path.join(dir, name + ".glb");
@@ -45,10 +55,16 @@ await page.route("http://modelle.local/**", (route) => {
   if (!file || !file.startsWith(MAP[pre]) || !fs.existsSync(file)) return route.fulfill({ status: 404, body: "fehlt" });
   route.fulfill({ body: fs.readFileSync(file), contentType: TYPES[path.extname(file)] || "application/octet-stream" });
 });
-await page.goto("http://modelle.local/" + (process.argv[2] ? "?only=" + process.argv[2] : ""));
+// „paket“: Ultra-Paket „Gegenstände in Originalgröße“ statt GLB (braucht die 2k-Vorlagen: fetch_props.sh 2k)
+const PAKET = process.argv[2] === "paket";
+await page.goto("http://modelle.local/" + (PAKET ? "?paket=1" : process.argv[2] ? "?only=" + process.argv[2] : ""));
 await page.waitForFunction(() => window.__done, null, { timeout: 1800000, polling: 2000 });
 const { report } = await page.evaluate(() => window.__done);
 for (const [k, v] of Object.entries(report)) console.log("  " + k + ": " + JSON.stringify(v));
+if (PAKET) {
+  await browser.close();
+  process.exit(0);
+}
 // nur ein Paket neu gebaut? Die Einträge des anderen bleiben im Bericht stehen
 const repPath = path.join(root, "tools/models/props-report.json");
 const old = fs.existsSync(repPath) ? JSON.parse(fs.readFileSync(repPath, "utf8")) : {};

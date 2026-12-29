@@ -1,7 +1,7 @@
 // Browser-Test für ein echtes Ultra-Paket (*.prsultra): über die Einstellungen
-// einlesen (wie auf dem Handy), Spiel neu starten, Figuren in Kameranähe bekommen
-// ihre Originalbilder (2048 Pixel), keine Fehler in der Konsole, Paket wieder entfernen.
-// Macht dabei ein Vergleichsfoto Gesicht ohne / mit Paket.
+// einlesen (wie auf dem Handy), Spiel neu starten, Figuren bzw. Gegenstände in
+// Kameranähe bekommen ihre Originalbilder, keine Fehler in der Konsole, Paket
+// wieder entfernen. Macht dabei Vergleichsfotos ohne / mit Paket.
 //
 //   node tools/ultra-test.mjs <paket.prsultra> [fotoordner]
 // Spieleentwickler: Niyadim
@@ -52,7 +52,8 @@ fs.readSync(fd, ibuf, 0, ilen, 12);
 fs.closeSync(fd);
 const IDX = JSON.parse(ibuf.toString("utf8"));
 const people = Object.keys(IDX.files).filter((p) => /^people\/[^/]+\.json$/.test(p)).length;
-console.log(`Paket ${IDX.id} · ${Object.keys(IDX.files).length} Dateien · ${people} Figuren · ${(fs.statSync(PACK).size / 1e6).toFixed(0)} MB`);
+const PROPS = !!IDX.files["props/index.json"];
+console.log(`Paket ${IDX.id} · ${Object.keys(IDX.files).length} Dateien · ${people} Figuren${PROPS ? " · Gegenstände" : ""} · ${(fs.statSync(PACK).size / 1e6).toFixed(0)} MB`);
 
 function watch(page) {
   const errs = [];
@@ -94,7 +95,7 @@ async function face(page, name) {
   await page.goto(base + "index.html");
   await settings(page, "ultra");
   await play(page);
-  check(!(await W(page, "return !!w.ultraPeople")), "ohne Paket kein Ultra-Figuren-Tausch");
+  check(!(await W(page, "return !!w.ultraPeople || !!w.ultraProps")), "ohne Paket kein Ultra-Tausch");
   await face(page, "gesicht-ohne-paket");
   check(errs.length === 0, "keine Fehler in der Konsole" + (errs.length ? ": " + errs.slice(0, 3).join(" | ") : ""));
   await page.context().close();
@@ -118,6 +119,84 @@ async function face(page, name) {
   // Neu laden: Paket muss aus dem Speicher wieder da sein
   await page.reload();
   await play(page);
+  if (PROPS) await propsPart(page);
+  if (people) await peoplePart(page);
+  check(errs.length === 0, "keine Fehler in der Konsole" + (errs.length ? ": " + errs.slice(0, 3).join(" | ") : ""));
+
+  // ---------- 3) Paket wieder entfernen ----------
+  console.log("Paket entfernen");
+  await page.evaluate(() => localStorage.removeItem("praesim-save-v3"));
+  await page.reload();
+  await page.click("#btn-settings");
+  await page.waitForSelector(`#ultra-del-${IDX.id}`, { timeout: 15000 }).catch(() => {});
+  await page.click(`#ultra-del-${IDX.id}`).catch(() => {});
+  await page.click(`#ultra-del-ok-${IDX.id}`).catch(() => {});
+  await page.waitForTimeout(3000);
+  await page.waitForSelector("#btn-settings", { timeout: 20000 }).catch(() => {});
+  if (await page.locator("#btn-settings").count()) await page.click("#btn-settings").catch(() => {});
+  await page.waitForTimeout(800);
+  check(!(await page.locator(`#ultra-pack-${IDX.id}`).count()), "Paket lässt sich wieder entfernen");
+  await page.context().close();
+}
+
+await browser.close();
+server.close();
+console.log(fails.length ? `\n${fails.length} Fehler` : "\nAlle Prüfungen bestanden");
+process.exit(fails.length ? 1 : 0);
+
+// ---------- Gegenstände: Hydrant/Café-Tisch in der Nähe scharf, weg wieder klein ----------
+async function propsPart(page) {
+  console.log("Gegenstände");
+  check(await W(page, "return !!w.ultraProps"), "mit Paket: Ultra-Gegenstände aktiv");
+  await page.waitForFunction(() => !!window.__praesimWorld.ultraProps?.index, null, { timeout: 60000 }).catch(() => {});
+  // ein echter Gegenstand auf der Straße, der im Paket steckt: Kamera davor
+  const target = await W(page, `
+    const u = w.ultraProps; let best = null;
+    w.scene.traverse((o) => {
+      if (best || !o.isInstancedMesh || !o.userData.prop || !u.hasKey(o.userData.prop)) return;
+      const a = o.instanceMatrix.array; o.updateMatrixWorld(true);
+      const v = o.position.clone().set(a[12], a[13], a[14]).applyMatrix4(o.matrixWorld);
+      best = { key: o.userData.prop, x: v.x, y: v.y, z: v.z };
+    });
+    return best;`);
+  check(!!target, `Gegenstand im Paket gefunden (${target?.key})`);
+  if (!target) return;
+  const cam = `w.setClock(12.5); w.teleport(${target.x + 2.2}, ${target.z + 2.2}, 0); w.snapCamera(); w.manualCam = 99; w.debugCam = { pos: [${target.x + 1.0}, ${target.y + 1.1}, ${target.z + 1.0}], at: [${target.x}, ${target.y + 0.45}, ${target.z}] };`;
+  await W(page, cam);
+  await page.waitForFunction((k) => {
+    const u = window.__praesimWorld.ultraProps;
+    return !!u && (u.on.get(k)?.maps.length || 0) > 0 && !u.busy;
+  }, target.key, { timeout: 300000, polling: 1000 }).catch(() => {});
+  await page.waitForTimeout(2500);
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "gegenstand-mit-paket.png") });
+  const st = await W(page, `
+    const u = w.ultraProps; const sizes = [];
+    for (const [k, s] of u.on) for (const m of s.maps) sizes.push(m.bm.width);
+    return { on: [...u.on.keys()], max: Math.max(0, ...sizes), maps: sizes.length, up: u.stats.up };`);
+  check(st && st.on.includes(target.key), `Gegenstand in der Nähe scharf geschaltet (${st?.on.join(", ")})`);
+  check(st && st.max >= 1024, `größere Bilder geladen (größtes Bild ${st?.max} Pixel, ${st?.maps} Bilder)`);
+  // gleiches Bild ohne Paket-Bilder
+  await W(page, "w.ultraProps.wait = 1e9;");
+  await page.waitForFunction(() => !window.__praesimWorld.ultraProps?.busy, null, { timeout: 300000, polling: 1000 }).catch(() => {});
+  await W(page, "const u = w.ultraProps; for (const k of [...u.on.keys()]) u.down(k);");
+  await page.waitForTimeout(2500);
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "gegenstand-ohne-paket.png") });
+  check((await W(page, "return w.ultraProps.on.size")) === 0, "Gegenstände zurück auf die kleinen Bilder");
+  await W(page, "w.ultraProps.wait = 0;");
+  // weg vom Gegenstand: nichts Fernes bleibt scharf
+  await W(page, "w.debugCam = null; w.manualCam = 0; w.teleport(58, -44, 0); w.snapCamera();");
+  await page.waitForFunction(() => {
+    const u = window.__praesimWorld.ultraProps;
+    if (!u || u.busy) return false;
+    const near = new Set(u.wanted().slice(0, u.slots + 2).map(([k]) => k));
+    return [...u.on.keys()].every((k) => near.has(k));
+  }, null, { timeout: 300000, polling: 1000 }).catch(() => {});
+  const far = await W(page, "const u = w.ultraProps; const near = new Set(u.wanted().slice(0, u.slots + 2).map(([k]) => k)); return [...u.on.keys()].filter((k) => !near.has(k)).length;");
+  check(far === 0, `weit entfernte Gegenstände haben wieder kleine Bilder (zu weit weg: ${far})`);
+}
+
+// ---------- Menschen ----------
+async function peoplePart(page) {
   const has = await W(page, "return !!w.ultraPeople");
   check(has, "mit Paket: Ultra-Figuren aktiv");
   // Kamera nah an die Spielfigur, dann warten, bis Körper UND Gesicht der Spielfigur ihre Originalbilder haben.
@@ -163,25 +242,4 @@ async function face(page, name) {
     return { on: [...u.on.keys()], far: [...u.on.keys()].filter((n) => !near.has(n)), down: u.stats.down };
   `);
   check(after && after.far.length === 0, `weit entfernte Figuren haben wieder kleine Bilder (scharf: ${after?.on.join(", ") || "keine"}; zu weit weg: ${after?.far.length})`);
-  check(errs.length === 0, "keine Fehler in der Konsole" + (errs.length ? ": " + errs.slice(0, 3).join(" | ") : ""));
-
-  // ---------- 3) Paket wieder entfernen ----------
-  console.log("Paket entfernen");
-  await page.evaluate(() => localStorage.removeItem("praesim-save-v3"));
-  await page.reload();
-  await page.click("#btn-settings");
-  await page.waitForSelector(`#ultra-del-${IDX.id}`, { timeout: 15000 }).catch(() => {});
-  await page.click(`#ultra-del-${IDX.id}`).catch(() => {});
-  await page.click(`#ultra-del-ok-${IDX.id}`).catch(() => {});
-  await page.waitForTimeout(3000);
-  await page.waitForSelector("#btn-settings", { timeout: 20000 }).catch(() => {});
-  if (await page.locator("#btn-settings").count()) await page.click("#btn-settings").catch(() => {});
-  await page.waitForTimeout(800);
-  check(!(await page.locator(`#ultra-pack-${IDX.id}`).count()), "Paket lässt sich wieder entfernen");
-  await page.context().close();
 }
-
-await browser.close();
-server.close();
-console.log(fails.length ? `\n${fails.length} Fehler` : "\nAlle Prüfungen bestanden");
-process.exit(fails.length ? 1 : 0);

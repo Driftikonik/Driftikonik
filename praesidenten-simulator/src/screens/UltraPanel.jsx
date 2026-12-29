@@ -58,7 +58,7 @@ export function UltraPanel({ quality, onUltra }) {
         {sum.count > 0 && <span className="text-[12px] text-mute ml-auto" id="ultra-total">{sum.count} {sum.count === 1 ? "Paket" : "Pakete"} · {fmtBytes(sum.bytes)}</span>}
       </div>
       <p className="text-[12px] text-mute leading-snug">
-        Große Zusatzdateien für die Grafikstufe „Ultra“: Originalbilder der Menschen, echte Himmel, Oberflächen und Möbel. Paketdatei (*.prsultra) herunterladen und hier einlesen – sie wird ins Spiel kopiert, danach kannst du die Datei löschen.
+        Große Zusatzdateien für die Grafikstufe „Ultra“: Originalbilder der Menschen und der Gegenstände in Stadt und Räumen. Paketdatei (*.prsultra) herunterladen und hier einlesen – sie wird ins Spiel kopiert, danach kannst du die Datei löschen.
       </p>
       {sum.packs.map((p) => (
         <div key={p.id} className="flex items-center gap-2 text-[13px]" id={`ultra-pack-${p.id}`}>
@@ -95,7 +95,7 @@ export function UltraPanel({ quality, onUltra }) {
           </Btn>
         )}
       </div>
-      {quality === "ultra" && sum.count === 0 && <p className="text-[12px] text-warn">„Ultra“ ist gewählt, aber noch kein Paket eingelesen – Spiegelungen, Licht und Schatten sind schon auf Ultra, nur die Menschen haben noch die kleineren Bilder.</p>}
+      {quality === "ultra" && sum.count === 0 && <p className="text-[12px] text-warn">„Ultra“ ist gewählt, aber noch kein Paket eingelesen – Spiegelungen, Licht und Schatten sind schon auf Ultra, nur Menschen und Gegenstände haben noch die kleineren Bilder.</p>}
     </div>
   );
 }
