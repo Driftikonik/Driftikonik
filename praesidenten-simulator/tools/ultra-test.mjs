@@ -79,10 +79,11 @@ async function play(page) {
   for (const s of ["#alert-ok", "#pending-ok", "#promo-ok"]) await page.evaluate((s) => document.querySelector(s)?.click(), s);
 }
 // Nahaufnahme der Spielfigur (Gesicht und Oberkörper) am Seeufer, Mittag
+const a_all = (have, want) => want.every((n) => have.includes(n));
 async function face(page, name) {
   await W(page, "w.setClock(12.5); w.teleport(-46, 34.6, Math.PI); w.yaw = Math.PI; w.pitch = 0.05; w.dist = 2; w.camDist = 2; w.snapCamera(); w.manualCam = 99; w.debugCam = { pos: [-45.55, 1.66, 33.55], at: [-46, 1.5, 34.6] };");
   await page.waitForTimeout(5000);
-  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, name + ".png") });
+  if (SHOTS && name) await page.screenshot({ path: path.join(SHOTS, name + ".png") });
 }
 
 // ---------- 1) Ultra ohne Paket ----------
@@ -119,36 +120,43 @@ async function face(page, name) {
   await play(page);
   const has = await W(page, "return !!w.ultraPeople");
   check(has, "mit Paket: Ultra-Figuren aktiv");
-  await face(page, "gesicht-mit-paket");
-  await page.waitForFunction(() => (window.__praesimWorld.ultraPeople?.stats.up || 0) >= 1, null, { timeout: 60000 }).catch(() => {});
+  // Kamera nah an die Spielfigur, dann warten, bis Körper UND Gesicht der Spielfigur ihre Originalbilder haben.
+  // (Ohne Grafikkarte zeichnet der Testrechner jedes Bild in Software – das Spiel lädt je Bild eines
+  // und wartet danach einen Frame, das dauert hier mehrere Sekunden je Bild, am Handy Bruchteile.)
+  await face(page, "");
+  const mine = await W(page, "const f = w.player.userData.figure || {}; return [f.body, f.face].filter(Boolean);");
+  await page.waitForFunction((names) => {
+    const u = window.__praesimWorld.ultraPeople;
+    return !!u && names.every((n) => (u.on.get(n)?.maps.length || 0) > 0) && !u.busy;
+  }, mine, { timeout: 300000, polling: 1000 }).catch(() => {});
+  await page.waitForTimeout(1500);
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "gesicht-mit-paket.png") });
   const st = await W(page, `
     const u = w.ultraPeople; if (!u) return null;
     const sizes = [];
     for (const [n, s] of u.on) for (const m of s.maps) sizes.push(m.bm.width);
     return { up: u.stats.up, on: [...u.on.keys()], max: Math.max(0, ...sizes), maps: sizes.length };
   `);
-  check(st && st.up >= 1, `Figuren in der Nähe scharf geschaltet (${st?.up}: ${st?.on.slice(0, 4).join(", ")})`);
+  check(st && a_all(st.on, mine), `Spielfigur scharf geschaltet (Körper und Gesicht: ${mine.join(" + ")}; scharf: ${st?.on.join(", ")})`);
   check(st && st.max >= 2048, `Originalbilder geladen (größtes Bild ${st?.max} Pixel, ${st?.maps} Bilder)`);
-  // Vergleich mit derselben Figur: scharfe Bilder kurz zurücktauschen, gleiches Foto noch einmal
-  // erst einen laufenden Durchgang abwarten, dann den Tausch anhalten (wait) und zurücktauschen
-  await page.waitForFunction(() => !window.__praesimWorld.ultraPeople?.busy, null, { timeout: 30000 }).catch(() => {});
-  await W(page, "const u = w.ultraPeople; u.wait = 1e9; for (const n of [...u.on.keys()]) u.down(n);");
-  await page.waitForTimeout(1500);
+  // Vergleich mit derselben Figur: Tausch anhalten, laufenden Durchgang abwarten, zurücktauschen, gleiches Foto
+  await W(page, "w.ultraPeople.wait = 1e9;");
+  await page.waitForFunction(() => !window.__praesimWorld.ultraPeople?.busy, null, { timeout: 300000, polling: 1000 }).catch(() => {});
+  await W(page, "const u = w.ultraPeople; for (const n of [...u.on.keys()]) u.down(n);");
+  await page.waitForTimeout(2500);
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "gesicht-gleiche-figur-ohne.png") });
   const back = await W(page, "return w.ultraPeople.on.size");
   check(back === 0, "Zurücktauschen auf die kleinen Bilder klappt");
   await W(page, "w.ultraPeople.wait = 0;");
-  await page.waitForFunction(() => (window.__praesimWorld.ultraPeople?.on.size || 0) >= 1, null, { timeout: 30000 }).catch(() => {});
+  await page.waitForFunction(() => (window.__praesimWorld.ultraPeople?.on.size || 0) >= 1, null, { timeout: 120000 }).catch(() => {});
   // Weggehen: scharf bleiben nur Figuren in Kameranähe (die eigene Spielfigur läuft mit)
   await W(page, "w.debugCam = null; w.manualCam = 0; w.teleport(58, -44, 0); w.snapCamera();");
-  await page.waitForTimeout(4000);
-  // Passanten laufen weiter: bis zu 15 s warten, bis kein weit entferntes Bild mehr scharf ist
   await page.waitForFunction(() => {
     const u = window.__praesimWorld.ultraPeople;
-    if (!u) return true;
+    if (!u || u.busy) return false;
     const near = new Set(u.wanted().slice(0, u.slots + 2).map(([n]) => n));
     return [...u.on.keys()].every((n) => near.has(n));
-  }, null, { timeout: 15000, polling: 500 }).catch(() => {});
+  }, null, { timeout: 300000, polling: 1000 }).catch(() => {});
   const after = await W(page, `
     const u = w.ultraPeople; if (!u) return null;
     const near = new Set(u.wanted().slice(0, u.slots + 2).map(([n]) => n));
