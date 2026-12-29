@@ -449,7 +449,29 @@ function faceGeometry(A) {
     if (hh > 0.9 || !skin) return true;
     return (skin.getX(a) + skin.getX(b) + skin.getX(c)) / 3 > 0.5; // unterer Hals: nur Haut
   });
+  // Übergang zum Hals des Körpers: unten am Hals weich ausblenden statt einer Zackenkante entlang der Dreiecke
+  const fade = new Float32Array(h.length);
+  for (let i = 0; i < h.length; i++) {
+    const t = Math.min(1, Math.max(0, (h[i] - 0.5) / 0.32));
+    fade[i] = t * t * (3 - 2 * t);
+  }
+  A.face.setAttribute("_fade", new BufferAttribute(fade, 1));
   return A.face;
+}
+// Gesichts-Material mit weichem Rand (einmal je Spender; Bilder/Name bleiben gleich, Ultra tauscht sie mit)
+function fadedFace(A, mat) {
+  if (A.faceMat) return A.faceMat;
+  const m = mat.clone();
+  m.transparent = true;
+  m.depthWrite = true;
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute float _fade;\nvarying float vFade;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvFade = _fade;");
+    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vFade;").replace("#include <alphamap_fragment>", "#include <alphamap_fragment>\ndiffuseColor.a = vFade;");
+    // (nur der Hals-Rand ist durchsichtig – nicht Stellen, die im Gesichtsbild selbst halb durchsichtig gespeichert sind)
+  };
+  m.customProgramCacheKey = () => "gesichtsrand";
+  A.faceMat = m;
+  return m;
 }
 // Hals-Unterteil (Körper-Spender): füllt Kragen/Ausschnitt, liegt hinter dem Gesichts-Hals
 function neckGeometry(B) {
@@ -656,8 +678,13 @@ export function makeRealHuman({ id, name, look = {}, rank = 0, tag = "dark", sha
       const src = F.parts[key];
       if (!src) continue;
       const geo = key === "head" ? faceGeometry(F) : src.geometry;
-      const m = new SkinnedMesh(geo, src.material);
+      const m = new SkinnedMesh(geo, key === "head" ? fadedFace(F, src.material) : src.material);
       m.name = "gesicht_" + key;
+      // weicher Rand: vor anderen durchsichtigen Dingen zeichnen (der Körper-Hals dahinter ist schon da)
+      if (key === "head") {
+        m.renderOrder = -1;
+        m.userData.aoKeep = true;
+      }
       m.position.copy(src.position);
       m.quaternion.copy(src.quaternion);
       m.scale.copy(src.scale);
