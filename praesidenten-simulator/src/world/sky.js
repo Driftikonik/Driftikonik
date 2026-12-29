@@ -220,6 +220,7 @@ export class Sky {
     }
     this.hasPhoto = true;
     this.lastH = null;
+    this.ultraReady = key; // alle Bilder dieses Spieltags geladen
   }
   // Wetter: 0 klar … 1 dicht bewölkt/Regen (grauer, dunkler Fotohimmel)
   // (Eingang 1 − Sonnenfaktor: Wolken 0,2, Regen 0,45, Gewitter 0,65 → hier auf 0…1 gestreckt)

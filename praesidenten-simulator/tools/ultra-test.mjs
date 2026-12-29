@@ -211,14 +211,25 @@ async function skyPart(page) {
   const seen = new Set();
   for (let d = 1; d <= 6; d++) {
     await W(page, `w.sky.ultraDay(${d}, "klar");`);
-    await page.waitForFunction((d) => { const U = window.__praesimWorld.sky.ultra; return U && window.__praesimWorld.sky.ultraKey === d + "|k" && U.id.day; }, d, { timeout: 120000 }).catch(() => {});
-    await page.waitForTimeout(300);
+    await page.waitForFunction((d) => window.__praesimWorld.sky.ultraReady === d + "|k", d, { timeout: 120000 }).catch(() => {});
     id = await ids();
     seen.add(id.day);
   }
   check(seen.size === 6, `jeden Spieltag ein anderer Himmel (6 Tage: ${seen.size} verschiedene)`);
+  // Vergleichsfotos an einem Tag, dessen Himmel nicht schon im Spiel eingebaut sind (assets/sky: Tag und Abend)
+  if (SHOTS) {
+    const BUILTIN = ["kloofendal_48d_partly_cloudy_puresky", "qwantani_dusk_2_puresky"];
+    for (let d = 8; d <= 40; d++) {
+      await W(page, `w.sky.ultraDay(${d}, "klar");`);
+      await page.waitForFunction((d) => window.__praesimWorld.sky.ultraReady === d + "|k", d, { timeout: 120000 }).catch(() => {});
+      id = await ids();
+      if (!BUILTIN.includes(id.day) && !BUILTIN.includes(id.dusk)) break;
+    }
+    console.log(`  (Fotos an einem anderen Tag: ${id.day}, ${id.dusk}, ${id.night})`);
+    await skyShots(page, "mit-paket-anderer-tag");
+  }
   await W(page, `w.sky.ultraDay(7, "regen");`);
-  await page.waitForFunction(() => { const s = window.__praesimWorld.sky; return s.ultraKey === "7|t"; }, null, { timeout: 60000 }).catch(() => {});
+  await page.waitForFunction(() => window.__praesimWorld.sky.ultraReady === "7|t", null, { timeout: 120000 }).catch(() => {});
   const regenOk = await page.waitForFunction((list) => { const U = window.__praesimWorld.sky.ultra; return list.includes(U.id.day) && list.includes(U.id.dusk); }, SKIES.filter((e) => e.trueb).map((e) => e.id), { timeout: 120000 }).then(() => true).catch(() => false);
   id = await ids();
   check(regenOk, `Regentag: trüber Tag- und Abendhimmel (${id.day}, ${id.dusk})`);
