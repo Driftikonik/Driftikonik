@@ -74,8 +74,12 @@ const W = (page, src, a) => page.evaluate(([s, a]) => new Function("w", "a", s)(
     }
     const kinds = Object.keys(s.sets).length;
     const props = []; w.city.group.traverse((o) => o.userData.prop && props.push(o.userData.prop));
-    return { count: s.count, kinds, bad: bad.slice(0, 5), meshes: props.length, hydrant: props.includes("hydrant"), felsen: props.filter((p) => p === "felsen").length };
+    // seit 2.5: 14 neue Arten draußen (Kaffeewagen, Platzbank, Baumstamm, Brennnesseln, Immergrün, junge Tannen, Kisten, Sackkarre, Weinfässer, Gasflaschen, Kanister, Erdsäcke, Fußball)
+    const NEU = ["kaffeewagen", "platzbank", "baumstamm", "brennnessel", "brennnessel_hoch", "immergruen", "tanne_jung", "getraenkekiste", "sackkarre", "weinfass", "gasflasche", "kanister", "erdsaecke", "fussball"];
+    const neu = NEU.filter((k) => s.sets[k]?.length);
+    return { count: s.count, kinds, bad: bad.slice(0, 5), meshes: props.length, hydrant: props.includes("hydrant"), felsen: props.filter((p) => p === "felsen").length, neu, fehlt: NEU.filter((k) => !neu.includes(k)) };
   `);
+  check(info && info.neu.length >= 12, "neue Gegenstände von 2.5 stehen in der Stadt (" + info?.neu.length + " von 14" + (info?.fehlt.length ? ", fehlt: " + info.fehlt.join(", ") : "") + ")");
   check(info && info.count > 150, "über 150 Gegenstände in der Stadt (" + info?.count + ")");
   check(info && info.kinds >= 18, "mindestens 18 Arten (" + info?.kinds + ")");
   check(info && info.bad.length === 0, "nichts steht auf einer Fahrbahn " + (info?.bad.join("; ") || ""));
@@ -106,6 +110,21 @@ const W = (page, src, a) => page.evaluate(([s, a]) => new Function("w", "a", s)(
   if (inRoom) {
     const room = await W(page, "const k = new Set(); w.room.group.traverse((o) => o.userData.prop && k.add(o.userData.prop)); return [...k];");
     check(room.length >= 4, "echte Möbel im Zuhause: " + room.join(", "));
+    await page.evaluate(() => document.querySelector("#w-exit")?.click());
+    await page.waitForFunction(() => window.__praesimWorld.mode === "city", null, { timeout: 15000 }).catch(() => {});
+  }
+  // seit 2.5: in einer normalen Wohnung (Zweizimmer) Nachttisch mit Wecker, Küchenzeile mit Brett, Schüssel und Topf, Konsole am Fernseher
+  await page.evaluate(() => window.__praesimRun((d) => { d.player.housing = "zweizimmer"; }));
+  await page.waitForTimeout(600);
+  await W(page, "w.teleport(-18, 35.5, Math.PI); w.snapCamera();");
+  await page.waitForFunction(() => (document.querySelector("#w-panel-building")?.textContent || "").length > 0, null, { timeout: 15000 }).catch(() => {});
+  await page.evaluate(() => document.querySelector("#w-enter")?.click());
+  const inFlat = await page.waitForFunction(() => window.__praesimWorld.mode === "interior", null, { timeout: 20000 }).then(() => true).catch(() => false);
+  check(inFlat, "Zweizimmerwohnung betreten");
+  if (inFlat) {
+    const room = await W(page, "const k = new Set(); w.room.group.traverse((o) => o.userData.prop && k.add(o.userData.prop)); return [...k];");
+    const neu = ["nachttisch", "wecker", "bilderrahmen", "schneidebrett", "schuessel", "kochtopf", "konsole", "controller"].filter((k) => room.includes(k));
+    check(neu.length >= 7, "neue Gegenstände von 2.5 in der Wohnung (" + neu.length + " von 8): " + neu.join(", "));
     await page.evaluate(() => document.querySelector("#w-exit")?.click());
     await page.waitForFunction(() => window.__praesimWorld.mode === "city", null, { timeout: 15000 }).catch(() => {});
   }

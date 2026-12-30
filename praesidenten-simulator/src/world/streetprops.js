@@ -103,9 +103,13 @@ export function buildStreetProps(city) {
         if (inCol(x, z, 0.08) || doors(x, z, 2.5) || near(x, z, 0.9) || !city.propFree(x, z, 0.05)) continue;
         const key = (id.length + side) % 2 ? "pflanzkasten" : "pflanzkasten2";
         add(key, x, z, f > 0 ? 0 : Math.PI, 1, 0, 0.9);
-        // Bepflanzung: Farn oder blühende Gazanien (Mittagsgold)
-        if (R() < 0.5 && add("blumen1", x, z, f > 0 ? 0 : Math.PI, key === "pflanzkasten" ? 0.56 : 0.76, 0.37, 0)) { /* Blumen */ }
-        else add("farn", x, z, R() * 6, key === "pflanzkasten" ? 0.4 : 0.5, 0.36, 0);
+        // Bepflanzung: Farn, blühende Gazanien (Mittagsgold) oder Immergrün
+        const plant = R();
+        if (plant < 0.5 && add("blumen1", x, z, f > 0 ? 0 : Math.PI, key === "pflanzkasten" ? 0.56 : 0.76, 0.37, 0)) { /* Blumen */ }
+        else if (plant > 0.78 && hasProp("immergruen")) {
+          // Immergrün (seit 2.5): zwei Büsche nebeneinander im Kasten
+          for (const o of [-0.22, 0.22]) add("immergruen", x + o * (key === "pflanzkasten" ? 0.8 : 1.1), z, R() * 6.28, key === "pflanzkasten" ? 0.75 : 0.9, 0.36, 0);
+        } else add("farn", x, z, R() * 6, key === "pflanzkasten" ? 0.4 : 0.5, 0.36, 0);
         block(x, z, key === "pflanzkasten" ? 0.92 : 1.26, 0.46, 0, 0.45);
         break;
       }
@@ -301,11 +305,126 @@ export function buildStreetProps(city) {
     chairs++;
   }
 
+  // ---------- seit 2.5: Kaffeewagen und Sitzbänke am Marktplatz ----------
+  {
+    const M = L.PLAZAS[0];
+    const spots = [[M.x + M.w / 2 - 2.2, M.z - M.d / 2 + 2.0, -Math.PI / 2], [M.x - M.w / 2 + 2.6, M.z - M.d / 2 + 2.0, Math.PI / 2]];
+    for (const [x, z, ry] of spots) {
+      if (inCol(x, z, 1.3) || near(x, z, 1.6) || trees(x, z, 1.6) || !city.propFree(x, z, 1.1)) continue;
+      if (add("kaffeewagen", x, z, ry, 1, 0, 1.8)) block(x, z, 2.2, 1.1, ry, 1.6);
+      break;
+    }
+    // Sitzbänke an der Platzkante, mit dem Rücken zur Kante
+    for (const [x, z, ry] of [[M.x - 6, M.z - M.d / 2 + 0.9, 0], [M.x + 6, M.z - M.d / 2 + 0.9, 0], [M.x - M.w / 2 + 0.9, M.z + 2, Math.PI / 2]]) {
+      if (inCol(x, z, 0.5) || near(x, z, 1.4) || trees(x, z, 1.4) || doors(x, z, 3) || !city.propFree(x, z, 0.5)) continue;
+      if (add("platzbank", x, z, ry, 1, 0, 1.3)) block(x, z, 2.45, 0.67, ry, 0.5);
+    }
+  }
+  // kleine Plätze am Park: je eine Sitzbank
+  for (const P of L.PLAZAS.slice(4)) {
+    const x = P.x, z = P.z - P.d / 2 + 0.6;
+    if (inCol(x, z, 0.5) || near(x, z, 1.4) || trees(x, z, 1.4) || !city.propFree(x, z, 0.5)) continue;
+    if (add("platzbank", x, z, 0, 1, 0, 1.3)) block(x, z, 2.45, 0.67, 0, 0.5);
+  }
+
+  // ---------- Park: umgestürzte Stämme, Waldboden unter den Bäumen, junge Tannen ----------
+  let logs = 0;
+  for (let i = 0; i < 80 && logs < 3; i++) {
+    const x = (R() - 0.5) * 56, z = 46 + R() * 32, ry = R() * 6.28;
+    const ex = Math.cos(ry) * 1.6, ez = -Math.sin(ry) * 1.6;
+    if ([[x, z], [x + ex, z + ez], [x - ex, z - ez]].some(([px, pz]) => !city.grassFree(px, pz) || lakeD(px, pz) < L.LAKE.r + 2.5 || inCol(px, pz, 0.8) || near(px, pz, 1))) continue;
+    if (!trees(x, z, 6)) continue; // nur in der Nähe von Bäumen, nicht mitten auf der Wiese
+    add("baumstamm", x, z, ry, 0.9 + R() * 0.25, -0.03, 1.8);
+    if (R() < 0.7) add("brennnessel_hoch", x + ex * 1.1 + 0.3, z + ez * 1.1, R() * 6, 2 + R() * 0.5, 0, 0);
+    block(x, z, 3, 0.4, ry, 0.35);
+    logs++;
+  }
+  // Brennnesseln in Gruppen am Fuß der Parkbäume
+  let ground = 0;
+  for (const [tx, tz] of city.treePts || []) {
+    if (ground >= 26 || tz < 44 || Math.abs(tx) > 32 || R() < 0.35) continue;
+    const kind = R();
+    const n = 2 + Math.floor(R() * 3);
+    for (let k = 0; k < n; k++) {
+      const a = R() * 6.28, d = 0.7 + R() * 0.9, x = tx + Math.cos(a) * d, z = tz + Math.sin(a) * d;
+      if (!city.grassFree(x, z) || lakeD(x, z) < L.LAKE.r + 2 || near(x, z, 0.35)) continue;
+      if (kind < 0.5) add(R() < 0.5 ? "brennnessel" : "brennnessel_hoch", x, z, R() * 6.28, 1.7 + R() * 0.8, 0, 0.3);
+    }
+    ground++;
+  }
+  // junge Tannen am Parkrand und auf großen Hofwiesen
+  let firs = 0;
+  for (let i = 0; i < 400 && firs < 12; i++) {
+    const park = firs < 6 && i < 150;
+    const x = park ? (R() - 0.5) * 60 : (R() * 2 - 1) * (L.HALF - 4), z = park ? 44 + R() * 36 : (R() * 2 - 1) * (L.HALF - 4);
+    if (park ? !city.grassFree(x, z) || lakeD(x, z) < L.LAKE.r + 3 || inCol(x, z, 1) || near(x, z, 1.4) || trees(x, z, 2) : city.courtyardAt(x, z) !== CY.LAWN || !yardOk(x, z, 0.9)) continue;
+    add("tanne_jung", x, z, R() * 6.28, 0.9 + R() * 0.6, 0, 0.9);
+    firs++;
+    // frisch gepflanzt: Erdsäcke neben der jungen Tanne im Hof (allein mitten im Rasen sähen sie wie Müll aus)
+    if (!park) {
+      const a = R() * 6.28, ex = x + Math.cos(a) * 1.45, ez = z + Math.sin(a) * 1.45;
+      if (city.courtyardAt(ex, ez) === CY.LAWN && yardOk(ex, ez, 0.5) && !near(ex, ez, 0.45) && add("erdsaecke", ex, ez, a + Math.PI / 2, 1, 0, 0.5)) block(ex, ez, 0.9, 0.9, 0, 0.3);
+    }
+  }
+
+  // ---------- Getränkemarkt: Kistenstapel neben der Tür, Sackkarre ----------
+  {
+    const b = L.byId.getraenke;
+    const f = b.face || 1, d = L.door(b);
+    for (const side of [-1, 1]) {
+      // links und rechts der Tür ragen Schaufenster 0,95 m vor: Stapel an die freie Hausecke daneben
+      const x = b.x + side * (b.w / 2 - 0.4), z = b.z + f * (b.d / 2 + 0.35);
+      if (Math.abs(x - b.x) > b.w / 2 - 0.4 || inCol(x, z, 0.05) || near(x, z, 0.3) || !city.propFree(x, z, 0.05)) continue;
+      const n = 3 + Math.floor(R() * 3);
+      for (let i = 0; i < n; i++) add("getraenkekiste", x + (R() - 0.5) * 0.03, z, (f > 0 ? 0 : Math.PI) + (R() - 0.5) * 0.12, 1, i * 0.25, i ? 0 : 0.3);
+      block(x, z, 0.55, 0.45, 0, 0.3 + n * 0.25);
+      if (!sets.sackkarre?.length && add("sackkarre", x - 0.05, z + f * 0.7, (f > 0 ? 0 : Math.PI) + 0.35, 1, 0, 0.2)) block(x - 0.05, z + f * 0.7, 0.6, 0.6, 0, 1.3);
+    }
+  }
+  // ---------- Kneipe: Weinfässer als Stehtische vor der Tür ----------
+  {
+    const b = L.byId.kneipe;
+    const f = b.face || 1, d = L.door(b);
+    // vor den Schaufenstern (die 0,95 m vorragen) auf dem Gehweg; links der Tür stehen die Fahrradbügel (details.js)
+    for (const dx of [2.6, 3.95]) {
+      const x = d.x + dx, z = b.z + f * (b.d / 2 + 1.55);
+      if (inCol(x, z, 0.1) || near(x, z, 0.25) || doors(x, z, 1.2) || !city.propFree(x, z, 0.1)) continue;
+      if (add("weinfass", x, z, R() * 6.28, 1, 0, 0.45)) block(x, z, 0.74, 0.74, 0, 0.9);
+    }
+  }
+  // ---------- Werkstatt am Autohaus: Gasflaschen und Kanister ----------
+  {
+    const b = L.byId.autohaus;
+    const x0 = b.x + b.w / 2 + 0.55, z0 = b.z + 2.4;
+    if (!inCol(x0, z0, 0.2) && !near(x0, z0, 0.3)) {
+      add("gasflasche", x0, z0, R() * 6, 1, 0, 0.3);
+      add("gasflasche", x0 + 0.38, z0 + 0.1, R() * 6, 1, 0, 0);
+      add("kanister", x0 + 0.1, z0 + 0.55, -Math.PI / 2, 1, 0, 0.3);
+      add("kanister", x0 + 0.32, z0 + 0.58, -Math.PI / 2 + 0.2, 1, 0, 0);
+      block(x0 + 0.2, z0 + 0.3, 0.8, 1.0, 0, 0.6);
+    }
+  }
+  // ---------- Hofwiesen: ein Fußball im Gras ----------
+  let garden = 0;
+  for (let i = 0; i < 600 && garden < 4; i++) {
+    const x = (R() * 2 - 1) * (L.HALF - 4), z = (R() * 2 - 1) * (L.HALF - 4);
+    if (city.courtyardAt(x, z) !== CY.LAWN || !yardOk(x, z, 0.8)) continue;
+    add("fussball", x, z, R() * 6.28, 1, 0, 0.4);
+    garden++;
+  }
+  // Fußball auf der Parkwiese
+  for (let i = 0; i < 40; i++) {
+    const x = (R() - 0.5) * 40, z = 48 + R() * 30;
+    if (!city.grassFree(x, z) || lakeD(x, z) < L.LAKE.r + 4 || near(x, z, 2) || trees(x, z, 2)) continue;
+    add("fussball", x, z, R() * 6.28, 1, 0, 0.4);
+    break;
+  }
+
   // alles auf einmal einsetzen
   const meshes = [];
   for (const [key, pts] of Object.entries(sets)) {
     // durchbrochene Blätter und flache Kleinteile werfen keinen eigenen Schatten (spart Rechenzeit)
-    const small = key === "farn" || key === "karton" || key === "kamera" || key === "zwerg" || key.startsWith("blumen") || key === "loewenzahn";
+    const small = key === "farn" || key === "karton" || key === "kamera" || key === "zwerg" || key.startsWith("blumen") || key === "loewenzahn" || key.startsWith("brennnessel") || key === "immergruen" || key === "fussball";
     meshes.push(...placeProps(city.group, key, pts, { cast: cast && !small, receive: q.shadows }));
   }
   return { sets, meshes, count: Object.values(sets).reduce((a, p) => a + p.length, 0) };

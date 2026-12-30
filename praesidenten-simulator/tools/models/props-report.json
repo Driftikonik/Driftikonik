@@ -231,6 +231,118 @@
   "h": 0.17,
   "t": 0.26
  },
+ "strasse/kaffeewagen": {
+  "src": "CoffeeCart_01",
+  "vorher": 27659,
+  "nachher": 5996,
+  "b": 2.17,
+  "h": 1.72,
+  "t": 1.07
+ },
+ "strasse/platzbank": {
+  "src": "modular_street_seating",
+  "vorher": 12500,
+  "nachher": 2489,
+  "b": 2.45,
+  "h": 0.87,
+  "t": 0.67
+ },
+ "strasse/baumstamm": {
+  "src": "dead_tree_trunk",
+  "vorher": 101802,
+  "nachher": 2998,
+  "b": 3.05,
+  "h": 0.29,
+  "t": 0.28
+ },
+ "strasse/brennnessel": {
+  "src": "nettle_plant",
+  "vorher": 5896,
+  "nachher": 1998,
+  "b": 0.08,
+  "h": 0.13,
+  "t": 0.09
+ },
+ "strasse/brennnessel_hoch": {
+  "src": "nettle_plant",
+  "vorher": 6984,
+  "nachher": 2500,
+  "b": 0.1,
+  "h": 0.22,
+  "t": 0.09
+ },
+ "strasse/immergruen": {
+  "src": "periwinkle_plant",
+  "vorher": 11252,
+  "nachher": 1992,
+  "b": 0.26,
+  "h": 0.4,
+  "t": 0.32
+ },
+ "strasse/tanne_jung": {
+  "src": "fir_sapling",
+  "vorher": 157402,
+  "nachher": 6053,
+  "b": 0.86,
+  "h": 1.3,
+  "t": 0.82
+ },
+ "strasse/getraenkekiste": {
+  "src": "plastic_crate_02",
+  "vorher": 5840,
+  "nachher": 1022,
+  "b": 0.51,
+  "h": 0.25,
+  "t": 0.41
+ },
+ "strasse/gasflasche": {
+  "src": "propane_tank",
+  "vorher": 5238,
+  "nachher": 817,
+  "b": 0.34,
+  "h": 0.55,
+  "t": 0.34
+ },
+ "strasse/kanister": {
+  "src": "metal_jerrycan",
+  "vorher": 20022,
+  "nachher": 987,
+  "b": 0.35,
+  "h": 0.46,
+  "t": 0.17
+ },
+ "strasse/sackkarre": {
+  "src": "hand_truck",
+  "vorher": 13220,
+  "nachher": 1199,
+  "b": 0.59,
+  "h": 1.4,
+  "t": 0.69
+ },
+ "strasse/weinfass": {
+  "src": "wine_barrel_01",
+  "vorher": 10820,
+  "nachher": 1942,
+  "b": 0.74,
+  "h": 0.87,
+  "t": 0.76
+ },
+ "strasse/erdsaecke": {
+  "src": "compost_bags",
+  "vorher": 4608,
+  "nachher": 1000,
+  "b": 0.68,
+  "h": 0.18,
+  "t": 0.89
+ },
+ "strasse/fussball": {
+  "src": "football",
+  "vorher": 1920,
+  "nachher": 600,
+  "b": 0.22,
+  "h": 0.22,
+  "t": 0.22
+ },
  "innen/sofa": {
   "src": "Sofa_01",
   "vorher": 4101,
@@ -638,5 +750,205 @@
   "b": 0.63,
   "h": 2.19,
   "t": 0.43
+ },
+ "innen/croissant": {
+  "src": "croissant",
+  "vorher": 1990,
+  "nachher": 498,
+  "b": 0.2,
+  "h": 0.06,
+  "t": 0.08
+ },
+ "innen/kuchen": {
+  "src": "carrot_cake",
+  "vorher": 13790,
+  "nachher": 1499,
+  "b": 0.23,
+  "h": 0.1,
+  "t": 0.23
+ },
+ "innen/torte": {
+  "src": "strawberry_chocolate_cake",
+  "vorher": 27054,
+  "nachher": 1812,
+  "b": 0.24,
+  "h": 0.08,
+  "t": 0.24
+ },
+ "innen/broetchen": {
+  "src": "hamburger_buns",
+  "vorher": 3888,
+  "nachher": 600,
+  "b": 0.1,
+  "h": 0.06,
+  "t": 0.11
+ },
+ "innen/avocado": {
+  "src": "food_avocado_01",
+  "vorher": 7743,
+  "nachher": 300,
+  "b": 0.1,
+  "h": 0.14,
+  "t": 0.09
+ },
+ "innen/kiwi": {
+  "src": "food_kiwi_01",
+  "vorher": 7748,
+  "nachher": 299,
+  "b": 0.07,
+  "h": 0.09,
+  "t": 0.07
+ },
+ "innen/granatapfel": {
+  "src": "food_pomegranate_01",
+  "vorher": 8142,
+  "nachher": 300,
+  "b": 0.11,
+  "h": 0.11,
+  "t": 0.12
+ },
+ "innen/zwiebel": {
+  "src": "yellow_onion",
+  "vorher": 5444,
+  "nachher": 299,
+  "b": 0.07,
+  "h": 0.09,
+  "t": 0.07
+ },
+ "innen/suesskartoffel": {
+  "src": "sweet_potato",
+  "vorher": 2042,
+  "nachher": 298,
+  "b": 0.06,
+  "h": 0.1,
+  "t": 0.06
+ },
+ "innen/schneidebrett": {
+  "src": "wooden_cutting_board",
+  "vorher": 3520,
+  "nachher": 299,
+  "b": 0.45,
+  "h": 0.04,
+  "t": 0.25
+ },
+ "innen/kochtopf": {
+  "src": "pot_enamel_01",
+  "vorher": 11416,
+  "nachher": 1200,
+  "b": 0.26,
+  "h": 0.18,
+  "t": 0.18
+ },
+ "innen/schuessel": {
+  "src": "wooden_bowl_01",
+  "vorher": 14122,
+  "nachher": 800,
+  "b": 0.31,
+  "h": 0.09,
+  "t": 0.31
+ },
+ "innen/wecker": {
+  "src": "alarm_clock_01",
+  "vorher": 8985,
+  "nachher": 1002,
+  "b": 0.13,
+  "h": 0.17,
+  "t": 0.07
+ },
+ "innen/konsole": {
+  "src": "gaming_console",
+  "vorher": 31710,
+  "nachher": 8489,
+  "b": 0.33,
+  "h": 0.1,
+  "t": 0.32
+ },
+ "innen/controller": {
+  "src": "gamepad",
+  "vorher": 9546,
+  "nachher": 1062,
+  "b": 0.4,
+  "h": 0.02,
+  "t": 0.43
+ },
+ "innen/radio": {
+  "src": "boombox",
+  "vorher": 10168,
+  "nachher": 1459,
+  "b": 0.72,
+  "h": 0.47,
+  "t": 0.19
+ },
+ "innen/fotokamera": {
+  "src": "Camera_01",
+  "vorher": 26987,
+  "nachher": 1821,
+  "b": 0.21,
+  "h": 0.08,
+  "t": 0.26
+ },
+ "innen/megafon": {
+  "src": "Megaphone_01",
+  "vorher": 15814,
+  "nachher": 1236,
+  "b": 0.37,
+  "h": 0.3,
+  "t": 0.23
+ },
+ "innen/klemmbrett": {
+  "src": "clipboard",
+  "vorher": 6176,
+  "nachher": 638,
+  "b": 0.23,
+  "h": 0.04,
+  "t": 0.34
+ },
+ "innen/notizen": {
+  "src": "office_notepads",
+  "vorher": 24,
+  "nachher": 24,
+  "b": 0.45,
+  "h": 0.02,
+  "t": 0.45
+ },
+ "innen/stifte": {
+  "src": "stationery_supplies",
+  "vorher": 4412,
+  "nachher": 1500,
+  "b": 0.3,
+  "h": 0.16,
+  "t": 0.08
+ },
+ "innen/tacker": {
+  "src": "vintage_stapler",
+  "vorher": 4314,
+  "nachher": 917,
+  "b": 0.21,
+  "h": 0.06,
+  "t": 0.05
+ },
+ "innen/nachttisch": {
+  "src": "ClassicNightstand_01",
+  "vorher": 2002,
+  "nachher": 1499,
+  "b": 0.57,
+  "h": 0.7,
+  "t": 0.42
+ },
+ "innen/bilderrahmen": {
+  "src": "standing_picture_frame_01",
+  "vorher": 1634,
+  "nachher": 502,
+  "b": 0.1,
+  "h": 0.25,
+  "t": 0.2
+ },
+ "innen/vase2": {
+  "src": "ceramic_vase_02",
+  "vorher": 11128,
+  "nachher": 799,
+  "b": 0.22,
+  "h": 0.31,
+  "t": 0.22
  }
 }

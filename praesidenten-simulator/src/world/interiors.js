@@ -754,11 +754,25 @@ function home(r, ctx) {
     r.point("laptop", "Gemeinschafts-PC", "Dein Konto: E-Mails, Online-Banking, Jobcenter-Portal, Klipp", 2.2, 2.6, [A("bewerbung")], { nav: { label: "Laptop öffnen", laptop: true } });
   } else {
     r.bed(-r.w / 2 + 1.6, -r.d / 2 + 1.5, 0, big ? "#8a3b4a" : "#5c7fb0", big ? 1.8 : 1.4);
-    r.box(0.5, 0.5, 0.45, "#7a5a3a", -r.w / 2 + 0.4 + (big ? 2.9 : 2.6), 0.25, -r.d / 2 + 0.5, { collide: true });
+    // Nachttisch mit Wecker (seit 2.5 echtes Modell; ohne Modelle ein Holzkasten)
+    const nx = -r.w / 2 + 0.4 + (big ? 2.9 : 2.6);
+    if (r.model("nachttisch", nx, -r.d / 2 + 0.3, 0, { fit: [0.5, 0, 0], collide: true })) {
+      const ny = propSize("nachttisch").h * (0.5 / propSize("nachttisch").w);
+      r.model("wecker", nx - 0.08, -r.d / 2 + 0.3, 0.35, { y: ny });
+      r.model("bilderrahmen", nx + 0.13, -r.d / 2 + 0.24, Math.PI / 2 - 0.35, { scale: 0.9, y: ny });
+    } else r.box(0.5, 0.5, 0.45, "#7a5a3a", nx, 0.25, -r.d / 2 + 0.5, { collide: true });
     // Küche mit Kühlschrank
     r.box(2.6, 0.9, 0.65, "#e7e3da", r.w / 2 - 1.6, 0.45, -r.d / 2 + 0.4, { collide: true });
     r.box(2.6, 0.04, 0.68, "#555555", r.w / 2 - 1.6, 0.92, -r.d / 2 + 0.4, { cast: false });
     r.box(0.75, 1.9, 0.7, "#dfe5ea", r.w / 2 - 0.45, 0.95, -r.d / 2 + 1.4, { collide: true });
+    // Arbeitsplatte (seit 2.5): Schneidebrett mit Zwiebel, Holzschüssel mit Äpfeln, Kochtopf
+    {
+      const ky = 0.94, kz = -r.d / 2 + 0.4;
+      if (r.model("schneidebrett", r.w / 2 - 2.45, kz + 0.04, 0.12, { y: ky })) r.model("zwiebel", r.w / 2 - 2.35, kz + 0.06, 1, { y: ky + 0.02 });
+      if (r.model("schuessel", r.w / 2 - 1.8, kz - 0.02, 0, { y: ky }))
+        for (const [ax, az] of [[-0.05, -0.03], [0.05, -0.02], [0, 0.05]]) r.model("apfel", r.w / 2 - 1.8 + ax, kz - 0.02 + az, ax * 30, { scale: 0.9, y: ky + 0.03 });
+      r.model("kochtopf", r.w / 2 - 0.85, kz, 0.5, { y: ky });
+    }
     // Schreibtisch mit Laptop
     r.desk(-r.w / 2 + 1.2, 0.8, Math.PI / 2);
     r.box(0.5, 0.03, 0.36, "#2b2f36", -r.w / 2 + 1.2, 0.81, 0.8, { cast: false });
@@ -769,6 +783,8 @@ function home(r, ctx) {
     r.sofa(1.75, r.d / 2 - 2.2, Math.PI, big ? "#7b5ea7" : "#6b7a8f");
     r.box(1.8, 1, 0.08, "#111111", 1.75, 1.3, -0.2, { cast: false });
     r.box(1.9, 0.5, 0.45, "#5a4634", 1.75, 0.25, -0.2, { collide: true });
+    // Spielkonsole und Controller auf dem Fernsehtisch (seit 2.5; passt zum „Zocken“ am Sofa)
+    if (r.model("konsole", 2.32, -0.16, 0, { scale: 0.75, y: 0.5 })) r.model("controller", 1.15, -0.12, 0.4, { scale: 0.45, y: 0.5 });
     if (big) {
       r.box(4, 0.04, 2.6, "#7a3b3b", 1, 0.02, r.d / 2 - 3.6, { cast: false, mat: lam("#ffffff", { map: carpetTexture([2, 2], "#7a3b3b") }) });
       r.plant(r.w / 2 - 0.8, r.d / 2 - 1.5);
@@ -1355,6 +1371,58 @@ function decorate(r, id, hid) {
       r.model("schreibtischlampe", dk.x + lx * c + lz * s, dk.z - lx * s + lz * c, dk.rot + 0.5, { scale: 0.62, y: 0.785 });
       if (R() < 0.6) r.model("ordner", dk.x - 0.45 * c + 0.05 * s, dk.z + 0.45 * s + 0.05 * c, dk.rot + (R() - 0.5) * 0.5, { scale: 0.75, y: 0.785 });
     });
+  // Schreibtisch-Kleinkram (seit 2.5): Stiftebecher, Notizblock oder Klemmbrett, Tacker;
+  // bei der Zeitung eine Kamera, im Parteibüro ein Megafon
+  if (LAMP_ROOMS.has(id) && !r.deskKind && hasProp("stifte"))
+    (r.desks || []).forEach((dk, i) => {
+      const c = Math.cos(dk.rot), s = Math.sin(dk.rot);
+      const at = (lx, lz) => [dk.x + lx * c + lz * s, dk.z - lx * s + lz * c];
+      if (R() < 0.65) r.model("stifte", ...at(-0.6, -0.27), dk.rot + (R() - 0.5) * 0.6, { scale: 0.85, y: 0.785 });
+      const pick = R();
+      if (pick < 0.45) r.model("notizen", ...at(0.22, 0.12), dk.rot + (R() - 0.5) * 0.5, { scale: 0.7, y: 0.785 });
+      else if (pick < 0.7) r.model("klemmbrett", ...at(0.25, 0.12), dk.rot + (R() - 0.5) * 0.5, { scale: 0.9, y: 0.785 });
+      else if (pick < 0.85) r.model("tacker", ...at(0.3, 0.14), dk.rot + 0.3, { y: 0.785 });
+      if (i === 0 && id === "presse") r.model("fotokamera", ...at(-0.15, 0.15), dk.rot + 0.6, { y: 0.785 });
+      if (i === 0 && id === "partei") r.model("megafon", ...at(-0.2, 0.1), dk.rot + 1.2, { scale: 0.85, y: 0.785 });
+    });
+  // Arztpraxis: Klemmbrett auf dem Empfangstresen
+  if (id === "arzt" && hasProp("klemmbrett"))
+    for (const ct of (r.counters || []).slice(0, 1)) {
+      const c = Math.cos(ct.rot), s = Math.sin(ct.rot), lx = ct.w / 2 - 0.45;
+      r.model("klemmbrett", ct.x + lx * c, ct.z - lx * s, ct.rot + 0.3, { y: ct.h });
+    }
+  // Kiosk: Torte, Croissants und Brötchen auf dem Tresen
+  if (id === "kiosk" && hasProp("croissant"))
+    for (const ct of (r.counters || []).slice(0, 1)) {
+      const c = Math.cos(ct.rot), s = Math.sin(ct.rot);
+      const on = (lx, lz) => [ct.x + lx * c + lz * s, ct.z - lx * s + lz * c];
+      const L0 = -(ct.w / 2 - 0.3);
+      r.model("torte", ...on(L0, 0.05), R() * 6.28, { y: ct.h });
+      for (let k = 0; k < 4; k++) r.model("croissant", ...on(L0 + 0.32 + (k % 2) * 0.12, -0.08 + Math.floor(k / 2) * 0.13), ct.rot + 0.4 + (R() - 0.5) * 0.5, { y: ct.h });
+      for (let k = 0; k < 3; k++) r.model("broetchen", ...on(L0 + 0.62 + k * 0.11, 0.02 + (k % 2) * 0.06), R() * 6.28, { y: ct.h });
+      r.model("kuchen", ...on(0.3, 0.06), R() * 6.28, { y: ct.h });
+    }
+  // Supermarkt: zweiter Obst- und Gemüsetisch mit Avocados, Kiwis, Granatäpfeln, Zwiebeln, Süßkartoffeln
+  if (id === "markt" && hasProp("avocado")) {
+    const tw = 3.1, td = 0.9;
+    for (const [x, z] of [[W - 2.2, -0.2], [W - 2.2, 1.2]]) {
+      if (!free(x, z, tw / 2 + 0.1, td / 2 + 0.1, 0.8)) continue;
+      r.box(tw, 0.85, td, "#8a6a4a", x, 0.43, z, { collide: true });
+      ["avocado", "kiwi", "granatapfel", "zwiebel", "suesskartoffel"].forEach((kind, i) => {
+        const cx = x - tw / 2 + 0.31 + i * 0.62;
+        r.box(0.56, 0.04, 0.7, "#a4794d", cx, 0.87, z, { cast: false });
+        for (const [bw, bd, bx, bz] of [[0.56, 0.03, 0, -0.335], [0.56, 0.03, 0, 0.335], [0.03, 0.7, -0.265, 0], [0.03, 0.7, 0.265, 0]]) r.box(bw, 0.14, bd, "#b08456", cx + bx, 0.94, z + bz, { cast: false });
+        // 3 × 3 Stück je Kiste und zwei obenauf (sparsam: jedes Stück ist ein eigenes Modell)
+        for (let a = 0; a < 3; a++)
+          for (let b = 0; b < 3; b++) r.model(kind, cx - 0.15 + a * 0.15 + (R() - 0.5) * 0.02, z - 0.2 + b * 0.2 + (R() - 0.5) * 0.03, R() * 6.28, { scale: 0.92 + R() * 0.16, y: 0.89 });
+        for (const b of [-0.1, 0.1]) r.model(kind, cx + (R() - 0.5) * 0.08, z + b, R() * 6.28, { y: 0.89 + (kind === "granatapfel" ? 0.09 : 0.06) });
+      });
+      // Rückwand des Tisches mit Schild
+      r.box(tw, 0.7, 0.04, "#7a5a3a", x, 1.2, z - td / 2 + 0.02, { cast: false });
+      r.plane(textTexture("OBST & GEMÜSE", { size: 46, bg: "#2f8f46" }), 1.6, 0.36, x, 1.3, z - td / 2 + 0.045, 0);
+      break;
+    }
+  }
   // Wanduhr an der Rückwand, wo kein Schild hängt
   const uy = Math.min(r.h - 0.7, 2.95);
   for (const x of [W - 1.4, -W + 1.4, W * 0.45, -W * 0.45, 0]) {
@@ -1416,6 +1484,19 @@ function decorate(r, id, hid) {
     for (const ct of (r.counters || []).slice(0, 1)) {
       const c = Math.cos(ct.rot), s = Math.sin(ct.rot), lx = -(ct.w / 2 - 0.3);
       r.model("vase", ct.x + lx * c, ct.z - lx * s, 0, { scale: 0.9, y: ct.h });
+    }
+  // seit 2.5: zweite Vase (Keramik) im Rathaus und auf dem Kabinettstisch, Radio am Ende der Theke im Gasthaus
+  if (id === "rathaus" && hasProp("vase2")) r.model("vase2", 1.3, -r.d / 2 + 1.6, 0.4, { y: 1.0 }); // auf dem Pult des Stadtoberhaupts
+  if (id === "jobcenter" && hasProp("vase2"))
+    for (const ct of (r.counters || []).slice(0, 1)) {
+      const c = Math.cos(ct.rot), s = Math.sin(ct.rot), lx = -(ct.w / 2 - 0.3);
+      r.model("vase2", ct.x + lx * c, ct.z - lx * s, 0, { scale: 0.9, y: ct.h });
+    }
+  if ((id === "praesidialamt" || id === "ministerien") && hasProp("vase2")) r.model("vase2", 0, -1, 0, { y: 0.78 });
+  if (id === "kneipe" && hasProp("radio"))
+    for (const ct of (r.counters || []).slice(0, 1)) {
+      const c = Math.cos(ct.rot), s = Math.sin(ct.rot), lx = -(ct.w / 2 - 0.4), lz = 0.1;
+      r.model("radio", ct.x + lx * c + lz * s, ct.z - lx * s + lz * c, ct.rot + Math.PI, { scale: 0.55, y: ct.h });
     }
   // Couchtisch vor dem Sofa, Kissen darauf
   for (const sf of r.sofas || []) {

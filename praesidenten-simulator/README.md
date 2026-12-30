@@ -59,6 +59,19 @@ Der Spielstand wird automatisch im Gerät gespeichert (localStorage).
 | **Pausemenü** | Fortsetzen, Handy, Speichern, Einstellungen, Steuerung, Info & Credits, Admin-Konsole, Hauptmenü. |
 | **Szenen** | Ladebildschirm mit Tipps, Kapitel-Einblendung, Beförderungsszene mit deiner 3D-Figur im neuen Outfit. |
 
+### Neu in Version 2.5.0 – 39 weitere echte 3D-Gegenstände
+
+Alle neuen Modelle stammen von Poly Haven (CC0, frei nutzbar, Herkunft in `public/assets/models/QUELLE.md`). Sie wurden vereinfacht, auf den Boden gestellt und in die beiden Gegenstands-Dateien gepackt. Ohne Modelle (Stufe „Niedrig“ oder Einzeldatei) bleibt alles wie vorher.
+
+- **Marktplatz:** ein Kaffeewagen mit Siebträgermaschine am Rand und vier große Platzbänke aus Holz und Metall. Auf den kleinen Plätzen stehen ebenfalls Platzbänke.
+- **Park:** umgestürzte Baumstämme unter den Bäumen, Brennnesseln am Fuß der Parkbäume, junge Tannen am Parkrand und in Hinterhöfen, ein Fußball auf der Wiese. In manchen Pflanzkästen wächst jetzt Immergrün.
+- **Vor den Läden:** gestapelte Getränkekisten und eine Sackkarre vor dem Getränkemarkt, zwei Weinfässer als Stehtische vor dem Gasthaus, Gasflaschen und Benzinkanister am Autohaus, Erdsäcke und Bälle in Rasenhöfen.
+- **Wohnung:** ein echter Nachttisch mit Wecker und Bilderrahmen, auf der Küchenzeile ein Schneidebrett mit Zwiebel, eine Holzschüssel mit Äpfeln und ein Kochtopf, auf dem Fernsehtisch eine Spielkonsole mit Controller.
+- **Kiosk:** Torte, Croissants, Brötchen und ein Kuchen auf dem Tresen.
+- **Supermarkt:** ein zweiter Obst- und Gemüsetisch mit Avocados, Kiwis, Granatäpfeln, Zwiebeln und Süßkartoffeln in Holzkisten.
+- **Büros:** auf den Schreibtischen in Rathaus, Jobcenter, Sparkasse, Arztpraxis, Partei, Zeitung und Ministerien liegen jetzt Stiftebecher, Notizblöcke, Klemmbretter und Tacker. Bei der Zeitung liegt eine Kamera, im Parteibüro ein Megafon, in der Praxis ein Klemmbrett am Empfang, im Gasthaus steht ein Radio auf der Theke, im Rathaus und im Kabinettssaal eine Keramikvase.
+- **Ultra-Paket „Gegenstände“** enthält auch die neuen Modelle in Originalgröße (2K-Texturen).
+
 ### Neu in Version 2.4.1 – Läden, Büros, Bus und Hund
 
 - **Echte Läden hinter den Schaufenstern:** Die Läden in den Häuserzeilen (Bäckerei, Spätkauf, Mode, Reisebüro …) zeigten hinter der Scheibe dasselbe kleine Zimmer-Bild wie die Wohnungen. Auf 3 m breiten Schaufenstern war das nachts eine flache, hellblaue Lichtfläche. Jetzt hat jede Ladenart ein eigenes Inneres in Zentralperspektive: Theke mit Gebäck und Hängelampen, Regale mit Waren und Kasse, Kleiderstangen mit Spiegel und Puppe, Büro mit Plakaten und Schreibtischen. Läden sind auch tagsüber gedämpft beleuchtet.

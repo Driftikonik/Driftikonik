@@ -29,8 +29,8 @@ await page.waitForTimeout(300);
 // erwachsene Figur (Standard ist seit 1.5 der Start bei 0 Jahren)
 if (!process.env.BABY) await page.click("#bio-unten");
 await page.click("#btn-start");
-await page.waitForSelector("#loading", { state: "detached", timeout: 90000 });
-await page.waitForFunction(() => window.__praesimWorld?.time > 0.5, null, { timeout: 90000 });
+await page.waitForSelector("#loading", { state: "detached", timeout: 240000 });
+await page.waitForFunction(() => window.__praesimWorld?.time > 0.5, null, { timeout: 240000 });
 if (await page.locator("#tut-skip").count()) await page.click("#tut-skip", { timeout: 180000 });
 // HUD ausblenden, damit man die Grafik sieht
 if (!process.env.HUD) await page.addStyleTag({ content: ".hud, .w-panel, .w-tr, .w-joy, .w-thumbs, .toasts, .hud-dock, .w-help, #admin-fab, .tut, .chapter, [class^='hud'] { display: none !important; }" });
@@ -108,8 +108,9 @@ for (const hour of HOURS) {
     if (ONLY.length && !ONLY.includes(v.n)) continue;
     await W("w.setClock(a.h); w.teleport(a.x, a.z, a.ry); w.yaw = a.yaw; w.pitch = a.pitch; w.dist = a.dist; w.camDist = a.dist; w.snapCamera(); w.manualCam = 99; w.debugCam = a.cam || null;", { ...v, h: hour });
     if (v.playerCam) await W("const p = w.player; const [an, ds, h, ay] = a.playerCam; const r = p.rotation.y + an; w.debugCam = { pos: [p.position.x + Math.sin(r) * ds, h, p.position.z + Math.cos(r) * ds], at: [p.position.x + Math.sin(p.rotation.y + Math.PI / 2) * -0.2, ay, p.position.z + Math.cos(p.rotation.y + Math.PI / 2) * -0.2] };", v);
-    // propCam: [Gegenstand, Nummer, Abstand, Höhe, Winkel]: Kamera vor einem echten Gegenstand (streetprops.js)
-    if (v.propCam) await W("const [k, i, ds, h, an = 0] = a.propCam; const p = (w.city.streetProps?.sets[k] || [])[i]; if (p) { const r = (p[2] || 0) + an; w.debugCam = { pos: [p[0] + Math.sin(r) * ds, (p[4] || 0) + h, p[1] + Math.cos(r) * ds], at: [p[0], (p[4] || 0) + 0.45, p[1]] }; }", v);
+    // propCam: [Gegenstand, Nummer, Abstand, Höhe, Winkel, absolut]: Kamera vor einem echten Gegenstand (streetprops.js);
+    // absolut = true: Winkel in Weltrichtung (0 = von +z), sonst relativ zur Drehung des Gegenstands
+    if (v.propCam) await W("const [k, i, ds, h, an = 0, abs = false] = a.propCam; const p = (w.city.streetProps?.sets[k] || [])[i]; if (p) { const r = (abs ? 0 : p[2] || 0) + an; w.debugCam = { pos: [p[0] + Math.sin(r) * ds, (p[4] || 0) + h, p[1] + Math.cos(r) * ds], at: [p[0], (p[4] || 0) + 0.45, p[1]] }; }", v);
     // busCam: Kamera seitlich am ersten Linienbus (rechte Seite mit Türen = −x des Busses)
     if (v.busCam) await W("const b = w.traffic.buses[0].mesh; b.updateMatrixWorld(); const [an, ds, h] = a.busCam; const r = b.rotation.y + an; w.debugCam = { pos: [b.position.x + Math.sin(r) * ds, h, b.position.z + Math.cos(r) * ds], at: [b.position.x, 1.5, b.position.z] };", v);
     // dogCam: [Winkel, Abstand, Höhe]: Kamera am Hund (DOG=1), erst nachdem er der Figur gefolgt ist
