@@ -402,6 +402,17 @@ else {
   const wc = await pc.evaluate(() => { const w = window.__praesimWorld, c = w.camera.position; return { inside: w.city.colliders.some((q) => c.y < (q.h || 10) && c.x > q.minX && c.x < q.maxX && c.z > q.minZ && c.z < q.maxZ), hidden: !w.player.visible }; });
   if (wc.inside) errors.push("Kamera steckt im Haus, wenn die Figur mit dem Rücken zur Wand steht");
   if (!wc.hidden) errors.push("Figur wird bei Kamera direkt am Kopf nicht ausgeblendet");
+  // Selfie mit dem Rücken zur Wand: die Figur muss auf dem Selfie zu sehen sein
+  const selfieVis = await pc.evaluate(async () => {
+    const w = window.__praesimWorld;
+    if (!w.setSelfie(true)) return null;
+    await new Promise((r) => setTimeout(r, 800));
+    const v = w.player.visible;
+    w.setSelfie(false);
+    return v;
+  });
+  if (selfieVis !== true) errors.push("Selfie mit dem Rücken zur Wand: Figur ist unsichtbar");
+  console.log(`Selfie mit dem Rücken zur Wand: Figur sichtbar ${selfieVis}`);
   await teleport(pc, 6, 3, Math.PI);
   await pc.waitForTimeout(1200);
   const back = await pc.evaluate(() => window.__praesimWorld.player.visible);

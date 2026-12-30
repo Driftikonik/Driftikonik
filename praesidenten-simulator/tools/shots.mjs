@@ -63,11 +63,12 @@ const VIEWS0 = [
   { n: "wagenfront", x: -10.5, z: 33.5, ry: 2.6, yaw: 2.6 + Math.PI, pitch: 0.3, dist: 6, carCam: [0.25, 6.5, 1.3] },
   { n: "wagenheck", x: -10.5, z: 33.5, ry: 2.6, yaw: 2.6 + Math.PI, pitch: 0.3, dist: 6, carCam: [Math.PI - 0.5, 7, 1.5] },
   // auf dem Gehweg (nicht auf der Fahrbahn, sonst hält dort der Verkehr)
-  { n: "figur", x: -46, z: 34.6, ry: Math.PI * 0.85, yaw: Math.PI * 0.85, pitch: 0.12, dist: 2.6 },
-  { n: "gesicht", x: -46, z: 34.6, ry: Math.PI, yaw: Math.PI, pitch: 0.05, dist: 2, cam: { pos: [-45.75, 1.72, 33.72], at: [-46, 1.62, 34.6] } },
+  // Figur, Gesicht, Hand: Kamera nördlich der Figur (seit 2.4 steht 1 m südlich ein Haus, die Kamera rückte sonst bis an den Kopf)
+  { n: "figur", x: -46, z: 34.6, ry: Math.PI * 0.15, yaw: Math.PI * 0.15, pitch: 0.12, dist: 2.6 },
+  { n: "gesicht", x: -46, z: 34.6, ry: 0, yaw: 0, pitch: 0.05, dist: 2, cam: { pos: [-45.75, 1.72, 35.48], at: [-46, 1.62, 34.6] } },
   { n: "laden", x: 58, z: 0.5, ry: 0, yaw: Math.PI, pitch: 0.2, dist: 10 },
   // Nahaufnahme der rechten Hand der Spielfigur (Kamera relativ zur Figur)
-  { n: "hand", x: -46, z: 34.6, ry: Math.PI * 0.85, yaw: Math.PI * 0.85, pitch: 0.12, dist: 2.6, playerCam: [0.9, 0.75, 1.0, 0.85] },
+  { n: "hand", x: -46, z: 34.6, ry: Math.PI * 0.15, yaw: Math.PI * 0.15, pitch: 0.12, dist: 2.6, playerCam: [0.9, 0.75, 1.0, 0.85] },
   // Seeufer in Augenhöhe (Wasser, Schilf, Enten)
   { n: "ufer", x: 4, z: 46, ry: 0, yaw: Math.PI, pitch: 0.2, dist: 6, cam: { pos: [7, 1.7, 48.5], at: [-1, 0.2, 60] } },
   // Wohnhaus (Satteldach, Balkone) und Gasthaus schräg von vorn

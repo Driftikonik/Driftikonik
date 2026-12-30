@@ -1952,6 +1952,12 @@ export class CityWorld {
     setNearFade(0, 0.01);
   }
   updateCamera(dt) {
+    // Selfie, Prolog-Flug oder feste Prüfkamera: eine wegen „Rücken zur Wand“ ausgeblendete Figur
+    // wieder zeigen (sonst fehlte sie z. B. auf dem Selfie, wenn man mit dem Rücken an einer Wand stand)
+    if (this.camHidPlayer && (((this.fly || this.selfie) && this.mode === "city") || this.debugCam)) {
+      this.camHidPlayer = false;
+      if (this.mode === "city" && !this.driving && !this.ghostHidden) this.player.visible = true;
+    }
     if (this.fly && this.mode === "city") return this.updateFly(dt);
     if (this.selfie && this.mode === "city") return this.updateSelfie();
     // feste Kamera (nur für Grafik-Prüfungen)
