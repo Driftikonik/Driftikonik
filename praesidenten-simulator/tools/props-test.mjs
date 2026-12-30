@@ -127,6 +127,40 @@ const W = (page, src, a) => page.evaluate(([s, a]) => new Function("w", "a", s)(
   }
   await page.waitForTimeout(500);
   check(errs.length === 0, "keine Fehler in der Konsole" + (errs.length ? ": " + [...new Set(errs)].slice(0, 3).join(" | ") : ""));
+  // Zweite Runde ohne Neustart (Pause → Titelbild → Neues Spiel): Die geladenen Modelle (z. B. die
+  // Laterne) bleiben im Speicher. Ihre Shader-Zusätze dürfen dabei nicht doppelt angehängt werden –
+  // vorher brach ab der zweiten Runde der Shader der Laternenmasten ab („vNfO redefinition“).
+  errs.length = 0;
+  await page.keyboard.press("Escape");
+  const toTitle = await page.waitForSelector("#pause-title", { timeout: 15000 }).then(() => page.click("#pause-title")).then(() => true).catch(() => false);
+  check(toTitle, "Pause → Titelbild");
+  if (toTitle) {
+    await page.evaluate(() => localStorage.removeItem("praesim-save-v3"));
+    await page.waitForSelector("#btn-new", { timeout: 30000 });
+    await page.click("#btn-new");
+    await page.waitForTimeout(300);
+    await page.click("#bio-unten");
+    await page.click("#btn-start");
+    await page.waitForSelector("#loading", { state: "detached", timeout: 120000 });
+    await page.waitForFunction(() => window.__praesimWorld?.time > 0.5, null, { timeout: 120000 });
+    if (await page.locator("#tut-skip").count()) await page.click("#tut-skip", { timeout: 60000 }).catch(() => {});
+    const lamp = await page.evaluate(async () => {
+      const w = window.__praesimWorld, p = w.city.lampPts?.[0];
+      if (p) {
+        w.setClock(21);
+        w.teleport(p[0] + 3, p[1] + 3, 0);
+        w.snapCamera();
+      }
+      await new Promise((r) => setTimeout(r, 3000));
+      let n = 0;
+      w.scene.traverse((o) => o.isInstancedMesh && [].concat(o.material).some((m) => m.userData?.nearFade) && n++);
+      return n;
+    });
+    await page.waitForTimeout(500);
+    const bad = errs.filter((e) => /Shader Error|redefinition|VALIDATE_STATUS/.test(e));
+    check(lamp > 0 && bad.length === 0, `zweite Runde ohne Neustart: Laternen ohne Shader-Fehler (${lamp} Laternen-Teile, ${bad.length} Fehler)`);
+    check(errs.length === 0, "zweite Runde: keine Fehler in der Konsole" + (errs.length ? ": " + [...new Set(errs)].slice(0, 2).join(" | ").slice(0, 300) : ""));
+  }
   await page.close();
 }
 

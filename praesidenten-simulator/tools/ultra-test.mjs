@@ -56,12 +56,14 @@ function readIndex(file) {
   return { ...JSON.parse(ibuf.toString("utf8")), base: 12 + ilen };
 }
 const IDXS = PACKS.map(readIndex);
-let people = 0, PROPS = false, SKIES = null;
+let people = 0, PROPS = false, SKIES = null, TEX = false;
 IDXS.forEach((IDX, i) => {
   const n = Object.keys(IDX.files).filter((p) => /^people\/[^/]+\.json$/.test(p)).length;
   const pr = !!IDX.files["props/index.json"];
+  const tx = !!IDX.files["tex/asphalt_c.ktx2"];
   people += n;
   PROPS ||= pr;
+  TEX ||= tx;
   // Himmel-Liste direkt aus der Paketdatei (zum Abgleich, was das Spiel wählt)
   const sk = IDX.files["sky/skies.json"];
   if (sk) {
@@ -71,7 +73,7 @@ IDXS.forEach((IDX, i) => {
     fs.closeSync(fd);
     SKIES = JSON.parse(b.toString("utf8")).skies;
   }
-  console.log(`Paket ${IDX.id} · ${Object.keys(IDX.files).length} Dateien · ${n} Figuren${pr ? " · Gegenstände" : ""}${sk ? ` · ${SKIES.length} Himmel` : ""} · ${(fs.statSync(PACKS[i]).size / 1e6).toFixed(0)} MB`);
+  console.log(`Paket ${IDX.id} · ${Object.keys(IDX.files).length} Dateien · ${n} Figuren${pr ? " · Gegenstände" : ""}${sk ? ` · ${SKIES.length} Himmel` : ""}${tx ? " · Oberflächen" : ""} · ${(fs.statSync(PACKS[i]).size / 1e6).toFixed(0)} MB`);
 });
 
 function watch(page) {
@@ -132,6 +134,11 @@ async function skyShots(page, suffix) {
   check(!(await W(page, "return !!w.ultraPeople || !!w.ultraProps")), "ohne Paket kein Ultra-Tausch");
   if (people) await face(page, "gesicht-ohne-paket");
   if (SKIES) await skyShots(page, "ohne-paket");
+  if (TEX) {
+    const src = await W(page, "return w.photoInfo?.source");
+    check(src === "jpg-1024", `ohne Paket: normale Oberflächenfotos (${src})`);
+    await surfaceShots(page, "ohne-paket");
+  }
   check(errs.length === 0, "keine Fehler in der Konsole" + (errs.length ? ": " + errs.slice(0, 3).join(" | ") : ""));
   await page.context().close();
 }
@@ -163,14 +170,22 @@ async function skyShots(page, suffix) {
   await page.reload();
   await play(page);
   if (SKIES) await skyPart(page);
+  if (TEX) await texPart(page);
   if (PROPS) await propsPart(page);
   if (people) await peoplePart(page);
   check(errs.length === 0, "keine Fehler in der Konsole" + (errs.length ? ": " + errs.slice(0, 3).join(" | ") : ""));
 
   // ---------- 3) Paket wieder entfernen ----------
   console.log("Paket entfernen");
-  await page.evaluate(() => localStorage.removeItem("praesim-save-v3"));
-  await page.reload();
+  // ohne Neuladen zurück ins Hauptmenü (wie auf dem Handy): so prüft der Test auch, dass die nächste
+  // Runde nach dem Entfernen nicht die Bilder der vorigen weiterbenutzt
+  await page.keyboard.press("Escape");
+  const toTitle = await page.waitForSelector("#pause-title", { timeout: 15000 }).then(() => page.click("#pause-title")).then(() => true).catch(() => false);
+  if (!toTitle) {
+    await page.evaluate(() => localStorage.removeItem("praesim-save-v3"));
+    await page.reload();
+  }
+  await page.waitForSelector("#btn-settings", { timeout: 30000 }).catch(() => {});
   for (const IDX of IDXS) {
     if (!(await page.locator(`#ultra-del-${IDX.id}`).count())) await page.click("#btn-settings").catch(() => {});
     await page.waitForSelector(`#ultra-del-${IDX.id}`, { timeout: 15000 }).catch(() => {});
@@ -183,6 +198,15 @@ async function skyShots(page, suffix) {
     await page.waitForTimeout(800);
     check(!(await page.locator(`#ultra-pack-${IDX.id}`).count()), `Paket „${IDX.id}“ lässt sich wieder entfernen`);
   }
+  if (TEX && toTitle) {
+    // nächste Runde in derselben Sitzung: wieder die normalen Fotos
+    await page.evaluate(() => localStorage.removeItem("praesim-save-v3"));
+    await page.keyboard.press("Escape").catch(() => {});
+    await play(page).catch(() => {});
+    const src = await W(page, "return w.photoInfo?.source").catch(() => "");
+    check(src === "jpg-1024", `nach dem Entfernen: nächste Runde ohne Neustart wieder mit normalen Fotos (${src})`);
+  }
+  check(errs.length === 0, "keine Fehler in der Konsole" + (errs.length ? ": " + errs.slice(0, 3).join(" | ") : ""));
   await page.context().close();
 }
 
@@ -190,6 +214,57 @@ await browser.close();
 server.close();
 console.log(fails.length ? `\n${fails.length} Fehler` : "\nAlle Prüfungen bestanden");
 process.exit(fails.length ? 1 : 0);
+
+// ---------- Oberflächen: Wände und Boden aus nächster Nähe ----------
+// Kamera 2,6 m vor einer Hauswand (je Fassadenfoto ein Haus) und schräg nach unten auf Gehweg und Straße
+async function surfaceShots(page, suffix) {
+  const SURF = [
+    ["beton", "jobcenter"],
+    ["klinker", "sparkasse"],
+    ["backstein", "vhs"],
+    ["sandstein", "rathaus"],
+  ];
+  for (const [n, id] of SURF) {
+    const ok = await W(page, `
+      const c = w.city.colliders.find((q) => q.id === a); if (!c) return false;
+      const x = c.maxX, z = (c.minZ + c.maxZ) / 2;
+      w.setClock(10.5); w.teleport(x + 3.4, z + 2, 0); w.snapCamera(); w.manualCam = 99;
+      w.debugCam = { pos: [x + 2.6, 1.7, z + 1.4], at: [x, 1.5, z - 0.6] };
+      return true;`, id);
+    if (!ok) continue;
+    await page.waitForTimeout(3500);
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `wand-${n}-${suffix}.png`) });
+  }
+  await W(page, `
+    const c = w.city.colliders.find((q) => q.id === "jobcenter"); const x = c.maxX, z = (c.minZ + c.maxZ) / 2;
+    w.teleport(x + 6, z + 6, 0); w.snapCamera(); w.manualCam = 99;
+    w.debugCam = { pos: [x + 1.2, 1.6, z + 4], at: [x + 4.2, 0, z + 0.5] };`);
+  await page.waitForTimeout(3500);
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `boden-${suffix}.png`) });
+  await W(page, "w.debugCam = null; w.manualCam = 0; w.setClock(12.5);");
+}
+async function texPart(page) {
+  console.log("Oberflächen");
+  const info = await W(page, "return { ...w.photoInfo }");
+  check(info.source === "ultra-2048", `mit Paket: schärfere Oberflächen aktiv (${info.source}, Grafikkarten-Format ${info.format})`);
+  // Alle Wände und Böden mit Fotos haben jetzt gepackte 2048er-Bilder; keins ist ungepackt geblieben
+  const st = await W(page, `
+    const seen = new Set(); let big = 0, packed = 0, jpg = 0;
+    w.scene.traverse((o) => {
+      const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
+      for (const m of ms) for (const t of [m.map, m.normalMap, m.roughnessMap]) {
+        if (!t || seen.has(t.source)) continue;
+        seen.add(t.source);
+        const im = t.isCompressedTexture ? t.mipmaps?.[0] : t.image;
+        if (t.isCompressedTexture) { packed++; if (im?.width >= 2048) big++; }
+        else if (im?.src && im.src.includes("/assets/tex/")) jpg++;
+      }
+    });
+    return { big, packed, jpg };`);
+  check(st.big >= 18 && st.packed >= 27, `Wände und Böden mit gepackten Bildern (${st.packed} Bilder, davon ${st.big} mit 2048 Pixeln)`);
+  check(st.jpg === 0, `keine normalen Oberflächenfotos mehr in der Stadt (${st.jpg})`);
+  await surfaceShots(page, "mit-paket");
+}
 
 // ---------- Gegenstände: Hydrant/Café-Tisch in der Nähe scharf, weg wieder klein ----------
 async function skyPart(page) {

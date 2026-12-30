@@ -5,7 +5,7 @@
 //  Für Multiplayer vorbereitet: upsertRemote / remoteState / removeRemote.
 //  Spieleentwickler: Niyadim
 // =====================================================================
-import { Scene, PerspectiveCamera, WebGLRenderer, Color, FogExp2, HemisphereLight, DirectionalLight, PointLight, SpotLight, PCFSoftShadowMap, PCFShadowMap, SRGBColorSpace, ACESFilmicToneMapping, Vector3, Group, Mesh, CylinderGeometry, ConeGeometry, MeshBasicMaterial, AdditiveBlending, DoubleSide, RingGeometry, MeshStandardMaterial, Shape, ExtrudeGeometry, BoxGeometry, Float32BufferAttribute, ShaderChunk, CubeCamera, WebGLCubeRenderTarget, HalfFloatType } from "three";
+import { Scene, PerspectiveCamera, WebGLRenderer, Color, FogExp2, HemisphereLight, DirectionalLight, PointLight, SpotLight, PCFSoftShadowMap, SRGBColorSpace, ACESFilmicToneMapping, Vector3, Group, Mesh, CylinderGeometry, ConeGeometry, MeshBasicMaterial, AdditiveBlending, DoubleSide, RingGeometry, MeshStandardMaterial, Shape, ExtrudeGeometry, BoxGeometry, Float32BufferAttribute, ShaderChunk, CubeCamera, WebGLCubeRenderTarget, HalfFloatType } from "three";
 import { setMaterialTier, paintReflections, setNearFade } from "./materials.js";
 import { SkyEnvironment, PostFX, roomEnvironment } from "./render.js";
 import * as L from "./layout.js";
@@ -21,6 +21,7 @@ import { CityFX } from "./fx3d.js";
 import { UltraPeople } from "./ultrapeople.js";
 import { UltraProps, hasUltraProps } from "./ultraprops.js";
 import { ULTRA } from "./ultra.js";
+import { PHOTO_INFO } from "./pbr.js";
 import { makeCar, makeBike, flashLights, makeSchoolVehicle, makeDog, carMats } from "./vehicles.js";
 import { metal, glass } from "./materials.js";
 import { CAMERAS, SPEED_LIMIT, pumpAt, nearWash } from "../carlife.js";
@@ -146,8 +147,11 @@ export class CityWorld {
     this.renderer.toneMappingExposure = 1.08;
     if (this.q.shadows) {
       this.renderer.shadowMap.enabled = true;
-      // Hoch: weiche Schatten (PCFSoft, 4096), Mittel: gefiltert (PCF, 2048)
-      this.renderer.shadowMap.type = (this.q.name === "hoch" && !this.q.touch) || this.q.softShadows ? PCFSoftShadowMap : PCFShadowMap;
+      // Weich gefilterte Schatten auf allen Stufen mit Schatten (Karte: Hoch/Ultra 4096, Mittel 2048).
+      // Der andere Filter (PCF mit gedrehtem Abtastmuster) zeichnete auf „Mittel“ und am Handy auf
+      // „Hoch“ unter Fensterbänken und Gesimsen ein schräges Rautenmuster statt eines Schattens –
+      // bei fast gleichem Rechenaufwand (16 statt 17 Abtastungen je Bildpunkt).
+      this.renderer.shadowMap.type = PCFSoftShadowMap;
     }
     this.scene = new Scene();
     // Tiefennebel: exponentiell, schluckt den Horizont weich
@@ -163,7 +167,10 @@ export class CityWorld {
       const ext = this.showcase ? 95 : 44;
       Object.assign(s.camera, { left: -ext, right: ext, top: ext, bottom: -ext, near: 1, far: 320 });
       s.camera.updateProjectionMatrix();
-      s.bias = -0.0006;
+      // Kleiner Tiefen-Versatz: bei -0.0006 (≈ 19 cm bei 320 m Tiefe) fehlte der Schatten dicht
+      // unter Fensterbänken, Gesimsen und Balkonen, an seinem Rand blieben schräge helle
+      // Treppenstreifen. Gegen Schatten-Akne an Wänden und Boden reicht der Versatz entlang der Normalen.
+      s.bias = -0.0002;
       s.normalBias = 0.035;
       s.radius = this.q.name === "hoch" ? 3.5 : 2.2;
       s.blurSamples = this.q.name === "hoch" ? 12 : 8;
@@ -203,6 +210,8 @@ export class CityWorld {
     // Ultra-Stufe mit eingelesenem Paket: Menschen in Kameranähe in Originalschärfe
     this.ultraPeople = this.q.ultra && !this.showcase && [...ULTRA.files.keys()].some((k) => k.startsWith("people/")) ? new UltraPeople(this) : null;
     this.ultraProps = this.q.ultra && !this.showcase && hasUltraProps() ? new UltraProps(this) : null;
+    // welche Oberflächenfotos gelten ("ultra-2048" aus dem Ultra-Paket, "jpg-1024", "jpg-512" oder "" gemalt)
+    this.photoInfo = PHOTO_INFO;
     if (this.fx) this.fx.onThunder = () => this.onEvent?.("thunder");
     this.car = null;
     this.driving = false;

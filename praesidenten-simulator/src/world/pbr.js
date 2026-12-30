@@ -5,8 +5,10 @@
 //  Die Höhenkarte wird per Sobel-Filter in eine Normalenkarte umgerechnet.
 //  Spieleentwickler: Niyadim
 // =====================================================================
-import { CanvasTexture, SRGBColorSpace, NoColorSpace, RepeatWrapping, LinearMipmapLinearFilter, TextureLoader } from "three";
+import { CanvasTexture, SRGBColorSpace, NoColorSpace, RepeatWrapping, LinearMipmapLinearFilter, TextureLoader, LoadingManager, REVISION } from "three";
+import { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
 import { rng } from "./textures.js";
+import { ultraInit, ultraHas, ultraBuffer, onUltraChange } from "./ultra.js";
 
 const cache = {};
 function canvas(n) {
@@ -311,11 +313,68 @@ const PHOTO_SCALE = { asphalt: [2.4, 2.4], paving: [1, 1], plaster: [2, 2], ston
 const FACADE = { fbrick: [1.2, "brick", 3.2], fklinker: [1.1, "brick", 3.2], fsand: [2.2, "stone", 2.6], fbeton: [3.6, "concrete", 4] };
 for (const [k, [m]] of Object.entries(FACADE)) PHOTO_SCALE[k] = [1 / m, 1 / m];
 let photoP = null;
-export function loadPhotoTextures(tier, base = "assets/tex/", touch = false) {
-  if (photoP) return photoP;
-  if (tier === "niedrig" || (typeof location !== "undefined" && location.protocol === "file:")) return (photoP = Promise.resolve(false));
-  // Handy: auch auf „Hoch“ 512er Bilder (auf dem kleinen Bildschirm kaum Unterschied, spart ~60 MB Grafikspeicher)
-  const n = tier === "hoch" && !touch ? 1024 : 512;
+// Welche Bilder gerade gelten: "ultra-2048" (Ultra-Paket), "jpg-1024", "jpg-512" oder "" (gemalt)
+export const PHOTO_INFO = { source: "", format: "" };
+
+// ---- Ultra-Paket „Schärfere Oberflächen“ (tools/tex/make_ultra_tex.py) ----
+// Dieselben Fotos in 2048 Pixeln (Rauheit 1024) als KTX2/UASTC. Die werden auf dem Gerät in das
+// gepackte Format der Grafikkarte umgesetzt (ASTC am Handy, BC7 am Computer, sonst ETC2/BC3) und
+// brauchen dort nur ein Viertel des Speichers eines JPGs gleicher Größe (alle 27 Karten ≈ 115 MB).
+// Kann die Grafikkarte keines dieser Formate, bleiben die JPGs (ungepackt wären es ≈ 450 MB).
+const ULTRA_TAGS = ["c", "n", "r"];
+const GPU_FORMATS = ["WEBGL_compressed_texture_astc", "EXT_texture_compression_bptc", "WEBGL_compressed_texture_etc", "WEBGL_compressed_texture_s3tc"];
+// Prüft auf einer kurzen Probe-Leinwand, welche gepackten Formate die Grafikkarte kann
+function gpuSupport(loader) {
+  try {
+    const gl = document.createElement("canvas").getContext("webgl2");
+    if (!gl) return false;
+    const ok = GPU_FORMATS.some((n) => gl.getExtension(n));
+    if (ok) loader.detectSupport({ extensions: { has: (n) => !!gl.getExtension(n), get: (n) => gl.getExtension(n) } });
+    gl.getExtension("WEBGL_lose_context")?.loseContext();
+    return ok;
+  } catch {
+    return false;
+  }
+}
+async function loadUltraPhotos(base) {
+  await ultraInit();
+  const kinds = Object.keys(PHOTO_SCALE);
+  if (!ultraSurfaces()) return false;
+  // Umsetzer (basis_transcoder.js/.wasm) liegt im Spiel unter assets/basis/; ?v= hält ihn passend zur three-Version
+  const manager = new LoadingManager();
+  manager.setURLModifier((u) => (u.includes("basis_transcoder") ? u + "?v=" + REVISION : u));
+  const L = new KTX2Loader(manager).setTranscoderPath(base.replace(/tex\/$/, "basis/"));
+  if (!gpuSupport(L)) {
+    console.warn("Ultra-Oberflächen: Grafikkarte kann keine gepackten Texturen – es bleiben die normalen Fotos.");
+    return false;
+  }
+  const made = [];
+  try {
+    const one = async (kind, tag) => {
+      const buf = await ultraBuffer(`tex/${kind}_${tag}.ktx2`);
+      const t = await new Promise((ok, no) => L.parse(buf, ok, no));
+      t.wrapS = t.wrapT = RepeatWrapping;
+      t.colorSpace = tag === "c" ? SRGBColorSpace : NoColorSpace;
+      t.anisotropy = 4;
+      made.push(t);
+      return t;
+    };
+    const sets = {};
+    for (const kind of kinds) {
+      const [map, normalMap, roughnessMap] = await Promise.all(ULTRA_TAGS.map((t) => one(kind, t)));
+      sets[kind] = { map, normalMap, roughnessMap };
+    }
+    return { sets, source: "ultra-2048", format: made[0]?.format ?? "" };
+  } catch (e) {
+    console.warn("Ultra-Oberflächen nicht lesbar:", e?.message || e);
+    made.forEach((t) => t.dispose());
+    return false;
+  } finally {
+    L.dispose();
+  }
+}
+
+async function loadJpgPhotos(base, n) {
   const L = new TextureLoader();
   const one = (kind, tag) =>
     L.loadAsync(`${base}${kind}_${tag}_${n}.jpg?v=1`).then((t) => {
@@ -324,21 +383,54 @@ export function loadPhotoTextures(tier, base = "assets/tex/", touch = false) {
       t.anisotropy = 4;
       return t;
     });
-  photoP = Promise.all(
+  const sets = {};
+  await Promise.all(
     Object.keys(PHOTO_SCALE).map((kind) =>
       Promise.all([one(kind, "c"), one(kind, "n"), one(kind, "r")]).then(([map, normalMap, roughnessMap]) => {
-        const set = { map, normalMap, roughnessMap };
-        Object.defineProperty(set, "scale", { value: PHOTO_SCALE[kind], enumerable: false });
-        PHOTO[kind] = set;
+        sets[kind] = { map, normalMap, roughnessMap };
       })
     )
-  )
-    .then(() => true)
-    .catch((e) => {
-      console.warn("Oberflächenfotos fehlen:", e?.message || e);
-      for (const k of Object.keys(PHOTO)) delete PHOTO[k];
-      return false;
-    });
+  );
+  return { sets, source: "jpg-" + n, format: "" };
+}
+const ultraSurfaces = () => Object.keys(PHOTO_SCALE).every((k) => ULTRA_TAGS.every((t) => ultraHas(`tex/${k}_${t}.ktx2`)));
+// Geladen wird beim Start der Welt. Gleiche Stufe → dieselben Bilder wie beim letzten Mal.
+// Andere Stufe, oder das Oberflächen-Paket kam dazu bzw. wurde entfernt → neu laden
+// (vorher blieben bis zum Neustart der App die Bilder der ersten Welt, auch auf „Niedrig“).
+let photoKey = "", photoGen = 0, photoDone = false;
+onUltraChange(() => {
+  if (photoDone && photoKey.endsWith("|1") && ultraSurfaces() !== (PHOTO_INFO.source === "ultra-2048")) photoP = null;
+});
+export function loadPhotoTextures(tier, base = "assets/tex/", touch = false, ultra = false) {
+  const key = `${tier}|${touch ? 1 : 0}|${ultra ? 1 : 0}`;
+  if (photoP && key === photoKey) return photoP;
+  const gen = ++photoGen;
+  photoKey = key;
+  photoDone = false;
+  const use = (res) => {
+    if (gen !== photoGen) return false;
+    for (const k of Object.keys(PHOTO)) delete PHOTO[k];
+    PHOTO_INFO.source = res?.source || "";
+    PHOTO_INFO.format = res?.format || "";
+    if (!res) return false;
+    for (const [kind, set] of Object.entries(res.sets)) {
+      Object.defineProperty(set, "scale", { value: PHOTO_SCALE[kind], enumerable: false });
+      PHOTO[kind] = set;
+    }
+    return true;
+  };
+  // Handy: auch auf „Hoch“ 512er Bilder (auf dem kleinen Bildschirm kaum Unterschied, spart ~60 MB Grafikspeicher)
+  const n = tier === "hoch" && !touch ? 1024 : 512;
+  let job;
+  if (tier === "niedrig" || (typeof location !== "undefined" && location.protocol === "file:")) job = Promise.resolve(null);
+  else
+    job = (ultra ? loadUltraPhotos(base).catch(() => false) : Promise.resolve(false))
+      .then((r) => r || loadJpgPhotos(base, n))
+      .catch((e) => {
+        console.warn("Oberflächenfotos fehlen:", e?.message || e);
+        return null;
+      });
+  photoP = job.then(use).finally(() => gen === photoGen && (photoDone = true));
   return photoP;
 }
 

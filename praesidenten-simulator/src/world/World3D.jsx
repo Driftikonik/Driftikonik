@@ -494,7 +494,7 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
         // Fotohimmel (zwei kleine Bilder) gleich mitladen, damit das erste Bild schon stimmt
         const sky = quality.name === "niedrig" ? null : loadSkyMaps();
         // Oberflächenfotos (Asphalt, Platten, Putz, Stein, Dach) vor dem Bau der Stadt
-        const tex = loadPhotoTextures(quality.name, undefined, quality.touch);
+        const tex = loadPhotoTextures(quality.name, undefined, quality.touch, quality.ultra);
         const models = loadModels(quality.name, undefined, quality.ultra);
         // Ultra-Pakete öffnen (nur das Inhaltsverzeichnis; die Dateien liest die Welt bei Bedarf)
         const ultra = quality.ultra ? ultraInit().catch(() => null) : null;

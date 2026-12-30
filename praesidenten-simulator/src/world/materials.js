@@ -41,6 +41,12 @@ export function setNearFade(near, far) {
 }
 export const nearFadeRange = () => [NF.near.value, NF.far.value];
 export function nearFade(mat) {
+  // Nur einmal je Material: Das Laternen-Modell (MODELS.lamp) bleibt über mehrere Runden im
+  // Speicher. Vorher hängte jede neue Welt den Zusatz noch einmal an – ab der zweiten Runde ohne
+  // Neustart (Neues Leben, Titelbild → Spielen) stand er doppelt im Shader, der ließ sich nicht
+  // mehr übersetzen, und die Laternenmasten fehlten.
+  if (mat.userData.nearFade) return mat;
+  mat.userData.nearFade = true;
   const prev = mat.onBeforeCompile;
   const key = mat.customProgramCacheKey ? mat.customProgramCacheKey() : "";
   mat.onBeforeCompile = (sh, r) => {
