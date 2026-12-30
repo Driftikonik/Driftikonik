@@ -101,6 +101,9 @@ const SHOPS = [
   ["PHYSIOTHERAPIE", "#f4f6f6", "#2b7a78", 0], ["STEUERBERATUNG", "#ecebe6", "#30343a", 1], ["WÄSCHEREI", "#d9eef6", "#1f4f7a", 0], ["GOLDSCHMIED", "#1e1e1e", "#d4b46a", 1],
 ];
 
+// Ladenart je Schild (Bild hinter dem Schaufenster): 0 Theke, 1 Regale, 2 Mode, 3 Büro
+const SHOP_KIND = [0, 2, 1, 2, 0, 1, 2, 1, 0, 0, 0, 3, 1, 1, 0, 3, 1, 2, 1, 1, 1, 0, 2, 3, 3, 3, 1, 0, 3, 3, 3, 2];
+
 const pick = (R, list) => list[Math.floor(R() * list.length)];
 function weighted(R, list) {
   let t = R() * list.reduce((s, [, w]) => s + w, 0);
@@ -416,14 +419,15 @@ function buildHouse(h, buf, col, windows, q) {
     // Laden: Glastür, große Schaufenster, Schild, oft eine Markise; Hauseingang daneben
     const houseDoor = cols >= 3 ? xs[h.doorLeft ? cols - 1 : 0] : null;
     if (houseDoor != null) door(houseDoor);
-    win(doorA, 1.28, 0, 0, -1, 1.2, 2.4, { lit: 0.95 });
+    const shop = SHOP_KIND[h.sign] ?? 1;
+    win(doorA, 1.28, 0, 0, -1, 1.2, 2.4, { lit: 0.95, shop });
     const busy = [[doorA - 0.75, doorA + 0.75], ...(houseDoor != null ? [[houseDoor - 0.8, houseDoor + 0.8]] : [])].sort((p, s) => p[0] - s[0]);
     let cur = 0.35, best = [0.4, w - 0.4];
     for (const [b0, b1] of [...busy, [w - 0.35, w]]) {
       if (b0 - cur >= 1.3) {
         const span = b0 - cur - 0.15;
         const n = Math.max(1, Math.round(span / 3.2));
-        for (let i = 0; i < n; i++) win(cur + 0.075 + (span * (i + 0.5)) / n, 1.72, 0, 0, -1, span / n - 0.12, 2.35, { lit: 0.95 });
+        for (let i = 0; i < n; i++) win(cur + 0.075 + (span * (i + 0.5)) / n, 1.72, 0, 0, -1, span / n - 0.12, 2.35, { lit: 0.95, shop });
         if (span > best[1] - best[0] || best[1] - best[0] > w - 1) best = [cur + 0.075, cur + 0.075 + span];
       }
       cur = Math.max(cur, b1);

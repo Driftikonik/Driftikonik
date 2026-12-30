@@ -74,33 +74,543 @@ const ugeo = () => {
   return UGEO;
 };
 
-// Raum hinter einem beleuchteten Fenster (Vorhang, Lampe, Möbel-Silhouette)
+// Raum hinter einem beleuchteten Fenster: vier Zimmer (Wohnzimmer, Küche, Fernsehzimmer, Arbeitszimmer)
+// mit Deckenlampe, Bild an der Wand, Möbeln und Vorhängen mit Falten. Seit 2.4 128 statt 64 Pixel je Zimmer:
+// das alte Bild (Verlauf + ein dunkles Rechteck) wirkte auf großen Fenstern aus der Nähe wie eine flache Lichtfläche.
 let ROOMTEX = null;
 function roomTexture() {
   if (ROOMTEX) return ROOMTEX;
+  const N = 128;
   const c = document.createElement("canvas");
-  c.width = 256;
-  c.height = 64;
+  c.width = N * 4;
+  c.height = N;
   const x = c.getContext("2d");
   const R = rng(9);
+  const moods = [["#fff1cf", "#c98b46"], ["#ffe6b8", "#a8692e"], ["#eaf2ff", "#6f86a8"], ["#fff6e0", "#b07a3c"]];
+  const sil = "rgba(40,22,10,0.5)", sil2 = "rgba(40,22,10,0.32)";
   for (let i = 0; i < 4; i++) {
-    const x0 = i * 64;
-    const g = x.createRadialGradient(x0 + 32, 14, 2, x0 + 32, 30, 44);
-    const warm = [["#fff1cf", "#c98b46"], ["#ffe6b8", "#a8692e"], ["#eaf2ff", "#6f86a8"], ["#fff6e0", "#b07a3c"]][i];
-    g.addColorStop(0, warm[0]);
-    g.addColorStop(1, warm[1]);
+    x.save();
+    x.translate(i * N, 0);
+    // Wand, von der Deckenlampe beleuchtet
+    const g = x.createRadialGradient(64, 26, 4, 64, 60, 92);
+    g.addColorStop(0, moods[i][0]);
+    g.addColorStop(1, moods[i][1]);
     x.fillStyle = g;
-    x.fillRect(x0, 0, 64, 64);
-    x.fillStyle = "rgba(40,22,10,0.45)";
-    if (i % 2) x.fillRect(x0 + 6, 38, 26, 26);
-    else x.fillRect(x0 + 34, 30, 22, 34);
-    x.fillStyle = `rgba(255,255,255,${0.15 + R() * 0.2})`;
-    x.fillRect(x0 + 2, 0, 9, 64);
-    x.fillRect(x0 + 53, 0, 9, 64);
+    x.fillRect(0, 0, N, N);
+    // Decke etwas heller, Fußleiste/Boden unten dunkler
+    x.fillStyle = "rgba(255,255,255,0.12)";
+    x.fillRect(0, 0, N, 12);
+    x.fillStyle = "rgba(30,18,8,0.28)";
+    x.fillRect(0, 112, N, 16);
+    if (i === 0) {
+      // Wohnzimmer: Bild, Stehlampe, Sofalehne
+      x.fillStyle = sil2;
+      x.fillRect(44, 34, 30, 22);
+      x.fillStyle = "rgba(255,255,255,0.18)";
+      x.fillRect(47, 37, 24, 16);
+      // eine gemeinsame Fläche je Silhouette (überlappende Teile sonst dunkler)
+      x.fillStyle = sil;
+      x.beginPath();
+      x.rect(30, 84, 66, 28);
+      x.rect(26, 76, 10, 36);
+      x.rect(90, 76, 10, 36);
+      x.rect(104, 40, 2, 72);
+      x.moveTo(96, 40);
+      x.lineTo(114, 40);
+      x.lineTo(110, 28);
+      x.lineTo(100, 28);
+      x.closePath();
+      x.fill();
+    } else if (i === 1) {
+      // Küche: Hängeschränke, Pendelleuchte, Arbeitsplatte
+      x.fillStyle = sil2;
+      x.fillRect(16, 22, 96, 26);
+      x.fillStyle = "rgba(255,255,255,0.16)";
+      for (let k = 0; k < 4; k++) x.fillRect(19 + k * 24, 25, 20, 20);
+      x.fillStyle = sil;
+      x.beginPath();
+      x.rect(16, 86, 96, 26);
+      x.rect(12, 82, 104, 5);
+      x.rect(63, 0, 2, 56);
+      x.fill();
+      x.beginPath();
+      x.ellipse(64, 60, 11, 6, 0, Math.PI, 0);
+      x.fill();
+    } else if (i === 2) {
+      // Fernsehzimmer: bläuliches Licht, Fernseher auf Lowboard, Pflanze
+      x.fillStyle = "rgba(20,26,40,0.7)";
+      x.fillRect(38, 46, 52, 30);
+      x.fillStyle = "rgba(180,215,255,0.55)";
+      x.fillRect(41, 49, 46, 24);
+      x.fillStyle = sil;
+      x.beginPath();
+      x.rect(26, 92, 76, 20);
+      x.rect(105, 96, 10, 16);
+      x.fill();
+      x.beginPath();
+      for (let k = 0; k < 5; k++) {
+        const px = 110 + (R() - 0.5) * 10, py = 90 - R() * 14, pr = 5 + R() * 3;
+        x.moveTo(px + pr, py);
+        x.arc(px, py, pr, 0, Math.PI * 2);
+      }
+      x.fillStyle = "rgba(30,44,24,0.5)";
+      x.fill();
+    } else {
+      // Arbeitszimmer: Bücherregal mit Büchern, Schreibtischlampe
+      x.fillStyle = sil2;
+      x.fillRect(18, 24, 44, 88);
+      for (let r = 0; r < 4; r++) {
+        let bx = 21;
+        while (bx < 58) {
+          const w = 2 + R() * 3, h = 12 + R() * 7;
+          x.fillStyle = `rgba(${(60 + R() * 120) | 0},${(30 + R() * 60) | 0},${(20 + R() * 40) | 0},0.55)`;
+          x.fillRect(bx, 26 + r * 22 + (20 - h), Math.min(w, 59 - bx), h);
+          bx += w + 0.8;
+        }
+      }
+      x.fillStyle = sil;
+      x.beginPath();
+      x.rect(70, 84, 44, 5);
+      x.rect(74, 89, 4, 23);
+      x.rect(106, 89, 4, 23);
+      x.rect(98, 66, 2, 18);
+      x.moveTo(92, 66);
+      x.lineTo(106, 66);
+      x.lineTo(102, 58);
+      x.lineTo(96, 58);
+      x.fill();
+    }
+    // Deckenlampe (heller Fleck) und Vorhänge mit Falten an beiden Seiten
+    const l = x.createRadialGradient(64, 8, 1, 64, 8, 20);
+    l.addColorStop(0, "rgba(255,252,240,0.9)");
+    l.addColorStop(1, "rgba(255,252,240,0)");
+    x.fillStyle = l;
+    x.fillRect(40, 0, 48, 30);
+    const cw = 14 + R() * 6, ca = 0.16 + R() * 0.18;
+    for (const side of [0, 1]) {
+      const cx0 = side ? N - cw - 2 : 2;
+      for (let k = 0; k < cw; k++) {
+        const f = 0.6 + 0.4 * Math.sin((k / cw) * Math.PI * 3);
+        x.fillStyle = `rgba(255,255,255,${(ca * f).toFixed(3)})`;
+        x.fillRect(cx0 + k, 0, 1, N);
+      }
+    }
+    x.restore();
   }
   ROOMTEX = new CanvasTexture(c);
   ROOMTEX.colorSpace = SRGBColorSpace;
   return ROOMTEX;
+}
+
+// Ladeninneres hinter den Schaufenstern der Häuserzeilen, in Zentralperspektive (Decke mit Strahlern,
+// Seitenwände, Rückwand, Boden mit Fluchtlinien). Vier Ladenarten: 0 Theke (Bäcker, Café, Imbiss),
+// 1 Regale (Spätkauf, Drogerie, Bücher …), 2 Mode (Kleiderstangen, Spiegel, Puppe), 3 Büro (Schreibtische,
+// Plakate). Vorher lag dort das kleine Zimmer-Bild der Wohnungsfenster – auf 3 m breiten Scheiben
+// wurde es nachts zu einer flachen, hellblauen Lichtfläche ohne Inhalt.
+// Dazu zwei Büros für die Glasbänder der modernen Bauten: 4 Großraumbüro, 5 Besprechungsraum.
+export const SHOP_CELLS = 6;
+let SHOPTEX = null;
+function shopTexture(cell) {
+  if (SHOPTEX) return SHOPTEX;
+  const c = document.createElement("canvas");
+  c.width = cell * SHOP_CELLS;
+  c.height = cell;
+  const x = c.getContext("2d");
+  const R = rng(77);
+  for (let k = 0; k < SHOP_CELLS; k++) {
+    x.save();
+    x.translate(k * cell, 0);
+    x.scale(cell / 512, cell / 512);
+    x.beginPath();
+    x.rect(0, 0, 512, 512);
+    x.clip();
+    drawShopInterior(x, k, R);
+    x.restore();
+  }
+  SHOPTEX = new CanvasTexture(c);
+  SHOPTEX.colorSpace = SRGBColorSpace;
+  SHOPTEX.anisotropy = 4;
+  return SHOPTEX;
+}
+function drawShopInterior(x, kind, R) {
+  // Rückwand und Fluchtpunkt (Augenhöhe etwas über der Mitte)
+  const BX0 = 112, BX1 = 400, BY0 = 118, BY1 = 316, VX = 256, VY = 222;
+  const poly = (pts, fill) => {
+    x.beginPath();
+    pts.forEach(([px, py], i) => (i ? x.lineTo(px, py) : x.moveTo(px, py)));
+    x.closePath();
+    x.fillStyle = fill;
+    x.fill();
+  };
+  const shade = (hex, k) => {
+    const n = parseInt(hex.slice(1), 16);
+    const f = (v) => Math.max(0, Math.min(255, Math.round(v * k)));
+    return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`;
+  };
+  // Punkt auf einer Seitenwand: t = 0 vorn (Bildrand), 1 hinten (Rückwand); v = 0 Decke, 1 Boden
+  const side = (left, t, v) => {
+    const xN = left ? 0 : 512, xF = left ? BX0 : BX1;
+    const px = xN + (xF - xN) * t;
+    const yTop = 0 + (BY0 - 0) * t, yBot = 512 + (BY1 - 512) * t;
+    return [px, yTop + (yBot - yTop) * v];
+  };
+  const P = [
+    { wall: "#eadcc0", floor: "#a0603e", ceil: "#efe8dc", tile: true },
+    { wall: "#e9ecee", floor: "#8e9398", ceil: "#f3f3f1", tile: true },
+    { wall: "#ddd5ca", floor: "#b98c5e", ceil: "#ede7df", tile: false },
+    { wall: "#dfe6ea", floor: "#5f6873", ceil: "#eef1f3", tile: false },
+    { wall: "#e4e7e8", floor: "#6b7076", ceil: "#f1f2f2", tile: false },
+    { wall: "#e2ddd5", floor: "#7a6a58", ceil: "#efece7", tile: false },
+  ][kind];
+  // Decke, Seitenwände, Rückwand, Boden
+  poly([[0, 0], [512, 0], [BX1, BY0], [BX0, BY0]], P.ceil);
+  poly([[0, 0], [BX0, BY0], [BX0, BY1], [0, 512]], shade(P.wall, 0.82));
+  poly([[512, 0], [BX1, BY0], [BX1, BY1], [512, 512]], shade(P.wall, 0.9));
+  poly([[BX0, BY0], [BX1, BY0], [BX1, BY1], [BX0, BY1]], P.wall);
+  poly([[0, 512], [BX0, BY1], [BX1, BY1], [512, 512]], P.floor);
+  // Bodenfugen zum Fluchtpunkt und quer (Fliesen oder Dielen), nur auf dem Boden
+  x.save();
+  x.beginPath();
+  x.moveTo(0, 512);
+  x.lineTo(BX0, BY1);
+  x.lineTo(BX1, BY1);
+  x.lineTo(512, 512);
+  x.closePath();
+  x.clip();
+  x.strokeStyle = shade(P.floor, 0.78);
+  x.lineWidth = 1.5;
+  const toBottom = (bx) => VX + ((bx - VX) * (512 - VY)) / (BY1 - VY);
+  for (let i = 0; i <= 12; i++) {
+    const bx = BX0 + ((BX1 - BX0) * i) / 12;
+    x.beginPath();
+    x.moveTo(bx, BY1);
+    x.lineTo(toBottom(bx), 512);
+    x.stroke();
+  }
+  if (P.tile)
+    for (const t of [0.82, 0.66, 0.53, 0.43, 0.36]) {
+      const y = VY + (BY1 - VY) / t;
+      const xl = VX - ((VX - BX0) * (y - VY)) / (BY1 - VY), xr = VX + ((BX1 - VX) * (y - VY)) / (BY1 - VY);
+      x.beginPath();
+      x.moveTo(xl, y);
+      x.lineTo(xr, y);
+      x.stroke();
+    }
+  x.restore();
+  // Sockelleisten
+  x.strokeStyle = shade(P.wall, 0.55);
+  x.lineWidth = 3;
+  x.beginPath();
+  x.moveTo(0, 512);
+  x.lineTo(BX0, BY1);
+  x.lineTo(BX1, BY1);
+  x.lineTo(512, 512);
+  x.stroke();
+  // Deckenstrahler mit Lichtkegeln auf dem Boden
+  const spots = [[0.25, 0.32], [0.5, 0.32], [0.75, 0.32], [0.3, 0.68], [0.7, 0.68]];
+  for (const [u, t] of spots) {
+    const sx = BX0 + (BX1 - BX0) * u + (1 - t) * (u - 0.5) * 300, sy = BY0 * t + 4;
+    const g = x.createRadialGradient(sx, sy, 1, sx, sy, 22 - t * 10);
+    g.addColorStop(0, "rgba(255,250,235,1)");
+    g.addColorStop(1, "rgba(255,240,210,0)");
+    x.fillStyle = g;
+    x.beginPath();
+    x.ellipse(sx, sy, 22 - t * 10, 8 - t * 3, 0, 0, Math.PI * 2);
+    x.fill();
+    const fy = BY1 + (512 - BY1) * (1 - t) * 0.9, fx = VX + (sx - VX) * (fy - VY) / (BY1 - VY) * 0.85;
+    const f = x.createRadialGradient(fx, fy, 2, fx, fy, 90 - t * 40);
+    f.addColorStop(0, "rgba(255,244,220,0.32)");
+    f.addColorStop(1, "rgba(255,244,220,0)");
+    x.fillStyle = f;
+    x.fillRect(fx - 100, fy - 60, 200, 120);
+  }
+  const bright = ["#d8433a", "#2f7fd0", "#f0c23a", "#3aa864", "#e7e3da", "#8a4fc0", "#f08a2c", "#2bb3b0", "#c23a6a", "#5a6a7a"];
+  // Regal an einer Seitenwand: Böden und Waren in Perspektive
+  const wallShelf = (left, rows, t0, t1, v0, v1, goods) => {
+    for (let r = 0; r <= rows; r++) {
+      const v = v0 + ((v1 - v0) * r) / rows;
+      const a = side(left, t0, v), b = side(left, t1, v);
+      poly([a, b, [b[0], b[1] + 4 - 2 * t1], [a[0], a[1] + 6 - 3 * t0]], shade("#c9c2b6", 0.9));
+      if (r === rows) break;
+      const n = 9;
+      for (let i = 0; i < n; i++) {
+        const ta = t0 + ((t1 - t0) * (i + 0.08)) / n, tb = t0 + ((t1 - t0) * (i + 0.86)) / n;
+        const hgt = 0.45 + R() * 0.45;
+        const vb = v + (v1 - v0) / rows, vt = vb - ((v1 - v0) / rows) * hgt;
+        const p0 = side(left, ta, vb), p1 = side(left, tb, vb), p2 = side(left, tb, vt), p3 = side(left, ta, vt);
+        poly([p0, p1, p2, p3], goods ? goods(R) : bright[(R() * bright.length) | 0]);
+      }
+    }
+  };
+  // Regal an der Rückwand
+  const backShelf = (x0, x1, y0, y1, rows, goods) => {
+    x.fillStyle = shade(P.wall, 0.7);
+    x.fillRect(x0 - 3, y0 - 3, x1 - x0 + 6, y1 - y0 + 6);
+    for (let r = 0; r < rows; r++) {
+      const ya = y0 + ((y1 - y0) * r) / rows, yb = ya + (y1 - y0) / rows;
+      x.fillStyle = shade(P.wall, 0.5);
+      x.fillRect(x0, ya, x1 - x0, yb - ya);
+      let cx = x0 + 2;
+      while (cx < x1 - 6) {
+        const w = 5 + R() * 9, h = (yb - ya - 4) * (0.5 + R() * 0.45);
+        x.fillStyle = goods ? goods(R) : bright[(R() * bright.length) | 0];
+        x.fillRect(cx, yb - 2 - h, Math.min(w, x1 - 2 - cx), h);
+        cx += w + 1.5;
+      }
+      x.fillStyle = "#cfc8bc";
+      x.fillRect(x0, yb - 2, x1 - x0, 3);
+    }
+  };
+  if (kind === 0) {
+    // Bäcker/Café: Brotregal und Tafeln an der Rückwand, Glastheke vorn, Hängelampen
+    const bread = (R) => ["#b5773a", "#c98b45", "#9a5f2a", "#d9a560"][(R() * 4) | 0];
+    backShelf(BX0 + 14, BX0 + 150, BY0 + 70, BY1 - 30, 3, bread);
+    for (let i = 0; i < 3; i++) {
+      const mx = BX0 + 165 + i * 40;
+      x.fillStyle = "#2b2622";
+      x.fillRect(mx, BY0 + 14, 34, 46);
+      x.fillStyle = "rgba(240,232,214,0.85)";
+      for (let l = 0; l < 6; l++) x.fillRect(mx + 4, BY0 + 20 + l * 6.5, 14 + R() * 12, 2);
+    }
+    x.fillStyle = "#9aa1a8";
+    x.fillRect(BX1 - 92, BY0 + 92, 46, 40);
+    x.fillStyle = "#3a3f45";
+    x.fillRect(BX1 - 86, BY0 + 100, 34, 18);
+    wallShelf(true, 3, 0.35, 0.95, 0.3, 0.62, bread);
+    // Theke: Front aus Holz, Glasaufsatz mit Gebäck
+    poly([[40, 352], [472, 352], [472, 470], [40, 470]], "#6b4a32");
+    poly([[40, 352], [472, 352], [452, 330], [60, 330]], "#d9d2c5");
+    x.fillStyle = "rgba(220,235,240,0.55)";
+    x.fillRect(64, 292, 384, 40);
+    for (let i = 0; i < 26; i++) {
+      x.fillStyle = ["#c98b45", "#e8c27a", "#d46a7a", "#f2ead8", "#8a5a2a"][(R() * 5) | 0];
+      x.beginPath();
+      x.ellipse(76 + i * 14.5, 324 - R() * 6, 6, 4, 0, 0, Math.PI * 2);
+      x.fill();
+    }
+    x.fillStyle = "#4a3324";
+    for (let i = 0; i < 6; i++) x.fillRect(52 + i * 72, 380, 60, 4);
+    // Hängelampen
+    for (const lx of [150, 256, 362]) {
+      x.strokeStyle = "#2b2b2b";
+      x.lineWidth = 1.5;
+      x.beginPath();
+      x.moveTo(lx, 30);
+      x.lineTo(lx, 150);
+      x.stroke();
+      const g = x.createRadialGradient(lx, 160, 2, lx, 166, 58);
+      g.addColorStop(0, "rgba(255,226,170,0.95)");
+      g.addColorStop(1, "rgba(255,210,140,0)");
+      x.fillStyle = g;
+      x.fillRect(lx - 64, 100, 128, 132);
+      x.fillStyle = "#2f3a34";
+      x.beginPath();
+      x.ellipse(lx, 158, 26, 14, 0, Math.PI, 0);
+      x.fill();
+    }
+  } else if (kind === 1) {
+    // Laden mit Regalen an beiden Seiten, an der Rückwand und einem Mittelregal
+    wallShelf(true, 5, 0.05, 0.98, 0.12, 0.88);
+    wallShelf(false, 5, 0.05, 0.98, 0.12, 0.88);
+    backShelf(BX0 + 10, BX1 - 10, BY0 + 30, BY1 - 12, 5);
+    poly([[176, 292], [336, 292], [350, 300], [162, 300]], "#d8d2c6");
+    x.fillStyle = shade(P.wall, 0.45);
+    x.fillRect(162, 300, 188, 92);
+    for (let r = 0; r < 3; r++) {
+      let cx = 166;
+      while (cx < 344) {
+        const w = 7 + R() * 11, h = 18 + R() * 9;
+        x.fillStyle = bright[(R() * bright.length) | 0];
+        x.fillRect(cx, 300 + r * 30 + (28 - h), Math.min(w, 346 - cx), h);
+        cx += w + 2;
+      }
+    }
+    // Kasse vorn rechts
+    poly([[410, 352], [512, 336], [512, 346], [410, 360]], "#c9c4ba");
+    poly([[410, 360], [512, 346], [512, 480], [410, 470]], "#6a737c");
+    x.fillStyle = "#1c2026";
+    x.fillRect(430, 318, 34, 26);
+    x.fillStyle = "#7fc3e8";
+    x.fillRect(433, 321, 28, 18);
+  } else if (kind === 2) {
+    // Mode: Kleiderstangen an den Seitenwänden, Spiegel und Fächer an der Rückwand, Puppe, Tisch
+    const cloth = ["#1f2a44", "#8a2f3a", "#d8cfc0", "#3f5a3a", "#b06a3a", "#2c2c2c", "#c9b49a", "#5a6f8a", "#e2dcd2"];
+    for (const left of [true, false]) {
+      const a = side(left, 0.1, 0.36), b = side(left, 0.9, 0.36);
+      x.strokeStyle = "#b8bcc2";
+      x.lineWidth = 3;
+      x.beginPath();
+      x.moveTo(a[0], a[1]);
+      x.lineTo(b[0], b[1]);
+      x.stroke();
+      for (let i = 0; i < 14; i++) {
+        const t = 0.12 + i * 0.056, tb = t + 0.045;
+        const len = 0.24 + R() * 0.12;
+        const p0 = side(left, t, 0.37), p1 = side(left, tb, 0.37), p2 = side(left, tb, 0.37 + len), p3 = side(left, t, 0.37 + len);
+        poly([p0, p1, p2, p3], cloth[(R() * cloth.length) | 0]);
+      }
+    }
+    x.fillStyle = "#c9ccd0";
+    x.fillRect(BX0 + 104, BY0 + 18, 80, 150);
+    const mg = x.createLinearGradient(BX0 + 108, BY0 + 22, BX0 + 180, BY0 + 164);
+    mg.addColorStop(0, "#e8eef3");
+    mg.addColorStop(0.5, "#aab6c0");
+    mg.addColorStop(1, "#d6dee4");
+    x.fillStyle = mg;
+    x.fillRect(BX0 + 108, BY0 + 22, 72, 142);
+    backShelf(BX0 + 12, BX0 + 92, BY0 + 26, BY1 - 40, 4, (R) => cloth[(R() * cloth.length) | 0]);
+    backShelf(BX1 - 92, BX1 - 12, BY0 + 26, BY1 - 40, 4, (R) => cloth[(R() * cloth.length) | 0]);
+    // Tisch mit Stapeln
+    poly([[200, 330], [312, 330], [330, 346], [182, 346]], "#e9e2d6");
+    x.fillStyle = "#8b7b68";
+    x.fillRect(186, 346, 140, 40);
+    for (let i = 0; i < 5; i++) {
+      x.fillStyle = cloth[(R() * cloth.length) | 0];
+      x.fillRect(196 + i * 24, 318 - R() * 6, 18, 14);
+    }
+    // Schaufensterpuppe vorn links
+    x.fillStyle = "#e6e2dc";
+    x.beginPath();
+    x.arc(108, 228, 14, 0, Math.PI * 2);
+    x.fill();
+    poly([[92, 248], [124, 248], [138, 370], [78, 370]], "#7a2f3a");
+    x.fillStyle = "#2c2c2c";
+    x.fillRect(104, 370, 8, 70);
+    x.fillRect(84, 438, 48, 6);
+  } else if (kind >= 4) {
+    // Räume hinter den Glasbändern: Punkt im Raum (u quer 0–1, v Höhe 0 Decke – 1 Boden, t Tiefe 0 vorn – 1 Rückwand)
+    const pt = (u, v, t) => {
+      const x0 = BX0 * t, x1 = 512 + (BX1 - 512) * t, y0 = BY0 * t, y1 = 512 + (BY1 - 512) * t;
+      return [x0 + (x1 - x0) * u, y0 + (y1 - y0) * v];
+    };
+    const slab = (u0, u1, v, t0, t1, fill) => poly([pt(u0, v, t0), pt(u1, v, t0), pt(u1, v, t1), pt(u0, v, t1)], fill);
+    const face = (u0, u1, v0, v1, t, fill) => poly([pt(u0, v0, t), pt(u1, v0, t), pt(u1, v1, t), pt(u0, v1, t)], fill);
+    // Deckenleuchten (Lichtfelder) in Reihen
+    for (const t of [0.12, 0.42, 0.72])
+      for (const [u0, u1] of [[0.18, 0.4], [0.6, 0.82]]) {
+        slab(u0, u1, 0.004, t, t + 0.12, "#fffaf0");
+        slab(u0 - 0.02, u1 + 0.02, 0.006, t - 0.015, t + 0.135, "rgba(255,250,235,0.35)");
+      }
+    const VD = 0.72, VM = 0.55;
+    if (kind === 4) {
+      // Großraumbüro: Whiteboard und Uhr an der Rückwand, drei Reihen Schreibtische mit Bildschirmen und Stühlen
+      x.fillStyle = "#f4f6f7";
+      x.fillRect(BX0 + 70, BY0 + 40, 150, 70);
+      x.strokeStyle = "#8a9098";
+      x.lineWidth = 2;
+      x.strokeRect(BX0 + 70, BY0 + 40, 150, 70);
+      x.strokeStyle = "#3a6ab0";
+      for (let l = 0; l < 4; l++) {
+        x.beginPath();
+        x.moveTo(BX0 + 82, BY0 + 54 + l * 13);
+        x.lineTo(BX0 + 120 + R() * 80, BY0 + 54 + l * 13);
+        x.stroke();
+      }
+      x.fillStyle = "#f4f4f2";
+      x.beginPath();
+      x.arc(BX1 - 50, BY0 + 56, 14, 0, Math.PI * 2);
+      x.fill();
+      x.strokeStyle = "#30343a";
+      x.stroke();
+      for (const t of [0.78, 0.5, 0.24])
+        for (const [u0, u1] of [[0.1, 0.42], [0.58, 0.9]]) {
+          // Tischplatte mit Kante und Beinen, zwei Bildschirme, Bürostühle davor
+          slab(u0, u1, VD, t, t + 0.07, "#e3ded4");
+          face(u0, u1, VD, VD + 0.02, t, "#b9b2a6");
+          face(u0 + 0.01, u0 + 0.02, VD + 0.02, 1, t + 0.004, "#8a8378");
+          face(u1 - 0.02, u1 - 0.01, VD + 0.02, 1, t + 0.004, "#8a8378");
+          for (const um of [u0 + 0.06, u1 - 0.14]) {
+            face(um, um + 0.08, VM + 0.05, VD - 0.005, t + 0.045, "#1c2026");
+            face(um + 0.005, um + 0.075, VM + 0.056, VD - 0.012, t + 0.044, ["#86c4ea", "#a6d8f0", "#dfe8ee"][(R() * 3) | 0]);
+          }
+          for (const uc of [u0 + 0.07, u1 - 0.13]) {
+            face(uc, uc + 0.06, VD - 0.07, VD + 0.05, t - 0.05, "#3a4048");
+            face(uc + 0.026, uc + 0.034, VD + 0.05, VD + 0.16, t - 0.05, "#2b3138");
+          }
+        }
+    } else {
+      // Besprechungsraum: Bildschirm an der Rückwand, langer Tisch mit Stühlen, Pflanze in der Ecke
+      x.fillStyle = "#1c2026";
+      x.fillRect(BX0 + 90, BY0 + 36, 110, 64);
+      const sg = x.createLinearGradient(0, BY0 + 40, 0, BY0 + 96);
+      sg.addColorStop(0, "#5a8ad0");
+      sg.addColorStop(1, "#2a4a8a");
+      x.fillStyle = sg;
+      x.fillRect(BX0 + 94, BY0 + 40, 102, 56);
+      x.fillStyle = "rgba(255,255,255,0.8)";
+      x.fillRect(BX0 + 104, BY0 + 52, 50, 5);
+      x.fillRect(BX0 + 104, BY0 + 64, 70, 3);
+      x.fillRect(BX0 + 104, BY0 + 72, 60, 3);
+      // Stühle an beiden Längsseiten (Rückenlehnen ragen über die Tischkante)
+      for (const t of [0.8, 0.66, 0.52, 0.38]) {
+        face(0.25, 0.3, VD - 0.1, VD + 0.04, t, "#4a5058");
+        face(0.7, 0.75, VD - 0.1, VD + 0.04, t, "#4a5058");
+      }
+      slab(0.3, 0.7, VD, 0.26, 0.86, "#d8cfc0");
+      face(0.3, 0.7, VD, VD + 0.025, 0.26, "#9a8e7c");
+      face(0.48, 0.52, VD + 0.025, 1, 0.34, "#6a6258");
+      face(0.42, 0.47, VD - 0.1, VD + 0.06, 0.2, "#4a5058");
+      face(0.53, 0.58, VD - 0.1, VD + 0.06, 0.2, "#4a5058");
+      // Pflanze vorn rechts
+      x.fillStyle = "#5a4a3a";
+      x.fillRect(452, 420, 40, 56);
+      x.beginPath();
+      for (let i = 0; i < 9; i++) {
+        const px = 472 + (R() - 0.5) * 46, py = 400 - R() * 70, pr = 14 + R() * 8;
+        x.moveTo(px + pr, py);
+        x.arc(px, py, pr, 0, Math.PI * 2);
+      }
+      x.fillStyle = "#3f7a3a";
+      x.fill();
+    }
+  } else {
+    // Büro (Reisebüro, Versicherung …): Plakate, zwei Schreibtische mit Bildschirm, Pflanze
+    const posters = [["#5fa8e0", "#2d79b8", "#e8d2a0"], ["#f0b060", "#c04a3a", "#3a5a8a"], ["#6fc0a8", "#2f7a6a", "#f2e6c8"]];
+    posters.forEach(([a, b, c], i) => {
+      const px = BX0 + 22 + i * 94;
+      const g = x.createLinearGradient(0, BY0 + 26, 0, BY0 + 120);
+      g.addColorStop(0, a);
+      g.addColorStop(0.6, b);
+      g.addColorStop(1, c);
+      x.fillStyle = "#f4f4f2";
+      x.fillRect(px - 3, BY0 + 23, 76, 100);
+      x.fillStyle = g;
+      x.fillRect(px, BY0 + 26, 70, 94);
+    });
+    x.fillStyle = "#2a4a7a";
+    x.fillRect(BX0 + 30, BY0 + 140, BX1 - BX0 - 60, 14);
+    for (const [dx, w] of [[96, 150], [286, 150]]) {
+      poly([[dx, 330], [dx + w, 330], [dx + w + 14, 346], [dx - 14, 346]], "#d9d4ca");
+      x.fillStyle = "#b9b2a6";
+      x.fillRect(dx - 14, 346, w + 28, 12);
+      x.fillStyle = "#6a6258";
+      x.fillRect(dx - 8, 358, 8, 70);
+      x.fillRect(dx + w, 358, 8, 70);
+      x.fillStyle = "#1c2026";
+      x.fillRect(dx + w / 2 - 30, 280, 60, 40);
+      x.fillStyle = "#86c4ea";
+      x.fillRect(dx + w / 2 - 27, 283, 54, 32);
+      x.fillStyle = "#1c2026";
+      x.fillRect(dx + w / 2 - 4, 320, 8, 10);
+      x.fillStyle = "#2b3138";
+      x.fillRect(dx + w / 2 - 22, 372, 44, 40);
+      x.fillRect(dx + w / 2 - 18, 340, 36, 34);
+    }
+    x.fillStyle = "#6a4a3a";
+    x.fillRect(462, 410, 34, 50);
+    for (let i = 0; i < 9; i++) {
+      x.fillStyle = ["#3f7a3a", "#2f6a34", "#5a9a4a"][i % 3];
+      x.beginPath();
+      x.arc(479 + (R() - 0.5) * 40, 380 - R() * 60, 14 + R() * 8, 0, Math.PI * 2);
+      x.fill();
+    }
+  }
+  // Licht von oben, zu den Rändern dunkler (wirkt wie ein echter, ausgeleuchteter Raum)
+  const v = x.createRadialGradient(256, 200, 80, 256, 260, 400);
+  v.addColorStop(0, "rgba(255,248,232,0.08)");
+  v.addColorStop(1, "rgba(20,16,12,0.42)");
+  x.fillStyle = v;
+  x.fillRect(0, 0, 512, 512);
 }
 
 // Sammelt Fensterteile und baut daraus InstancedMeshes
@@ -115,13 +625,19 @@ export class WindowBatch {
     (this.items[kind] ||= []).push({ x, y, z, ry, sx, sy, sz, tint });
   }
   // Fenster an Weltposition (Mitte der Öffnung), Blickrichtung ry
-  window(x, y, z, ry, w, h, { lit = 0.4, style = "classic", balcony = false } = {}) {
+  // shop: Ladenart 0–3 (Schaufenster mit Ladeninnerem, immer beleuchtet), sonst Wohnungsfenster
+  window(x, y, z, ry, w, h, { lit = 0.4, style = "classic", balcony = false, shop = -1 } = {}) {
     for (const k of ["frame", "glass", "back"]) this.push(k, x, y, z, ry, w, h);
     if (this.q.name !== "niedrig") this.push("mullion", x, y, z, ry, w, h);
     this.push("sill", x, y, z, ry, w, h);
     if (style === "old" && this.q.name !== "niedrig") this.push("key", x, y, z, ry, w, h);
     if (balcony && this.q.name !== "niedrig") this.push("balcony", x, y, z, ry, Math.max(1, w * 0.9), Math.max(1, h * 0.75));
-    if (this.R() < lit) this.push("lit", x, y, z, ry, w, h, 1, (this.R() * 4) | 0);
+    // Zufallsfolge wie bisher (gleiche erleuchtete Wohnungen wie vor den Ladenbildern)
+    if (this.R() < lit) {
+      const t = (this.R() * 4) | 0;
+      if (shop >= 0) this.push("shop", x, y, z, ry, w, h, 1, shop);
+      else this.push("lit", x, y, z, ry, w, h, 1, t);
+    } else if (shop >= 0) this.push("shop", x, y, z, ry, w, h, 1, shop);
   }
   build(parent, shadows) {
     const U = ugeo();
@@ -136,6 +652,8 @@ export class WindowBatch {
       glass: G,
       back: surface("#262c34", { roughness: 0.9 }),
       lit: new MeshBasicMaterial({ map: roomTexture(), color: new Color(0, 0, 0) }),
+      // Felder: 512 px (Hoch/Ultra), 384 px (Mittel, Handy), 256 px (Niedrig)
+      shop: new MeshBasicMaterial({ map: shopTexture(this.q.name === "niedrig" ? 256 : this.q.name === "mittel" ? 384 : 512), color: new Color(0, 0, 0) }),
       balcony: metal("#3a3f46", { roughness: 0.55, metalness: 0.6 }),
       mullV: metal("#59616b", { roughness: 0.4, metalness: 0.7 }),
       band: surface("#cfd4d8", { roughness: 0.6 }),
@@ -144,21 +662,24 @@ export class WindowBatch {
     for (const [k, list] of Object.entries(this.items)) {
       if (!list.length) continue;
       let geom = U[k];
-      if (k === "lit") {
-        // vier verschiedene Räume aus einer Textur: UV-Versatz je Instanz über eigene Geometrien
-        const groups = [0, 1, 2, 3].map((t) => list.filter((it) => (it.tint | 0) === t));
+      if (k === "lit" || k === "shop") {
+        // mehrere Räume (bzw. Ladenarten) aus einer Textur: UV-Versatz je Gruppe über eigene Geometrien
+        const cells = k === "shop" ? SHOP_CELLS : 4;
+        const groups = Array.from({ length: cells }, (_, t) => list.filter((it) => (it.tint | 0) === t));
         groups.forEach((gl, t) => {
           if (!gl.length) return;
           const g = U.lit.clone();
           const uv = g.attributes.uv;
-          for (let i = 0; i < uv.count; i++) uv.setX(i, (uv.getX(i) + t) / 4);
-          this.instanced("lit" + t, g, mats.lit, gl, parent, false, false);
+          for (let i = 0; i < uv.count; i++) uv.setX(i, (uv.getX(i) + t) / cells);
+          this.instanced(k + t, g, mats[k], gl, parent, false, false);
         });
         continue;
       }
       this.instanced(k, geom, mats[k], list, parent, shadows && ["frame", "sill", "balcony", "band"].includes(k), shadows && k !== "lit");
     }
     this.litMat = mats.lit;
+    this.shopMat = this.items.shop?.length ? mats.shop : null;
+    if (!this.shopMat) mats.shop.dispose();
     this.glassMat = G;
     this.glassBase = G.opacity;
     this.parent = parent;
@@ -181,7 +702,7 @@ export class WindowBatch {
     }
     m.castShadow = cast;
     m.receiveShadow = receive;
-    m.userData.sharedGeo = key !== "lit0" && key !== "lit1" && key !== "lit2" && key !== "lit3";
+    m.userData.sharedGeo = !/^(lit|shop)\d$/.test(key);
     parent.add(m);
     this.meshes[key] = m;
   }
@@ -193,6 +714,9 @@ export class WindowBatch {
     // spiegelt die dunkle Straße kaum – erleuchtete Zimmer sind dann klar durch die Scheibe zu sehen
     const k = 0.14 + lit * (this.q.post ? 1.12 : 0.9);
     this.litMat.color.setRGB(k, k, k);
+    // Läden sind auch tagsüber beleuchtet (gedämpft durch die spiegelnde Scheibe), nachts heller
+    const ks = 0.34 + lit * (this.q.post ? 0.56 : 0.5);
+    if (this.shopMat) this.shopMat.color.setRGB(ks, ks, ks);
     if (this.glassMat) this.glassMat.opacity = this.glassBase * (1 - lit * 0.55);
   }
 }
@@ -235,11 +759,19 @@ export function placeWindows(batch, b, { w, h, d }, style, opts = {}) {
         const cx = b.x + s.nx * s.off, cz = b.z + s.nz * s.off;
         batch.push("glass", cx, cy, cz, ry, gw, gh);
         batch.push("back", cx, cy, cz, ry, gw, gh);
-        if (batch.R() < 0.35) batch.push("lit", cx, cy, cz, ry, gw, gh, 1, (batch.R() * 4) | 0);
         const n = Math.max(2, Math.round(gw / 1.5));
         for (let i = 0; i <= n; i++) {
           const t = -gw / 2 + (i * gw) / n;
           batch.push("mullV", cx + Math.cos(ry) * t, cy, cz - Math.sin(ry) * t, ry, 1, gh + 0.1);
+        }
+        // Büros zwischen den Pfosten: je Feld ein eigener Raum, gut die Hälfte erleuchtet. Früher lag ein
+        // einziges Zimmer-Bild über dem ganzen Band (bis 8 m breit) – nachts eine flache weiße Fläche.
+        const sw = gw / n;
+        for (let i = 0; i < n; i++) {
+          if (batch.R() > 0.55) continue;
+          const t = -gw / 2 + (i + 0.5) * sw;
+          const r = batch.R();
+          batch.push("shop", cx + Math.cos(ry) * t, cy, cz - Math.sin(ry) * t, ry, sw - 0.08, gh, 1, r < 0.5 ? 4 : r < 0.8 ? 5 : 3);
         }
         // Brüstungsband unter dem Glas
         batch.push("band", cx, base + f * fh + 0.18, cz, ry, s.len - 0.3, 0.36);

@@ -177,6 +177,9 @@ export class City {
   grassFree(x, z) {
     if (this.courtyardAt(x, z) >= CY.PAVED) return false;
     if (this.blocked(x, z, 0.7)) return false;
+    // Vor jeder Eingangstür frei: Die Stufen ragen weiter als 0,7 m aus der Wand, sonst wuchsen
+    // Halme durch die Stufen (z. B. am Kiosk im Park, dessen Tür auf den Rasen geht)
+    if (L.BUILDINGS.some((b) => { if (b.spot || !b.face) return false; const t = (z - (b.z + (b.face * b.d) / 2)) * b.face; return Math.abs(x - b.x) < 1.9 && t > -0.2 && t < 2.4; })) return false;
     // Grundstück des Zuhauses (Garten, Pool, Baustelle wechseln je Wohnung)
     if (Math.abs(x + 18) < 16 && Math.abs(z - 29) < 8.5) return false;
     if (Math.abs(x - L.HOME_PARK.x) < 3 && Math.abs(z - L.HOME_PARK.z) < 4) return false;

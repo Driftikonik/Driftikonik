@@ -40,6 +40,11 @@ await page.waitForTimeout(600);
 for (const sel of ["#promo-ok", "#pending-ok", "#alert-ok"]) if (await page.locator(sel).count()) await page.click(sel).catch(() => {});
 await page.addStyleTag({ content: ".chapter-banner, .banner-chapter { display: none !important; }" });
 const W = (src, a) => page.evaluate(([s, a]) => new Function("w", "a", s)(window.__praesimWorld, a), [src, a]);
+// DOG=1: Hund als Haustier (folgt der Figur), für die Ansicht mit dogCam
+if (process.env.DOG) {
+  await page.evaluate(() => window.__praesimRun((d) => { d.player.pet = { kind: "hund", name: "Bello", bond: 40, satt: 80, since: d.day }; }));
+  await page.waitForTimeout(600);
+}
 // feste Auflösung (Software-Renderer ist langsam, die dynamische Auflösung würde sonst herunterregeln)
 await W("w.fixedRes = true; w.renderer.setPixelRatio(w.prBase); w.resize();");
 // Vergleich für Belege: NOENV=1 schaltet die Umgebungs-Map (PMREM) ab, NOSHADOW=1 die Schatten
@@ -107,6 +112,11 @@ for (const hour of HOURS) {
     if (v.propCam) await W("const [k, i, ds, h, an = 0] = a.propCam; const p = (w.city.streetProps?.sets[k] || [])[i]; if (p) { const r = (p[2] || 0) + an; w.debugCam = { pos: [p[0] + Math.sin(r) * ds, (p[4] || 0) + h, p[1] + Math.cos(r) * ds], at: [p[0], (p[4] || 0) + 0.45, p[1]] }; }", v);
     // busCam: Kamera seitlich am ersten Linienbus (rechte Seite mit Türen = −x des Busses)
     if (v.busCam) await W("const b = w.traffic.buses[0].mesh; b.updateMatrixWorld(); const [an, ds, h] = a.busCam; const r = b.rotation.y + an; w.debugCam = { pos: [b.position.x + Math.sin(r) * ds, h, b.position.z + Math.cos(r) * ds], at: [b.position.x, 1.5, b.position.z] };", v);
+    // dogCam: [Winkel, Abstand, Höhe]: Kamera am Hund (DOG=1), erst nachdem er der Figur gefolgt ist
+    if (v.dogCam) {
+      await page.waitForTimeout(2500);
+      await W("const d = w.dog && w.dog.mesh; if (d) { const [an, ds, h] = a.dogCam; const r = d.rotation.y + an; w.debugCam = { pos: [d.position.x + Math.sin(r) * ds, h, d.position.z + Math.cos(r) * ds], at: [d.position.x, 0.32, d.position.z] }; }", v);
+    }
     if (v.carCam) await W("const c = w.car && w.car.mesh; if (c) { const [an, ds, h] = a.carCam; const r = c.rotation.y + an; w.debugCam = { pos: [c.position.x + Math.sin(r) * ds, h, c.position.z + Math.cos(r) * ds], at: [c.position.x, 0.75, c.position.z] }; }", v);
     // warten, bis mindestens zwei Bilder mit der neuen Uhrzeit gerendert sind
     await W("w._shotT = w.time;");

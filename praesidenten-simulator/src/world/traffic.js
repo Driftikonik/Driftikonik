@@ -242,7 +242,7 @@ export class Traffic {
       if (this.mats.housing?.emissiveIntensity !== undefined) this.mats.housing.emissiveIntensity = night * 0.9;
     }
     // Linienbusse: Innenraum nachts beleuchtet
-    for (const b of this.buses || []) for (const m of b.mesh.userData.interior || []) if (m.emissiveIntensity !== undefined) m.emissiveIntensity = night * 0.28;
+    for (const b of this.buses || []) for (const m of b.mesh.userData.interior || []) if (m.emissiveIntensity !== undefined) m.emissiveIntensity = night * (m.userData.nightK ?? 0.28);
   }
   // Autos als Hindernis für den Spieler
   blocks(x, z, r = 0.5) {

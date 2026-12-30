@@ -3,7 +3,7 @@
 //  Polizeimotorräder, Begleitfahrzeug mit Blaulicht (Eskorte)
 //  Spieleentwickler: Niyadim
 // =====================================================================
-import { Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, BoxGeometry, CylinderGeometry, SphereGeometry, PlaneGeometry, CapsuleGeometry, TorusGeometry, DoubleSide, CanvasTexture, SRGBColorSpace, Shape, ExtrudeGeometry } from "three";
+import { Group, Mesh, Color, MeshBasicMaterial, MeshStandardMaterial, BoxGeometry, CylinderGeometry, SphereGeometry, PlaneGeometry, CapsuleGeometry, TorusGeometry, DoubleSide, CanvasTexture, SRGBColorSpace, Shape, ExtrudeGeometry } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { surface, metal, paint, glass, materialTier } from "./materials.js";
 import { carParts } from "./carmodel.js";
@@ -451,6 +451,98 @@ export function makeTruck(shadows = true) {
   g2.userData = { len: 4.6, wid: 1.3, lights: [] };
   return g2;
 }
+// Blick durch die Seitenfenster in den Bus (9 m Fensterband, 1,15 m hoch): Deckenlicht, gelbe Haltestangen
+// und Haltegriffe, die Fenster der anderen Seite, Kopfstützen und Köpfe sitzender sowie stehende Fahrgäste.
+// Vorher waren die Scheiben tagsüber schwarz und nachts eine flache cremefarbene Fläche.
+function busInteriorTexture() {
+  const c = document.createElement("canvas");
+  c.width = 1024;
+  c.height = 128;
+  const x = c.getContext("2d");
+  let s = 4242;
+  const R = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  // gegenüberliegende Fensterreihe (dunkel), Wandverkleidung darunter, Decke mit Lichtband
+  const far = x.createLinearGradient(0, 10, 0, 104);
+  far.addColorStop(0, "#3d4a58");
+  far.addColorStop(1, "#26303b");
+  x.fillStyle = far;
+  x.fillRect(0, 0, 1024, 128);
+  x.fillStyle = "#59636d";
+  x.fillRect(0, 100, 1024, 28);
+  for (let px = 40; px < 1024; px += 114) {
+    x.fillStyle = "#1c2228";
+    x.fillRect(px, 10, 7, 92);
+  }
+  x.fillStyle = "#d9dcdf";
+  x.fillRect(0, 0, 1024, 10);
+  x.fillStyle = "#fff6e0";
+  x.fillRect(0, 3, 1024, 4);
+  // Haltestange oben mit Griffen, senkrechte Stangen
+  x.fillStyle = "#e3b23a";
+  x.fillRect(0, 13, 1024, 3);
+  for (let px = 18; px < 1024; px += 38) {
+    x.fillStyle = "#2b2b2b";
+    x.fillRect(px, 16, 2, 9);
+    x.fillRect(px - 3, 25, 8, 5);
+  }
+  // Fahrgäste: stehend (Kopf, Hals, Oberkörper) oder sitzend (nur Kopf über der Kopfstütze)
+  const hair = ["#2a1c14", "#14110f", "#6a4a2a", "#b08a52", "#8a8a8a"], skin = ["#e0b89a", "#c99a78", "#8a5a3a", "#f0cdb0"];
+  const cloth = ["#2a3a5a", "#5a2a2a", "#3a4a3a", "#6a6a70", "#c8b89a", "#1f1f24"];
+  const person = (px, headY, standing) => {
+    const sk = skin[(R() * skin.length) | 0];
+    if (standing) {
+      x.fillStyle = cloth[(R() * cloth.length) | 0];
+      x.beginPath();
+      x.moveTo(px - 18, 128);
+      x.lineTo(px - 15, headY + 20);
+      x.quadraticCurveTo(px, headY + 12, px + 15, headY + 20);
+      x.lineTo(px + 18, 128);
+      x.fill();
+      x.fillStyle = sk;
+      x.fillRect(px - 4, headY + 6, 8, 10);
+    }
+    x.fillStyle = sk;
+    x.beginPath();
+    x.ellipse(px, headY, 9, 11, 0, 0, Math.PI * 2);
+    x.fill();
+    x.fillStyle = hair[(R() * hair.length) | 0];
+    x.beginPath();
+    x.ellipse(px, headY - 4, 10, 8, 0, Math.PI, 0);
+    x.fill();
+  };
+  // Sitzreihen: Kopfstützen ragen unten ins Bild, auf manchen sitzt jemand
+  for (let px = 30; px < 1000; px += 86) {
+    const taken = R() < 0.45;
+    x.fillStyle = "#26386a";
+    x.beginPath();
+    x.moveTo(px - 13, 128);
+    x.lineTo(px - 12, 114);
+    x.quadraticCurveTo(px, 106, px + 12, 114);
+    x.lineTo(px + 13, 128);
+    x.fill();
+    x.fillStyle = "rgba(255,255,255,0.12)";
+    x.fillRect(px - 9, 116, 18, 2);
+    if (taken) person(px + 6, 112, false);
+  }
+  for (const px of [150, 470, 520, 800]) if (R() < 0.8) person(px + (R() - 0.5) * 30, 44 + R() * 8, true);
+  // senkrechte Stangen vor den Fahrgästen
+  for (let px = 92; px < 1024; px += 172) {
+    x.fillStyle = "#e3b23a";
+    x.fillRect(px, 13, 5, 115);
+    x.fillStyle = "rgba(255,255,255,0.35)";
+    x.fillRect(px + 1, 13, 1, 115);
+  }
+  // Licht von oben
+  const l = x.createLinearGradient(0, 0, 0, 128);
+  l.addColorStop(0, "rgba(255,248,230,0.18)");
+  l.addColorStop(1, "rgba(0,0,0,0.18)");
+  x.fillStyle = l;
+  x.fillRect(0, 0, 1024, 128);
+  const t = new CanvasTexture(c);
+  t.colorSpace = SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
 // Stadtbus (12 m): Karosserie mit gerundeten Dachkanten, Fensterband mit Pfosten, große
 // Frontscheibe, zwei Doppeltüren rechts, Zielanzeige, Klimaanlage, Radläufe, Lichter
 let BUS = null;
@@ -521,7 +613,13 @@ export function makeBusVehicle(shadows = true) {
       if (n.attributes.uv) n.deleteAttribute("uv");
       return n;
     }));
+    // Innenraum-Bild auf beiden Seiten knapp vor dem Fensterband (Türflügel liegen davor)
+    const bandL = L - 2.4;
+    const sideR = new PlaneGeometry(bandL, winH).rotateY(-Math.PI / 2).translate(-(W + 0.05) / 2 - 0.004, winY + winH / 2, -0.55);
+    const sideL = new PlaneGeometry(bandL, winH).rotateY(Math.PI / 2).translate((W + 0.05) / 2 + 0.004, winY + winH / 2, -0.55);
     BUS = {
+      side: mergeGeometries([sideR, sideL]),
+      sideTex: busInteriorTexture(),
       body,
       glass: mg(glassParts),
       posts: mg([...posts, ...doorFrames]),
@@ -549,6 +647,10 @@ export function makeBusVehicle(shadows = true) {
   // nachts innen beleuchtet: die Scheiben leuchten warm (Traffic stellt die Stärke ein)
   const winMat = glass("#16212b", { opacity: 0.96, transparent: false, emissive: "#ffe2a8", emissiveIntensity: 0 });
   add(B.glass, winMat, true);
+  // getönte Seitenscheiben mit Blick ins Innere: tagsüber gedämpft hinter Spiegelungen, nachts beleuchtet
+  const sideMat = new MeshStandardMaterial({ map: B.sideTex, color: "#6e7a86", roughness: 0.08, metalness: 0.45, envMapIntensity: 1.2, emissive: "#ffffff", emissiveMap: B.sideTex, emissiveIntensity: 0 });
+  sideMat.userData.nightK = 0.85;
+  add(B.side, sideMat);
   add(B.posts, lam("#1a1c20"), true);
   add(B.doors, glass("#22313c", { opacity: 0.95, transparent: false, emissive: "#ffe2a8", emissiveIntensity: 0 }), true);
   add(B.dark, lam("#2b2e33", { roughness: 0.8 }), true);
@@ -564,7 +666,7 @@ export function makeBusVehicle(shadows = true) {
     }
   const g2 = new Group();
   g2.add(root);
-  g2.userData = { len: 5.75, wid: 1.3, lights: [], interior: [winMat, root.children[3].material] };
+  g2.userData = { len: 5.75, wid: 1.3, lights: [], interior: [winMat, sideMat, root.children[4].material] };
   return g2;
 }
 export function makeSchoolVehicle(model, shadows = true) {
@@ -577,51 +679,74 @@ export function makeSchoolVehicle(model, shadows = true) {
 
 // ---------------- Hund (folgt der Figur) ----------------
 export function makeDog(shadows = true, color = "#9a6a3c") {
+  // Mittelgroßer Hund aus runden Formen (vorher Kästen): Rumpf mit Brustkorb und Keulen, schräger Hals,
+  // Kopf mit Stirn, sich verjüngender Schnauze, Nase und Schlappohren, Beine aus Ober- und Unterschenkel
+  // mit Pfoten, gebogener Schwanz. Schnauze, Brust und Pfoten heller wie bei vielen echten Hunden.
   const root = new Group();
-  const fur = new MeshStandardMaterial({ color, roughness: 0.85 });
-  const dark = new MeshStandardMaterial({ color: "#3a2a1c", roughness: 0.8 });
+  const base = new Color(color);
+  const fur = new MeshStandardMaterial({ color: base, roughness: 0.92 });
+  const light = new MeshStandardMaterial({ color: base.clone().lerp(new Color("#f1e3c8"), 0.55), roughness: 0.92 });
+  const snout = new MeshStandardMaterial({ color: base.clone().lerp(new Color("#e8d4b4"), 0.28), roughness: 0.9 });
+  const dark = new MeshStandardMaterial({ color: base.clone().multiplyScalar(0.55), roughness: 0.9 });
+  const nose = new MeshStandardMaterial({ color: "#1b1512", roughness: 0.35 });
+  const M = (geo, mat, x, y, z, sx = 1, sy = 1, sz = 1) => {
+    const m = new Mesh(geo, mat);
+    m.position.set(x, y, z);
+    m.scale.set(sx, sy, sz);
+    return m;
+  };
   const body = new Group();
   body.position.y = 0.42;
-  const torso = new Mesh(new BoxGeometry(0.3, 0.28, 0.66), fur);
-  const chest = new Mesh(new SphereGeometry(0.17, 12, 10), fur);
-  chest.position.set(0, 0.02, 0.27);
-  const head = new Mesh(new BoxGeometry(0.24, 0.22, 0.26), fur);
-  head.position.set(0, 0.2, 0.42);
-  const snout = new Mesh(new BoxGeometry(0.13, 0.1, 0.16), fur);
-  snout.position.set(0, 0.15, 0.6);
-  const nose = new Mesh(new SphereGeometry(0.035, 8, 6), dark);
-  nose.position.set(0, 0.19, 0.68);
+  const torso = M(new CapsuleGeometry(0.12, 0.34, 6, 14), fur, 0, 0.02, -0.01, 1, 1.08, 1);
+  torso.rotation.x = Math.PI / 2;
+  const chest = M(new SphereGeometry(0.145, 16, 12), fur, 0, 0.0, 0.19, 0.95, 1.12, 1);
+  const brisket = M(new SphereGeometry(0.1, 12, 10), light, 0, -0.06, 0.25, 0.85, 1, 0.8);
+  const haunch = M(new SphereGeometry(0.13, 14, 10), fur, 0, 0.03, -0.21, 1, 1.05, 1);
+  // Hals schräg nach vorn (vom Brustkorb zum Kopf), nicht senkrecht
+  const neck = M(new CapsuleGeometry(0.068, 0.1, 4, 12), fur, 0, 0.125, 0.335);
+  neck.rotation.x = 0.94;
+  const collar = M(new TorusGeometry(0.072, 0.013, 6, 18), new MeshStandardMaterial({ color: "#b8322a", roughness: 0.5 }), 0, 0.095, 0.3);
+  collar.rotation.x = Math.PI / 2 + 0.94;
+  // Kopf: Schädel, Schnauze (verjüngt nach vorn), Nase, Augen, Ohren
+  const head = new Group();
+  head.position.set(0, 0.2, 0.43);
+  head.rotation.x = 0.12;
+  const skull = M(new SphereGeometry(0.09, 16, 12), fur, 0, 0, 0, 0.92, 0.88, 1.05);
+  const muzzle = M(new CylinderGeometry(0.036, 0.056, 0.115, 14), snout, 0, -0.034, 0.1);
+  muzzle.rotation.x = Math.PI / 2;
+  const jaw = M(new SphereGeometry(0.04, 10, 8), light, 0, -0.06, 0.1, 0.9, 0.5, 1.3);
+  const nosetip = M(new SphereGeometry(0.022, 10, 8), nose, 0, -0.02, 0.16, 1.2, 0.9, 0.9);
+  const eyes = [-1, 1].map((sd) => M(new SphereGeometry(0.014, 8, 6), nose, sd * 0.042, 0.022, 0.072));
   const ears = [-1, 1].map((sd) => {
-    const e = new Mesh(new BoxGeometry(0.06, 0.13, 0.08), dark);
-    e.position.set(sd * 0.1, 0.33, 0.38);
-    e.rotation.z = sd * 0.25;
+    const e = M(new SphereGeometry(0.05, 10, 8), dark, sd * 0.074, -0.01, -0.01, 0.32, 1.15, 0.78);
+    e.rotation.z = sd * 0.28;
     return e;
   });
-  const eyes = [-1, 1].map((sd) => {
-    const e = new Mesh(new SphereGeometry(0.022, 6, 5), new MeshStandardMaterial({ color: "#111111", roughness: 0.3 }));
-    e.position.set(sd * 0.065, 0.25, 0.555);
-    return e;
-  });
-  const collar = new Mesh(new BoxGeometry(0.27, 0.05, 0.05), new MeshStandardMaterial({ color: "#c0392b", roughness: 0.5 }));
-  collar.position.set(0, 0.1, 0.36);
+  head.add(skull, muzzle, jaw, nosetip, ...eyes, ...ears);
+  // Schwanz: Wedel-Gruppe (z) mit schräg nach oben gebogenem Schwanz
   const tail = new Group();
-  tail.position.set(0, 0.1, -0.33);
-  const tailM = new Mesh(new CylinderGeometry(0.025, 0.04, 0.3, 6), fur);
-  tailM.position.y = 0.12;
-  tailM.rotation.x = -0.5;
-  tail.add(tailM);
-  body.add(torso, chest, head, snout, nose, ...ears, ...eyes, collar, tail);
+  tail.position.set(0, 0.08, -0.31);
+  const tilt = new Group();
+  tilt.rotation.x = -0.75;
+  const t1 = M(new CapsuleGeometry(0.026, 0.12, 4, 8), fur, 0, 0.08, 0);
+  const t2 = M(new CapsuleGeometry(0.02, 0.1, 4, 8), fur, 0, 0.2, -0.025);
+  t2.rotation.x = -0.35;
+  tilt.add(t1, t2);
+  tail.add(tilt);
+  body.add(torso, chest, brisket, haunch, neck, collar, head, tail);
+  // Beine: Gelenk oben (Schulter/Hüfte), Ober- und Unterschenkel, Pfote
   const legs = [
-    [-0.1, 0.24],
-    [0.1, 0.24],
-    [-0.1, -0.24],
-    [0.1, -0.24],
-  ].map(([x, z]) => {
+    [-0.075, 0.2, false],
+    [0.075, 0.2, false],
+    [-0.08, -0.21, true],
+    [0.08, -0.21, true],
+  ].map(([x, z, rear]) => {
     const g = new Group();
-    g.position.set(x, 0.36, z);
-    const l = new Mesh(new CylinderGeometry(0.04, 0.035, 0.36, 6), fur);
-    l.position.y = -0.18;
-    g.add(l);
+    g.position.set(x, 0.37, z);
+    const upper = M(new CapsuleGeometry(rear ? 0.052 : 0.042, 0.1, 4, 10), fur, 0, -0.08, rear ? -0.01 : 0);
+    const lower = M(new CylinderGeometry(0.03, rear ? 0.04 : 0.036, 0.2, 10), fur, 0, -0.235, rear ? 0.012 : 0.004);
+    const paw = M(new SphereGeometry(0.036, 10, 8), light, 0, -0.345, 0.018, 1, 0.62, 1.35);
+    g.add(upper, lower, paw);
     root.add(g);
     return g;
   });
