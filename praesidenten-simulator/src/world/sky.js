@@ -83,9 +83,16 @@ export const resetUltraSkies = () => (ultraListP = null);
 // Paket eingelesen oder entfernt: Liste beim nächsten Spieltag neu lesen (sonst gälte bis zum
 // Neustart der App, was beim ersten Spiel da war)
 onUltraChange(resetUltraSkies);
+// größte Bildbreite, die die Grafikkarte annimmt (CityWorld setzt sie; das 4K-Paket hat 4096 px)
+let MAX_TEX = 16384;
+export const setSkyMaxTexture = (n) => (MAX_TEX = n || MAX_TEX);
 function loadHdr(e) {
   const url = ultraURL(e.file);
   if (!url) return Promise.resolve(null);
+  if ((e.w || 0) > MAX_TEX) {
+    console.warn("Ultra-Himmel zu groß für dieses Gerät:", e.id, e.w, ">", MAX_TEX);
+    return Promise.resolve(null);
+  }
   return new RGBELoader()
     .setDataType(HalfFloatType)
     .loadAsync(url)

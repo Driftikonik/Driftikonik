@@ -159,6 +159,10 @@ if (process.env.GEBAEUDE) {
 // ROOMS=home,rathaus,…: Innenräume (über die Tür betreten, Kamera wie im Spiel)
 const LAY = await import("../src/world/layout.js");
 // HOUSING=altbau: andere Wohnung für Fotos von ROOMS=home
+// RENO=1: Eigenheim fertig renoviert und voll eingerichtet (für HOUSING=eigenheim)
+if (process.env.RENO) await page.evaluate(() => window.__praesimRun((d) => { d.player.reno = { strom: 100, heizung: 100, waende: 100, boden: 100, material: {}, workers: [], moebel: ["bett", "kueche", "sofa", "tv", "tisch", "schreibtisch"], farbe: "salbei", started: 1, diy: 0 }; }));
+// PATCH=<js>: Spielstand vor den Fotos ändern (d = Spielstand), z. B. PATCH='d.player.alter = 15; d.day = 12'
+if (process.env.PATCH) await page.evaluate((src) => window.__praesimRun(new Function("d", src)), process.env.PATCH);
 if (process.env.HOUSING) {
   await page.evaluate((h) => window.__praesimRun((d) => { d.player.housing = h; }), process.env.HOUSING);
   await page.waitForTimeout(600);

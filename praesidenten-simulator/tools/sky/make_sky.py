@@ -177,7 +177,8 @@ def prepare(img, tx, tz):
     m = mask[y0:y1, x0:x1]
     edge = (~m) & (np.roll(m, 1, 0) | np.roll(m, -1, 0) | np.roll(m, 1, 1) | np.roll(m, -1, 1))
     win[m] = win[edge].mean(axis=0)
-    for _ in range(800):
+    # Glättung: bei 4K doppelt so viele Pixel je Grad, also viermal so viele Durchgänge
+    for _ in range(max(800, int(800 * (w / 2048) ** 2))):
         avg = (np.roll(win, 1, 0) + np.roll(win, -1, 0) + np.roll(win, 1, 1) + np.roll(win, -1, 1)) / 4
         win[m] = avg[m]
     blend = np.clip((ang[y0:y1, x0:x1] - r0) / 1.5 + 1, 0, 1)[..., None]

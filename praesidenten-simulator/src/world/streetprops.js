@@ -13,7 +13,7 @@ import { rng } from "./textures.js";
 import { CY } from "./courtyards.js";
 import { inStation } from "../carlife.js";
 import { MODELS } from "./models.js";
-import { hasProp, propParts, placeProps } from "./props.js";
+import { hasProp, propParts, placeProps, propSize } from "./props.js";
 
 // Abgewandelte Fassung eines Modells (z. B. liegender Reifen), teilt das Material
 function variant(key, name, fn) {
@@ -420,11 +420,109 @@ export function buildStreetProps(city) {
     break;
   }
 
+  // ======== seit 2.6 (am Ende, damit alle älteren Plätze gleich bleiben) ========
+  // ---------- Kanaldeckel in den Fahrspuren (bündig, nicht an Kreuzungen und Zebrastreifen) ----------
+  if (hasProp("kanaldeckel")) {
+    const y0 = 0.012 - propSize("kanaldeckel").h; // nur der Rand steht gut 1 cm über dem Asphalt
+    const atCross = (x, z) => L.CROSSINGS.some((c) => Math.abs(c.x - x) < W / 2 + 6 && Math.abs(c.z - z) < W / 2 + 6);
+    for (const rz of L.ROADS_Z)
+      for (let x = -L.HALF + 8, k = 0; x < L.HALF - 8; x += 19 + R() * 8, k++) {
+        const z = rz + (k % 2 ? 1.9 : -1.9);
+        if (!atCross(x, z)) add("kanaldeckel", x, z, R() * 6.28, 1, 0.03 + y0, 0);
+      }
+    for (const r0 of L.ROADS_X)
+      for (let z = Math.max(r0.from, -L.HALF) + 8, k = 0; z < Math.min(r0.to, L.HALF) - 8; z += 19 + R() * 8, k++) {
+        const x = r0.x + (k % 2 ? 1.9 : -1.9);
+        if (!atCross(x, z)) add("kanaldeckel", x, z, R() * 6.28, 1, 0.035 + y0, 0);
+      }
+  }
+  // ---------- kleine Hof-Baustelle: Zementsäcke, Stromerzeuger, Baustrahler, Kanister ----------
+  if (hasProp("zementsack")) {
+    let sites = 0;
+    for (let i = 0; i < 800 && sites < 2; i++) {
+      const x = (R() * 2 - 1) * (L.HALF - 6), z = (R() * 2 - 1) * (L.HALF - 6);
+      const ry = R() * 6.28, c = Math.cos(ry), sn = Math.sin(ry);
+      const at = (u, v) => [x + u * c + v * sn, z - u * sn + v * c];
+      if (city.courtyardAt(x, z) !== CY.PAVED || ![[0, 0], [1.3, 0.2], [-1.3, 0.5], [0, 0.9], [-0.8, 1.0], [0.4, 1.0]].every(([u, v]) => yardOk(...at(u, v), 0.6))) continue;
+      const sh = propSize("zementsack").h;
+      for (let k = 0; k < 5; k++) add("zementsack", ...at(k < 3 ? (k - 1) * 0.44 : (k - 3.5) * 0.44, 0), ry + (R() - 0.5) * 0.12, 1, k < 3 ? 0 : sh * 0.92, k ? 0 : 0.9);
+      add("generator", ...at(1.3, 0.2), ry + Math.PI / 2 + (R() - 0.5) * 0.3, 1, 0, 0.6);
+      add("flutlicht", ...at(-1.3, 0.5), ry + 0.4, 1, 0, 0.5);
+      if (R() < 0.7) add(R() < 0.5 ? "kanister_gruen" : "kanister_rot", ...at(1.0, 0.85), ry + R(), 1, 0, 0.25);
+      add("kiste2", ...at(-0.2, 0.95), ry + Math.PI / 2, 1, 0, 0.5); // Werkzeugkiste
+      block(...at(0, 0.3), 3.4, 1.6, ry, 1);
+      sites++;
+    }
+  }
+  // ---------- Werkstatt am Autohaus: Werkzeugwagen und weitere Kanister ----------
+  {
+    const b = L.byId.autohaus;
+    const x0 = b.x + b.w / 2 + 0.55, z0 = b.z + 3.6;
+    if (!inCol(x0 + 0.3, z0, 0.15) && !near(x0 + 0.3, z0, 0.25) && add("werkzeugwagen", x0 + 0.3, z0, -Math.PI / 2, 1, 0, 0.45)) block(x0 + 0.3, z0, 0.6, 0.9, 0, 1);
+    for (const [dx, dz, key] of [[0.05, 0.85, "kanister_gruen"], [0.1, -0.75, "kanister_rot"]]) {
+      const x = x0 + dx, z = z0 + dz;
+      if (!inCol(x, z, 0.05) && !near(x, z, 0.12)) add(key, x, z, -Math.PI / 2 + (R() - 0.5) * 0.3, 1, 0, 0.2);
+    }
+  }
+  // ---------- Gärten: Katze aus Beton, Holzeimer beim Gartenzwerg ----------
+  let cats = 0;
+  for (let i = 0; i < 600 && cats < 3; i++) {
+    const x = (R() * 2 - 1) * (L.HALF - 4), z = (R() * 2 - 1) * (L.HALF - 4);
+    if (city.courtyardAt(x, z) !== CY.LAWN || !yardOk(x, z, 0.6)) continue;
+    add("katze", x, z, R() * 6.28, 1, 0, 0.4);
+    cats++;
+  }
+  for (const [zx, zz, zry] of (sets.zwerg || []).slice(0, 4)) {
+    const x = zx + Math.cos(zry) * 0.55, z = zz - Math.sin(zry) * 0.55;
+    if (city.courtyardAt(x, z) === CY.LAWN && !near(x, z, 0.2)) add("holzeimer", x, z, R() * 6.28, 1, 0, 0.25);
+  }
+  // ---------- kleine Plätze: Pflanzkübel mit junger Tanne neben der Bank ----------
+  for (const P of L.PLAZAS.slice(4)) {
+    const x = [P.x + 2.2, P.x - 2.2].find((x) => !inCol(x, P.z - P.d / 2 + 0.7, 0.4) && !near(x, P.z - P.d / 2 + 0.7, 0.6) && !trees(x, P.z - P.d / 2 + 0.7, 0.9));
+    const z = P.z - P.d / 2 + 0.7;
+    if (x === undefined) continue;
+    if (add("pflanzkasten3", x, z, 0, 1, 0, 0.6)) {
+      const ph = propSize("pflanzkasten3").h;
+      add("tanne_jung", x, z, R() * 6.28, 0.5, ph * 0.85, 0);
+      block(x, z, 0.8, 0.8, 0, 0.6);
+    }
+  }
+  // ---------- Park: Feuerstelle, Findlinge, Moos und Grasbüschel ----------
+  for (let i = 0; i < 300; i++) {
+    const x = (R() - 0.5) * 56, z = 46 + R() * 32;
+    if (!city.grassFree(x, z) || lakeD(x, z) < L.LAKE.r + 3 || near(x, z, 1.8) || trees(x, z, 2.2) || inCol(x, z, 1.2)) continue;
+    if (add("feuerstelle", x, z, R() * 6.28, 1, 0, 1.2)) block(x, z, 1.3, 1.3, 0, 0.4);
+    // Baumstamm als Sitzbank daneben
+    const a = R() * 6.28, bx = x + Math.cos(a) * 2, bz = z + Math.sin(a) * 2;
+    if (city.grassFree(bx, bz) && !near(bx, bz, 0.8) && add("baumstamm", bx, bz, -a + Math.PI / 2, 0.75, -0.03, 1.2)) block(bx, bz, 2.4, 0.4, -a + Math.PI / 2, 0.35);
+    break;
+  }
+  let boulders = 0;
+  for (let i = 0; i < 200 && boulders < 4; i++) {
+    const x = (R() - 0.5) * 56, z = 46 + R() * 32;
+    if (!city.grassFree(x, z) || lakeD(x, z) < L.LAKE.r + 2.5 || near(x, z, 1.6) || trees(x, z, 1.5) || inCol(x, z, 1)) continue;
+    const s = 0.5 + R() * 0.4;
+    if (add("findling", x, z, R() * 6.28, s, -0.06, 1.1 * s)) block(x, z, 1.1 * s, 1.1 * s, 0, 0.7 * s);
+    boulders++;
+  }
+  // Grasbüschel am Fuß der Parkbäume
+  let tufts = 0;
+  for (const [tx, tz] of city.treePts || []) {
+    if (tufts >= 70) break;
+    if (tz < 44 || Math.abs(tx) > 34 || R() < 0.3) continue;
+    for (let k = 0; k < 3; k++) {
+      const a = R() * 6.28, d = 0.6 + R() * 1.4, x = tx + Math.cos(a) * d, z = tz + Math.sin(a) * d;
+      if (!city.grassFree(x, z) || lakeD(x, z) < L.LAKE.r + 1.5 || near(x, z, 0.25)) continue;
+      add(R() < 0.5 ? "gras1" : "gras2", x, z, R() * 6.28, 0.9 + R() * 0.5, 0, 0);
+      tufts++;
+    }
+  }
+
   // alles auf einmal einsetzen
   const meshes = [];
   for (const [key, pts] of Object.entries(sets)) {
     // durchbrochene Blätter und flache Kleinteile werfen keinen eigenen Schatten (spart Rechenzeit)
-    const small = key === "farn" || key === "karton" || key === "kamera" || key === "zwerg" || key.startsWith("blumen") || key === "loewenzahn" || key.startsWith("brennnessel") || key === "immergruen" || key === "fussball";
+    const small = key === "farn" || key === "karton" || key === "kamera" || key === "zwerg" || key.startsWith("blumen") || key === "loewenzahn" || key.startsWith("brennnessel") || key === "immergruen" || key === "fussball" || key === "kanaldeckel" || key.startsWith("gras");
     meshes.push(...placeProps(city.group, key, pts, { cast: cast && !small, receive: q.shadows }));
   }
   return { sets, meshes, count: Object.values(sets).reduce((a, p) => a + p.length, 0) };

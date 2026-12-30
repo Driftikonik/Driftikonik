@@ -11,7 +11,7 @@ import { SkyEnvironment, PostFX, roomEnvironment } from "./render.js";
 import * as L from "./layout.js";
 import { genderOf } from "../life.js";
 import { City } from "./city.js";
-import { Sky } from "./sky.js";
+import { Sky, setSkyMaxTexture } from "./sky.js";
 import { Traffic } from "./traffic.js";
 import { makeHumanoid, animateHumanoid, disposeHumanoid, lookFor } from "./characters.js";
 import { REAL } from "./realpeople.js";
@@ -196,6 +196,7 @@ export class CityWorld {
       this.lampLights.push(s);
     }
     // Fotohimmel ab „Mittel“ (niedrig: gezeichneter Himmel, spart Speicher)
+    setSkyMaxTexture(this.renderer.capabilities.maxTextureSize);
     this.sky = new Sky(this.scene, { photo: this.q.name !== "niedrig" });
     // Umgebungs-Spiegelungen (Glas, Lack, Metall, Wasser) aus dem aktuellen Himmel
     this.envGen = this.q.env ? new SkyEnvironment(this.renderer) : null;

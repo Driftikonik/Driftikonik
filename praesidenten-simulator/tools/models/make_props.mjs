@@ -30,7 +30,8 @@ fs.mkdirSync(dir, { recursive: true });
 const browser = await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 const page = await browser.newPage();
 page.on("pageerror", (e) => console.error("Fehler:", e.message));
-page.on("console", (m) => m.type() === "error" && console.error("Konsole:", m.text()));
+page.on("console", (m) => (m.type() === "error" || (process.env.PROPS_LOG && m.type() === "info")) && console.error("Konsole:", m.text()));
+page.on("crash", () => console.error("Seite abgestürzt (zu wenig Speicher?)"));
 await page.route("http://modelle.local/**", (route) => {
   const req = route.request();
   const p = decodeURIComponent(new URL(req.url()).pathname);

@@ -166,6 +166,8 @@ async function convert(p, k) {
     groups.get(key).geos.push(geo);
   });
   const merged = [...groups.values()].map((x) => ({ mat: x.mat, geo: mergeGeometries(x.geos) }));
+  // falsch gespeicherte Größe der Vorlage (z. B. in Dezimetern): scale rechnet auf Meter um
+  if (p.scale) for (const x of merged) x.geo.scale(p.scale, p.scale, p.scale);
   // Boden auf 0, Mitte auf 0
   const bb = new THREE.Box3();
   for (const x of merged) {
@@ -279,6 +281,7 @@ for (const [pack, list] of Object.entries(window.__done ? {} : PACKS)) {
     const meshes = [];
     for (const p of list) {
       try {
+        console.info("Modell " + pack + "/" + p.key + k.suffix);
         const r = await convert(p, k);
         meshes.push(...r.meshes);
         if (!k.suffix) report[pack + "/" + p.key] = r.info;

@@ -10,7 +10,7 @@ import { textTexture, screenTexture, woodFloorTexture, tileFloorTexture, carpetT
 import { makeHumanoid, lookFor } from "./characters.js";
 import { PARTIES, HOUSING } from "../data.js";
 import { WALL_COLORS, RENO_TASKS, missingForMoveIn } from "../renovation.js";
-import { Color, CanvasTexture, SRGBColorSpace, Float32BufferAttribute } from "three";
+import { Color, CanvasTexture, SRGBColorSpace, Float32BufferAttribute, RepeatWrapping } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { pbrSet, pbrRepeat } from "./pbr.js";
 import { JOB, zeitText } from "../jobs.js";
@@ -70,6 +70,34 @@ function kidLook(p, gender = null) {
 }
 
 const lam = (c, x = {}) => surface(c, x);
+
+// Fliesenspiegel der Küche: weiße Metro-Fliesen 15 × 7,5 cm im Halbverband mit heller Fuge
+// (das Bild deckt 30 × 30 cm ab und wird wiederholt)
+let SUBWAY = null;
+function subwayTiles() {
+  if (SUBWAY) return SUBWAY;
+  const c = document.createElement("canvas");
+  c.width = c.height = 256;
+  const x = c.getContext("2d");
+  x.fillStyle = "#c9c4bb";
+  x.fillRect(0, 0, 256, 256);
+  const R = rng(5);
+  for (let row = 0; row < 4; row++)
+    for (let col = -1; col < 2; col++) {
+      const ox = col * 128 + (row % 2) * 64, oy = row * 64, v = 238 + Math.floor(R() * 10);
+      const gr = x.createLinearGradient(0, oy, 0, oy + 64);
+      gr.addColorStop(0, `rgb(${v + 6},${v + 6},${v + 4})`);
+      gr.addColorStop(0.2, `rgb(${v},${v},${v - 2})`);
+      gr.addColorStop(1, `rgb(${v - 16},${v - 16},${v - 20})`);
+      x.fillStyle = gr;
+      x.fillRect(ox + 4, oy + 4, 120, 56);
+    }
+  SUBWAY = new CanvasTexture(c);
+  SUBWAY.colorSpace = SRGBColorSpace;
+  SUBWAY.wrapS = SUBWAY.wrapT = RepeatWrapping;
+  SUBWAY.anisotropy = 4;
+  return SUBWAY;
+}
 
 // Ausblick durchs Fenster: Himmelsverlauf, Dächer und Baumkronen der Nachbarschaft
 let VIEW = null;
@@ -261,7 +289,7 @@ class Room {
         const pane = new Mesh(new PlaneGeometry(ww, wh), this.winMat);
         pane.position.set(x, wy, z0 + 0.012);
         this.group.add(pane);
-        const win = { x, w: ww + 0.4, y0: wy - wh / 2 - 0.12, y1: wy + wh / 2 + 0.4, parts: [pane] };
+        const win = { x, w: ww + 0.4, y0: wy - wh / 2 - 0.12, y1: wy + wh / 2 + 0.4, bottom: wy - wh / 2, parts: [pane], curtains: [] };
         (this.windows ||= []).push(win);
         const before = this.group.children.length;
         for (const [bw, bh, bx, by] of [[ww + 0.12, 0.07, 0, wh / 2 + 0.03], [ww + 0.12, 0.07, 0, -wh / 2 - 0.03], [0.07, wh, -ww / 2 - 0.03, 0], [0.07, wh, ww / 2 + 0.03, 0], [0.045, wh, 0, 0], [ww, 0.045, 0, wh * 0.18]]) {
@@ -273,6 +301,7 @@ class Room {
         sill.position.set(x, wy - wh / 2 - 0.085, z0 + 0.1);
         sill.castShadow = shadows;
         this.group.add(sill);
+        win.sill = sill;
         if (curtains) {
           // Vorhänge links und rechts mit Faltenwurf (leicht gewellte Stoffbahn) und Stange
           const cm = this.curtainMat || (this.curtainMat = lam(curtains, { roughness: 0.95, side: DoubleSide }));
@@ -285,6 +314,7 @@ class Room {
             cur.position.set(x + sd * (ww / 2 + 0.2), wy + 0.02, z0 + 0.09);
             cur.castShadow = shadows;
             this.group.add(cur);
+            win.curtains.push(cur);
           }
           const rod = new Mesh(new CylinderGeometry(0.015, 0.015, ww + 1.0, 8), lam("#3a3632"));
           rod.rotation.z = Math.PI / 2;
@@ -350,6 +380,220 @@ class Room {
     const hw = (sw ? d : w) / 2, hd = (sw ? w : d) / 2;
     this.colliders.push({ minX: x - hw, maxX: x + hw, minZ: z - hd, maxZ: z + hd });
     return m;
+  }
+  // Einbauküche an der Nordwand (seit 2.6, vorher ein heller Block): Sockel, Korpus, Fronten mit
+  // Fugen und Stangengriffen, Schubladen, Spüle mit Becken und Armatur, Ceranfeld mit Backofen,
+  // Hängeschränke mit Lichtleiste (nie vor einem Fenster) und Fliesenspiegel. Front zeigt nach +z.
+  // Liefert die Mitte von Kochfeld und Spüle (für Töpfe und Geschirr). Niedrig: Block wie früher.
+  kitchen(cx, len, { front = "#ebe8e1", top = "#3b3936", wood = false, sinkAt = 2, hobAt = 3 } = {}) {
+    const zw = -this.d / 2, D = 0.6, H = 0.94, x0 = cx - len / 2, n = Math.max(1, Math.floor(len / 0.6));
+    const uc = (i) => x0 + 0.3 + i * 0.6;
+    const out = { top: H, hob: hobAt < n ? { x: uc(hobAt), z: zw + 0.3 } : null, sink: sinkAt < n ? { x: uc(sinkAt), z: zw + 0.32 } : null };
+    this.colliders.push({ minX: x0, maxX: x0 + len, minZ: zw, maxZ: zw + D + 0.02 });
+    if (!this.detail) {
+      this.box(len, 0.9, D, front, cx, 0.45, zw + D / 2);
+      this.box(len, 0.04, D + 0.02, top, cx, 0.92, zw + D / 2, { cast: false });
+      return out;
+    }
+    const F = new Color(front), Cc = F.clone().multiplyScalar(0.5), P = new Color("#2a2a2a");
+    const wood_ = [], steel = [], glassP = [], basin = [];
+    const part = (list, bw, bh, bd, px, py, pz, col) => {
+      const g = new BoxGeometry(bw, bh, bd).toNonIndexed();
+      g.translate(px, py, pz);
+      if (col) {
+        g.deleteAttribute("uv");
+        const k = g.attributes.position.count, ca = new Float32Array(k * 3);
+        for (let i = 0; i < k; i++) ca.set([col.r, col.g, col.b], i * 3);
+        g.setAttribute("color", new Float32BufferAttribute(ca, 3));
+      }
+      list.push(g);
+    };
+    const cyl = (list, r, h, px, py, pz, rx = 0, seg = 12) => {
+      const g = new CylinderGeometry(r, r, h, seg).toNonIndexed();
+      if (rx) g.rotateX(rx);
+      g.translate(px, py, pz);
+      list.push(g);
+    };
+    const fz = zw + D - 0.02; // Vorderkante Korpus
+    const fr = (w, h, x, y) => part(wood_, w, h, 0.019, x, y, fz + 0.0095, F); // Front
+    const bar = (w, x, y) => {
+      part(steel, w, 0.012, 0.012, x, y, fz + 0.045);
+      for (const s of [-1, 1]) part(steel, 0.01, 0.01, 0.028, x + s * (w / 2 - 0.02), y, fz + 0.03);
+    };
+    // Sockel (zurückgesetzt), Korpus (dunkler: Fugen wirken als Schattenlinien), Seitenwangen
+    part(wood_, len - 0.02, 0.1, D - 0.1, cx, 0.05, zw + (D - 0.1) / 2 + 0.01, P);
+    part(wood_, len, 0.8, D - 0.04, cx, 0.5, zw + (D - 0.04) / 2 + 0.01, Cc);
+    for (const s of [-1, 1]) part(wood_, 0.019, 0.9, D, cx + s * (len / 2 - 0.0095), 0.45, zw + D / 2, F);
+    const gp = 0.006, y0 = 0.1, y1 = 0.9;
+    for (let i = 0; i < n; i++) {
+      const x = uc(i), w = 0.6 - gp;
+      if (i === hobAt) {
+        // Backofen: Bedienleiste mit Knebeln, schwarze Glastür mit Griff, Schublade darunter
+        part(steel, w, 0.09, 0.02, x, 0.85, fz + 0.01);
+        for (const k of [-0.2, -0.12, 0.12, 0.2]) cyl(steel, 0.017, 0.02, x + k, 0.85, fz + 0.03, Math.PI / 2);
+        part(glassP, w, 0.48, 0.02, x, 0.555, fz + 0.01);
+        bar(w - 0.12, x, 0.765);
+        fr(w, 0.19, x, y0 + 0.1);
+        bar(0.32, x, y0 + 0.165);
+      } else if (i === 0 && sinkAt !== 0) {
+        // Schubladenschrank: drei Auszüge
+        let yy = y1;
+        for (const h of [0.18, 0.27, 0.35]) {
+          const hh = h - gp;
+          fr(w, hh, x, yy - h / 2);
+          bar(0.32, x, yy - 0.05);
+          yy -= h;
+        }
+      } else {
+        fr(w, y1 - y0 - gp, x, (y0 + y1) / 2);
+        bar(0.32, x, y1 - 0.06);
+      }
+    }
+    // Passblende rechts
+    const rest = len - n * 0.6;
+    if (rest > 0.03) fr(rest - gp - 0.019, y1 - y0 - gp, x0 + n * 0.6 + (rest - 0.019) / 2, (y0 + y1) / 2);
+    // Arbeitsplatte, an der Spüle ausgeschnitten
+    const tops = [], tz = zw + (D + 0.02) / 2, td = D + 0.02, th = 0.04;
+    const sk = out.sink;
+    const seg = (a, b, za, zb) => b - a > 0.005 && zb - za > 0.005 && tops.push([b - a, za, zb, (a + b) / 2]);
+    if (sk) {
+      const a = sk.x - 0.24, b = sk.x + 0.24, za = zw + 0.12, zb = zw + 0.52;
+      seg(x0, a, zw, zw + td);
+      seg(b, x0 + len, zw, zw + td);
+      seg(a, b, zw, za);
+      seg(a, b, zb, zw + td);
+      // Becken aus Edelstahl mit Rand und Ablauf, Armatur dahinter
+      const by = H - 0.19, bw = 0.48, bd = 0.4, bz = (za + zb) / 2;
+      part(basin, bw, 0.008, bd, sk.x, by, bz);
+      for (const s of [-1, 1]) {
+        part(basin, 0.008, 0.19, bd, sk.x + s * (bw / 2 - 0.004), by + 0.095, bz);
+        part(basin, bw, 0.19, 0.008, sk.x, by + 0.095, bz + s * (bd / 2 - 0.004));
+        part(steel, bw + 0.04, 0.004, 0.02, sk.x, H + 0.002, bz + s * (bd / 2 + 0.01));
+        part(steel, 0.02, 0.004, bd + 0.04, sk.x + s * (bw / 2 + 0.01), H + 0.002, bz);
+      }
+      cyl(glassP, 0.03, 0.006, sk.x, by + 0.007, bz, 0, 16);
+      const fx = sk.x, fz2 = zw + 0.07;
+      cyl(steel, 0.026, 0.05, fx, H + 0.025, fz2, 0, 16);
+      cyl(steel, 0.014, 0.3, fx, H + 0.2, fz2, 0, 12);
+      cyl(steel, 0.013, 0.22, fx, H + 0.35, fz2 + 0.1, Math.PI / 2, 12);
+      cyl(steel, 0.017, 0.05, fx, H + 0.33, fz2 + 0.2, 0, 12);
+      part(steel, 0.012, 0.012, 0.09, fx + 0.035, H + 0.07, fz2 + 0.02);
+    } else seg(x0, x0 + len, zw, zw + td);
+    const topMat = this.kTop?.[top + wood] || ((this.kTop ||= {})[top + wood] = wood ? (() => {
+      const t = pbrRepeat(pbrSet("wood", 256), len / 1.2, 0.5);
+      return lam(top, { map: t.map, normalMap: t.normalMap, roughness: 0.5 });
+    })() : lam(top, { roughness: 0.3 }));
+    const tg = tops.map(([w, za, zb, x]) => new BoxGeometry(w, th, zb - za).translate(x, H - th / 2, (za + zb) / 2).toNonIndexed());
+    const topMesh = new Mesh(mergeGeometries(tg), topMat);
+    // Kochfeld: schwarzes Glas mit vier Kochzonen
+    const hb = out.hob;
+    if (hb) {
+      part(glassP, 0.58, 0.006, 0.51, hb.x, H + 0.003, hb.z);
+      const rings = [];
+      for (const [dx, dz, r] of [[-0.14, 0.11, 0.1], [0.14, -0.11, 0.1], [-0.14, -0.11, 0.075], [0.14, 0.11, 0.075]]) {
+        const g = new RingGeometry(r - 0.006, r, 32);
+        g.rotateX(-Math.PI / 2);
+        g.translate(hb.x + dx, H + 0.0065, hb.z + dz);
+        rings.push(g);
+      }
+      const rm = new Mesh(mergeGeometries(rings), this.ringMat || (this.ringMat = new MeshBasicMaterial({ color: "#6d6a66" })));
+      this.group.add(rm);
+    }
+    // Fenster über der Küche: Fliesen bis an den Rahmen, keine Fensterbank über der Arbeitsplatte
+    // (dort stieß sonst die Armatur an), Vorhänge enden über dem Fenster-Unterrand
+    const over = (this.windows || []).filter((w) => !w.gone && x0 < w.x + w.w / 2 + 0.25 && x0 + len > w.x - w.w / 2 - 0.25);
+    let tileTop = 1.5;
+    for (const w of over) {
+      tileTop = Math.min(tileTop, w.bottom);
+      if (w.sill) w.sill.visible = false;
+      for (const c of w.curtains) {
+        const g = c.geometry.parameters, top = c.position.y + g.height / 2, lo = w.bottom + 0.05;
+        c.scale.y = (top - lo) / g.height;
+        c.position.y = (top + lo) / 2;
+      }
+    }
+    // Hängeschränke (Unterkante 1,5 m) mit Lichtleiste; über dem Kochfeld mit Dunstabzug
+    const win = (a, b) => over.some((w) => a < w.x + w.w / 2 + 0.25 && b > w.x - w.w / 2 - 0.25);
+    const tiles = [], light = [];
+    const wy0 = 1.5, wh = 0.72, wd = 0.34;
+    for (let i = 0; i <= n; i++) {
+      const a = i < n ? x0 + i * 0.6 : x0 + n * 0.6, b = i < n ? a + 0.6 : x0 + len;
+      if (b - a < 0.03) continue;
+      const cab = !win(a, b) && i < n;
+      // Fliesenspiegel bis unter die Schränke, sonst auf einer Linie mit dem Fenster-Unterrand
+      tiles.push([a, b, cab ? wy0 : tileTop]);
+      if (!cab) continue;
+      const x = (a + b) / 2;
+      part(wood_, 0.6, wh, wd - 0.02, x, wy0 + wh / 2, zw + (wd - 0.02) / 2, F.clone().multiplyScalar(0.8));
+      part(wood_, 0.6 - gp, wh - gp, 0.019, x, wy0 + wh / 2, zw + wd - 0.0105, F);
+      part(steel, 0.32, 0.012, 0.012, x, wy0 + 0.06, zw + wd + 0.025);
+      for (const s of [-1, 1]) part(steel, 0.01, 0.01, 0.028, x + s * 0.14, wy0 + 0.06, zw + wd + 0.01);
+      if (i === hobAt) part(steel, 0.6, 0.05, 0.42, x, wy0 - 0.025, zw + 0.21);
+      else part(light, 0.5, 0.012, 0.03, x, wy0 - 0.006, zw + wd - 0.06);
+    }
+    const tileGeo = tiles.map(([a, b, yt]) => {
+      const g = new PlaneGeometry(b - a, yt - H);
+      const uv = g.attributes.uv;
+      for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getX(k) * ((b - a) / 0.3), uv.getY(k) * ((yt - H) / 0.3));
+      return g.translate((a + b) / 2, (H + yt) / 2, zw + 0.004);
+    });
+    const tileMesh = new Mesh(mergeGeometries(tileGeo), this.tileMat || (this.tileMat = lam("#ffffff", { map: subwayTiles(), roughness: 0.22 })));
+    const meshes = [
+      [wood_, this.furnMat || (this.furnMat = lam("#ffffff", { vertexColors: true, roughness: 0.6 }))],
+      [steel, this.steelMat || (this.steelMat = metal("#c8cbce", { roughness: 0.3, metalness: 0.9 }))],
+      [glassP, this.blackGlass || (this.blackGlass = lam("#0b0c0e", { roughness: 0.08, metalness: 0.2 }))],
+      // Becken: gebürsteter, matterer Stahl (spiegelt sonst den hellen Himmel und wirkt weiß)
+      [basin, this.basinMat || (this.basinMat = metal("#7d8186", { roughness: 0.55, metalness: 0.8 }))],
+      [light, this.ledMat || (this.ledMat = new MeshBasicMaterial({ color: "#fff1d6" }))],
+    ];
+    for (const [list, mat] of meshes) {
+      if (!list.length) continue;
+      const m = new Mesh(mergeGeometries(list), mat);
+      m.castShadow = m.receiveShadow = this.shadows;
+      this.group.add(m);
+    }
+    topMesh.castShadow = topMesh.receiveShadow = this.shadows;
+    tileMesh.receiveShadow = this.shadows;
+    this.group.add(topMesh, tileMesh);
+    // an der Wand belegt: keine Uhr und kein Bild in die Hängeschränke
+    (this.wallItems ||= []).push({ x: cx, y: (H + wy0 + wh) / 2, w: len, h: wy0 + wh - H });
+    return out;
+  }
+  // Kühlschrank mit Gefrierfach (seit 2.6): Edelstahltüren mit Stangengriffen, Fuge, Anzeige.
+  // Front zeigt nach lokal +z (mit rot drehen).
+  fridge(x, z, rot = 0, { w = 0.7, d = 0.68, h = 1.9 } = {}) {
+    const sw = Math.abs(Math.sin(rot)) > 0.5;
+    this.colliders.push({ minX: x - (sw ? d : w) / 2, maxX: x + (sw ? d : w) / 2, minZ: z - (sw ? w : d) / 2, maxZ: z + (sw ? w : d) / 2 });
+    if (!this.detail) return this.box(sw ? d : w, h, sw ? w : d, "#dfe5ea", x, h / 2, z);
+    const grp = new Group();
+    const add = (geo, mat, px, py, pz) => {
+      const m = new Mesh(geo, mat);
+      m.position.set(px, py, pz);
+      m.castShadow = m.receiveShadow = this.shadows;
+      grp.add(m);
+      return m;
+    };
+    const body = this.fridgeBody || (this.fridgeBody = metal("#9da1a5", { roughness: 0.45, metalness: 0.7 }));
+    const door = this.fridgeDoor || (this.fridgeDoor = metal("#c3c6c9", { roughness: 0.32, metalness: 0.85 }));
+    const steel = this.steelMat || (this.steelMat = metal("#c8cbce", { roughness: 0.3, metalness: 0.9 }));
+    add(new BoxGeometry(w - 0.04, 0.06, d - 0.08), lam("#222222"), 0, 0.03, -0.02);
+    add(new BoxGeometry(w, h - 0.06, d - 0.05), body, 0, 0.06 + (h - 0.06) / 2, -0.025);
+    const fz = d / 2 - 0.025, lower = 0.68, gap = 0.012;
+    add(new BoxGeometry(w - 0.006, lower - gap, 0.05), door, 0, 0.06 + (lower - gap) / 2, fz);
+    const up = h - 0.06 - lower;
+    add(new BoxGeometry(w - 0.006, up - 0.004, 0.05), door, 0, 0.06 + lower + (up - 0.004) / 2, fz);
+    // Griffe links (Tür schlägt rechts an), oben lang nach unten, unten kurz nach oben
+    for (const [hy, hl] of [[0.06 + lower + 0.32, 0.55], [0.06 + lower - 0.2, 0.3]]) {
+      add(new CylinderGeometry(0.012, 0.012, hl, 10), steel, -w / 2 + 0.06, hy, fz + 0.06);
+      for (const s of [-1, 1]) add(new BoxGeometry(0.014, 0.014, 0.04), steel, -w / 2 + 0.06, hy + s * (hl / 2 - 0.02), fz + 0.04);
+    }
+    // kleine Anzeige in der oberen Tür
+    add(new BoxGeometry(0.12, 0.05, 0.004), this.blackGlass || (this.blackGlass = lam("#0b0c0e", { roughness: 0.08, metalness: 0.2 })), 0.12, 0.06 + lower + up * 0.78, fz + 0.027);
+    add(new BoxGeometry(0.05, 0.022, 0.002), new MeshBasicMaterial({ color: "#7fd3ff" }), 0.12, 0.06 + lower + up * 0.78, fz + 0.03);
+    grp.position.set(x, 0, z);
+    grp.rotation.y = rot;
+    this.group.add(grp);
+    return grp;
   }
   // Trennwand: Aluminiumrahmen, unten geschlossen, oben Milchglas
   partition(len, h, x, z, { rot = 0, color = "#dfe6e8" } = {}) {
@@ -761,17 +1005,20 @@ function home(r, ctx) {
       r.model("wecker", nx - 0.08, -r.d / 2 + 0.3, 0.35, { y: ny });
       r.model("bilderrahmen", nx + 0.13, -r.d / 2 + 0.24, Math.PI / 2 - 0.35, { scale: 0.9, y: ny });
     } else r.box(0.5, 0.5, 0.45, "#7a5a3a", nx, 0.25, -r.d / 2 + 0.5, { collide: true });
-    // Küche mit Kühlschrank
-    r.box(2.6, 0.9, 0.65, "#e7e3da", r.w / 2 - 1.6, 0.45, -r.d / 2 + 0.4, { collide: true });
-    r.box(2.6, 0.04, 0.68, "#555555", r.w / 2 - 1.6, 0.92, -r.d / 2 + 0.4, { cast: false });
-    r.box(0.75, 1.9, 0.7, "#dfe5ea", r.w / 2 - 0.45, 0.95, -r.d / 2 + 1.4, { collide: true });
-    // Arbeitsplatte (seit 2.5): Schneidebrett mit Zwiebel, Holzschüssel mit Äpfeln, Kochtopf
+    // Einbauküche mit Kühlschrank (seit 2.6 mit Fronten, Spüle, Kochfeld, Hängeschränken;
+    // große Wohnungen: dunkle Fronten und Holzplatte)
+    const kit = r.kitchen(r.w / 2 - 1.6, 2.6, big ? { front: "#3f4a55", top: "#b98d5f", wood: true } : {});
+    r.fridge(r.w / 2 - 0.45, -r.d / 2 + 1.4, -Math.PI / 2);
+    // Arbeitsplatte (seit 2.5): Schneidebrett mit Zwiebel, Holzschüssel mit Äpfeln, Kochtopf (auf dem Kochfeld)
     {
-      const ky = 0.94, kz = -r.d / 2 + 0.4;
+      const ky = kit.top, kz = -r.d / 2 + 0.4;
       if (r.model("schneidebrett", r.w / 2 - 2.45, kz + 0.04, 0.12, { y: ky })) r.model("zwiebel", r.w / 2 - 2.35, kz + 0.06, 1, { y: ky + 0.02 });
-      if (r.model("schuessel", r.w / 2 - 1.8, kz - 0.02, 0, { y: ky }))
-        for (const [ax, az] of [[-0.05, -0.03], [0.05, -0.02], [0, 0.05]]) r.model("apfel", r.w / 2 - 1.8 + ax, kz - 0.02 + az, ax * 30, { scale: 0.9, y: ky + 0.03 });
-      r.model("kochtopf", r.w / 2 - 0.85, kz, 0.5, { y: ky });
+      if (r.model("schuessel", r.w / 2 - 1.85, kz - 0.02, 0, { y: ky }))
+        for (const [ax, az] of [[-0.05, -0.03], [0.05, -0.02], [0, 0.05]]) r.model("apfel", r.w / 2 - 1.85 + ax, kz - 0.02 + az, ax * 30, { scale: 0.9, y: ky + 0.03 });
+      if (kit.hob) r.model("kochtopf", kit.hob.x - 0.14, kit.hob.z + 0.11, 0.5, { y: ky + 0.006 });
+      // seit 2.6: Wasserkocher hinten links auf der Platte, Mikrowelle oben auf dem Kühlschrank
+      r.model("wasserkocher", r.w / 2 - 2.76, -r.d / 2 + 0.17, 0.5, { y: ky });
+      r.model("mikrowelle", r.w / 2 - 0.47, -r.d / 2 + 1.4, -Math.PI / 2, { fit: [0.5], y: 1.9 });
     }
     // Schreibtisch mit Laptop
     r.desk(-r.w / 2 + 1.2, 0.8, Math.PI / 2);
@@ -999,6 +1246,12 @@ function classroom(r, ctx) {
   const board = kita ? ["Heute: Morgenkreis", "Zählen · Singen · Basteln"] : school ? [`${FACH[fach].name} · ${klassenName(k)}`, themaFor(fach, k)] : ["Heute: Weiterbildung", "Beginn 9:00 Uhr"];
   r.plane(screenTexture(board, { size: 34, bg: school ? "#2a4a3e" : "#f6f6f2", fg: school ? "#f1efe4" : "#1b3b6f" }), 4.2, 1.2, 0, 1.8, -r.d / 2 + 0.1);
   if (school) r.box(4.7, 0.06, 0.12, "#7a5434", 0, 1.06, -r.d / 2 + 0.1, { cast: false }); // Kreideablage
+  // Chemie, Biologie, Physik: Versuchskasten bzw. Mikroskop auf den Tischen der ersten Reihe (seit 2.6)
+  if (school && ["chemie", "bio", "physik"].includes(fach)) {
+    const key = fach === "bio" ? "mikroskop" : "chemiekasten";
+    const top = hasProp("schulbank") ? 0.77 : 0.785; // Schulbank (auf 77 cm gebracht) oder Bürotisch
+    for (const x of [0, 4]) r.model(key, x + 0.25, -1.05, 0.15 + x * 0.05, { scale: key === "chemiekasten" ? 0.6 : 1, y: top });
+  }
   // Grundschule und Kita: kleinere Tische und Stühle (Sitzhöhe passend zur Körpergröße)
   const fs = kita || (school && k <= 4) ? Math.max(0.6, Math.min(1, bodyScale(a) + 0.04)) : 1;
   for (let row = 0; row < 3; row++) for (let i = 0; i < 3; i++) {
@@ -1066,7 +1319,16 @@ function bar(r, ctx) {
   } else for (let i = 0; i < 6; i++) r.box(0.12, 0.3, 0.12, ["#2e7d32", "#c62828", "#f9a825"][i % 3], -3 + i * 0.8, 1.35, -r.d / 2 + 0.45, { cast: false });
   // Barhocker an der Theke (echtes Modell; sonst gedrehte Säulen)
   for (let i = 0; i < 4; i++) if (!r.model("barhocker", -3 + i * 1.3, -r.d / 2 + 2.4, i * 0.7, { scale: 1.02 })) r.cyl(0.2, 0.75, "#3b2a1a", -3 + i * 1.3, 0.38, -r.d / 2 + 2.4, { collide: false });
+  // runde Holztische (seit 2.6 echte Modelle mit Stühlen und Windlicht; die Plätze der Gäste
+  // und der Stammtisch-Punkt bleiben frei)
+  const seats = { "3,0": [[-0.8, 0], [0, -0.8]], "3,2.6": [[-0.8, 0], [0.8, 0]], "-3,2": [[-0.8, 0], [0.8, 0], [0, -0.8]] };
   for (const [x, z] of [[3, 0], [3, 2.6], [-3, 2]]) {
+    if (r.model("kneipentisch", x, z, 0.3, { fit: [1.1], collide: true })) {
+      const th = propSize("kneipentisch").h * (1.1 / propSize("kneipentisch").w);
+      r.model("laterne", x + 0.12, z - 0.1, 0.5, { scale: 0.7, y: th });
+      for (const [dx, dz] of seats[x + "," + z]) r.model("stuhl", x + dx, z + dz, Math.atan2(-dx, -dz));
+      continue;
+    }
     r.cyl(0.6, 0.06, "#8a5a34", x, 0.75, z, { collide: true });
     r.cyl(0.08, 0.72, "#3a2a1a", x, 0.37, z);
   }
@@ -1174,7 +1436,8 @@ function renoHome(r, ctx) {
   // Heizung: rostiger Kessel / neuer Heizkörper
   const hz = site ? R.heizung || 0 : 100;
   r.box(0.8, 1.6, 0.7, hz < 100 ? "#7a4b2e" : "#f2f2ee", W / 2 - 0.55, 0.8, -Dp / 2 + 0.55, { collide: true });
-  r.box(1.6, 0.6, 0.12, hz < 100 ? "#8a6a52" : "#ffffff", 1.5, 0.55, -Dp / 2 + 0.2);
+  // Heizkörper unter dem linken Fenster (bis 2.5 hinter der Küchenzeile; stand seit 2.6 im Spülbecken)
+  r.box(1.6, 0.6, 0.12, hz < 100 ? "#8a6a52" : "#ffffff", -2.75, 0.55, -Dp / 2 + 0.2);
   // Wände: Farbeimer und Leiter, solange gestrichen wird
   const wa = site ? R.waende || 0 : 100;
   if (wa < 100) {
@@ -1194,9 +1457,12 @@ function renoHome(r, ctx) {
   if (has("bett")) r.bed(-W / 2 + 1.6, -Dp / 2 + 1.5, 0, "#5c7fb0", 1.6);
   else r.box(0.8, 0.06, 1.9, "#3f6d5a", -W / 2 + 1.4, 0.03, -Dp / 2 + 1.6, { cast: false });
   if (has("kueche")) {
-    r.box(2.8, 0.9, 0.65, "#e7e3da", 2.2, 0.45, -Dp / 2 + 0.4, { collide: true });
-    r.box(2.8, 0.04, 0.68, "#3d3d3d", 2.2, 0.92, -Dp / 2 + 0.4, { cast: false });
-    r.box(0.75, 1.9, 0.7, "#dfe5ea", 4.0, 0.95, -Dp / 2 + 1.3, { collide: true });
+    // Einbauküche wie in der Wohnung, Kühlschrank links daneben an der Wand (nicht vor dem Fenster)
+    const kit = r.kitchen(2.2, 2.8, { front: "#e9e4d8", top: "#a77d52", wood: true });
+    r.fridge(2.2 - 1.4 - 0.37, -Dp / 2 + 0.36, 0);
+    r.model("wasserkocher", 2.2 - 1.4 + 0.2, -Dp / 2 + 0.17, 0.5, { y: kit.top });
+    r.model("mikrowelle", 2.2 - 1.4 - 0.37, -Dp / 2 + 0.34, 0, { fit: [0.5], y: 1.9 });
+    if (kit.hob) r.model("kochtopf", kit.hob.x - 0.14, kit.hob.z + 0.11, 0.5, { y: kit.top + 0.006 });
   }
   if (has("sofa")) r.sofa(0.8, Dp / 2 - 2.2, Math.PI, "#7b8f6b");
   if (has("tv")) {
@@ -1292,7 +1558,7 @@ export function buildInterior(id, ctx) {
   // Möbelarten je Raum: Kunststoff-Schalenstühle in Amt, Schule und Praxis; Schulbänke im Klassenzimmer
   r.chairKind = ["jobcenter", "vhs", "arzt"].includes(id) ? "schulstuhl" : "stuhl";
   if (id === "vhs") r.deskKind = "schulbank";
-  r.sofaKind = ["altbau", "villa", "penthouse", "etw"].includes(hid) ? "sofa" : "sofa2";
+  r.sofaKind = ["altbau", "villa", "penthouse", "etw"].includes(hid) ? "sofa" : ["wg", "eltern"].includes(hid) && hasProp("sofa3") ? "sofa3" : "sofa2";
   if (id === "jobcenter") jobcenter(r, helpers);
   else if (id === "home" && (hid === "sanierung" || hid === "eigenheim") && ctx.g.player.reno) renoHome(r, helpers);
   else if (id === "home") home(r, helpers);
@@ -1498,16 +1764,108 @@ function decorate(r, id, hid) {
       const c = Math.cos(ct.rot), s = Math.sin(ct.rot), lx = -(ct.w / 2 - 0.4), lz = 0.1;
       r.model("radio", ct.x + lx * c + lz * s, ct.z - lx * s + lz * c, ct.rot + Math.PI, { scale: 0.55, y: ct.h });
     }
+  // ---------- seit 2.6 ----------
+  // Thermoskanne auf manchem Bürotisch, Videokamera bei der Zeitung
+  if (LAMP_ROOMS.has(id) && id !== "home" && !r.deskKind && hasProp("thermoskanne"))
+    (r.desks || []).forEach((dk, i) => {
+      const c = Math.cos(dk.rot), s = Math.sin(dk.rot);
+      const at = (lx, lz) => [dk.x + lx * c + lz * s, dk.z - lx * s + lz * c];
+      if (i % 3 === 1) r.model("thermoskanne", ...at(-0.32, -0.3), R() * 6.28, { y: 0.785 });
+      if (i === 1 && id === "presse") r.model("videokamera", ...at(-0.2, 0.08), dk.rot + 0.5, { y: 0.785 });
+    });
+  // Praxis: Mikroskop auf dem Tresen, eine Handbreit neben der Vase
+  if (id === "arzt" && hasProp("mikroskop"))
+    for (const ct of (r.counters || []).slice(0, 1)) {
+      const c = Math.cos(ct.rot), s = Math.sin(ct.rot), lx = -(ct.w / 2 - 0.75);
+      r.model("mikroskop", ct.x + lx * c, ct.z - lx * s, ct.rot + Math.PI + 0.3, { y: ct.h });
+    }
+  // Kiosk: Postkarten zwischen Gebäck und Kuchen
+  if (id === "kiosk" && hasProp("postkarten"))
+    for (const ct of (r.counters || []).slice(0, 1)) {
+      const c = Math.cos(ct.rot), s = Math.sin(ct.rot), lx = -0.05, lz = 0.08;
+      r.model("postkarten", ct.x + lx * c + lz * s, ct.z - lx * s + lz * c, ct.rot + Math.PI + 0.2, { y: ct.h }); // Bildseite zur Kundschaft
+    }
+  // Gasthaus: Krug auf der Theke
+  if (id === "kneipe" && hasProp("krug"))
+    for (const ct of (r.counters || []).slice(0, 1)) {
+      const c = Math.cos(ct.rot), s = Math.sin(ct.rot), lx = 0.9, lz = 0.1;
+      r.model("krug", ct.x + lx * c + lz * s, ct.z - lx * s + lz * c, R() * 6.28, { y: ct.h });
+    }
+  // Kaminuhr auf dem Pult des Stadtoberhaupts
+  if (id === "rathaus" && hasProp("kaminuhr")) r.model("kaminuhr", -1.1, -r.d / 2 + 1.75, -0.2, { y: 1.0 }); // Zifferblatt zu den Besuchern
+  // Rathaus und Amtssitz: goldgerahmtes Gemälde an der Rückwand
+  if ((id === "rathaus" || id === "praesidialamt") && hasProp("goldrahmen")) {
+    const sz = propSize("goldrahmen"), gy = 1.75;
+    for (const x of [-W * 0.55, W * 0.55, -W + 1.6, W - 1.6]) {
+      if (!wallFree(x, gy, sz.w, sz.h)) continue;
+      r.model("goldrahmen", x, -D + sz.d / 2 + 0.03, 0, { y: gy - sz.h / 2 });
+      (r.wallItems ||= []).push({ x, y: gy, w: sz.w, h: sz.h });
+      break;
+    }
+  }
+  // große Wohnungen: Spiegel mit Goldrahmen an der Ostwand
+  if (id === "home" && ["altbau", "villa", "penthouse", "etw"].includes(hid) && hasProp("spiegel")) {
+    const sz = propSize("spiegel");
+    r.model("spiegel", W - sz.d * 0.7 - 0.03, -1.8, -Math.PI / 2, { scale: 1.4, y: 1.55 - sz.h * 0.7 });
+  }
+  // Ukulele am Sofa (Hobby Gitarre)
+  if (id === "home" && hasProp("ukulele"))
+    for (const sf of (r.sofas || []).slice(0, 1)) {
+      const ax = Math.cos(sf.rot), az = -Math.sin(sf.rot);
+      r.model("ukulele", sf.x + ax * 1.22, sf.z + az * 1.22, sf.rot + 0.3, {});
+    }
+  // Getränkemarkt: Stahlregal als Lager in einer hinteren Ecke
+  if (id === "getraenke" && hasProp("stahlregal")) {
+    const sz = propSize("stahlregal");
+    for (const x of [W - sz.w / 2 - 0.1, -W + sz.w / 2 + 0.1]) {
+      const z = -D + sz.d / 2 + 0.05;
+      if (!free(x, z, sz.w / 2, sz.d / 2, 0.5)) continue;
+      r.model("stahlregal", x, z, 0, { collide: true });
+      // Leergut-Kisten auf den unteren drei Böden (Bodenhöhen aus dem Modell gemessen: 0,13 / 0,63 / 1,13 m)
+      if (hasProp("getraenkekiste")) {
+        const k = sz.w / 1.1;
+        [[0.13, -1], [0.13, 1], [0.63, -1], [0.63, 1], [1.13, -1]].forEach(([y, sx], i) => r.model("getraenkekiste", x + sx * 0.255 * k, z + 0.01, (i % 2 ? 0.04 : -0.03), { scale: 0.95, y: y * (sz.h / 2.14) }));
+      }
+      break;
+    }
+  }
+  // Supermarkt: Weidenkörbe mit Äpfeln und Zitronen am Obsttisch
+  if (id === "markt" && hasProp("korb2")) {
+    const fruits = ["apfel", "zitrone"];
+    for (const [x, z] of [[-3.45, 4.3], [-3.45, 3.65], [W - 2.2, 2.3], [W - 1.5, 2.3]]) {
+      if (!fruits.length) break;
+      if (!free(x, z, 0.25, 0.25, 0.2)) continue;
+      const k = "korb2", fruit = fruits.shift();
+      if (!r.model(k, x, z, R() * 6.28, { collide: true })) continue;
+      const kh = propSize(k).h;
+      for (let n = 0; n < 4; n++) r.model(fruit, x + (n % 2 - 0.5) * 0.1, z + (Math.floor(n / 2) - 0.5) * 0.1, R() * 6.28, { y: kh * 0.6 });
+    }
+  }
   // Couchtisch vor dem Sofa, Kissen darauf
   for (const sf of r.sofas || []) {
     const fx = Math.sin(sf.rot), fz = Math.cos(sf.rot);
     if (hasProp("kissen")) r.model("kissen", sf.x - fx * 0.12, sf.z - fz * 0.12, sf.rot, { scale: 0.62, y: 0.42 });
     const x = sf.x + fx * 1.05, z = sf.z + fz * 1.05;
-    if (free(x, z, 0.62, 0.32, 0.3) && r.model("couchtisch2", x, z, sf.rot + Math.PI / 2, { collide: true })) {
+    const ctKind = r.sofaKind === "sofa3" && hasProp("couchtisch_rund") ? "couchtisch_rund" : "couchtisch2";
+    if (ctKind === "couchtisch_rund" && free(x, z, 0.5, 0.5, 0.3) && r.model(ctKind, x, z, 0, { fit: [0.95], collide: true })) {
+      const th = propSize(ctKind).h * (0.95 / propSize(ctKind).w);
+      r.model("teekanne", x + 0.15, z - 0.1, sf.rot + 2.4, { y: th });
+    } else if (free(x, z, 0.62, 0.32, 0.3) && r.model("couchtisch2", x, z, sf.rot + Math.PI / 2, { collide: true })) {
       // Schachbrett und Teekanne auf dem Couchtisch (Tisch liegt quer vor dem Sofa)
       const th = propSize("couchtisch2").h, ax = Math.cos(sf.rot), az = -Math.sin(sf.rot);
       r.model("schach", x - ax * 0.28, z - az * 0.28, sf.rot + 0.1, { scale: 0.92, y: th });
       r.model("teekanne", x + ax * 0.36, z + az * 0.36, sf.rot + 2.4, { y: th });
+    }
+    // seit 2.6: hoher Beistelltisch mit Keramikvase an der Sofa-Seite, wo Platz ist
+    if (hasProp("beistell2")) {
+      const ax0 = Math.cos(sf.rot), az0 = -Math.sin(sf.rot);
+      for (const side of [-1, 1]) {
+        const bx = sf.x + ax0 * side * 1.35 - fx * 0.15, bz = sf.z + az0 * side * 1.35 - fz * 0.15;
+        if (!free(bx, bz, 0.22, 0.22, 0.2)) continue;
+        r.model("beistell2", bx, bz, sf.rot, { collide: true });
+        r.model("vase3", bx, bz, R() * 6.28, { scale: 0.75, y: propSize("beistell2").h });
+        break;
+      }
     }
     // Sessel schräg neben dem Sofa, zum Couchtisch gedreht
     const ax = Math.cos(sf.rot), az = -Math.sin(sf.rot);

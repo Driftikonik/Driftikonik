@@ -67,7 +67,13 @@ const W = (page, src, a) => page.evaluate(([s, a]) => new Function("w", "a", s)(
     if (!s) return null;
     const L = { roads: [40, 0, -36], xs: [[-36, -80, 80], [0, -40, 44], [36, -80, 80]] };
     const bad = [];
+    // Kanaldeckel liegen absichtlich bündig in der Fahrspur (seit 2.6), aber nie an einer Kreuzung
+    const lid = [];
     for (const [k, pts] of Object.entries(s.sets)) for (const [x, z] of pts) {
+      if (k === "kanaldeckel") {
+        if (L.roads.some((r) => Math.abs(z - r) < 4) && L.xs.some(([rx]) => Math.abs(x - rx) < 4)) lid.push(x.toFixed(1) + "/" + z.toFixed(1));
+        continue;
+      }
       // nichts auf der Fahrbahn (halbe Breite 4 m)
       if (L.roads.some((r) => Math.abs(z - r) < 3.9)) bad.push(k + " auf Straße " + x.toFixed(1) + "/" + z.toFixed(1));
       if (L.xs.some(([rx, a, b]) => Math.abs(x - rx) < 3.9 && z > a && z < b)) bad.push(k + " auf Straße " + x.toFixed(1) + "/" + z.toFixed(1));
@@ -77,9 +83,14 @@ const W = (page, src, a) => page.evaluate(([s, a]) => new Function("w", "a", s)(
     // seit 2.5: 14 neue Arten draußen (Kaffeewagen, Platzbank, Baumstamm, Brennnesseln, Immergrün, junge Tannen, Kisten, Sackkarre, Weinfässer, Gasflaschen, Kanister, Erdsäcke, Fußball)
     const NEU = ["kaffeewagen", "platzbank", "baumstamm", "brennnessel", "brennnessel_hoch", "immergruen", "tanne_jung", "getraenkekiste", "sackkarre", "weinfass", "gasflasche", "kanister", "erdsaecke", "fussball"];
     const neu = NEU.filter((k) => s.sets[k]?.length);
-    return { count: s.count, kinds, bad: bad.slice(0, 5), meshes: props.length, hydrant: props.includes("hydrant"), felsen: props.filter((p) => p === "felsen").length, neu, fehlt: NEU.filter((k) => !neu.includes(k)) };
+    // seit 2.6: Kanaldeckel, Hof-Baustelle, Werkstatt, Gärten, Park
+    const NEU26 = ["kanaldeckel", "generator", "zementsack", "flutlicht", "kanister_gruen", "kanister_rot", "holzeimer", "pflanzkasten3", "kiste2", "feuerstelle", "katze", "gras1", "gras2", "findling", "werkzeugwagen"];
+    const neu26 = NEU26.filter((k) => s.sets[k]?.length);
+    return { lid, lids: s.sets.kanaldeckel?.length || 0, neu26, fehlt26: NEU26.filter((k) => !neu26.includes(k)), count: s.count, kinds, bad: bad.slice(0, 5), meshes: props.length, hydrant: props.includes("hydrant"), felsen: props.filter((p) => p === "felsen").length, neu, fehlt: NEU.filter((k) => !neu.includes(k)) };
   `);
   check(info && info.neu.length >= 12, "neue Gegenstände von 2.5 stehen in der Stadt (" + info?.neu.length + " von 14" + (info?.fehlt.length ? ", fehlt: " + info.fehlt.join(", ") : "") + ")");
+  check(info && info.neu26.length >= 13, "neue Gegenstände von 2.6 stehen in der Stadt (" + info?.neu26.length + " von 15" + (info?.fehlt26.length ? ", fehlt: " + info.fehlt26.join(", ") : "") + ")");
+  check(info && info.lids >= 15 && info.lid.length === 0, "Kanaldeckel in den Fahrspuren (" + info?.lids + "), keiner auf einer Kreuzung " + (info?.lid.join("; ") || ""));
   check(info && info.count > 150, "über 150 Gegenstände in der Stadt (" + info?.count + ")");
   check(info && info.kinds >= 18, "mindestens 18 Arten (" + info?.kinds + ")");
   check(info && info.bad.length === 0, "nichts steht auf einer Fahrbahn " + (info?.bad.join("; ") || ""));
@@ -125,6 +136,11 @@ const W = (page, src, a) => page.evaluate(([s, a]) => new Function("w", "a", s)(
     const room = await W(page, "const k = new Set(); w.room.group.traverse((o) => o.userData.prop && k.add(o.userData.prop)); return [...k];");
     const neu = ["nachttisch", "wecker", "bilderrahmen", "schneidebrett", "schuessel", "kochtopf", "konsole", "controller"].filter((k) => room.includes(k));
     check(neu.length >= 7, "neue Gegenstände von 2.5 in der Wohnung (" + neu.length + " von 8): " + neu.join(", "));
+    // seit 2.6: Einbauküche mit Kühlschrank, Wasserkocher und Mikrowelle
+    const kit = await W(page, "let fronts = 0; w.room.group.traverse((o) => o.isMesh && o.material?.metalness > 0.5 && fronts++); return { fronts };");
+    const neu26 = ["wasserkocher", "mikrowelle"].filter((k) => room.includes(k));
+    check(neu26.length === 2, "Küche: Wasserkocher und Mikrowelle (" + neu26.join(", ") + ")");
+    check(kit && kit.fronts >= 3, "Küche: Edelstahl-Teile (Griffe, Spüle, Kühlschrank) vorhanden (" + kit?.fronts + ")");
     await page.evaluate(() => document.querySelector("#w-exit")?.click());
     await page.waitForFunction(() => window.__praesimWorld.mode === "city", null, { timeout: 15000 }).catch(() => {});
   }
