@@ -1370,6 +1370,7 @@ export class CityWorld {
     if (this.city.groundMat) this.city.groundMat.color.set(e.weather === "schnee" ? "#eef2f5" : "#ffffff");
     this.city.blackout = !!e.blackout;
     this.city.wetTarget = e.weather === "regen" || e.weather === "gewitter" ? 1 : 0;
+    REAL.rain = !!this.city.wetTarget; // Passanten spannen Schirme auf
   }
   setRally(r) {
     this.fx?.setRally(r);

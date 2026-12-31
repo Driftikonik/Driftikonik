@@ -9,12 +9,13 @@
 //  bekommen dabei den Hautton des Gesichts.
 //  Spieleentwickler: Niyadim
 // =====================================================================
-import { Group, SkinnedMesh, Skeleton, AnimationMixer, LoopRepeat, BufferGeometry, BufferAttribute, DoubleSide, Vector3, Quaternion, Color, MeshPhysicalMaterial, MeshStandardMaterial, Mesh, CylinderGeometry, SphereGeometry, BoxGeometry, Object3D, Sphere } from "three";
+import { Group, SkinnedMesh, Skeleton, AnimationMixer, LoopRepeat, BufferGeometry, BufferAttribute, DoubleSide, Vector3, Quaternion, Color, MeshPhysicalMaterial, MeshStandardMaterial, Mesh, CylinderGeometry, SphereGeometry, BoxGeometry, Object3D, Sphere, LatheGeometry, TorusGeometry, Vector2 } from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
 
-export const REAL = { ready: false, failed: false, loading: null, tier: null, manifest: null, cam: null };
+export const REAL = { ready: false, failed: false, loading: null, tier: null, manifest: null, cam: null, rain: false };
 const AV = new Map(); // Name -> geladene Figur
 // alle lebenden Figuren (für das Nachladen schärferer Bilder auf „Ultra“)
 export const LIVE = new Set();
@@ -747,6 +748,9 @@ export function makeRealHuman({ id, name, look = {}, rank = 0, tag = "dark", sha
     vturn: 0,
     state: "",
     plain: tag === "player",
+    // bei Regen spannen gut sechs von zehn erwachsenen Passanten einen Schirm auf (feste Auswahl je Person)
+    umbOK: tag !== "player" && age >= 12 && hash(id + "schirm") % 100 < 62,
+    umbCol: hash(id + "farbe") % UMB_COLORS.length,
     pace: 0,
     speed: 0,
     last: null,
@@ -879,8 +883,72 @@ function armPose(kind) {
   POSES.set(kind, pose);
   return pose;
 }
+// Regenschirm: rechter Arm angewinkelt, Hand vor der Brust (Augenblick aus der Handy-Aufnahme,
+// in der das Handy vor dem Körper gehalten wird); der linke Arm schwingt weiter mit
+const UMB_ARM = /_R_(Clavicle|UpperArm|Forearm|Hand|Finger)/;
+function umbPose(pre) {
+  const kind = "schirm_" + pre;
+  if (POSES.has(kind)) return POSES.get(kind);
+  const C = CLIPS.get(pre + "phone") || CLIPS.get("m_phone");
+  if (!C) return null;
+  const pose = [];
+  for (const tr of C.clip.tracks) {
+    const [bone, prop] = tr.name.split(".");
+    if (prop !== "quaternion" || !UMB_ARM.test(bone)) continue;
+    const v = tr.createInterpolant().evaluate(Math.min(1.2, C.clip.duration * 0.3));
+    pose.push([bone, new Quaternion(v[0], v[1], v[2], v[3]).normalize()]);
+  }
+  POSES.set(kind, pose);
+  return pose;
+}
+// Schirm: achtteilige, leicht gewölbte Bespannung mit Spitze, Stock und Rundgriff
+const UMB_COLORS = ["#15171b", "#1d2a44", "#3a1418", "#22362a", "#4a4d52", "#6b1f1f", "#2b2f6b", "#7a6a4f"];
+let UMB = null;
+function umbParts() {
+  if (UMB) return UMB;
+  const R = 0.52, H = 0.2;
+  const prof = [];
+  for (let i = 0; i <= 8; i++) {
+    const t = i / 8;
+    prof.push(new Vector2(R * t, H * (1 - Math.pow(t, 1.6))));
+  }
+  const canopy = new LatheGeometry(prof, 8);
+  canopy.translate(0, 0.74, 0);
+  const stick = new CylinderGeometry(0.008, 0.008, 0.86, 6).translate(0, 0.52, 0);
+  const tip = new CylinderGeometry(0.004, 0.008, 0.08, 6).translate(0, 0.98, 0);
+  const grip = new CylinderGeometry(0.016, 0.016, 0.12, 8).translate(0, 0.08, 0);
+  const hook = new TorusGeometry(0.035, 0.012, 6, 10, Math.PI).rotateZ(Math.PI).translate(0.035, 0.02, 0);
+  const ribs = [];
+  for (let k = 0; k < 8; k++) {
+    const a = (k / 8) * Math.PI * 2;
+    // Speichen-Enden ragen ein wenig unter der Bespannung hervor
+    ribs.push(new CylinderGeometry(0.004, 0.004, 0.05, 4).translate(Math.cos(a) * R, 0.72, Math.sin(a) * R));
+  }
+  const ni = (g) => (g.index ? g.toNonIndexed() : g);
+  UMB = {
+    canopy,
+    metal: mergeGeometries([stick, tip, ...ribs].map(ni)),
+    grip: mergeGeometries([grip, hook].map(ni)),
+    mats: UMB_COLORS.map((c) => new MeshStandardMaterial({ color: c, roughness: 0.55, side: DoubleSide })),
+    metalMat: new MeshStandardMaterial({ color: "#8d9198", roughness: 0.35, metalness: 0.8 }),
+    gripMat: new MeshStandardMaterial({ color: "#1b1410", roughness: 0.6 }),
+  };
+  return UMB;
+}
+function umbrellaProp(root, u) {
+  if (!u.umb) {
+    const P = umbParts();
+    const g = new Group();
+    g.name = "regenschirm";
+    g.add(new Mesh(P.canopy, P.mats[u.umbCol || 0]), new Mesh(P.metal, P.metalMat), new Mesh(P.grip, P.gripMat));
+    root.add(g);
+    u.umb = g;
+  }
+  return u.umb;
+}
+const _hw = new Vector3();
 function applyArms(u, kind, k) {
-  const pose = armPose(kind);
+  const pose = kind === "schirm" ? umbPose(u.pre) : armPose(kind);
   if (!pose) return;
   for (const [bn, q] of pose) {
     const b = u.bones[bn];
@@ -952,6 +1020,22 @@ export function animateReal(m, mode, dt) {
   }
   if (u.push && !u.sit) applyArms(u, "push", 1);
   else if (u.carry && !u.sit) applyArms(u, "carry", 1);
+  // Regenschirm (nur wenn die Hand frei ist)
+  const umb = REAL.rain && u.umbOK && !u.sit && !u.push && !u.carry && (state === "walk" || state === "run" || state === "idle" || state === "talk" || state === "listen");
+  if (umb) {
+    applyArms(u, "schirm", 1);
+    const hand = u.bones.Bip01_R_Hand;
+    if (hand) {
+      const g = umbrellaProp(m, u);
+      hand.updateWorldMatrix(true, false);
+      hand.getWorldPosition(_hw);
+      m.worldToLocal(_hw);
+      g.position.copy(_hw);
+      // etwas nach vorn geneigt, in den Regen hinein (beim Gehen mehr)
+      g.rotation.set(state === "walk" || state === "run" ? 0.16 : 0.07, 0, 0);
+      g.visible = true;
+    }
+  } else if (u.umb) u.umb.visible = false;
   if (u.blob) u.blob.visible = !u.sit;
 }
 
