@@ -21,6 +21,7 @@ import { pbrSet, pbrRepeat } from "./pbr.js";
 import { MODELS } from "./models.js";
 import { wind, buildForest, buildBushField, buildGrass, buildShore, makeDuck } from "./nature.js";
 import { buildOutskirts } from "./outskirts.js";
+import { vendingTexture, kioskTexture } from "./goods.js";
 import { buildStreetDetails, buildNeon } from "./details.js";
 import { buildStreetProps } from "./streetprops.js";
 import { WindowBatch, wallMaterial, placeWindows, gableRoof, hipRoof, gutters, parapet, shopWindow, shopGlow, roofDeckMaterial, roofTech } from "./architecture.js";
@@ -1124,42 +1125,54 @@ export class City {
     const z0 = f * (d / 2);
     const hx = w / 2 - 0.95;
     // erleuchtetes Verkaufsfenster mit Auslage dahinter
-    const back = new Mesh(new PlaneGeometry(1.3, 0.95), lam("#f6e7c4", { emissive: "#ffd08a", emissiveIntensity: 0 }));
+    // Auslage: gemalte Regale mit Getränken, Süßem und Zeitschriften (goods.js), nachts von innen beleuchtet
+    const kt = kioskTexture();
+    const back = new Mesh(new PlaneGeometry(1.3, 0.95), lam("#ffffff", { map: kt, emissive: "#ffe2b0", emissiveMap: kt, emissiveIntensity: 0, roughness: 0.7 }));
     this.nightMats.push(back.material);
     back.position.set(hx, 1.55, z0 + f * 0.012);
     back.rotation.y = f > 0 ? 0 : Math.PI;
-    const R = rng(77);
-    const goods = [];
-    const pal = ["#c0392b", "#f1c40f", "#27ae60", "#2980b9", "#e67e22", "#8e44ad", "#ecf0f1"];
-    for (let row = 0; row < 2; row++)
-      for (let i = 0; i < 7; i++) {
-        const g = new BoxGeometry(0.12, 0.16 + R() * 0.06, 0.04).translate(hx - 0.55 + i * 0.18, 1.3 + row * 0.38, z0 + f * 0.03);
-        goods.push(g);
-      }
-    const gm = new Mesh(mergeGeometries(goods), lam(pal[Math.floor(R() * pal.length)], { roughness: 0.6 }));
     const frame = new Mesh(mergeGeometries([new BoxGeometry(1.46, 0.08, 0.1).translate(hx, 2.06, z0 + f * 0.05), new BoxGeometry(0.08, 1.05, 0.1).translate(hx - 0.69, 1.55, z0 + f * 0.05), new BoxGeometry(0.08, 1.05, 0.1).translate(hx + 0.69, 1.55, z0 + f * 0.05)]), metal("#2b3038", { roughness: 0.45, metalness: 0.7 }));
     const counter = new Mesh(new BoxGeometry(1.5, 0.06, 0.42), lam("#8a6040", { roughness: 0.6 }));
     counter.position.set(hx, 1.04, z0 + f * 0.2);
     counter.castShadow = this.q.shadows;
     // gestreifte Markise über dem Fenster (rot-weiß), schräg nach vorn
     if (!this.awningMat) {
+      // scharfe Streifen in Stoffstruktur (feines Gewebe, Nähte), zur Vorderkante hin etwas ausgeblichen
       const c = document.createElement("canvas");
-      c.width = 64;
-      c.height = 8;
+      c.width = 256;
+      c.height = 64;
       const x = c.getContext("2d");
       for (let i = 0; i < 8; i++) {
-        x.fillStyle = i % 2 ? "#f4f1ea" : "#c8352b";
-        x.fillRect(i * 8, 0, 8, 8);
+        x.fillStyle = i % 2 ? "#ece6da" : "#b8322a";
+        x.fillRect(i * 32, 0, 32, 64);
+        x.fillStyle = "rgba(0,0,0,0.18)";
+        x.fillRect(i * 32, 0, 1, 64);
       }
+      const R = rng(31);
+      for (let y = 0; y < 64; y += 2) {
+        x.fillStyle = `rgba(0,0,0,${(0.03 + R() * 0.04).toFixed(3)})`;
+        x.fillRect(0, y, 256, 1);
+      }
+      for (let k = 0; k < 900; k++) {
+        x.fillStyle = `rgba(255,255,255,${(R() * 0.06).toFixed(3)})`;
+        x.fillRect(R() * 256, R() * 64, 2, 1);
+      }
+      const g = x.createLinearGradient(0, 0, 0, 64);
+      g.addColorStop(0, "rgba(0,0,0,0.12)");
+      g.addColorStop(0.7, "rgba(255,255,255,0)");
+      g.addColorStop(1, "rgba(255,255,255,0.08)");
+      x.fillStyle = g;
+      x.fillRect(0, 0, 256, 64);
       const t = new CanvasTexture(c);
       t.colorSpace = SRGBColorSpace;
+      t.anisotropy = 4;
       this.awningMat = lam("#ffffff", { map: t, side: DoubleSide, roughness: 0.8 });
     }
     const aw = new Mesh(new PlaneGeometry(1.7, 0.75), this.awningMat);
     aw.position.set(hx, 2.32, z0 + f * 0.33);
     aw.rotation.set(f * -1.05, f > 0 ? 0 : Math.PI, 0);
     aw.castShadow = this.q.shadows;
-    grp.add(back, gm, frame, counter, aw);
+    grp.add(back, frame, counter, aw);
     // Zeitungsständer auf der anderen Seite
     const rx = -(w / 2 - 0.85);
     const rack = new Mesh(new BoxGeometry(0.9, 1.1, 0.32), metal("#3a3f47", { roughness: 0.5, metalness: 0.5 }));
@@ -1845,42 +1858,8 @@ export class City {
       body.position.y = 0.95;
       body.castShadow = this.q.shadows;
       if (!this.vendTex) {
-        // Blick durch die Glasfront: fünf Fächer mit Spiralen und bunten Snacks, oben ein Leuchtkopf
-        const c = document.createElement("canvas");
-        c.width = 128;
-        c.height = 224;
-        const x = c.getContext("2d");
-        x.fillStyle = "#1a2230";
-        x.fillRect(0, 0, 128, 224);
-        x.fillStyle = "#ffe27a";
-        x.fillRect(0, 0, 128, 26);
-        x.fillStyle = "#b3262a";
-        x.font = "700 20px 'Barlow Condensed', 'Arial Narrow', Arial, sans-serif";
-        x.textAlign = "center";
-        x.fillText("SNACKS", 64, 20);
-        const cols = ["#d0261d", "#f1c40f", "#2e86de", "#27ae60", "#e67e22", "#8e44ad", "#ecf0f1"];
-        for (let row = 0; row < 5; row++) {
-          const y = 34 + row * 37;
-          x.fillStyle = "#9aa3ad";
-          x.fillRect(4, y + 30, 120, 3);
-          for (let i = 0; i < 4; i++) {
-            x.fillStyle = cols[(row * 3 + i) % cols.length];
-            x.fillRect(8 + i * 30, y + 6, 22, 24);
-            x.strokeStyle = "rgba(200,210,220,0.7)";
-            x.lineWidth = 1.5;
-            x.beginPath();
-            for (let k = 0; k < 5; k++) x.arc(19 + i * 30, y + 28, 6, Math.PI * (k % 2), Math.PI * (k % 2) + Math.PI);
-            x.stroke();
-          }
-        }
-        x.fillStyle = "rgba(255,255,255,0.12)";
-        x.beginPath();
-        x.moveTo(0, 26);
-        x.lineTo(40, 26);
-        x.lineTo(0, 120);
-        x.fill();
-        this.vendTex = new CanvasTexture(c);
-        this.vendTex.colorSpace = SRGBColorSpace;
+        // Blick durch die Glasfront: Chipstüten, Riegel, Flaschen und Dosen in fünf Fächern (goods.js)
+        this.vendTex = vendingTexture();
         this.vendMat = lam("#ffffff", { map: this.vendTex, emissive: "#ffffff", emissiveMap: this.vendTex, emissiveIntensity: 0.25, roughness: 0.15 });
         this.nightMats.push(this.vendMat);
       }

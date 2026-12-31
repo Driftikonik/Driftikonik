@@ -514,22 +514,69 @@ function drawShopInterior(x, kind, R) {
     x.fillStyle = f;
     x.fillRect(fx - 100, fy - 60, 200, 120);
   }
-  const bright = ["#d8433a", "#2f7fd0", "#f0c23a", "#3aa864", "#e7e3da", "#8a4fc0", "#f08a2c", "#2bb3b0", "#c23a6a", "#5a6a7a"];
+  // Waren wie in echten Läden (seit 2.7.x): gedämpfte Verpackungsfarben, viele helle Packungen, jede Sorte
+  // mehrfach nebeneinander (Facings), mit Etikett-Band, Lichtkante oben und Schatten unter dem Regalboden
+  // darüber. Vorher waren es einzelne knallbunte Klötzchen in Zufallsfarben – das sah nach Spielzeug aus.
+  const PACK = ["#b8483f", "#35608f", "#c9a447", "#467a56", "#ebe6dc", "#f1eee8", "#6a5486", "#c87a3c", "#3a8583", "#94405e", "#4d5a66", "#e4dccb", "#2a3440", "#8c9a52", "#d9d4ca", "#a8673a"];
+  const mixHex = (hex, to, k) => {
+    const a = parseInt(hex.slice(1), 16), b = parseInt(to.slice(1), 16);
+    const f = (s) => Math.round(((a >> s) & 255) * (1 - k) + ((b >> s) & 255) * k);
+    return `rgb(${f(16)},${f(8)},${f(0)})`;
+  };
+  // eine Sorte: Grundfarbe und Etikett (helle Packungen bekommen ein farbiges Band)
+  const sort = (goods) => {
+    if (goods) {
+      const c = goods(R);
+      return { c, l: null };
+    }
+    const c = PACK[(R() * PACK.length) | 0];
+    const light = parseInt(c.slice(1, 3), 16) > 200;
+    return { c, l: light ? PACK[(R() * 4) | 0] : mixHex(c, "#ffffff", 0.55 + R() * 0.25) };
+  };
+  const lerp2 = (p, q, k) => [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k];
+  // Schatten unter dem Regalboden: von oben dunkel nach halber Fachhöhe hell
+  const shelfShadow = (pts, yTop, yMid) => {
+    const g = x.createLinearGradient(0, yTop, 0, yMid);
+    g.addColorStop(0, "rgba(0,0,0,0.42)");
+    g.addColorStop(1, "rgba(0,0,0,0)");
+    poly(pts, g);
+  };
   // Regal an einer Seitenwand: Böden und Waren in Perspektive
   const wallShelf = (left, rows, t0, t1, v0, v1, goods) => {
     for (let r = 0; r <= rows; r++) {
       const v = v0 + ((v1 - v0) * r) / rows;
       const a = side(left, t0, v), b = side(left, t1, v);
-      poly([a, b, [b[0], b[1] + 4 - 2 * t1], [a[0], a[1] + 6 - 3 * t0]], shade("#c9c2b6", 0.9));
-      if (r === rows) break;
-      const n = 9;
-      for (let i = 0; i < n; i++) {
-        const ta = t0 + ((t1 - t0) * (i + 0.08)) / n, tb = t0 + ((t1 - t0) * (i + 0.86)) / n;
-        const hgt = 0.45 + R() * 0.45;
-        const vb = v + (v1 - v0) / rows, vt = vb - ((v1 - v0) / rows) * hgt;
-        const p0 = side(left, ta, vb), p1 = side(left, tb, vb), p2 = side(left, tb, vt), p3 = side(left, ta, vt);
-        poly([p0, p1, p2, p3], goods ? goods(R) : bright[(R() * bright.length) | 0]);
+      if (r < rows) {
+        const n = 10;
+        let s = sort(goods), run = 0, hgt = 0.55 + R() * 0.35;
+        for (let i = 0; i < n; i++) {
+          if (run-- <= 0) {
+            s = sort(goods);
+            run = 1 + ((R() * 3) | 0);
+            hgt = 0.5 + R() * 0.4;
+          }
+          const ta = t0 + ((t1 - t0) * (i + 0.06)) / n, tb = t0 + ((t1 - t0) * (i + 0.94)) / n;
+          const vb = v + (v1 - v0) / rows, vt = vb - ((v1 - v0) / rows) * hgt;
+          const p0 = side(left, ta, vb), p1 = side(left, tb, vb), p2 = side(left, tb, vt), p3 = side(left, ta, vt);
+          poly([p0, p1, p2, p3], s.c);
+          if (s.l) poly([lerp2(p3, p0, 0.38), lerp2(p2, p1, 0.38), lerp2(p2, p1, 0.66), lerp2(p3, p0, 0.66)], s.l);
+          poly([p3, p2, lerp2(p2, p1, 0.08), lerp2(p3, p0, 0.08)], "rgba(255,255,255,0.16)");
+        }
+        // in Scheiben entlang der Tiefe, damit der Verlauf der Perspektive folgt
+        const vm = v + ((v1 - v0) / rows) * 0.5;
+        for (let j = 0; j < 6; j++) {
+          const ta = t0 + ((t1 - t0) * j) / 6, tb = t0 + ((t1 - t0) * (j + 1)) / 6, tm = (ta + tb) / 2;
+          shelfShadow([side(left, ta, v), side(left, tb, v), side(left, tb, vm), side(left, ta, vm)], side(left, tm, v)[1], side(left, tm, vm)[1]);
+        }
       }
+      poly([a, b, [b[0], b[1] + 4 - 2 * t1], [a[0], a[1] + 6 - 3 * t0]], shade("#c9c2b6", 0.9));
+      // Preisschilder an der Regalkante
+      if (r > 0)
+        for (let i = 0; i < 5; i++) {
+          const ta = t0 + ((t1 - t0) * (i + 0.3)) / 5, tb = ta + (t1 - t0) * 0.05;
+          const q0 = side(left, ta, v), q1 = side(left, tb, v);
+          poly([q0, q1, [q1[0], q1[1] + 3.5 - 1.5 * tb], [q0[0], q0[1] + 4 - 1.5 * ta]], "#f4f1e6");
+        }
     }
   };
   // Regal an der Rückwand
@@ -542,13 +589,28 @@ function drawShopInterior(x, kind, R) {
       x.fillRect(x0, ya, x1 - x0, yb - ya);
       let cx = x0 + 2;
       while (cx < x1 - 6) {
-        const w = 5 + R() * 9, h = (yb - ya - 4) * (0.5 + R() * 0.45);
-        x.fillStyle = goods ? goods(R) : bright[(R() * bright.length) | 0];
-        x.fillRect(cx, yb - 2 - h, Math.min(w, x1 - 2 - cx), h);
-        cx += w + 1.5;
+        const s = sort(goods), w = 5 + R() * 7, h = (yb - ya - 4) * (0.5 + R() * 0.42), n = 2 + ((R() * 4) | 0);
+        for (let k = 0; k < n && cx < x1 - 4; k++) {
+          const ww = Math.min(w, x1 - 2 - cx), top = yb - 2 - h;
+          x.fillStyle = s.c;
+          x.fillRect(cx, top, ww, h);
+          if (s.l) {
+            x.fillStyle = s.l;
+            x.fillRect(cx, top + h * 0.38, ww, h * 0.28);
+          }
+          x.fillStyle = "rgba(255,255,255,0.18)";
+          x.fillRect(cx, top, ww, 1.2);
+          x.fillStyle = "rgba(0,0,0,0.22)";
+          x.fillRect(cx + ww - 0.8, top, 0.8, h);
+          cx += w + 0.8;
+        }
+        cx += 1.2;
       }
+      shelfShadow([[x0, ya], [x1, ya], [x1, ya + (yb - ya) * 0.55], [x0, ya + (yb - ya) * 0.55]], ya, ya + (yb - ya) * 0.55);
       x.fillStyle = "#cfc8bc";
       x.fillRect(x0, yb - 2, x1 - x0, 3);
+      x.fillStyle = "#f6f3ea";
+      for (let px = x0 + 6; px < x1 - 6; px += 22 + R() * 10) x.fillRect(px, yb - 1.5, 5, 2.4);
     }
   };
   if (kind === 0) {
@@ -609,11 +671,24 @@ function drawShopInterior(x, kind, R) {
     for (let r = 0; r < 3; r++) {
       let cx = 166;
       while (cx < 344) {
-        const w = 7 + R() * 11, h = 18 + R() * 9;
-        x.fillStyle = bright[(R() * bright.length) | 0];
-        x.fillRect(cx, 300 + r * 30 + (28 - h), Math.min(w, 346 - cx), h);
-        cx += w + 2;
+        const s = sort(), w = 7 + R() * 8, h = 18 + R() * 8, n = 1 + ((R() * 3) | 0);
+        for (let k = 0; k < n && cx < 344; k++) {
+          const ww = Math.min(w, 346 - cx), top = 300 + r * 30 + (28 - h);
+          x.fillStyle = s.c;
+          x.fillRect(cx, top, ww, h);
+          x.fillStyle = s.l;
+          x.fillRect(cx, top + h * 0.4, ww, h * 0.26);
+          x.fillStyle = "rgba(0,0,0,0.22)";
+          x.fillRect(cx + ww - 1, top, 1, h);
+          cx += w + 1;
+        }
+        cx += 1.5;
       }
+      const g = x.createLinearGradient(0, 300 + r * 30, 0, 316 + r * 30);
+      g.addColorStop(0, "rgba(0,0,0,0.38)");
+      g.addColorStop(1, "rgba(0,0,0,0)");
+      x.fillStyle = g;
+      x.fillRect(162, 300 + r * 30, 188, 16);
     }
     // Kasse vorn rechts
     poly([[410, 352], [512, 336], [512, 346], [410, 360]], "#c9c4ba");

@@ -9,7 +9,7 @@
 import { BufferGeometry, Float32BufferAttribute, Mesh, InstancedMesh, Object3D, Color, CanvasTexture, SRGBColorSpace, RepeatWrapping, CylinderGeometry, IcosahedronGeometry, ConeGeometry, DoubleSide } from "three";
 import { mergeGeometries, mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import * as L from "./layout.js";
-import { surface } from "./materials.js";
+import { surface, weathered } from "./materials.js";
 import { pbrSet, pbrRepeat } from "./pbr.js";
 import { rng } from "./textures.js";
 import { hedgeMesh, HEDGE_COLORS } from "./hedges.js";
@@ -470,6 +470,8 @@ export function buildOutskirts(city, { showcase = false } = {}) {
   // Materialien
   const size = q.tex >= 512 ? 512 : q.tex >= 256 ? 256 : 128;
   const wallMat = surface("#ffffff", { map: F.map, vertexColors: true, roughness: low ? 0.92 : 1, ...(low ? {} : { roughnessMap: F.rough, emissive: "#ffffff", emissiveMap: F.emissive, emissiveIntensity: 0 }) });
+  // wie in der Stadt: Sockel schmutziger, Putz leicht fleckig, feine Regenspuren
+  weathered(wallMat, { grime: 0.24, mottle: 0.1, streak: 0.07 });
   if (!low) city.nightMats.push(wallMat);
   const rs = pbrRepeat(pbrSet("roof", size), 1, 1);
   const roofMat = low ? surface("#ffffff", { map: rs.map, vertexColors: true, side: DoubleSide }) : surface("#ffffff", { map: rs.map, normalMap: rs.normalMap, roughness: 0.85, vertexColors: true, side: DoubleSide });
