@@ -1521,6 +1521,7 @@ export class CityWorld {
     if (inside) this.roomDaylight(this.light.night);
     this.traffic.update(dt, peds, this.light.night, this.time);
     this.city.hours = this.hours; // Fassadenuhren zeigen die Spielzeit
+    this.city.camPos = this.camera.position; // für die Spiegelungen der Laternen auf nasser Fahrbahn
     this.city.update(dt, this.time, this.light.night, this.sky);
     if (this.fx && !inside) this.fx.update(dt, this.time, this.camera, this.light.night);
     this.ultraPeople?.update(dt);
@@ -2040,6 +2041,7 @@ export class CityWorld {
     const peds = this.crowd.filter((n) => n.mesh.visible).map((n) => n.mesh.position);
     this.light = this.applyLight();
     this.traffic.update(dt, peds, this.light.night, this.time);
+    this.city.camPos = this.camera.position; // für die Spiegelungen der Laternen auf nasser Fahrbahn
     this.city.update(dt, this.time, this.light.night, this.sky);
   }
   applyLight() {

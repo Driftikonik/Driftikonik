@@ -144,10 +144,15 @@ export class City {
     const W = L.ROAD_W.toFixed(1);
     const fine = this.q.name !== "niedrig";
     const wetU = (this.wetU ||= { value: 0 });
+    // Laternen, die sich nachts auf der nassen Fahrbahn spiegeln (update() wählt die nächsten)
+    const glintP = (this.lampGlintP ||= { value: Array.from({ length: 8 }, () => new Vector3(0, -100, 0)) });
+    const glintK = (this.lampGlintK ||= { value: 0 });
     m.onBeforeCompile = (sh) => {
       sh.uniforms.uRoadEdge = { value: edge };
       sh.uniforms.uWet = wetU;
       sh.uniforms.uRainT = wind;
+      sh.uniforms.uLampP = glintP;
+      sh.uniforms.uLampK = glintK;
       sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vRP;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvRP = (modelMatrix * vec4(transformed, 1.0)).xz;");
       sh.fragmentShader = sh.fragmentShader
         .replace(
@@ -157,6 +162,8 @@ export class City {
         uniform float uRoadEdge;
         uniform float uWet;
         uniform float uRainT;
+        uniform vec3 uLampP[8];
+        uniform float uLampK;
         float rdH(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
         float rdN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
           return mix(mix(rdH(i), rdH(i + vec2(1.0, 0.0)), f.x), mix(rdH(i + vec2(0.0, 1.0)), rdH(i + vec2(1.0, 1.0)), f.x), f.y); }
@@ -255,9 +262,31 @@ export class City {
         #if defined( RE_IndirectSpecular )
         radiance *= 1.0 + 2.2 * pudd;
         #endif`
+        )
+        .replace(
+          "#include <opaque_fragment>",
+          `// Nachts im Regen spiegeln sich die Laternen als Lichtstreifen: quer zur Blickrichtung schmal,
+        // zum Betrachter hin lang gezogen (nasser, rauer Asphalt); in Pfützen kurz und scharf wie im Spiegel.
+        if (uLampK * uWet > 0.01) {
+          vec3 rP = vec3(vRP.x, 0.0, vRP.y);
+          vec3 rI = normalize(rP - cameraPosition);
+          vec2 rh = normalize(rI.xz);
+          float re = -rI.y;
+          float gl = 0.0;
+          for (int i = 0; i < 8; i++) {
+            vec3 ld = uLampP[i] - rP;
+            float dl = length(ld);
+            vec3 ln = ld / dl;
+            float side = pow(max(dot(rh, normalize(ln.xz)), 0.0), mix(2600.0, 9000.0, pudd));
+            float de = re - ln.y;
+            gl += side * exp(-de * de / mix(0.13, 0.014, pudd)) / (1.0 + dl * dl * 0.012);
+          }
+          outgoingLight += vec3(1.0, 0.78, 0.45) * gl * uLampK * uWet * mix(1.0, 2.2, pudd);
+        }
+        #include <opaque_fragment>`
         );
     };
-    m.customProgramCacheKey = () => "strasse3-" + axis + (fine ? "-fein" : "");
+    m.customProgramCacheKey = () => "strasse4-" + axis + (fine ? "-fein" : "");
     return m;
   }
   propFree(x, z, pad = 0.4) {
@@ -2073,6 +2102,21 @@ export class City {
     }
     // mit echten Laternenlichtern (Hoch/Mittel) sind nur noch die fernen Kreise sichtbar – dezenter
     this.poolMat.opacity = (this.blackout ? 0 : night) * (this.q.name === "niedrig" ? 0.36 : 0.24);
+    // Spiegelungen der Laternen auf nasser Fahrbahn: die nächsten an der Straße, auf der die Kamera steht
+    // (Laternen in Nachbarstraßen lägen hinter Häusern und spiegelten sich nicht)
+    if (this.lampGlintK) {
+      this.lampGlintK.value = this.blackout ? 0 : night;
+      if (this.camPos && this.lampHeads && this.frameNo % 4 === 0) {
+        const c = this.camPos, near = [];
+        if ((this.wet || 0) > 0.01 && night > 0.05)
+          for (const h of this.lampHeads) {
+            const dx = h[0] - c.x, dz = h[1] - c.z, d2 = dx * dx + dz * dz;
+            if ((Math.abs(dx) < 11 || Math.abs(dz) < 11) && d2 < 2500) near.push([d2, h]);
+          }
+        near.sort((a, b) => a[0] - b[0]);
+        this.lampGlintP.value.forEach((v, i) => (near[i] ? v.set(near[i][1][0], this.lampY - 0.2, near[i][1][1]) : v.set(0, -100, 0)));
+      }
+    }
     if (this.washMat) this.washMat.opacity = (this.blackout ? 0 : Math.max(0, night - 0.15)) * 0.62;
     for (const m of this.markers) m.material.opacity = 0.42 + Math.sin(t * 3) * 0.24;
     for (const f of this.flags) {
