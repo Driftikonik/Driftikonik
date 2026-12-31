@@ -41,7 +41,7 @@ export const PACKS = {
     { key: "brennnessel", src: "nettle_plant", only: "medium_a_LOD0$", tris: 2000, tex: 512 },
     { key: "brennnessel_hoch", src: "nettle_plant", only: "tall_a_LOD0$", tris: 2500, tex: 512 },
     { key: "immergruen", src: "periwinkle_plant", only: "_01_LOD0$", tris: 2000, tex: 512 },
-    { key: "tanne_jung", src: "fir_sapling", only: "_a$", tris: 6000, tex: 512 },
+    { key: "tanne_jung", src: "fir_sapling", only: "_a$", tris: 36000, tex: 512 }, // Nadeln sind echte Geometrie: unter ~30 000 Dreiecken bleiben nur kahle Zweige
     { key: "getraenkekiste", src: "plastic_crate_02", tris: 800, tex: 256 },
     { key: "gasflasche", src: "propane_tank", tris: 800, tex: 256 },
     { key: "kanister", src: "metal_jerrycan", tris: 800, tex: 256 },

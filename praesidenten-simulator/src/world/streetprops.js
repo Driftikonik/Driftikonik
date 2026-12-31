@@ -448,7 +448,7 @@ export function buildStreetProps(city) {
       for (let k = 0; k < 5; k++) add("zementsack", ...at(k < 3 ? (k - 1) * 0.44 : (k - 3.5) * 0.44, 0), ry + (R() - 0.5) * 0.12, 1, k < 3 ? 0 : sh * 0.92, k ? 0 : 0.9);
       add("generator", ...at(1.3, 0.2), ry + Math.PI / 2 + (R() - 0.5) * 0.3, 1, 0, 0.6);
       add("flutlicht", ...at(-1.3, 0.5), ry + 0.4, 1, 0, 0.5);
-      if (R() < 0.7) add(R() < 0.5 ? "kanister_gruen" : "kanister_rot", ...at(1.0, 0.85), ry + R(), 1, 0, 0.25);
+      add(sites ? "kanister_gruen" : "kanister_rot", ...at(1.0, 0.85), ry + R(), 1, 0, 0.25); // je Baustelle ein Kanister, erste rot, zweite grün
       add("kiste2", ...at(-0.2, 0.95), ry + Math.PI / 2, 1, 0, 0.5); // Werkzeugkiste
       block(...at(0, 0.3), 3.4, 1.6, ry, 1);
       sites++;
@@ -483,7 +483,7 @@ export function buildStreetProps(city) {
     if (x === undefined) continue;
     if (add("pflanzkasten3", x, z, 0, 1, 0, 0.6)) {
       const ph = propSize("pflanzkasten3").h;
-      add("tanne_jung", x, z, R() * 6.28, 0.5, ph * 0.85, 0);
+      add("tanne_jung", x, z, R() * 6.28, 0.75, ph * 0.85, 0);
       block(x, z, 0.8, 0.8, 0, 0.6);
     }
   }
