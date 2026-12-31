@@ -52,10 +52,26 @@ async function jobcenterVisit(act) {
   // „Tag beenden“ um 7:00 an, fand verschlossene Türen und verpasste die Frist – das fiel nur auf,
   // wenn das Jobcenter zufällig (~22 %) Unterlagen nachforderte. Wie ein Spieler bis zur Öffnung warten.
   await W("if (w.hours < 7.75) w.setClock(8);");
-  await W("w.teleport(-18, 1.4, 0); w.snapCamera();");
-  await page.waitForFunction(() => window.__praesimWorld.nearby?.().near === "jobcenter", null, { timeout: 15000 }).catch(() => {});
-  await page.keyboard.press("e");
-  if (!(await page.waitForFunction(() => window.__praesimWorld.mode === "interior" && window.__praesimWorld.roomId === "jobcenter", null, { timeout: 15000 }).then(() => true).catch(() => false))) return false;
+  // Unter hoher Last kann das „Guten Morgen“ (Aufwachen vor der Haustür) erst nach dem Sprung zum
+  // Jobcenter greifen: dann stand die Figur wieder vor der Wohnung, „E“ öffnete die Wohnung und die
+  // Frist verstrich Tag für Tag. Darum prüfen, ob die Figur wirklich vor dem Jobcenter steht, sonst erneut.
+  let there = false;
+  for (let k = 0; k < 4 && !there; k++) {
+    if (await W("return w.mode === 'interior'")) {
+      await page.evaluate(() => document.querySelector("#w-exit")?.click());
+      await page.waitForFunction(() => window.__praesimWorld.mode === "city", null, { timeout: 10000 }).catch(() => {});
+    }
+    await W("w.teleport(-18, 1.4, 0); w.snapCamera();");
+    there = await page.waitForFunction(() => window.__praesimWorld.nearby?.().near === "jobcenter", null, { timeout: 5000 }).then(() => true).catch(() => false);
+    if (there) {
+      await page.keyboard.press("e");
+      there = await page.waitForFunction(() => window.__praesimWorld.mode === "interior" && window.__praesimWorld.roomId === "jobcenter", null, { timeout: 15000 }).then(() => true).catch(() => false);
+      // vor dem Jobcenter, aber nicht hineingekommen und auch nirgends sonst drin: geschlossen (z. B. Wochenende)
+      if (!there && (await W("return w.mode === 'city'"))) return false;
+    }
+    if (!there) console.log(`Jobcenter-Gang Versuch ${k + 1} misslungen:`, JSON.stringify(await W("const p = w.player.position; return { mode: w.mode, room: w.roomId, x: Math.round(p.x), z: Math.round(p.z), near: w.nearby?.().near || null, h: +w.hours.toFixed(2) }")));
+  }
+  if (!there) return false;
   await page.waitForTimeout(400);
   const xy = await W("const p = w.room.points.find((x) => x.id === 'schalter1'); return p && [p.x, p.z];");
   await W("w.player.position.set(a[0], 0, a[1]);", xy);

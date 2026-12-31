@@ -12,7 +12,7 @@ import {
   MeshLambertMaterial, MeshBasicMaterial, InstancedMesh, Object3D, Color, DoubleSide, FrontSide, AdditiveBlending, CanvasTexture, SRGBColorSpace,
 } from "three";
 import { surface, metal, paint, glass, nearFade, weathered } from "./materials.js";
-import { columnGeometry } from "./columns.js";
+import { columnGeometry, porticoTopGeometry } from "./columns.js";
 import { woodDoor, DOOR_WOODS } from "./doors.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { Reflector } from "three/addons/objects/Reflector.js";
@@ -952,20 +952,18 @@ export class City {
         const cx = b.x + sx * 2.0, cz = b.z + pz;
         this.colliders.push({ id: "rathaus-saeule", h: 4, minX: cx - 0.34, maxX: cx + 0.34, minZ: cz - 0.34, maxZ: cz + 0.34 });
       }
-      const beam = new Mesh(new BoxGeometry(5.0, 0.56, 2.05), stone);
-      beam.position.set(0, 3.78, f * (d / 2 + 1.0));
-      beam.castShadow = cast;
-      const ped = new Mesh(new CylinderGeometry(1, 1, 2.05, 3, 1), stone);
-      ped.rotation.x = -Math.PI / 2;
-      ped.scale.set(5.3 / 1.732, 1, 1.05 / 1.5); // Achse → Tiefe, lokales z → Höhe
-      ped.position.set(0, 4.06 + 0.35, f * (d / 2 + 1.0));
-      ped.castShadow = cast;
-      const ledge = new Mesh(new BoxGeometry(5.3, 0.1, 2.15), stone);
-      ledge.position.set(0, 4.1, f * (d / 2 + 1.0));
-      const letters = new Mesh(new PlaneGeometry(3.6, 0.42), this.goldLetters(b.sign || "RATHAUS", 3.6, 0.42));
-      letters.position.set(0, 3.78, f * (d / 2 + 2.04));
+      // Gebälk wie an einem echten Portikus (columns.js): Architrav, Fries mit Inschrift, Zahnschnitt,
+      // Kranzgesims und Giebel mit Schräggesimsen (vorher ein glatter Balken mit Dreieck)
+      const top = porticoTopGeometry(4.8, 1.9, this.q);
+      const ent = new Mesh(top.geometry, stone);
+      ent.position.set(0, 3.5, f * (d / 2));
+      ent.rotation.y = f > 0 ? 0 : Math.PI;
+      ent.castShadow = ent.receiveShadow = cast;
+      const lh = (top.frieze[1] - top.frieze[0]) * 0.92;
+      const letters = new Mesh(new PlaneGeometry(lh * 10, lh), this.goldLetters(b.sign || "RATHAUS", lh * 10, lh));
+      letters.position.set(0, 3.5 + (top.frieze[0] + top.frieze[1]) / 2, f * (d / 2 + 1.885));
       letters.rotation.y = f > 0 ? 0 : Math.PI;
-      grp.add(beam, ped, ledge, letters);
+      grp.add(ent, letters);
       // Turm aus demselben Sandstein wie das Rathaus (vorher glatt und grellweiß)
       const tower = new Mesh(new BoxGeometry(4, 10, 4), wallMaterial(this.q, BUILDING_STYLE[b.id] ?? "classic", color, 4, 10, FACADE[b.id]?.[0]));
       tower.receiveShadow = cast;
