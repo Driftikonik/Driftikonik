@@ -136,32 +136,78 @@ export class City {
     return m;
   }
   // Fahrbahn-Verschleiß im Shader: dunklere Reifenspuren, Ölstreifen in Spurmitte,
-  // heller Staub am Bordstein, vereinzelte Flickstellen (ohne zusätzliche Geometrie)
+  // heller Staub am Bordstein, Flickstellen (ohne zusätzliche Geometrie).
+  // Seit 2.7: Flicken mit unregelmäßigem Rand und Teernaht, geteerte Risse (Mittelnaht, Querrisse,
+  // auf „Mittel“/„Hoch“ auch feine Rissnetze), Schmutz in der Rinne, großflächige Tönung;
+  // abgefahrene Reifenspuren glänzen etwas mehr (Teer nicht: er sähe in der Sonne sonst wie eine weiße Linie aus).
   roadWear(m, axis, edge) {
     const W = L.ROAD_W.toFixed(1);
+    const fine = this.q.name !== "niedrig";
     m.onBeforeCompile = (sh) => {
       sh.uniforms.uRoadEdge = { value: edge };
       sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vRP;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvRP = (modelMatrix * vec4(transformed, 1.0)).xz;");
-      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec2 vRP;\nuniform float uRoadEdge;").replace(
-        "#include <map_fragment>",
-        `#include <map_fragment>
+      sh.fragmentShader = sh.fragmentShader
+        .replace(
+          "#include <common>",
+          `#include <common>
+        varying vec2 vRP;
+        uniform float uRoadEdge;
+        float rdH(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+        float rdN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(rdH(i), rdH(i + vec2(1.0, 0.0)), f.x), mix(rdH(i + vec2(0.0, 1.0)), rdH(i + vec2(1.0, 1.0)), f.x), f.y); }
+        // Linie der Breite w um d = 0, geglättet; in der Ferne (Linie schmaler als ein Pixel) blendet sie aus statt zu flimmern
+        float rdLine(float d, float w) { float aa = fwidth(d) + 1e-5; return clamp((w - abs(d)) / aa + 0.5, 0.0, 1.0) * clamp(2.0 * w / aa, 0.0, 1.0); }`
+        )
+        .replace(
+          "#include <map_fragment>",
+          `#include <map_fragment>
         float acr = ${axis === "x" ? "vRP.y" : "vRP.x"} - uRoadEdge;
         float alg = ${axis === "x" ? "vRP.x" : "vRP.y"};
         float tr = exp(-pow((acr - 1.2) / 0.3, 2.0)) + exp(-pow((acr - 2.8) / 0.3, 2.0)) + exp(-pow((acr - 5.2) / 0.3, 2.0)) + exp(-pow((acr - 6.8) / 0.3, 2.0));
         float oil = exp(-pow((acr - 2.0) / 0.22, 2.0)) + exp(-pow((acr - 6.0) / 0.22, 2.0));
-        float edg = 1.0 - smoothstep(0.0, 0.7, min(acr, ${W} - acr));
-        vec2 cell = vec2(floor(alg / 5.0), floor(acr / 2.0));
-        float h = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
-        vec2 f = vec2(fract(alg / 5.0), fract(acr / 2.0));
-        float patchM = step(0.86, h) * step(0.12, f.x) * step(f.x, 0.8) * step(0.1, f.y) * step(f.y, 0.9);
+        float rim = min(acr, ${W} - acr);
+        float edg = 1.0 - smoothstep(0.0, 0.7, rim);
         float wv = 0.5 + 0.5 * sin(alg * 0.37 + acr * 0.9) * sin(alg * 0.11);
+        // großflächig: ältere (hellere) und neuere (dunklere) Abschnitte
+        diffuseColor.rgb *= 0.92 + 0.16 * (rdN(vRP * 0.035) * 0.6 + rdN(vRP * 0.11) * 0.4);
         diffuseColor.rgb *= 1.0 - 0.09 * clamp(tr, 0.0, 1.0) * (0.7 + 0.3 * wv);
         diffuseColor.rgb *= 1.0 - 0.06 * clamp(oil, 0.0, 1.0) * wv;
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.12, 1.1, 1.04), edg * 0.55);
-        diffuseColor.rgb *= 1.0 - 0.13 * patchM;`
-      );
+        // Rinne am Bordstein: Schmutz, Sand und Laubreste, streifig
+        float dirt = (1.0 - smoothstep(0.04, 0.32, rim)) * (0.45 + 0.55 * rdN(vec2(alg * 1.3, acr * 6.0)));
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.8, 0.75, 0.68), dirt * 0.75);
+        // Flickstellen: 5 × 2 m-Felder, jedes zehnte geflickt, Rand gewellt, ringsum Teernaht
+        vec2 cell = vec2(floor(alg / 5.0), floor(acr / 2.0));
+        float h = rdH(cell);
+        vec2 lp = vec2(fract(alg / 5.0) * 5.0, fract(acr / 2.0) * 2.0);
+        vec2 pc = vec2(2.5 + (rdH(cell + 3.1) - 0.5) * 1.2, 1.0 + (rdH(cell + 5.7) - 0.5) * 0.3);
+        vec2 hs = vec2(1.1 + rdH(cell + 1.9) * 0.9, 0.55 + rdH(cell + 8.3) * 0.3);
+        vec2 qd = abs(lp - pc) - hs;
+        float sd = max(qd.x, qd.y) + (rdN(vRP * 2.3) - 0.5) * 0.12;
+        float isP = step(0.9, h);
+        float patchM = isP * (1.0 - smoothstep(-0.01, 0.01, sd));
+        diffuseColor.rgb *= 1.0 + patchM * (fract(h * 7.13) < 0.5 ? -0.17 : 0.06);
+        float seal = isP * rdLine(sd, 0.035);
+        // Mittelnaht zwischen den Fahrstreifen, stellenweise mit Teer vergossen
+        seal = max(seal, rdLine(acr - ${W} * 0.5 + (rdN(vec2(alg * 0.6, 3.1)) - 0.5) * 0.18, 0.022) * step(0.42, rdN(vec2(alg * 0.04, 7.0))));
+        // Querrisse etwa alle 9 m, nicht überall und nicht über die ganze Breite
+        float tc = floor(alg / 9.0), th = rdH(vec2(tc, 5.3));
+        float tx = alg - (tc * 9.0 + 1.0 + th * 7.0) + (rdN(vec2(acr * 0.9, tc)) - 0.5) * 0.35;
+        seal = max(seal, rdLine(tx, 0.02) * step(0.55, th) * step(0.25, rim) * step(rdN(vec2(acr * 0.35, tc * 2.0)), 0.72));
+        ${fine ? `// feine Risse in einzelnen Zonen: Höhenlinien eines längs gestreckten Rauschens (laufen meist
+        // längs der Fahrbahn), mit feiner Zacken-Oktave statt glatter Schleifen
+        vec2 cp = vec2(alg * 0.32, acr * 1.15);
+        float iso = rdN(cp) * 0.55 + rdN(cp * 2.3 + 4.1) * 0.27 + rdN(vRP * 6.1) * 0.18 - 0.5;
+        seal = max(seal, rdLine(iso, 0.011) * smoothstep(0.64, 0.76, rdN(vRP * 0.07 + 17.0)) * step(0.35, rim) * 0.85);` : ""}
+        diffuseColor.rgb *= 1.0 - 0.5 * seal;`
+        )
+        .replace(
+          "#include <roughnessmap_fragment>",
+          `#include <roughnessmap_fragment>
+        roughnessFactor *= 1.0 - 0.14 * clamp(tr, 0.0, 1.0);`
+        );
     };
-    m.customProgramCacheKey = () => "strasse-" + axis;
+    m.customProgramCacheKey = () => "strasse2-" + axis + (fine ? "-fein" : "");
     return m;
   }
   propFree(x, z, pad = 0.4) {

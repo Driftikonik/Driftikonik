@@ -220,7 +220,7 @@ export function buildCourtyards(city) {
   const plan = planCourtyards(city.colliders, city.pavedRects);
   const white = new Color("#ffffff");
   // Pflasterflächen (etwas wärmer als die Plätze) mit Randsteinen zur Wiese hin
-  const pave = new Buf(), curb = new Buf(), lotB = new Buf(), lines = new Buf(), hedge = new Buf(), fence = new Buf();
+  const pave = new Buf(), curb = new Buf(), lotB = new Buf(), lines = new Buf(), fence = new Buf();
   for (const [x0, z0, x1, z1] of plan.paved) pave.flat(x0, z0, x1, z1, 0.05, white);
   const curbC = new Color("#cfcbc2");
   // Randsteine: wo eine Pflasterzelle an Rasen grenzt (zusammenhängende Läufe je Kante)
@@ -313,17 +313,16 @@ export function buildCourtyards(city) {
     curb: city.pmat("concrete", 1, 1, { color: "#d4d0c7" }),
     lot: city.pmat("asphalt", 1, 1, { color: "#d8d8d8" }),
     lines: surface("#ffffff", { vertexColors: true, roughness: 0.7 }),
-    hedge: city.pmat("grass", 1, 1, { color: "#ffffff", vertexColors: true }),
     fence: surface("#ffffff", { vertexColors: true, roughness: 0.6, metalness: 0.2 }),
   };
-  // UV-Maßstab: Pflaster 1 Kachel je 2,4 m, Asphalt je 6 m, Hecke fein
-  const scale = { pave: 1 / 2.4, curb: 1, lot: 1 / 6, lines: 1, hedge: 1 / 1.2, fence: 1 };
+  // UV-Maßstab: Pflaster 1 Kachel je 2,4 m, Asphalt je 6 m (Hecken seit 2.7 eigenes Modell, hedges.js)
+  const scale = { pave: 1 / 2.4, curb: 1, lot: 1 / 6, lines: 1, fence: 1 };
   const out = [];
-  for (const [k, b] of [["pave", pave], ["curb", curb], ["lot", lotB], ["lines", lines], ["hedge", hedge], ["fence", fence]]) {
+  for (const [k, b] of [["pave", pave], ["curb", curb], ["lot", lotB], ["lines", lines], ["fence", fence]]) {
     if (b.empty) continue;
     const m = new Mesh(b.geometry(scale[k]), mats[k]);
     m.receiveShadow = q.shadows;
-    m.castShadow = q.shadows && (k === "hedge" || k === "fence");
+    m.castShadow = q.shadows && k === "fence";
     m.userData.courtyards = k;
     city.group.add(m);
     out.push(m);

@@ -59,6 +59,10 @@ Der Spielstand wird automatisch im Gerät gespeichert (localStorage).
 | **Pausemenü** | Fortsetzen, Handy, Speichern, Einstellungen, Steuerung, Info & Credits, Admin-Konsole, Hauptmenü. |
 | **Szenen** | Ladebildschirm mit Tipps, Kapitel-Einblendung, Beförderungsszene mit deiner 3D-Figur im neuen Outfit. |
 
+### In Arbeit für die nächste Version
+
+- **Straßen mit Gebrauchsspuren:** Auf der Fahrbahn gibt es jetzt geteerte Risse (eine vergossene Mittelnaht, Querrisse, auf „Mittel“ und „Hoch“ auch feine Risse längs der Fahrspur), Flicken mit gewelltem Rand und Teernaht, Schmutz in der Rinne am Bordstein und großflächig hellere und dunklere Abschnitte. In der Ferne blenden die feinen Risse aus, damit nichts flimmert.
+
 ### Neu in Version 2.7.0 – Räume wie echt: Decke, Fensterblick, Sonne, echte Böden, Betten
 
 - **Decke:** Wer im Raum auf Augenhöhe schaut, sah oben bisher Schwarz. Jetzt hat jeder Raum eine helle Putzdecke. Sie zeigt nach unten und bleibt darum unsichtbar, wenn die Kamera von oben in den Raum blickt. Weil das Hauptlicht von oben kommt und sie nicht erreicht, leuchtet sie leicht selbst – am Fenster heller, zur Tür und in den Ecken dunkler, wie zurückgeworfenes Tageslicht; abends wärmer und etwas dunkler (Lampenlicht).
