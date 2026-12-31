@@ -1190,6 +1190,181 @@ export function parapet(grp, { w, h, d, color }, shadows) {
   grp.add(mesh);
 }
 
+// Dachhaut von Flachdächern (seit 2.7): Bitumenbahnen mit Überlappungsnähten, ausgeblichenen
+// Flecken, getrockneten Pfützenrändern und Flicken – oder eine Kiesschüttung mit einzelnen Steinen.
+// Muster aus der Weltlage, daher für alle Dächer ein Programm; size = Innenmaß zwischen der Attika
+// (für den Schmutzrand an der Brüstung; 0 = ohne).
+export function roofDeckMaterial(q, kind = "bitumen", size = [0, 0], extra = {}) {
+  const m = surface(kind === "kies" ? "#8f8b83" : "#55575a", { roughness: kind === "kies" ? 1 : 0.86, ...extra });
+  if (q.name === "niedrig") return m;
+  const kies = kind === "kies" ? 1 : 0;
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uDeckSize = { value: new Vector2(size[0], size[1]) };
+    sh.vertexShader = sh.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vDkP;\nvarying vec2 vDkUv;")
+      .replace(
+        "#include <project_vertex>",
+        `#include <project_vertex>
+        vDkP = (modelMatrix * vec4(transformed, 1.0)).xyz;
+        vDkUv = uv;`
+      );
+    sh.fragmentShader = sh.fragmentShader
+      .replace(
+        "#include <common>",
+        `#include <common>
+        varying vec3 vDkP;
+        varying vec2 vDkUv;
+        uniform vec2 uDeckSize;
+        float dkH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float dkN(vec2 p) {
+          vec2 i = floor(p), f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(dkH(i), dkH(i + vec2(1.0, 0.0)), f.x), mix(dkH(i + vec2(0.0, 1.0)), dkH(i + vec2(1.0, 1.0)), f.x), f.y);
+        }
+        float dkLine(float d, float w) { float aa = fwidth(d) + 1e-4; return (1.0 - smoothstep(w - aa, w + aa, abs(d))) * clamp(w / aa, 0.0, 1.0); }`
+      )
+      .replace(
+        "#include <color_fragment>",
+        `#include <color_fragment>
+        {
+          vec2 p = vDkP.xz;
+          float big = dkN(p * 0.18) * 0.6 + dkN(p * 0.55) * 0.4;
+          float tone = 0.8 + 0.34 * big;
+          float fine = dkN(p * 9.0) * 0.5 + dkN(p * 23.0) * 0.5;
+          // getrocknete Pfützen: dunkle Mulden mit hellerem Kalkrand
+          float pud = dkN(p * 0.32 + 7.3);
+          float wet = smoothstep(0.6, 0.78, pud + (dkN(p * 3.1) - 0.5) * 0.08);
+          float rim = smoothstep(0.035, 0.0, abs(pud - 0.6 + (dkN(p * 4.3) - 0.5) * 0.05)) * (0.4 + 0.6 * dkN(p * 2.2));
+          ${kies ? `
+          // Kies: Steine in drei Größen, einige dunkler, einige heller
+          float st = dkN(p * 38.0), st2 = dkN(p * 61.0 + 3.1);
+          float peb = 0.78 + 0.34 * st * st2 + 0.18 * step(0.8, dkH(floor(p * 38.0)));
+          diffuseColor.rgb *= tone * peb * (1.0 - 0.2 * wet);
+          ` : `
+          // Bitumenbahnen (1 m breit) mit hellerer Überlappung und Schattenkante darunter
+          float s = fract(p.y + dkN(vec2(p.x * 0.4, floor(p.y))) * 0.04);
+          float lap = dkLine(s - 0.04, 0.035), sh = dkLine(s - 0.085, 0.012);
+          // Querstöße alle 5–8 m
+          float row = floor(p.y);
+          float cut = dkLine(fract(p.x / (5.0 + 3.0 * dkH(vec2(row, 3.0)))) - 0.5, 0.01) * step(0.12, s);
+          // Flicken: dunkle, frische Bahnstücke
+          vec2 pc = floor(p / vec2(3.0, 2.0));
+          float hp = dkH(pc + 11.0);
+          vec2 pl = fract(p / vec2(3.0, 2.0)) - 0.5;
+          float flick = step(0.88, hp) * (1.0 - smoothstep(0.26, 0.28, max(abs(pl.x), abs(pl.y)) + (dkH(pc) - 0.5) * 0.1));
+          diffuseColor.rgb *= tone * (0.93 + 0.12 * fine) * (1.0 + 0.1 * lap) * (1.0 - 0.32 * sh) * (1.0 - 0.25 * cut) * (1.0 - 0.28 * flick) * (1.0 - 0.3 * wet);
+          `}
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.25 + 0.015, rim * 0.35);
+          // Schmutz und etwas Moos an der Attika (wo Wasser und Laub liegen bleiben)
+          if (uDeckSize.x > 0.0) {
+            vec2 lp = vDkUv * uDeckSize;
+            float e = min(min(lp.x, uDeckSize.x - lp.x), min(lp.y, uDeckSize.y - lp.y));
+            float dirt = (1.0 - smoothstep(0.0, 0.55 + 0.35 * big, e)) * (0.6 + 0.4 * fine);
+            diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.62, 0.66, 0.52), dirt * 0.75);
+          }
+        }`
+      )
+      .replace(
+        "#include <roughnessmap_fragment>",
+        `#include <roughnessmap_fragment>
+        roughnessFactor *= 1.0 - 0.15 * smoothstep(0.62, 0.8, dkN(vDkP.xz * 0.32 + 7.3));`
+      );
+  };
+  m.customProgramCacheKey = () => "dachhaut-" + kind;
+  return m;
+}
+
+// Technik auf dem Flachdach (seit 2.7): Klimageräte mit Lüftergitter, Lüftungsrohre mit Hut,
+// Dachluke, Lichtkuppel und manchmal eine Antenne. Je Gebäude drei Teile (Metall, Gitter, Glas).
+let FANTEX = null;
+function fanTexture() {
+  if (FANTEX) return FANTEX;
+  const n = 128, c = document.createElement("canvas");
+  c.width = c.height = n;
+  const x = c.getContext("2d");
+  x.fillStyle = "#9aa0a6";
+  x.fillRect(0, 0, n, n);
+  x.fillStyle = "#16181b";
+  x.beginPath();
+  x.arc(n / 2, n / 2, n * 0.44, 0, Math.PI * 2);
+  x.fill();
+  x.strokeStyle = "#7d838a";
+  x.lineWidth = 2;
+  for (let r = 8; r < n * 0.44; r += 7) {
+    x.beginPath();
+    x.arc(n / 2, n / 2, r, 0, Math.PI * 2);
+    x.stroke();
+  }
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    x.beginPath();
+    x.moveTo(n / 2, n / 2);
+    x.lineTo(n / 2 + Math.cos(a) * n * 0.44, n / 2 + Math.sin(a) * n * 0.44);
+    x.stroke();
+  }
+  x.fillStyle = "#5c6167";
+  x.beginPath();
+  x.arc(n / 2, n / 2, 9, 0, Math.PI * 2);
+  x.fill();
+  FANTEX = new CanvasTexture(c);
+  FANTEX.colorSpace = SRGBColorSpace;
+  return FANTEX;
+}
+let ROOFTECH = null;
+export function roofTech(grp, { w, d, y, avoid = 0 }, R, shadows) {
+  if (!ROOFTECH) ROOFTECH = { metal: metal("#a7acb2", { roughness: 0.45, metalness: 0.65 }), fan: surface("#ffffff", { map: fanTexture(), roughness: 0.6 }), glass: glass("#9fb6c4", { roughness: 0.15 }) };
+  const M = [], F = [], G = [];
+  const iw = w - 1.6, id = d - 1.6;
+  // avoid: Radius um die Dachmitte, der frei bleibt (Glaskuppel des Bundestags)
+  const at = (k) => {
+    let px = (R() - 0.5) * iw * k, pz = (R() - 0.5) * id * k;
+    const r = Math.hypot(px, pz);
+    if (avoid && r < avoid) {
+      const a = r > 0.01 ? Math.atan2(pz, px) : R() * Math.PI * 2, rr = avoid + 0.6;
+      px = Math.max(-iw / 2 + 0.6, Math.min(iw / 2 - 0.6, Math.cos(a) * rr));
+      pz = Math.max(-id / 2 + 0.6, Math.min(id / 2 - 0.6, Math.sin(a) * rr));
+    }
+    return [px, pz];
+  };
+  // Klimageräte: Gehäuse auf Füßen, oben ein runder Lüfter
+  const nAc = 1 + Math.floor(R() * 2.2);
+  for (let i = 0; i < nAc; i++) {
+    const [px, pz] = at(0.8);
+    const bw = 1.1 + R() * 0.5, bd = 0.8 + R() * 0.3, bh = 0.7 + R() * 0.3;
+    M.push(box(bw, bh, bd, px, y + 0.12 + bh / 2, pz), box(bw * 0.95, 0.1, 0.08, px, y + 0.06, pz - bd * 0.38), box(bw * 0.95, 0.1, 0.08, px, y + 0.06, pz + bd * 0.38));
+    F.push(new PlaneGeometry(Math.min(bw, bd) * 0.86, Math.min(bw, bd) * 0.86).rotateX(-Math.PI / 2).translate(px, y + 0.12 + bh + 0.005, pz));
+  }
+  // Lüftungsrohre mit Regenhut
+  const nV = 2 + Math.floor(R() * 4);
+  for (let i = 0; i < nV; i++) {
+    const [px, pz] = at(0.9);
+    const r = 0.06 + R() * 0.07, hh = 0.45 + R() * 0.5;
+    M.push(new CylinderGeometry(r, r, hh, 10).translate(px, y + hh / 2, pz), new CylinderGeometry(0.01, r * 2.1, r * 1.3, 12).translate(px, y + hh + r * 0.75, pz));
+  }
+  // Dachluke (Blechdeckel mit Rahmen) und Lichtkuppel
+  if (R() < 0.7) {
+    const [px, pz] = at(0.7);
+    M.push(box(1.0, 0.32, 1.0, px, y + 0.16, pz), box(0.92, 0.05, 0.92, px, y + 0.345, pz));
+  }
+  if (R() < 0.6 && iw > 5 && id > 5) {
+    const [px, pz] = at(0.6);
+    M.push(box(1.5, 0.28, 1.5, px, y + 0.14, pz));
+    G.push(new CylinderGeometry(0.0, 0.92, 0.42, 4, 1).rotateY(Math.PI / 4).translate(px, y + 0.28 + 0.21, pz));
+  }
+  // Antenne mit zwei Querstreben
+  if (R() < 0.4) {
+    const [px, pz] = at(0.8);
+    M.push(new CylinderGeometry(0.025, 0.035, 2.8, 6).translate(px, y + 1.4, pz), box(1.0, 0.025, 0.025, px, y + 2.2, pz), box(0.7, 0.025, 0.025, px, y + 2.55, pz), box(0.4, 0.06, 0.4, px, y + 0.03, pz));
+  }
+  for (const [list, mat] of [[M, ROOFTECH.metal], [F, ROOFTECH.fan], [G, ROOFTECH.glass]]) {
+    if (!list.length) continue;
+    const mesh = new Mesh(merge(list), mat);
+    mesh.castShadow = shadows && mat !== ROOFTECH.fan;
+    mesh.receiveShadow = shadows;
+    grp.add(mesh);
+  }
+}
+
 // Ladenbeleuchtung nachts: Waren und Regale leuchten in ihrer eigenen Farbe
 // (wie von den Deckenstrahlern angestrahlt), ohne teure Punktlichter
 export const shopGlow = { value: 0 };

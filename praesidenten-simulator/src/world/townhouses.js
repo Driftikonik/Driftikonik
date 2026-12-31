@@ -12,6 +12,7 @@ import { BufferGeometry, Float32BufferAttribute, Mesh, Color, CanvasTexture, SRG
 import * as L from "./layout.js";
 import { surface, metal, weathered } from "./materials.js";
 import { pbrSet, pbrRepeat } from "./pbr.js";
+import { roofDeckMaterial } from "./architecture.js";
 import { rng } from "./textures.js";
 
 // Bauflucht: Hausfront direkt hinter dem Gehweg (Gehweg endet 6,4 m neben der Straßenmitte)
@@ -335,6 +336,8 @@ export function buildTownhouses(city) {
     stone: () => weathered(texMat("stone", 1 / 2.6), { grime: 0.2 }),
     roof: () => texMat("roof", 1 / 1.6, 1 / 1.2),
     plain: () => surface("#ffffff", { vertexColors: true, roughness: 0.78 }),
+    deck: () => roofDeckMaterial(q, "bitumen", [0, 0], { vertexColors: true, color: "#ffffff" }),
+    deckKies: () => roofDeckMaterial(q, "kies", [0, 0], { vertexColors: true, color: "#ffffff" }),
     metal: () => metal("#ffffff", { vertexColors: true, roughness: 0.42, metalness: 0.7 }),
     sign: () => {
       const t = signAtlas();
@@ -481,7 +484,21 @@ function buildHouse(h, buf, col, windows, q) {
 
   if (!h.gable) {
     // Flachdach: Dachhaut, Attika mit Blechabdeckung, Technik
-    lbox("plain", 0, w, H - 0.01, H + 0.04, 0, d, col("#4b4d50"), ["bottom"]);
+    // seit 2.7: echte Dachhaut (Bitumenbahnen oder Kies, siehe roofDeckMaterial) und kleine Lüfter
+    const low = q.name === "niedrig", kies = !low && R() < 0.3;
+    lbox(low ? "plain" : kies ? "deckKies" : "deck", 0, w, H - 0.01, H + 0.04, 0, d, col(low ? "#4b4d50" : kies ? "#8f8b83" : "#55575a"), ["bottom"]);
+    if (!low) {
+      const nv = 2 + Math.floor(R() * 3);
+      for (let i = 0; i < nv; i++) {
+        const a = 0.8 + R() * (w - 1.6), b = 0.8 + R() * (d - 1.6), vh = 0.35 + R() * 0.4;
+        lbox("metal", a - 0.09, a + 0.09, H + 0.04, H + 0.04 + vh, b - 0.09, b + 0.09, col("#9a9fa5"));
+        lbox("metal", a - 0.15, a + 0.15, H + 0.04 + vh, H + 0.08 + vh, b - 0.15, b + 0.15, col("#8a8f95"));
+      }
+      if (R() < 0.6) {
+        const a = 1 + R() * (w - 2.4), b = 1 + R() * (d - 2.4);
+        lbox("metal", a, a + 0.9, H + 0.04, H + 0.36, b, b + 0.9, col("#b0b4b8"));
+      }
+    }
     const pa = 0.62, t = 0.24;
     lbox(wk, 0, w, H, H + pa, 0, t, wallC, ["bottom"]);
     lbox(wk, 0, w, H, H + pa, d - t, d, wallC, ["bottom"]);

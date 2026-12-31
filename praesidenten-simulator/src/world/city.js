@@ -23,7 +23,7 @@ import { wind, buildForest, buildBushField, buildGrass, buildShore, makeDuck } f
 import { buildOutskirts } from "./outskirts.js";
 import { buildStreetDetails, buildNeon } from "./details.js";
 import { buildStreetProps } from "./streetprops.js";
-import { WindowBatch, wallMaterial, placeWindows, gableRoof, hipRoof, gutters, parapet, shopWindow, shopGlow } from "./architecture.js";
+import { WindowBatch, wallMaterial, placeWindows, gableRoof, hipRoof, gutters, parapet, shopWindow, shopGlow, roofDeckMaterial, roofTech } from "./architecture.js";
 
 const lam = (c, x = {}) => surface(c, x);
 // Regierungsbauten: Goldschrift auf Naturstein statt Leuchtkasten
@@ -491,7 +491,16 @@ export class City {
       // Flachdach mit Attika und Technik
       parapet(grp, { w, h: h + 0.27, d, color }, cast);
       const R = rng(hash(key));
-      const n = 1 + Math.floor(R() * 3);
+      if (this.q.name !== "niedrig") {
+        // seit 2.7: echte Dachhaut (Bitumen oder Kies) und Dachtechnik
+        const iw = w - 0.3, id = d - 0.3;
+        const deck = new Mesh(new PlaneGeometry(iw, id).rotateX(-Math.PI / 2), roofDeckMaterial(this.q, R() < 0.35 ? "kies" : "bitumen", [iw, id], { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }));
+        deck.position.y = h + 0.275;
+        deck.receiveShadow = cast;
+        grp.add(deck);
+        roofTech(grp, { w: iw, d: id, y: h + 0.27, avoid: b.id === "bundestag" ? 7.6 : 0 }, R, cast);
+      }
+      const n = this.q.name !== "niedrig" ? 0 : 1 + Math.floor(R() * 3);
       for (let i = 0; i < n; i++) {
         const u = new Mesh(new BoxGeometry(1.2 + R() * 1.4, 0.8 + R() * 0.6, 1 + R() * 1.2), metal("#8a8f96", { roughness: 0.5, metalness: 0.6 }));
         u.position.set((R() - 0.5) * (w - 3), h + 0.7, (R() - 0.5) * (d - 3));
