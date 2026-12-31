@@ -13,6 +13,7 @@ import {
 } from "three";
 import { surface, metal, paint, glass, nearFade, weathered } from "./materials.js";
 import { columnGeometry } from "./columns.js";
+import { woodDoor, DOOR_WOODS } from "./doors.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { Reflector } from "three/addons/objects/Reflector.js";
 import * as L from "./layout.js";
@@ -632,34 +633,43 @@ export class City {
         grp.add(u);
       }
     }
-    // Eingang: Türrahmen, Glastür (nachts erleuchtet), Stufen, Vordach
-    const doorFrame = new Mesh(new BoxGeometry(2.5, 3.0, 0.2), metal("#2b3038", { roughness: 0.45, metalness: 0.7 }));
-    doorFrame.position.set(0, 0.9 + 1.5 - 0.6, f * (d / 2 + 0.06));
-    grp.add(doorFrame);
-    // Glas-Doppeltür: spiegelt tagsüber den Himmel, nachts von innen beleuchtet
-    // (nachts sieht man den erleuchteten Eingangsbereich dahinter statt einer flachen Lichtfläche)
-    const door = new Mesh(new BoxGeometry(2.1, 2.7, 0.08), lam("#5a6b7a", { emissive: "#ffffff", emissiveMap: lobbyTexture(), emissiveIntensity: 0, roughness: 0.06, metalness: 0.85, envMapIntensity: 1.4 }));
-    door.position.set(0, 0.9 + 1.35 - 0.6, f * (d / 2 + 0.17));
-    this.nightMats.push(door.material);
-    grp.add(door);
-    if (!this.doorParts) {
-      const fm = metal("#2b3038", { roughness: 0.4, metalness: 0.75 }), hm = metal("#c9ccd1", { roughness: 0.25, metalness: 0.95 });
-      this.doorParts = { fm, hm, mull: new BoxGeometry(0.08, 2.7, 0.06), rail: new BoxGeometry(2.1, 0.12, 0.05), bar: new BoxGeometry(0.03, 0.75, 0.03) };
+    // Eingang: Türrahmen, Glastür (nachts erleuchtet), Stufen, Vordach.
+    // Alte und klassische Häuser (nicht der Bundestag) bekommen eine Holz-Kassettentür mit Steingewände und Oberlicht.
+    const wooden = (style === "old" || style === "classic") && b.id !== "bundestag";
+    if (wooden) {
+      const wi = [...key].reduce((a, ch) => a + ch.charCodeAt(0), 0) % DOOR_WOODS.length;
+      const wd = woodDoor(this.q, { f, z: d / 2, wood: DOOR_WOODS[wi], stone: style === "old" ? "#cdc4b1" : "#d9d3c6", cast });
+      this.nightMats.push(wd.fanMat);
+      grp.add(wd.group);
+    } else {
+      const doorFrame = new Mesh(new BoxGeometry(2.5, 3.0, 0.2), metal("#2b3038", { roughness: 0.45, metalness: 0.7 }));
+      doorFrame.position.set(0, 0.9 + 1.5 - 0.6, f * (d / 2 + 0.06));
+      grp.add(doorFrame);
+      // Glas-Doppeltür: spiegelt tagsüber den Himmel, nachts von innen beleuchtet
+      // (nachts sieht man den erleuchteten Eingangsbereich dahinter statt einer flachen Lichtfläche)
+      const door = new Mesh(new BoxGeometry(2.1, 2.7, 0.08), lam("#5a6b7a", { emissive: "#ffffff", emissiveMap: lobbyTexture(), emissiveIntensity: 0, roughness: 0.06, metalness: 0.85, envMapIntensity: 1.4 }));
+      door.position.set(0, 0.9 + 1.35 - 0.6, f * (d / 2 + 0.17));
+      this.nightMats.push(door.material);
+      grp.add(door);
+      if (!this.doorParts) {
+        const fm = metal("#2b3038", { roughness: 0.4, metalness: 0.75 }), hm = metal("#c9ccd1", { roughness: 0.25, metalness: 0.95 });
+        this.doorParts = { fm, hm, mull: new BoxGeometry(0.08, 2.7, 0.06), rail: new BoxGeometry(2.1, 0.12, 0.05), bar: new BoxGeometry(0.03, 0.75, 0.03) };
+      }
+      const DP = this.doorParts;
+      const dz = f * (d / 2 + 0.23);
+      const mull = new Mesh(DP.mull, DP.fm);
+      mull.position.set(0, 1.65, dz);
+      const rail = new Mesh(DP.rail, DP.fm);
+      rail.position.set(0, 0.36, dz);
+      grp.add(mull, rail);
+      for (const sx of [-0.16, 0.16]) {
+        const bar = new Mesh(DP.bar, DP.hm);
+        bar.userData.sharedGeo = true;
+        bar.position.set(sx, 1.35, dz + f * 0.05);
+        grp.add(bar);
+      }
+      for (const m of [mull, rail]) m.userData.sharedGeo = true;
     }
-    const DP = this.doorParts;
-    const dz = f * (d / 2 + 0.23);
-    const mull = new Mesh(DP.mull, DP.fm);
-    mull.position.set(0, 1.65, dz);
-    const rail = new Mesh(DP.rail, DP.fm);
-    rail.position.set(0, 0.36, dz);
-    grp.add(mull, rail);
-    for (const sx of [-0.16, 0.16]) {
-      const bar = new Mesh(DP.bar, DP.hm);
-      bar.userData.sharedGeo = true;
-      bar.position.set(sx, 1.35, dz + f * 0.05);
-      grp.add(bar);
-    }
-    for (const m of [mull, rail]) m.userData.sharedGeo = true;
     for (let i = 0; i < 2; i++) {
       const st = new Mesh(new BoxGeometry(3.2 - i * 0.4, 0.15, 0.55), this.stoneMat);
       st.position.set(0, 0.075 + i * 0.15, f * (d / 2 + 0.55 - i * 0.3));
