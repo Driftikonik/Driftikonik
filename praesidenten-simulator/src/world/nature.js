@@ -132,6 +132,32 @@ function leafCards(center, rad, count, size, base, R, heightTint) {
   }
   return parts;
 }
+// Blattkarten als geschlossene Hülle um einen Ballen (Ziersträucher): jede Karte liegt fast tangential
+// zur Oberfläche und zeigt nach außen (nur leicht verkippt), so decken viele kleine Karten den Ballen
+// lückenlos ab – zufällig gedrehte Karten stünden oft hochkant und ließen die glatte Kugel durchscheinen
+const _n = new Vector3(), _up = new Vector3(0, 0, 1);
+function shellCards(center, rad, count, size, base, R, heightTint) {
+  const parts = [];
+  for (let i = 0; i < count; i++) {
+    const g = new PlaneGeometry(size * (0.75 + R() * 0.5), size * (0.75 + R() * 0.5));
+    g.rotateZ(R() * Math.PI * 2);
+    // Richtung gleichmäßig auf der Kugel, unten (Boden) ausgelassen
+    const y = -0.35 + R() * 1.35, a = R() * Math.PI * 2, rr = Math.sqrt(Math.max(0, 1 - y * y));
+    _n.set(Math.cos(a) * rr, y, Math.sin(a) * rr);
+    _v.copy(_n).add(new Vector3(R() - 0.5, R() - 0.5, R() - 0.5).multiplyScalar(0.9)).normalize();
+    g.applyQuaternion(_q.setFromUnitVectors(_up, _v));
+    const d = rad * (0.9 + R() * 0.18);
+    g.translate(center.x + _n.x * d, center.y + _n.y * d * 0.85, center.z + _n.z * d);
+    const p = g.attributes.position, nrm = g.attributes.normal;
+    const tint = 0.88 + (R() - 0.5) * 0.24;
+    for (let j = 0; j < p.count; j++) {
+      _v.set(p.getX(j) - center.x, p.getY(j) - center.y + rad * 0.3, p.getZ(j) - center.z).normalize();
+      nrm.setXYZ(j, _v.x, _v.y, _v.z);
+    }
+    parts.push(colorize(g, (col, x, yy) => col.copy(base).multiplyScalar(tint * heightTint(yy))));
+  }
+  return parts;
+}
 // Nadelzweig-Textur: Mittelzweig, beidseitig dichte Nadeln, zur Spitze schmaler
 let NEEDLES = null;
 function needleTexture() {
@@ -487,22 +513,29 @@ export function buildBushField(group, pts, q) {
     parts.push(colorize(g, (c, x, y) => c.copy(base).multiplyScalar(0.72 + y * 0.45)));
   }
   const meshes = [];
-  // Blattkarten auf den Ballen (Hoch/Mittel); die Ballen werden dann dunkler (Innenschatten)
+  // Blattkarten auf den Ballen (Hoch/Mittel); die Ballen werden dann dunkler (Innenschatten).
+  // Seit 2.8 dicht belaubt: früher saßen nur 6–10 große Karten auf jedem Ballen, dazwischen sah man
+  // die glatte grüne Kugel. Jetzt bedecken viele kleinere Blattbüschel die ganze Oberfläche und stehen
+  // etwas über den Rand hinaus, die Ballen dahinter sind fast schwarz-grün wie das Innere eines Strauchs.
   if (q.name !== "niedrig") {
     const R2 = rng(5151);
     const cards = [];
+    const hi = q.name === "hoch";
     parts.forEach((g, i) => {
       g.computeBoundingSphere();
       const bs = g.boundingSphere;
-      cards.push(...leafCards(bs.center.clone(), bs.radius * 0.85, q.name === "hoch" ? 10 : 6, bs.radius * 0.95, new Color(["#4a7d3b", "#558a42", "#40702f"][i % 3]), R2, (y) => 0.8 + y * 0.35));
+      const base = new Color(["#4a7d3b", "#558a42", "#40702f"][i % 3]);
+      // äußere Hülle: viele kleine Blattbüschel, fast anliegend; darüber wenige abstehende Triebe
+      cards.push(...shellCards(bs.center.clone(), bs.radius, hi ? 70 : 36, bs.radius * 0.5, base, R2, (y) => 0.74 + y * 0.42));
+      cards.push(...leafCards(bs.center.clone(), bs.radius * 0.95, hi ? 8 : 4, bs.radius * 0.6, base, R2, (y) => 0.8 + y * 0.35));
       const col = g.attributes.color;
-      for (let j = 0; j < col.count; j++) col.setXYZ(j, col.getX(j) * 0.68, col.getY(j) * 0.68, col.getZ(j) * 0.68);
+      for (let j = 0; j < col.count; j++) col.setXYZ(j, col.getX(j) * 0.42, col.getY(j) * 0.42, col.getZ(j) * 0.42);
     });
     const cmat = windy(surface("#ffffff", { vertexColors: true, map: leafTexture(), alphaTest: 0.5, side: DoubleSide, roughness: 0.75 }), 0.4, 0.03);
     meshes.push(new InstancedMesh(mergeGeometries(cards.map(keepUV)), cmat, pts.length));
   }
   const mat = surface("#ffffff", { vertexColors: true, roughness: 0.85 });
-  if (q.name !== "niedrig") foliage(windy(mat, 0.4, 0.03), 9);
+  if (q.name !== "niedrig") foliage(windy(mat, 0.4, 0.03), 16);
   meshes.push(new InstancedMesh(merge(parts), mat, pts.length));
   const o = new Object3D();
   pts.forEach(([x, z, s], i) => {

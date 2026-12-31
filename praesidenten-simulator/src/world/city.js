@@ -102,6 +102,71 @@ function shoreRing(r, seg) {
   return g;
 }
 
+// Bodenstrahler vor den Regierungsbauten: Erdspieß mit Grundplatte, U-Bügel mit Stellschrauben und ein
+// rundes Strahlergehäuse mit Kühlrippen, das schräg nach oben zur Fassade zeigt (lokal Richtung -z).
+// Zwei Materialgruppen: 0 = Gehäuse, 1 = Glas
+function floodlightGeometry(q) {
+  const seg = q.name === "hoch" || q.name === "ultra" ? 16 : 10;
+  const body = [];
+  const plate = new CylinderGeometry(0.09, 0.1, 0.025, seg);
+  plate.translate(0, 0.0125, 0);
+  body.push(plate);
+  const post = new CylinderGeometry(0.018, 0.018, 0.09, 8);
+  post.translate(0, 0.07, 0);
+  body.push(post);
+  // U-Bügel: Quersteg und zwei Wangen
+  const yoke = new BoxGeometry(0.2, 0.014, 0.04);
+  yoke.translate(0, 0.115, 0);
+  body.push(yoke);
+  for (const s of [-1, 1]) {
+    const cheek = new BoxGeometry(0.012, 0.12, 0.04);
+    cheek.translate(s * 0.094, 0.175, 0);
+    body.push(cheek);
+    const knob = new CylinderGeometry(0.016, 0.016, 0.02, 10);
+    knob.rotateZ(Math.PI / 2);
+    knob.translate(s * 0.11, 0.2, 0);
+    body.push(knob);
+  }
+  // Gehäuse entlang der Strahlrichtung: hinten Kühlrippen, vorne ein leicht überstehender Blendring
+  const len = 0.2, r = 0.075;
+  const head = [];
+  const can = new CylinderGeometry(r, r * 0.92, len, seg, 1, true);
+  head.push(can);
+  const back = new CylinderGeometry(r * 0.92, r * 0.92, 0.01, seg);
+  back.translate(0, -len / 2, 0);
+  head.push(back);
+  for (let k = 0; k < 4; k++) {
+    const fin = new CylinderGeometry(r * 1.12, r * 1.12, 0.008, seg);
+    fin.translate(0, -len / 2 + 0.02 + k * 0.022, 0);
+    head.push(fin);
+  }
+  const bezel = new CylinderGeometry(r * 1.1, r * 1.06, 0.022, seg, 1, true);
+  bezel.translate(0, len / 2 - 0.004, 0);
+  head.push(bezel);
+  const lip = new RingGeometry(r * 0.86, r * 1.1, seg);
+  lip.rotateX(-Math.PI / 2);
+  lip.translate(0, len / 2 + 0.007, 0);
+  head.push(lip);
+  const lens = new CircleGeometry(r * 0.86, seg);
+  lens.rotateX(-Math.PI / 2);
+  lens.translate(0, len / 2 + 0.002, 0);
+  // Kopf um 35° aus der Senkrechten zur Fassade (-z) neigen, Drehpunkt zwischen den Wangen
+  const tilt = (g) => {
+    g.rotateX(-0.62);
+    g.translate(0, 0.2, 0);
+    return g;
+  };
+  const strip = (g) => (g.index ? g.toNonIndexed() : g);
+  const housing = mergeGeometries([...body, ...head.map(tilt)].map((g) => {
+    const h = strip(g);
+    h.deleteAttribute("uv");
+    return h;
+  }));
+  const glassPart = strip(tilt(lens));
+  glassPart.deleteAttribute("uv");
+  return mergeGeometries([housing, glassPart], true);
+}
+
 export class City {
   constructor(scene, { quality, housing, showcase = false }) {
     this.scene = scene;
@@ -1305,14 +1370,20 @@ export class City {
   floodlights(grp, { w, h, d, f }) {
     if (!this.washMat) this.washMat = new MeshBasicMaterial({ color: "#ffd9a0", map: washTexture(), transparent: true, opacity: 0, depthWrite: false, blending: AdditiveBlending, fog: false, side: DoubleSide });
     const n = Math.max(2, Math.round(w / 5));
-    const fixture = this.floodGeo || (this.floodGeo = new BoxGeometry(0.34, 0.16, 0.26));
-    const fm = this.floodFixMat || (this.floodFixMat = metal("#2b2f35", { roughness: 0.5, metalness: 0.7 }));
+    const fixture = this.floodGeo || (this.floodGeo = floodlightGeometry(this.q));
+    if (!this.floodFixMats) {
+      // Gehäuse aus dunkelgrauem, pulverbeschichtetem Alu; Glas mit hellem Reflektor dahinter, nachts leuchtend
+      const lens = surface("#d9d4c8", { roughness: 0.18, metalness: 0.3, emissive: "#ffd9a0", emissiveIntensity: 0 });
+      this.nightMats.push(lens);
+      this.floodFixMats = [metal("#33373c", { roughness: 0.55, metalness: 0.6 }), lens];
+    }
     for (let i = 0; i < n; i++) {
       const x = -w / 2 + ((i + 0.5) * w) / n;
-      const fx = new Mesh(fixture, fm);
-      fx.position.set(x, 0.98, f * (d / 2 + 0.35));
-      fx.rotation.x = f * 0.5;
+      const fx = new Mesh(fixture, this.floodFixMats);
+      fx.position.set(x, 0.9, f * (d / 2 + 0.38));
+      fx.rotation.y = f > 0 ? 0 : Math.PI;
       fx.userData.sharedGeo = true;
+      fx.userData.sharedMat = true;
       const wash = new Mesh(new PlaneGeometry(Math.min(5.5, (w / n) * 1.25), h - 0.6), this.washMat);
       wash.position.set(x, 0.9 + (h - 0.6) / 2, f * (d / 2 + 0.04));
       wash.rotation.y = f > 0 ? 0 : Math.PI;
