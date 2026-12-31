@@ -61,6 +61,8 @@ Der Spielstand wird automatisch im Gerät gespeichert (localStorage).
 
 ### In Arbeit für die nächste Version
 
+- **Räume hinter den Fenstern mit echter Tiefe:** Hinter den Schaufenstern der Läden, den Glasbändern der Bürohäuser und den erleuchteten Wohnungsfenstern liegt jetzt ein Raum mit Rückwand, Seitenwänden, Boden und Decke. Wer schräg vorbeigeht, sieht mehr von einer Seitenwand, wie bei einem echten Raum. Das rechnet der Grafikchip für jeden Bildpunkt aus, ganz ohne zusätzliche 3D-Modelle (auf „Niedrig“ bleibt das flache Bild).
+- **Regenspuren unter den Fensterbänken:** Unter den meisten Wohnungsfenstern ziehen sich feine graue Schlieren die Wand hinunter, wie dort, wo Regenwasser von der Fensterbank abläuft (vier Stärken, manche Fenster fast sauber). Die Spuren werden wie die Wand beleuchtet und liegen auch im Schatten richtig (nicht auf „Niedrig“).
 - **Straßen mit Gebrauchsspuren:** Auf der Fahrbahn gibt es jetzt geteerte Risse (eine vergossene Mittelnaht, Querrisse, auf „Mittel“ und „Hoch“ auch feine Risse längs der Fahrspur), Flicken mit gewelltem Rand und Teernaht, Schmutz in der Rinne am Bordstein und großflächig hellere und dunklere Abschnitte. In der Ferne blenden die feinen Risse aus, damit nichts flimmert.
 
 ### Neu in Version 2.7.0 – Räume wie echt: Decke, Fensterblick, Sonne, echte Böden, Betten

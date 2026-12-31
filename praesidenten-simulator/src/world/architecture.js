@@ -55,6 +55,8 @@ const UNIT = {
   lit: () => new PlaneGeometry(0.94, 0.94).translate(0, 0, 0.012),
   // Gardinen/Rollos (seit 2.7) zwischen dunklem Raum und Scheibe
   drape: () => new PlaneGeometry(0.94, 0.94).translate(0, 0, 0.009),
+  // Regenspuren unter der Fensterbank (seit 2.7), knapp vor der Wand
+  stain: () => new PlaneGeometry(1.16, 0.8).translate(0, -0.59 - 0.4, 0.004),
   key: () => box(0.16, 0.2, 0.08, 0, 0.6, 0.04),
   balcony: () =>
     merge([
@@ -75,6 +77,122 @@ const ugeo = () => {
   UGEO.balcony = merge([box(1.9, 0.12, 1.0, 0, -0.62, 0.5), box(1.84, 0.05, 0.05, 0, 0.36, 0.98), ...Array.from({ length: 10 }, (_, i) => box(0.022, 0.9, 0.022, -0.86 + i * 0.19, -0.12, 0.98)), ...[-1, 1].flatMap((s) => [box(0.04, 0.05, 0.96, s * 0.93, 0.36, 0.5), ...Array.from({ length: 5 }, (_, i) => box(0.022, 0.9, 0.022, s * 0.93, -0.12, 0.1 + i * 0.2))])]);
   return UGEO;
 };
+
+// Regenspuren unter Fensterbänken (seit 2.7): Wasser läuft an den Enden der Bank und in der Mitte
+// ab und hinterlässt graue Schlieren. Vier Varianten (eine fast sauber) in einem Bild mit Alphakanal.
+let STAINTEX = null;
+function stainTexture() {
+  if (STAINTEX) return STAINTEX;
+  const W = 64, H = 128;
+  const c = document.createElement("canvas");
+  c.width = W * 4;
+  c.height = H;
+  const x = c.getContext("2d");
+  const R = rng(57);
+  const k = [1, 0.8, 0.55, 0.2];
+  for (let v = 0; v < 4; v++) {
+    const ox = v * W;
+    // leichter Schmutzsaum direkt unter der Bank
+    const top = x.createLinearGradient(0, 0, 0, 14);
+    top.addColorStop(0, `rgba(58,52,44,${0.5 * k[v]})`);
+    top.addColorStop(1, "rgba(58,52,44,0)");
+    x.fillStyle = top;
+    x.fillRect(ox + 2, 0, W - 4, 14);
+    // Schlieren: meist an den Bankenden, einige in der Mitte
+    const n = 4 + ((R() * 4) | 0);
+    for (let i = 0; i < n; i++) {
+      const end = R() < 0.6;
+      const sx = end ? (R() < 0.5 ? 4 + R() * 7 : W - 11 + R() * 7) : 12 + R() * (W - 24);
+      const len = H * (0.35 + R() * 0.65), wid = 1.5 + R() * 4;
+      const a = (0.32 + R() * 0.5) * k[v];
+      const g = x.createLinearGradient(0, 0, 0, len);
+      g.addColorStop(0, `rgba(52,47,40,${a})`);
+      g.addColorStop(0.6, `rgba(52,47,40,${a * 0.45})`);
+      g.addColorStop(1, "rgba(52,47,40,0)");
+      x.fillStyle = g;
+      let px = ox + sx;
+      for (let yy = 0; yy < len; yy += 2) {
+        px += (R() - 0.5) * 0.6;
+        const ww = wid * (1 - (yy / len) * 0.5);
+        x.fillRect(px - ww / 2, yy, ww, 2);
+      }
+    }
+  }
+  STAINTEX = new CanvasTexture(c);
+  STAINTEX.colorSpace = SRGBColorSpace;
+  return STAINTEX;
+}
+
+// Raumtiefe hinter der Scheibe (seit 2.7, „Interior Mapping“): Der Blickstrahl wird im Fragment-Shader
+// mit einem gedachten Raumkasten hinter dem Fenster geschnitten (Rückwand, Seitenwände, Boden, Decke),
+// so verschiebt sich das Innere beim Vorbeigehen wie ein echter Raum – ohne zusätzliche Geometrie.
+//   mode 0 (Wohnungen): Rückwand = Zimmerbild; Seitenwände, Boden und Decke verlängern dessen Ränder.
+//   mode 1 (Läden/Büros): Das Ladenbild ist in Zentralperspektive gemalt; jede Fläche liest ihr Trapez
+//   aus dem Bild (Rückwand-Rechteck 112–400 × 118–316 von 512), von vorn sieht es aus wie bisher.
+// box: Raumgrenzen in Fenster-Einheiten (Fenster = ±0,47): Zimmer sind breiter und höher als ihr Fenster
+// (Boden unter der Brüstung, Decke über dem Sturz); Läden genau so groß wie das gemalte Bild.
+function interiorMapping(mat, cells, mode, depth, box = [-0.47, 0.47, -0.47, 0.47]) {
+  const n = (v) => v.toFixed(5);
+  mat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vIL;\nvarying vec3 vIC;\nvarying vec2 vIUv;")
+      .replace(
+        "#include <begin_vertex>",
+        `#include <begin_vertex>
+        vIL = transformed;
+        vIUv = uv;
+        #ifdef USE_INSTANCING
+          mat4 iM = modelMatrix * instanceMatrix;
+        #else
+          mat4 iM = modelMatrix;
+        #endif
+        vIC = (inverse(iM) * vec4(cameraPosition, 1.0)).xyz;`
+      );
+    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vIL;\nvarying vec3 vIC;\nvarying vec2 vIUv;").replace(
+      "#include <map_fragment>",
+      `{
+        const float CELLS = ${n(cells)}, DEPTH = ${n(depth)};
+        const float X0 = ${n(box[0])}, X1 = ${n(box[1])}, Y0 = ${n(box[2])}, Y1 = ${n(box[3])};
+        vec3 rd = vIL - vIC;
+        float cell = floor(vIUv.x * CELLS);
+        vec2 iuv = vec2(vIUv.x * CELLS - cell, vIUv.y);
+        float shade = 1.0;
+        if (rd.z < -1e-4) {
+          vec3 o = vIL;
+          float tx = ((rd.x > 0.0 ? X1 : X0) - o.x) / (abs(rd.x) > 1e-6 ? rd.x : 1e-6);
+          float ty = ((rd.y > 0.0 ? Y1 : Y0) - o.y) / (abs(rd.y) > 1e-6 ? rd.y : 1e-6);
+          float tz = -DEPTH / rd.z;
+          float t = min(min(tx, ty), tz);
+          vec3 hp = o + rd * t;
+          float X = clamp((hp.x - X0) / (X1 - X0), 0.0, 1.0), Y = clamp((hp.y - Y0) / (Y1 - Y0), 0.0, 1.0);
+          float T = clamp((o.z - hp.z) / DEPTH, 0.0, 1.0);
+          ${
+            mode === 1
+              ? `float g = (1.0 - 1.0 / (1.0 + T * 0.778)) / (1.0 - 1.0 / 1.778);
+          vec2 b0 = vec2(0.21875, 0.23047), b1 = vec2(0.78125, 0.61719);
+          vec2 ic;
+          if (t == tz) ic = vec2(mix(b0.x, b1.x, X), mix(b0.y, b1.y, 1.0 - Y));
+          else if (t == tx) { float iy = 1.0 - Y; ic = vec2(rd.x > 0.0 ? mix(1.0, b1.x, g) : mix(0.0, b0.x, g), mix(iy, mix(b0.y, b1.y, iy), g)); }
+          else ic = vec2(mix(X, mix(b0.x, b1.x, X), g), rd.y > 0.0 ? mix(0.0, b0.y, g) : mix(1.0, b1.y, g));
+          iuv = vec2(ic.x, 1.0 - ic.y);`
+              : `float edge;
+          if (t == tz) { iuv = vec2(X, Y); edge = min(min(X, 1.0 - X), min(Y, 1.0 - Y)); }
+          else if (t == tx) { iuv = vec2(rd.x > 0.0 ? 0.99 : 0.01, Y); shade = 0.8 - 0.14 * T; edge = min(min(Y, 1.0 - Y), 1.0 - T); }
+          else if (rd.y < 0.0) { iuv = vec2(X, 0.02); shade = 0.7; edge = min(min(X, 1.0 - X), 1.0 - T); }
+          else { iuv = vec2(X, 0.98); shade = 0.95; edge = min(min(X, 1.0 - X), 1.0 - T); }
+          // Raumecken leicht verschattet
+          shade *= mix(0.72, 1.0, smoothstep(0.0, 0.07, edge));`
+          }
+        }
+        iuv.x = clamp(iuv.x, 0.004, 0.996);
+        vec2 su = vec2((cell + iuv.x) / CELLS, iuv.y);
+        vec4 sampledDiffuseColor = textureGrad(map, su, dFdx(vIUv), dFdy(vIUv));
+        diffuseColor *= vec4(sampledDiffuseColor.rgb * shade, sampledDiffuseColor.a);
+      }`
+    );
+  };
+  mat.customProgramCacheKey = () => "innenraum-" + mode;
+}
 
 // Hinter dem Glas (seit 2.7): vier Arten in einem Bild, Durchsicht über Alpha-Test
 // 0 helle Seitenschals mit Raffung · 1 Scheibengardine unten mit Bogenkante ·
@@ -693,6 +811,7 @@ export class WindowBatch {
     this.o = new Object3D();
     this.R = rng(42);
     this.RD = rng(4242); // eigene Folge für Gardinen (die erleuchteten Fenster bleiben dieselben)
+    this.RS = rng(777); // und für die Regenspuren
   }
   push(kind, x, y, z, ry, sx, sy, sz = 1, tint = null) {
     (this.items[kind] ||= []).push({ x, y, z, ry, sx, sy, sz, tint });
@@ -703,6 +822,8 @@ export class WindowBatch {
     for (const k of ["frame", "glass", "back"]) this.push(k, x, y, z, ry, w, h);
     if (this.q.name !== "niedrig") this.push("mullion", x, y, z, ry, w, h);
     this.push("sill", x, y, z, ry, w, h);
+    // Regenspuren unter der Bank (nicht auf „Niedrig“, nicht unter Schaufenstern)
+    if (this.q.name !== "niedrig" && shop < 0) this.push("stain", x, y, z, ry, w, h, 1, (this.RS() * 4) | 0);
     if (style === "old" && this.q.name !== "niedrig") this.push("key", x, y, z, ry, w, h);
     if (balcony && this.q.name !== "niedrig") this.push("balcony", x, y, z, ry, Math.max(1, w * 0.9), Math.max(1, h * 0.75));
     // Zufallsfolge wie bisher (gleiche erleuchtete Wohnungen wie vor den Ladenbildern)
@@ -729,6 +850,8 @@ export class WindowBatch {
       back: surface("#262c34", { roughness: 0.9 }),
       // tagsüber vom Fensterlicht angestrahlt (Eigenleuchten über dasselbe Bild), nachts dunkel
       drape: surface("#ffffff", { map: drapeTexture(), alphaTest: 0.5, roughness: 0.95, emissive: "#ffffff", emissiveMap: drapeTexture(), emissiveIntensity: 0.32 }),
+      // Regenspuren: durchscheinend, wie die Wand beleuchtet und beschattet; knapp vor der Wand gezeichnet
+      stain: this.q.name === "niedrig" ? null : surface("#ffffff", { map: stainTexture(), transparent: true, depthWrite: false, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }),
       lit: new MeshBasicMaterial({ map: roomTexture(), color: new Color(0, 0, 0) }),
       // Felder: 512 px (Hoch/Ultra), 384 px (Mittel, Handy), 256 px (Niedrig)
       shop: new MeshBasicMaterial({ map: shopTexture(this.q.name === "niedrig" ? 256 : this.q.name === "mittel" ? 384 : 512), color: new Color(0, 0, 0) }),
@@ -736,20 +859,25 @@ export class WindowBatch {
       mullV: metal("#59616b", { roughness: 0.4, metalness: 0.7 }),
       band: surface("#cfd4d8", { roughness: 0.6 }),
     };
+    // Raumtiefe hinter der Scheibe (nicht auf „Niedrig“)
+    if (this.q.name !== "niedrig") {
+      interiorMapping(mats.lit, 4, 0, 3.6, [-1.0, 1.0, -1.1, 0.72]);
+      interiorMapping(mats.shop, SHOP_CELLS, 1, 4.5);
+    }
     this.meshes = {};
     for (const [k, list] of Object.entries(this.items)) {
       if (!list.length) continue;
       let geom = U[k];
-      if (k === "lit" || k === "shop" || k === "drape") {
+      if (k === "lit" || k === "shop" || k === "drape" || k === "stain") {
         // mehrere Räume (bzw. Ladenarten) aus einer Textur: UV-Versatz je Gruppe über eigene Geometrien
         const cells = k === "shop" ? SHOP_CELLS : 4;
         const groups = Array.from({ length: cells }, (_, t) => list.filter((it) => (it.tint | 0) === t));
         groups.forEach((gl, t) => {
           if (!gl.length) return;
-          const g = (k === "drape" ? U.drape : U.lit).clone();
+          const g = (k === "drape" || k === "stain" ? U[k] : U.lit).clone();
           const uv = g.attributes.uv;
           for (let i = 0; i < uv.count; i++) uv.setX(i, (uv.getX(i) + t) / cells);
-          this.instanced(k + t, g, mats[k], gl, parent, false, k === "drape" && shadows);
+          this.instanced(k + t, g, mats[k], gl, parent, false, (k === "drape" || k === "stain") && shadows);
         });
         continue;
       }
@@ -781,7 +909,7 @@ export class WindowBatch {
     }
     m.castShadow = cast;
     m.receiveShadow = receive;
-    m.userData.sharedGeo = !/^(lit|shop|drape)\d$/.test(key);
+    m.userData.sharedGeo = !/^(lit|shop|drape|stain)\d$/.test(key);
     parent.add(m);
     this.meshes[key] = m;
   }
