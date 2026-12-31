@@ -4,7 +4,7 @@
 //    vielen unregelmäßigen Blattballen; Nadelbäume mit gezackten Etagen
 //  • Wind: Kronen und Grashalme wiegen sich (Vertex-Shader)
 //  • 3D-Gras: instanzierte Grasbüschel mit Halm-Textur
-//  • See: Schilf mit Kolben, Ufersteine, Stockenten mit Ring und Spiegel
+//  • See: Schilfbestände (gebogene Blätter, Rohrkolben), Ufersteine, Stockenten mit Ring und Spiegel
 //  Alles instanziert: wenige Zeichenaufrufe für hunderte Objekte.
 //  Spieleentwickler: Niyadim
 // =====================================================================
@@ -590,49 +590,102 @@ export function buildGrass(group, q, isFree) {
   return m;
 }
 
-// Ufer: Schilf mit Kolben und Steine
+// Ein Schilfblatt als gebogenes, spitz zulaufendes Band (wie Rohrkolben-Blätter):
+// steigt fast senkrecht auf und neigt sich oben nach außen, leicht verdreht.
+function reedLeaf(R, h, segs, dry) {
+  const phi = R() * Math.PI * 2, tilt = 0.04 + R() * 0.12, curl = 0.1 + R() * 0.45 * (dry ? 1.8 : 1);
+  const w0 = 0.018 + R() * 0.014, twist = (R() - 0.5) * 1.4;
+  const ox = (R() - 0.5) * 0.22, oz = (R() - 0.5) * 0.22;
+  const out = [Math.cos(phi), Math.sin(phi)];
+  const yellow = !dry && R() < 0.35;
+  const cBase = new Color(dry ? "#7d6b45" : "#2f4a22"), cMid = new Color(dry ? "#a8925f" : "#56753a"), cTip = new Color(dry ? "#c6b07c" : yellow ? "#a7a05a" : "#7d9450");
+  const pts = [], cols = [];
+  for (let k = 0; k <= segs; k++) {
+    const t = k / segs;
+    const reach = (tilt * t + curl * t * t) * h;
+    const y = h * t * (1 - 0.32 * curl * t * t);
+    const cx = ox + out[0] * reach, cz = oz + out[1] * reach;
+    const w = w0 * Math.pow(1 - t, 0.75) + 0.0015;
+    const a = phi + Math.PI / 2 + twist * t;
+    const sx = Math.cos(a) * w, sz = Math.sin(a) * w;
+    pts.push([cx - sx, y, cz - sz], [cx + sx, y, cz + sz]);
+    const c = t < 0.5 ? cBase.clone().lerp(cMid, t * 2) : cMid.clone().lerp(cTip, (t - 0.5) * 2);
+    const v = 0.88 + R() * 0.18;
+    cols.push(c.clone().multiplyScalar(v * 0.9), c.clone().multiplyScalar(v));
+  }
+  const pos = [], col = [];
+  const tri = (i, j, k) => {
+    for (const n of [i, j, k]) {
+      pos.push(...pts[n]);
+      col.push(cols[n].r, cols[n].g, cols[n].b);
+    }
+  };
+  for (let k = 0; k < segs; k++) {
+    const a = k * 2, b = a + 1, c = a + 2, d = a + 3;
+    tri(a, c, b);
+    tri(b, c, d);
+  }
+  const g = new BufferGeometry();
+  g.setAttribute("position", new Float32BufferAttribute(pos, 3));
+  g.setAttribute("color", new Float32BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  return g;
+}
+// Rohrkolben: dünner Stängel, samtbrauner Kolben genau darauf, darüber die dünne Spitze
+function reedSpike(R, h, sides) {
+  const parts = [];
+  const st = new CylinderGeometry(0.0045, 0.008, h, sides);
+  st.translate(0, h / 2, 0);
+  parts.push(colorize(st, (c, x, y) => c.set("#4d6a30").lerp(new Color("#8f9a5a"), y / h)));
+  const hl = 0.15 + R() * 0.07, hr = 0.016 + R() * 0.006;
+  const head = new CapsuleGeometry(hr, hl, 2, sides + 2);
+  head.translate(0, h - 0.16 - hl / 2, 0);
+  const brown = new Color(R() < 0.3 ? "#5b3a22" : "#4a2e1b");
+  parts.push(colorize(head, (c, x, y, z) => c.copy(brown).multiplyScalar(0.82 + 0.3 * Math.abs(Math.sin(y * 90 + x * 40 + z * 31)))));
+  const tip = new CylinderGeometry(0.0012, 0.0028, 0.15, 3);
+  tip.translate(0, h - 0.16 + hr * 0.6 + 0.075, 0);
+  parts.push(colorize(tip, (c) => c.set("#7a6a48")));
+  const g = merge(parts);
+  const lean = (R() - 0.5) * 0.12;
+  g.rotateZ(lean);
+  g.rotateY(R() * 6.3);
+  g.translate((R() - 0.5) * 0.18, 0, (R() - 0.5) * 0.18);
+  return g;
+}
+
+// Ufer: Schilf in dichten Beständen, Steine
 export function buildShore(group, q, lake) {
   const R = rng(1212);
   const lod = q.name === "niedrig" ? 0 : 1;
+  // ein Horst: viele gebogene Blätter, einige trockene vom Vorjahr, zwei bis drei Kolben
   const reedParts = [];
-  for (let i = 0; i < 5; i++) {
-    const h = 1.0 + R() * 0.8, lean = (R() - 0.5) * 0.3;
-    const st = new CylinderGeometry(0.006, 0.016, h, 4);
-    st.translate(0, h / 2, 0);
-    st.rotateZ(lean);
-    st.translate((R() - 0.5) * 0.35, 0, (R() - 0.5) * 0.35);
-    reedParts.push(colorize(st, (c, x, y) => c.set("#5d7a3a").lerp(new Color("#a9b56a"), y / 1.8)));
-    if (i % 2 === 0 && lod) {
-      const head = new CapsuleGeometry(0.03, 0.18, 2, 6);
-      head.translate(0, h - 0.18, 0);
-      head.rotateZ(lean);
-      head.translate((R() - 0.5) * 0.35, 0, (R() - 0.5) * 0.35);
-      reedParts.push(colorize(head, (c) => c.set("#5a3b22")));
-    }
-    // flaches Blatt
-    const bl = new PlaneGeometry(0.05, h * 0.8);
-    bl.translate(0, h * 0.4, 0);
-    bl.rotateY(R() * 3);
-    bl.rotateZ(lean * 1.5);
-    reedParts.push(colorize(bl, (c) => c.set("#6f8f42")));
-  }
+  const nLeaf = lod ? 15 : 6, segs = lod ? 6 : 3;
+  for (let i = 0; i < nLeaf; i++) reedParts.push(reedLeaf(R, 1.05 + R() * 0.85, segs, i % 5 === 4));
+  for (let i = 0; i < (lod ? 2 : 1); i++) reedParts.push(reedSpike(R, 1.35 + R() * 0.55, lod ? 5 : 3));
   const reedGeo = merge(reedParts);
-  const reedMat = surface("#ffffff", { vertexColors: true, roughness: 0.85, side: DoubleSide });
-  if (q.name !== "niedrig") windy(reedMat, 0.2, 0.06);
+  const reedMat = surface("#ffffff", { vertexColors: true, roughness: 0.8, side: DoubleSide });
+  if (q.name !== "niedrig") windy(reedMat, 0.35, 0.05);
+  // Schilf wächst in Beständen: dichte Gruppen im flachen Wasser, dazwischen freies Ufer
   const reedPts = [];
-  for (let i = 0; i < (lod ? 110 : 50); i++) {
-    const a = R() * Math.PI * 2;
-    if (Math.sin(a * 3) < -0.3) continue; // Lücken für den Steg / freie Ufer
-    const r = lake.r - 0.4 + R() * 1.6;
-    reedPts.push([lake.x + Math.cos(a) * r, lake.z + Math.sin(a) * r]);
+  const patches = lod ? 12 : 7;
+  for (let p = 0, tries = 0; p < patches && tries < 80; tries++) {
+    const a0 = R() * Math.PI * 2;
+    if (Math.sin(a0 * 3) < -0.3) continue; // Lücken für den Steg / freie Ufer
+    p++;
+    const n = (lod ? 4 : 3) + Math.floor(R() * (lod ? 6 : 3)), spread = 0.06 + R() * 0.09;
+    for (let k = 0; k < n; k++) {
+      const a = a0 + (R() - 0.5) * 2 * spread;
+      const r = lake.r - 0.9 + R() * 1.3;
+      reedPts.push([lake.x + Math.cos(a) * r, lake.z + Math.sin(a) * r]);
+    }
   }
   const reeds = new InstancedMesh(reedGeo, reedMat, reedPts.length);
   const o = new Object3D();
   reedPts.forEach(([x, z], i) => {
     o.position.set(x, 0.02, z);
     o.rotation.set(0, R() * 6.3, 0);
-    const s = 0.8 + R() * 0.5;
-    o.scale.set(s, s, s);
+    const s = 0.75 + R() * 0.45;
+    o.scale.set(s, s * (0.9 + R() * 0.2), s);
     o.updateMatrix();
     reeds.setMatrixAt(i, o.matrix);
   });

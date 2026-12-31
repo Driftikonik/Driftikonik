@@ -8,7 +8,7 @@ import { buildStation } from "./station.js";
 import { STATION, inStation } from "../carlife.js";
 import {
   Group, Mesh, BoxGeometry, CylinderGeometry, SphereGeometry, PlaneGeometry, CircleGeometry, RingGeometry, IcosahedronGeometry, ConeGeometry,
-  CapsuleGeometry, TubeGeometry, QuadraticBezierCurve3, Vector3, TorusGeometry, Matrix4,
+  CapsuleGeometry, TubeGeometry, QuadraticBezierCurve3, Vector3, TorusGeometry, Matrix4, BufferGeometry, Float32BufferAttribute,
   MeshLambertMaterial, MeshBasicMaterial, InstancedMesh, Object3D, Color, DoubleSide, FrontSide, AdditiveBlending, CanvasTexture, SRGBColorSpace,
 } from "three";
 import { surface, metal, paint, glass, nearFade } from "./materials.js";
@@ -57,6 +57,48 @@ const HIP = {
   sparkasse: { pitch: 34, color: "#6a2f27", dormers: false, chimneys: 1 },
 };
 const PITCHED = new Set(["kneipe", "home:eltern", "home:altbau", "home:villa", "home:zweizimmer", "home:sanierung", "home:eigenheim"]);
+
+// Sandring um den See (liegt flach, y nach oben). Radien dicht am Wasser eng gesetzt,
+// damit der nasse Streifen scharf genug ist. Farben werden mit der Sandtextur multipliziert.
+function shoreRing(r, seg) {
+  const RS = [-0.6, 0, 0.15, 0.32, 0.5, 0.75, 1.0, 1.3, 1.55, 1.8];
+  const OUT = RS[RS.length - 1], R0 = r + 1.6;
+  const pos = [], uv = [], col = [], idx = [];
+  const wet = new Color(0.38, 0.36, 0.34), damp = new Color(0.68, 0.65, 0.62), dry = new Color(1, 1, 1), grass = new Color(0.7, 0.8, 0.55);
+  const c = new Color();
+  for (let i = 0; i <= seg; i++) {
+    const a = (i / seg) * Math.PI * 2;
+    const edge = 0.45 * Math.sin(a * 5 + 1.3) + 0.25 * Math.sin(a * 11 + 0.4) + 0.14 * Math.sin(a * 23 + 2.1);
+    const wetW = 0.5 + 0.16 * Math.sin(a * 7 + 0.5) + 0.07 * Math.sin(a * 19);
+    for (const d0 of RS) {
+      // nur der äußere Teil wird verschoben: Uferlinie am Wasser bleibt, der Graswand-Rand franst aus
+      const d = d0 <= 0.5 ? d0 : 0.5 + (d0 - 0.5) * (1 + edge / (OUT - 0.5));
+      const rr = r + d, x = Math.cos(a) * rr, z = Math.sin(a) * rr;
+      pos.push(x, 0, z);
+      uv.push((x / R0 + 1) / 2, (-z / R0 + 1) / 2);
+      const k = d0 / OUT;
+      if (d <= wetW) c.copy(wet);
+      else if (d <= wetW + 0.3) c.copy(wet).lerp(damp, (d - wetW) / 0.3);
+      else if (k < 0.72) c.copy(damp).lerp(dry, Math.min(1, (d - wetW - 0.3) / 0.35));
+      else c.copy(dry).lerp(grass, (k - 0.72) / 0.28);
+      c.multiplyScalar(0.94 + 0.08 * Math.sin(a * 37 + d0 * 9));
+      col.push(c.r, c.g, c.b);
+    }
+  }
+  const n = RS.length;
+  for (let i = 0; i < seg; i++)
+    for (let j = 0; j < n - 1; j++) {
+      const p0 = i * n + j, p1 = p0 + 1, q0 = p0 + n, q1 = q0 + 1;
+      idx.push(p0, q0, p1, p1, q0, q1); // gegen den Uhrzeigersinn von oben: Normale zeigt nach oben
+    }
+  const g = new BufferGeometry();
+  g.setAttribute("position", new Float32BufferAttribute(pos, 3));
+  g.setAttribute("uv", new Float32BufferAttribute(uv, 2));
+  g.setAttribute("color", new Float32BufferAttribute(col, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
 
 export class City {
   constructor(scene, { quality, housing, showcase = false }) {
@@ -1395,8 +1437,11 @@ export class City {
 
   // ---------------- Natur & Stadtmöbel ----------------
   buildLake() {
-    const shore = new Mesh(new CircleGeometry(L.LAKE.r + 1.6, 56), this.pmat("concrete", 6, 6, { color: "#d9c79c" }));
-    shore.rotation.x = -Math.PI / 2;
+    // Sandufer: am Wasser ein dunkler, nasser Streifen, dann feuchter und trockener Sand;
+    // der äußere Rand ist unregelmäßig und geht ins Gras über (statt eines exakten Kreises)
+    const shoreMat = this.pmat("concrete", 6, 6, { color: "#d9c79c" });
+    shoreMat.vertexColors = true;
+    const shore = new Mesh(shoreRing(L.LAKE.r, this.q.name === "niedrig" ? 64 : 160), shoreMat);
     shore.position.set(L.LAKE.x, 0.04, L.LAKE.z);
     this.add(shore, { receive: true });
     // Wasser mit Wellen, Himmelsspiegelung, Sonnenglitzern und Ringen um die Enten
