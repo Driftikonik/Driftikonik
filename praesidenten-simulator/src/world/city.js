@@ -2012,7 +2012,8 @@ export class City {
     this.lampMat.emissiveIntensity = lit * (this.q.post ? 2.4 : 1.6);
     this.windows.setNight(lit);
     this.home?.grp.userData.batch?.setNight(lit);
-    for (const m of this.shopLights) m.material.color.setScalar(0.82 + lit * (this.q.post ? 0.32 : 0.3));
+    // Rückwände der Läden: tagsüber gedämpft (drinnen ist es dunkler als in der Sonne), nachts hell
+    for (const m of this.shopLights) m.material.color.setScalar(m.userData.shopWall ? 0.5 + lit * (this.q.post ? 0.64 : 0.62) : 0.82 + lit * (this.q.post ? 0.32 : 0.3));
     if (this.shopPoolMat) this.shopPoolMat.opacity = lit * 0.38;
     shopGlow.value = lit * 0.75;
     for (const m of this.neonMats) {

@@ -1554,11 +1554,24 @@ export function shopWindow(grp, { w, d, f }, kind, shadows) {
       fm.castShadow = shadows;
       grp.add(fm);
     }
-    // Rückwand hell (beleuchteter Laden) und Boden
-    const back = new Mesh(new PlaneGeometry(ww, sh), new MeshBasicMaterial({ color: "#f3ead8" }));
+    // Rückwand hell (beleuchteter Laden) und Boden. Seit 2.7 fällt das Licht der Deckenleuchten
+    // nach unten und zu den Seiten hin ab (Vertexfarben), und tagsüber ist der Laden dunkler als die
+    // Straße in der Sonne (city.js: shopWall) – so wirkt das Fenster nicht mehr wie ein Leuchtkasten.
+    const backG = new PlaneGeometry(ww, sh, 6, 4);
+    {
+      const p = backG.attributes.position, c = new Float32Array(p.count * 3);
+      for (let i = 0; i < p.count; i++) {
+        const u = p.getX(i) / ww + 0.5, v = p.getY(i) / sh + 0.5;
+        const k = (0.7 + 0.3 * v) * (0.8 + 0.2 * Math.sin(Math.PI * u));
+        c[i * 3] = c[i * 3 + 1] = c[i * 3 + 2] = k;
+      }
+      backG.setAttribute("color", new Float32BufferAttribute(c, 3));
+    }
+    const back = new Mesh(backG, new MeshBasicMaterial({ color: "#f3ead8", vertexColors: true }));
     back.position.set(cx, y0 + sh / 2, z0 + f * 0.01);
     back.rotation.y = f > 0 ? 0 : Math.PI;
     back.userData.shopLight = true;
+    back.userData.shopWall = true;
     grp.add(back);
     if (kind === "autohaus") {
       // Showroom: heller Fliesenboden, Ausstellungswagen quer zur Scheibe, Spots unter der Decke
