@@ -65,15 +65,20 @@ IDXS.forEach((IDX, i) => {
   PROPS ||= pr;
   TEX ||= tx;
   // Himmel-Liste direkt aus der Paketdatei (zum Abgleich, was das Spiel wählt)
-  const sk = IDX.files["sky/skies.json"];
-  if (sk) {
+  // seit 2.7 auch geteilte Himmel-Pakete: sky/skies.json, sky/skies-2.json … (das Spiel legt sie zusammen)
+  const lists = Object.keys(IDX.files).filter((p) => /^sky\/skies(-[a-z0-9]+)?\.json$/.test(p));
+  let here = 0;
+  for (const p of lists) {
+    const sk = IDX.files[p];
     const fd = fs.openSync(PACKS[i], "r");
     const b = Buffer.alloc(sk[1]);
     fs.readSync(fd, b, 0, sk[1], IDX.base + sk[0]);
     fs.closeSync(fd);
-    SKIES = JSON.parse(b.toString("utf8")).skies;
+    const add = JSON.parse(b.toString("utf8")).skies;
+    here += add.length;
+    SKIES = [...(SKIES || []), ...add.filter((e) => !(SKIES || []).some((o) => o.id === e.id))];
   }
-  console.log(`Paket ${IDX.id} · ${Object.keys(IDX.files).length} Dateien · ${n} Figuren${pr ? " · Gegenstände" : ""}${sk ? ` · ${SKIES.length} Himmel` : ""}${tx ? " · Oberflächen" : ""} · ${(fs.statSync(PACKS[i]).size / 1e6).toFixed(0)} MB`);
+  console.log(`Paket ${IDX.id} · ${Object.keys(IDX.files).length} Dateien · ${n} Figuren${pr ? " · Gegenstände" : ""}${here ? ` · ${here} Himmel` : ""}${tx ? " · Oberflächen" : ""} · ${(fs.statSync(PACKS[i]).size / 1e6).toFixed(0)} MB`);
 });
 
 function watch(page) {

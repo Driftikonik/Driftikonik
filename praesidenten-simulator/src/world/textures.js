@@ -10,6 +10,45 @@ export function rng(seed) {
 }
 export const hash = (s) => [...String(s)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
 
+// Bildstufen (Mipmaps) für Blatt- und Halmbilder mit Durchsicht: Beim Verkleinern bleibt der
+// Anteil deckender Pixel gleich. Sonst sinkt die Deckkraft in der Ferne unter die Schwelle
+// des Alpha-Tests und die Blätter verschwinden (Hecken und Büsche wirken dann glatt).
+// Gibt die Stufen bis 1×1 zurück (Seitenlängen als Zweierpotenz); tex.mipmaps = …
+export function coverageMips(canvas, cutoff = 0.5) {
+  const cut = cutoff * 255;
+  const cover = (d, k) => {
+    let n = 0;
+    for (let i = 3; i < d.length; i += 4) if (d[i] * k > cut) n++;
+    return n / (d.length / 4);
+  };
+  const target = cover(canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data, 1);
+  const levels = [canvas];
+  let raw = canvas, w = canvas.width, h = canvas.height;
+  while (w > 1 || h > 1) {
+    w = Math.max(1, w >> 1);
+    h = Math.max(1, h >> 1);
+    // ungedehnte Kette weiter verkleinern, davon eine Kopie mit gedehnter Deckkraft als Stufe
+    const r = document.createElement("canvas");
+    r.width = w;
+    r.height = h;
+    const rx = r.getContext("2d");
+    rx.imageSmoothingQuality = "high";
+    rx.drawImage(raw, 0, 0, w, h);
+    const img = rx.getImageData(0, 0, w, h), d = img.data;
+    let lo = 1, hi = 6;
+    if (cover(d, 1) >= target) hi = 1;
+    else for (let k = 0; k < 12; k++) { const m = (lo + hi) / 2; if (cover(d, m) < target) lo = m; else hi = m; }
+    const c = document.createElement("canvas");
+    c.width = w;
+    c.height = h;
+    if (hi !== 1) for (let i = 3; i < d.length; i += 4) d[i] = Math.min(255, d[i] * hi);
+    c.getContext("2d").putImageData(img, 0, 0);
+    levels.push(c);
+    raw = r;
+  }
+  return levels;
+}
+
 function make(w, h, draw, { repeat, srgb = true } = {}) {
   const c = document.createElement("canvas");
   c.width = w;

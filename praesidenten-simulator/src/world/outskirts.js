@@ -12,6 +12,7 @@ import * as L from "./layout.js";
 import { surface } from "./materials.js";
 import { pbrSet, pbrRepeat } from "./pbr.js";
 import { rng } from "./textures.js";
+import { hedgeMesh, HEDGE_COLORS } from "./hedges.js";
 
 const CITY = L.HALF; // 80: Rand der begehbaren Stadt
 export const BAND = 240; // bis hierhin Vorstadt, danach Felder
@@ -90,8 +91,11 @@ function facadeTextures() {
     c.height = H;
     return c;
   };
-  const a = mk(), e = mk();
-  const x = a.getContext("2d"), y = e.getContext("2d");
+  const a = mk(), e = mk(), r = mk();
+  const x = a.getContext("2d"), y = e.getContext("2d"), z = r.getContext("2d");
+  // Rauheit (seit 2.7): Putz matt, Glas glatt → spiegelt den echten Himmel (Umgebungsbild)
+  z.fillStyle = "#ececec";
+  z.fillRect(0, 0, W, H);
   const R = rng(77);
   x.fillStyle = "#dcd7ce";
   x.fillRect(0, 0, W, H);
@@ -118,6 +122,8 @@ function facadeTextures() {
       // Rahmen hell, Glas dunkel mit Himmelsschimmer, Fensterbank
       x.fillStyle = "#f6f4ef";
       x.fillRect(wx - 4, wy - 4, w + 8, h + 8);
+      z.fillStyle = door ? "#b4b4b4" : "#9a9a9a";
+      z.fillRect(wx - 4, wy - 4, w + 8, h + 8);
       if (door) {
         x.fillStyle = ["#4a3324", "#2f3b45", "#5a2d26"][(R() * 3) | 0];
         x.fillRect(wx, wy, w, h);
@@ -129,6 +135,55 @@ function facadeTextures() {
         g.addColorStop(1, "#1f2830");
         x.fillStyle = g;
         x.fillRect(wx, wy, w, h);
+        z.fillStyle = "#1e1e1e";
+        z.fillRect(wx, wy, w, h);
+        // hinter dem Glas (seit 2.7): Gardinen mit Falten, manchmal ein halb heruntergelassenes Rollo
+        // feste Mischung, damit jedes Haus belebt aussieht: meist Gardinen, zwei Rollos, eins leer
+        const kind = ["vorhang", "", "rollo", "vorhang", "rollo", "vorhang", "leer", "vorhang"][f * 4 + b];
+        if (kind === "vorhang") {
+          const cc = ["#ece4d3", "#e0d5c0", "#d3dade", "#e9dccb", "#dccfbe"][(R() * 5) | 0];
+          for (const side of [0, 1]) {
+            // oben breit, in 60 % Höhe gerafft, unten wieder etwas breiter
+            const cw = w * (0.24 + R() * 0.08), o = side ? wx + w : wx, sg = side ? -1 : 1;
+            x.fillStyle = cc;
+            x.globalAlpha = 0.9;
+            x.beginPath();
+            x.moveTo(o, wy);
+            x.lineTo(o + sg * cw, wy);
+            x.quadraticCurveTo(o + sg * cw * 0.5, wy + h * 0.45, o + sg * cw * 0.5, wy + h * 0.62);
+            x.quadraticCurveTo(o + sg * cw * 0.62, wy + h * 0.8, o + sg * cw * 0.72, wy + h);
+            x.lineTo(o, wy + h);
+            x.fill();
+            x.globalAlpha = 1;
+            // Falten
+            for (let k = 2; k < cw * 0.7; k += 3) {
+              x.fillStyle = (k / 3) % 2 < 1 ? "rgba(0,0,0,0.14)" : "rgba(255,255,255,0.1)";
+              x.fillRect(o + sg * k - (side ? 1.5 : 0), wy, 1.5, h * 0.55);
+            }
+          }
+        } else if (kind === "rollo") {
+          const bh = h * (0.2 + R() * 0.3);
+          x.fillStyle = ["#e4ddd0", "#d6d0c4", "#cfc3ae"][(R() * 3) | 0];
+          x.fillRect(wx, wy, w, bh);
+          x.fillStyle = "rgba(0,0,0,0.12)";
+          for (let k = 3; k < bh; k += 4) x.fillRect(wx, wy + k, w, 1);
+          x.fillStyle = "rgba(0,0,0,0.3)";
+          x.fillRect(wx, wy + bh, w, 2);
+        }
+        // Spiegelung: schräger heller Streifen und heller oberer Rand (Himmel)
+        x.save();
+        x.beginPath();
+        x.rect(wx, wy, w, h);
+        x.clip();
+        x.fillStyle = "rgba(220,232,245,0.13)";
+        const sx = wx + R() * w * 0.6;
+        x.beginPath();
+        x.moveTo(sx, wy + h);
+        x.lineTo(sx + w * 0.22, wy + h);
+        x.lineTo(sx + w * 0.62, wy);
+        x.lineTo(sx + w * 0.4, wy);
+        x.fill();
+        x.restore();
         x.fillStyle = "#f6f4ef";
         x.fillRect(wx + w / 2 - 2, wy, 4, h);
         x.fillRect(wx, wy + h * 0.32, w, 3);
@@ -154,7 +209,7 @@ function facadeTextures() {
     t.anisotropy = 4;
     return t;
   };
-  FAC = { map: tex(a, true), emissive: tex(e, true), vFloors: (2 * fl) / H, vPlain: 1 - 32 / H };
+  FAC = { map: tex(a, true), emissive: tex(e, true), rough: tex(r, false), vFloors: (2 * fl) / H, vPlain: 1 - 32 / H };
   return FAC;
 }
 
@@ -373,10 +428,13 @@ export function buildOutskirts(city, { showcase = false } = {}) {
     buildHouse(B, { x: b.x, z: b.z, ry: b.ry, w: b.w, d: b.d, H: 6, noWalls: true, pitch: 0.42, wall: b.wall, roof: b.roof, seed: 0 }, F);
   }
   // Hecken und Zäune vorn an den Gärten
-  const hedgeC = [new Color("#3d5a2a"), new Color("#466332"), new Color("#344f24")];
+  // seit 2.7: echte Hecken (hedges.js); am Stadtrand grobes Netz und wenig Laub (Kilometer Hecke, nur von weitem)
+  const hedgeRuns = [];
   for (const [i, h] of plan.hedges.entries()) {
-    if (h.kind === "hedge") box(B.plain, h.x, h.z, h.ry, h.len, 0.95, 0.7, hedgeC[i % 3]);
-    else {
+    if (h.kind === "hedge") {
+      const ax = Math.abs(Math.sin(h.ry)) < 0.5, hl = h.len / 2;
+      hedgeRuns.push({ x0: h.x - (ax ? hl : 0.35), x1: h.x + (ax ? hl : 0.35), z0: h.z - (ax ? 0.35 : hl), z1: h.z + (ax ? 0.35 : hl), h: 0.95, col: HEDGE_COLORS[i % 3] });
+    } else {
       const fc = new Color(i % 2 ? "#e9e6df" : "#6b4f3a");
       box(B.plain, h.x, h.z, h.ry, h.len, 0.08, 0.06, fc, 0.85);
       box(B.plain, h.x, h.z, h.ry, h.len, 0.08, 0.06, fc, 0.4);
@@ -410,7 +468,7 @@ export function buildOutskirts(city, { showcase = false } = {}) {
   });
   // Materialien
   const size = q.tex >= 512 ? 512 : q.tex >= 256 ? 256 : 128;
-  const wallMat = surface("#ffffff", { map: F.map, vertexColors: true, roughness: 0.92, ...(low ? {} : { emissive: "#ffffff", emissiveMap: F.emissive, emissiveIntensity: 0 }) });
+  const wallMat = surface("#ffffff", { map: F.map, vertexColors: true, roughness: low ? 0.92 : 1, ...(low ? {} : { roughnessMap: F.rough, emissive: "#ffffff", emissiveMap: F.emissive, emissiveIntensity: 0 }) });
   if (!low) city.nightMats.push(wallMat);
   const rs = pbrRepeat(pbrSet("roof", size), 1, 1);
   const roofMat = low ? surface("#ffffff", { map: rs.map, vertexColors: true, side: DoubleSide }) : surface("#ffffff", { map: rs.map, normalMap: rs.normalMap, roughness: 0.85, vertexColors: true, side: DoubleSide });
@@ -425,6 +483,17 @@ export function buildOutskirts(city, { showcase = false } = {}) {
     mesh.userData.outskirts = k;
     group.add(mesh);
     meshes.push(mesh);
+  }
+  // nah an der Stadt (dort läuft und fährt man vorbei) fein und belaubt, weiter draußen grob
+  const nearCity = (r) => Math.hypot((r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2) < 170;
+  for (const [runs, opt, seed] of [
+    [hedgeRuns.filter(nearCity), { seg: 0.3, hseg: 3, leaves: 0.5 }, 4711],
+    [hedgeRuns.filter((r) => !nearCity(r)), { seg: 0.7, hseg: 2, leaves: 0.12 }, 4712],
+  ]) {
+    if (!runs.length) continue;
+    const hg = hedgeMesh(runs, q, seed, opt);
+    hg.userData.outskirts = "hedge";
+    group.add(hg);
   }
   // Bäume
   const T = treeGeos();

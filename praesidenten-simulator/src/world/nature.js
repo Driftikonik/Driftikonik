@@ -12,7 +12,7 @@ import { InstancedMesh, Object3D, Mesh, Group, RepeatWrapping, BufferGeometry, M
 import { mergeGeometries, mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import { surface } from "./materials.js";
 import { pbrSet } from "./pbr.js";
-import { rng } from "./textures.js";
+import { rng, coverageMips } from "./textures.js";
 import { MODELS } from "./models.js";
 import { hasProp, placeProps } from "./props.js";
 
@@ -105,6 +105,8 @@ function leafTexture() {
     x.restore();
   }
   LEAVES = new CanvasTexture(c);
+  LEAVES.mipmaps = coverageMips(c, 0.5); // Blätter verschwinden in der Ferne nicht
+  LEAVES.generateMipmaps = false;
   LEAVES.colorSpace = SRGBColorSpace;
   LEAVES.anisotropy = 4;
   return LEAVES;
@@ -508,25 +510,33 @@ export function buildBushField(group, pts, q) {
 let BLADES = null;
 function bladeTexture() {
   if (BLADES) return BLADES;
+  // seit 2.7: 256 px, dünne gebogene Halme, gedämpftes Grün wie der Rasen, einzelne trockene Spitzen
+  const N = 256;
   const c = document.createElement("canvas");
-  c.width = 128;
-  c.height = 128;
+  c.width = N;
+  c.height = N;
   const x = c.getContext("2d");
   const R = rng(3);
-  for (let i = 0; i < 46; i++) {
-    const bx = 6 + R() * 116, h = 60 + R() * 64, lean = (R() - 0.5) * 26;
-    const g = x.createLinearGradient(0, 128, 0, 128 - h);
-    g.addColorStop(0, "#47702f");
-    g.addColorStop(1, ["#78a44c", "#84ae54", "#699a45", "#90b75e"][i % 4]);
+  const tips = ["#6f8c47", "#7b9450", "#5f7f3d", "#86995a", "#688a43", "#9a9a62"];
+  for (let i = 0; i < 150; i++) {
+    // hinten (zuerst gemalt) dunkler, vorne heller: Tiefe im Büschel
+    const back = i < 60, bx = 10 + R() * (N - 20), h = (0.35 + R() * 0.62) * N, lean = (R() - 0.5) * 0.36 * h, w = 1.3 + R() * 1.4;
+    const g = x.createLinearGradient(0, N, 0, N - h);
+    g.addColorStop(0, back ? "#25381a" : "#33502a");
+    g.addColorStop(0.45, back ? "#425f2c" : "#557535");
+    g.addColorStop(1, R() < 0.12 ? tips[5] : tips[(R() * 5) | 0]);
     x.fillStyle = g;
     x.beginPath();
-    x.moveTo(bx - 2.2, 128);
-    x.quadraticCurveTo(bx + lean * 0.3, 128 - h * 0.6, bx + lean, 128 - h);
-    x.quadraticCurveTo(bx + lean * 0.3 + 1, 128 - h * 0.6, bx + 2.2, 128);
+    x.moveTo(bx - w, N);
+    x.quadraticCurveTo(bx + lean * 0.25 - w * 0.6, N - h * 0.55, bx + lean, N - h);
+    x.quadraticCurveTo(bx + lean * 0.25 + w * 0.6, N - h * 0.55, bx + w, N);
     x.fill();
   }
   BLADES = new CanvasTexture(c);
+  BLADES.mipmaps = coverageMips(c, 0.4);
+  BLADES.generateMipmaps = false;
   BLADES.colorSpace = SRGBColorSpace;
+  BLADES.anisotropy = 4;
   return BLADES;
 }
 export function buildGrass(group, q, isFree) {
@@ -536,12 +546,15 @@ export function buildGrass(group, q, isFree) {
   const planes = [];
   for (let i = 0; i < 3; i++) {
     const p = new PlaneGeometry(0.6, 0.42);
-    p.translate(0, 0.21, 0);
+    // 3 cm im Boden: keine gerade Unterkante, die Halme wachsen aus dem Rasen
+    p.translate(0, 0.18, 0);
     p.rotateY((i / 3) * Math.PI);
     planes.push(p);
   }
   const geo = mergeGeometries(planes);
-  const mat = surface("#ffffff", { map: bladeTexture(), alphaTest: 0.45, side: DoubleSide, roughness: 0.9 });
+  const mat = surface("#ffffff", { map: bladeTexture(), alphaTest: 0.4, side: DoubleSide, roughness: 0.9 });
+  // mit Kantenglättung weiche Halmränder statt Treppenstufen
+  if (q.aa) mat.alphaToCoverage = true;
   windy(mat, 0.05, 0.12);
   const pts = [];
   for (let tries = 0; pts.length < count && tries < count * 6; tries++) {

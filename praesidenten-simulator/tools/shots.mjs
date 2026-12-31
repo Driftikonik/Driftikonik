@@ -182,7 +182,8 @@ for (const id of (process.env.ROOMS || "").split(",").filter(Boolean)) {
     await W("w.pitch = 0.55; w.dist = 5.5; w.camDist = 5.5; w.snapCamera();");
     // ROOMCAM={"kneipe":[[x,y,z],[x,y,z]]}: feste Kamera im Raum (Raum-Koordinaten), für Nahaufnahmen
     const rc = JSON.parse(process.env.ROOMCAM || "{}")[id];
-    if (rc) await W("const g = w.room.group; g.updateMatrixWorld(); const v = (p) => g.localToWorld(w.camera.position.clone().set(p[0], p[1], p[2])); const a0 = v(a[0]), a1 = v(a[1]); w.debugCam = { pos: [a0.x, a0.y, a0.z], at: [a1.x, a1.y, a1.z] };", rc);
+    // Werte dürfen auch Formeln mit der Raumbreite w und -tiefe d sein, z. B. "-w/2+4"
+    if (rc) await W("const g = w.room.group; g.updateMatrixWorld(); const f = (q) => (typeof q === 'string' ? new Function('w', 'd', 'return ' + q)(w.room.w, w.room.d) : q); const v = (p) => g.localToWorld(w.camera.position.clone().set(f(p[0]), f(p[1]), f(p[2]))); const a0 = v(a[0]), a1 = v(a[1]); w.debugCam = { pos: [a0.x, a0.y, a0.z], at: [a1.x, a1.y, a1.z] };", rc);
     await W("w._shotT = w.time;");
     await page.waitForFunction(() => window.__praesimWorld.time > window.__praesimWorld._shotT + 0.1, null, { timeout: 120000 }).catch(() => {});
     await page.waitForTimeout(800);

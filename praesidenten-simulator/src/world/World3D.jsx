@@ -12,6 +12,7 @@ import { fullName, rankTitle, person, seats } from "../engine.js";
 import { CityWorld, resolveQuality, webglAvailable } from "./CityWorld.js";
 import { fmtClock, loadSkyMaps } from "./sky.js";
 import { loadPhotoTextures } from "./pbr.js";
+import { loadRoomPhotos } from "./interiors.js";
 import { loadModels } from "./models.js";
 import { ultraInit } from "./ultra.js";
 import { attachControls } from "./controls.js";
@@ -496,9 +497,11 @@ export function World3D({ active = true, objective = null, onReady, topButtons =
         // Oberflächenfotos (Asphalt, Platten, Putz, Stein, Dach) vor dem Bau der Stadt
         const tex = loadPhotoTextures(quality.name, undefined, quality.touch, quality.ultra);
         const models = loadModels(quality.name, undefined, quality.ultra);
+        // Fensterblicke und Wandbilder (echte Fotos, zusammen ≈ 0,5 MB)
+        const roomPhotos = loadRoomPhotos(quality.name).catch(() => false);
         // Ultra-Pakete öffnen (nur das Inhaltsverzeichnis; die Dateien liest die Welt bei Bedarf)
         const ultra = quality.ultra ? ultraInit().catch(() => null) : null;
-        Promise.all([Promise.race([wait, new Promise((ok) => setTimeout(ok, 1500))]), Promise.race([Promise.all([people, sky, tex, models, ultra]), new Promise((ok) => setTimeout(ok, 15000))])]).then(() => {
+        Promise.all([Promise.race([wait, new Promise((ok) => setTimeout(ok, 1500))]), Promise.race([Promise.all([people, sky, tex, models, ultra, roomPhotos]), new Promise((ok) => setTimeout(ok, 15000))])]).then(() => {
           if (!gone) setPainted(true);
         });
       }, 0);

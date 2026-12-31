@@ -129,7 +129,7 @@ function disposeTree(root) {
 
 const cNightSky = new Color("#7d8ab4"), cLampBounce = new Color("#8a6a3e");
 // Innenräume: Fensterglas und Raumlicht bei Tag und Nacht
-const cWinDay = new Color("#ffffff"), cWinNight = new Color("#1c2644"), cRoomDay = new Color("#fff6e6"), cRoomNight = new Color("#ffe2bd"), cKeyDay = new Color("#fff0d8"), cKeyNight = new Color("#ffd9a8");
+const cWinDay = new Color("#ffffff"), cWinNight = new Color("#1c2644"), cRoomDay = new Color("#fff6e6"), cRoomNight = new Color("#ffe2bd"), cKeyDay = new Color("#fff0d8"), cKeyNight = new Color("#ffd9a8"), cCeilDay = new Color("#ffffff"), cCeilNight = new Color("#ffd6a0");
 export class CityWorld {
   constructor(canvas, opts = {}) {
     this.canvas = canvas;
@@ -2308,6 +2308,18 @@ export class CityWorld {
     for (const m of this.room?.lampMats || []) m.emissiveIntensity = 0.15 + night * 1.6;
     if (this.iHemi) this.iHemi.color.lerpColors(cRoomDay, cRoomNight, night);
     if (this.iKey) this.iKey.color.lerpColors(cKeyDay, cKeyNight, night);
+    // Decke: zurückgeworfenes Tageslicht, nachts wärmer und etwas dunkler (Lampenlicht)
+    // Sonnenflecken unter den Fenstern: nur bei Sonne über dem Horizont und wenig Wolken
+    if (this.room?.sunPatches) {
+      const sd = this.sky?.sunDir, ov = this.sky?.overcast ?? 0;
+      const up = sd ? Math.min(1, Math.max(0, (sd.y - 0.08) / 0.12)) : 0;
+      this.room.updateSun(sd || { x: 0, y: 0.5 }, up * (1 - night) * Math.max(0, 1 - ov * 1.15) * (this.room.dim ?? 1));
+    }
+    const cm = this.room?.ceilMat;
+    if (cm) {
+      cm.emissive.lerpColors(cCeilDay, cCeilNight, night);
+      cm.emissiveIntensity = (0.55 - 0.17 * night) * (this.room.dim ?? 1);
+    }
   }
   applyRoomLight() {
     const dim = this.room?.dim ?? 1;

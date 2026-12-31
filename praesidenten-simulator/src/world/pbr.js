@@ -312,6 +312,17 @@ const PHOTO_SCALE = { asphalt: [2.4, 2.4], paving: [1, 1], plaster: [2, 2], ston
 // gemalte Verwandte ein, mit deren eigener Kachelgröße.
 const FACADE = { fbrick: [1.2, "brick", 3.2], fklinker: [1.1, "brick", 3.2], fsand: [2.2, "stone", 2.6], fbeton: [3.6, "concrete", 4] };
 for (const [k, [m]] of Object.entries(FACADE)) PHOTO_SCALE[k] = [1 / m, 1 / m];
+// Innenraum-Böden (seit 2.7, tools/tex/make_tex.py): Fotos von Holzdielen, Parkett und Fliesen.
+// Breite des Fotos in Metern; die Räume legen sie in Metern aus (floorMaps in interiors.js).
+// Sie gehören nicht zum Ultra-Paket „Schärfere Oberflächen“ und kommen immer als JPG.
+// Fotos ohne Ultra-Gegenstück: Böden und (seit 2.7) Stoffe für Betten; Zahl = Meter je Bildkachel
+const FLOOR_M = { boden_eiche: 1.5, boden_dielen: 1.4, boden_parkett: 2.0, boden_bohlen: 2.0, fliese_schach: 2.0, stoff_leinen: 0.35, stoff_samt: 0.5, stoff_strick: 0.4 };
+const FLOOR_SCALE = Object.fromEntries(Object.entries(FLOOR_M).map(([k, m]) => [k, [1 / m, 1 / m]]));
+// Rasen (seit 2.7, Foto statt gemalter Halme): Die Wiesen rechnen in Kacheln der gemalten
+// Karte (4,5 m); das Foto deckt 3 m ab → 1,5-fach wiederholen
+FLOOR_SCALE.grass = [1.5, 1.5];
+// Fotoset einer Art, falls geladen (sonst null: dann bleibt die gemalte Karte)
+export const photoSet = (kind) => PHOTO[kind] || null;
 let photoP = null;
 // Welche Bilder gerade gelten: "ultra-2048" (Ultra-Paket), "jpg-1024", "jpg-512" oder "" (gemalt)
 export const PHOTO_INFO = { source: "", format: "" };
@@ -374,7 +385,7 @@ async function loadUltraPhotos(base) {
   }
 }
 
-async function loadJpgPhotos(base, n) {
+async function loadJpgPhotos(base, n, kinds = Object.keys(PHOTO_SCALE)) {
   const L = new TextureLoader();
   const one = (kind, tag) =>
     L.loadAsync(`${base}${kind}_${tag}_${n}.jpg?v=1`).then((t) => {
@@ -385,7 +396,7 @@ async function loadJpgPhotos(base, n) {
     });
   const sets = {};
   await Promise.all(
-    Object.keys(PHOTO_SCALE).map((kind) =>
+    kinds.map((kind) =>
       Promise.all([one(kind, "c"), one(kind, "n"), one(kind, "r")]).then(([map, normalMap, roughnessMap]) => {
         sets[kind] = { map, normalMap, roughnessMap };
       })
@@ -414,7 +425,7 @@ export function loadPhotoTextures(tier, base = "assets/tex/", touch = false, ult
     PHOTO_INFO.format = res?.format || "";
     if (!res) return false;
     for (const [kind, set] of Object.entries(res.sets)) {
-      Object.defineProperty(set, "scale", { value: PHOTO_SCALE[kind], enumerable: false });
+      Object.defineProperty(set, "scale", { value: PHOTO_SCALE[kind] || FLOOR_SCALE[kind], enumerable: false });
       PHOTO[kind] = set;
     }
     return true;
@@ -426,6 +437,12 @@ export function loadPhotoTextures(tier, base = "assets/tex/", touch = false, ult
   else
     job = (ultra ? loadUltraPhotos(base).catch(() => false) : Promise.resolve(false))
       .then((r) => r || loadJpgPhotos(base, n))
+      // Böden dazu; fehlen sie, bleiben die Fotos der Stadt trotzdem
+      .then((res) =>
+        loadJpgPhotos(base, n, Object.keys(FLOOR_SCALE))
+          .then((f) => (Object.assign(res.sets, f.sets), res))
+          .catch((e) => (console.warn("Bodenfotos fehlen:", e?.message || e), res))
+      )
       .catch((e) => {
         console.warn("Oberflächenfotos fehlen:", e?.message || e);
         return null;

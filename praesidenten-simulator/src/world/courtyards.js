@@ -12,6 +12,7 @@ import { BufferGeometry, Float32BufferAttribute, Mesh, Color } from "three";
 import * as L from "./layout.js";
 import { surface } from "./materials.js";
 import { rng } from "./textures.js";
+import { hedgeMesh, HEDGE_COLORS } from "./hedges.js";
 
 const CELL = 0.5, N = Math.round((L.HALF * 2) / CELL);
 const WALK = L.ROAD_W / 2 + 2.4; // Außenkante des Gehwegs (Abstand zur Straßenmitte)
@@ -277,18 +278,15 @@ export function buildCourtyards(city) {
     }
   }
   // Hecken (mit leicht welliger Oberkante) und Holz-/Metallzäune
-  const hedgeBoxes = [];
-  const hc = [new Color("#3e5c2c"), new Color("#47672f"), new Color("#365326")];
+  const hedgeBoxes = [], hedgeRuns = [];
   for (const [hi, h] of plan.hedges.entries()) {
     const n0 = h.line + h.s * (WALK + 0.15), n1 = h.line + h.s * (WALK + 0.8);
     const lo = Math.min(n0, n1), hi2 = Math.max(n0, n1);
     if (h.kind === "hedge") {
-      for (let t = h.a; t < h.b - 1e-3; t += 0.5) {
-        const t1 = Math.min(h.b, t + 0.5), y = 0.82 + Math.sin(t * 2.3 + hi) * 0.05 + Math.sin(t * 5.1) * 0.03;
-        const c = hc[(((Math.floor(t * 0.7) + hi) % 3) + 3) % 3];
-        if (h.axis === "x") hedge.box(t, 0, lo, t1, y, hi2, c, c.clone().multiplyScalar(1.12));
-        else hedge.box(lo, 0, t, hi2, y, t1, c, c.clone().multiplyScalar(1.12));
-      }
+      // seit 2.7: echte Hecke aus Kern und Blätterbüscheln (hedges.js)
+      const hh = 0.84 + Math.sin(h.a * 1.7 + hi) * 0.06;
+      const col = HEDGE_COLORS[((hi % 3) + 3) % 3];
+      hedgeRuns.push(h.axis === "x" ? { x0: h.a, x1: h.b, z0: lo, z1: hi2, h: hh, col } : { x0: lo, x1: hi2, z0: h.a, z1: h.b, h: hh, col });
     } else {
       const fc = new Color(hi % 2 ? "#5d4632" : "#3b3f44");
       const mid = (lo + hi2) / 2;
@@ -304,6 +302,11 @@ export function buildCourtyards(city) {
     hedgeBoxes.push(h.axis === "x" ? { minX: h.a, maxX: h.b, minZ: lo, maxZ: hi2 } : { minX: lo, maxX: hi2, minZ: h.a, maxZ: h.b });
   }
   city.hedgeBoxes = hedgeBoxes;
+  if (hedgeRuns.length) {
+    const hg = hedgeMesh(hedgeRuns, q, 905);
+    hg.userData.courtyards = "hedge";
+    city.group.add(hg);
+  }
   // Materialien
   const mats = {
     pave: city.pmat("paving", 1, 1, { color: "#ddd6c9" }),

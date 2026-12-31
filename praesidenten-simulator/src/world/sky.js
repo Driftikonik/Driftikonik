@@ -5,7 +5,7 @@
 import { Mesh, SphereGeometry, ShaderMaterial, BackSide, Color, Points, BufferGeometry, Float32BufferAttribute, PointsMaterial, Vector2, Vector3, Vector4, Sprite, SpriteMaterial, CanvasTexture, SRGBColorSpace, Group, TextureLoader, LinearFilter, HalfFloatType, LinearSRGBColorSpace } from "three";
 import { rng } from "./textures.js";
 import { RGBELoader } from "three/addons/loaders/RGBELoader.js";
-import { ultraHas, ultraJSON, ultraURL, onUltraChange } from "./ultra.js";
+import { ultraHas, ultraJSON, ultraURL, ultraList, onUltraChange } from "./ultra.js";
 
 // Stützstellen: Stunde → Farben und Lichtstärken
 const KEYS = [
@@ -75,8 +75,20 @@ function hdrWeights(h) {
 const MID_DAY = 0.0818, MID_DUSK = 0.1582, GAIN_NIGHT = 0.16;
 const TRUEB = new Set(["regen", "gewitter", "nebel", "schnee"]);
 let ultraListP = null;
+// Seit 2.7 kann ein Himmel-Paket aus mehreren Teilen bestehen (je Teil unter 500 MB):
+// Teil 1 bringt sky/skies.json, weitere Teile sky/skies-2.json usw. Alle Listen werden
+// zusammengelegt (jeder Himmel einmal; die Liste weiterer Teile zuerst, also 4K vor 2K).
 export function ultraSkyList() {
-  if (!ultraListP) ultraListP = ultraHas("sky/skies.json") ? ultraJSON("sky/skies.json").then((j) => j?.skies || null).catch(() => null) : Promise.resolve(null);
+  if (!ultraListP) {
+    const lists = ultraList("sky/").filter((p) => /^sky\/skies(-[a-z0-9]+)?\.json$/.test(p)).sort();
+    ultraListP = lists.length
+      ? Promise.all(lists.map((p) => ultraJSON(p).then((j) => j?.skies || []).catch(() => []))).then((all) => {
+          const seen = new Set(), out = [];
+          for (const e of all.flat()) if (e?.id && e.file && !seen.has(e.id)) seen.add(e.id), out.push(e);
+          return out.length ? out : null;
+        })
+      : Promise.resolve(null);
+  }
   return ultraListP;
 }
 export const resetUltraSkies = () => (ultraListP = null);

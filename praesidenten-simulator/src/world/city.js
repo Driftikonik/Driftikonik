@@ -221,7 +221,8 @@ export class City {
       sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec2 vGW;\nuniform float uGroundNight;").replace(
         "#include <map_fragment>",
         `#include <map_fragment>
-        vec3 g2 = texture2D(map, vGW * vec2(0.083, 0.071) + vec2(0.37, 0.11)).rgb;
+        // zweite Abtastung gedreht und in gleicher Größe (seit 2.7 Rasenfoto: vergrößert gäbe es Riesenhalme)
+        vec3 g2 = texture2D(map, mat2(0.8, -0.6, 0.6, 0.8) * vGW * vec2(0.31, 0.29) + vec2(0.37, 0.11)).rgb;
         diffuseColor.rgb = mix(diffuseColor.rgb, g2, 0.45);
         float mn = sin(vGW.x * 0.071) * sin(vGW.y * 0.093 + 1.3) + 0.5 * sin(vGW.x * 0.23 + vGW.y * 0.17);
         diffuseColor.rgb *= 0.9 + 0.1 * mn;

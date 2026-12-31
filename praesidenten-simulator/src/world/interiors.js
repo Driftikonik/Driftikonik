@@ -10,9 +10,10 @@ import { textTexture, screenTexture, woodFloorTexture, tileFloorTexture, carpetT
 import { makeHumanoid, lookFor } from "./characters.js";
 import { PARTIES, HOUSING } from "../data.js";
 import { WALL_COLORS, RENO_TASKS, missingForMoveIn } from "../renovation.js";
-import { Color, CanvasTexture, SRGBColorSpace, Float32BufferAttribute, RepeatWrapping } from "three";
-import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { pbrSet, pbrRepeat } from "./pbr.js";
+import { Color, CanvasTexture, SRGBColorSpace, Float32BufferAttribute, RepeatWrapping, TextureLoader, BufferGeometry, CustomBlending, AddEquation, DstColorFactor, OneFactor } from "three";
+import { mergeGeometries, mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { pbrSet, pbrRepeat, photoSet } from "./pbr.js";
 import { JOB, zeitText } from "../jobs.js";
 import { klasseOf, klassenName, schuleVon, formOf, fachHeute, themaFor, inSchool, inOberstufe, FACH } from "../school.js";
 import { bodyScale, genderOf } from "../life.js";
@@ -99,6 +100,43 @@ function subwayTiles() {
   return SUBWAY;
 }
 
+// Echte Fotos für Fensterblick und Bilderrahmen (seit 2.7; tools/tex/make_views.py schneidet
+// sie aus Poly-Haven-Rundumfotos, CC0). Geladen beim Start der Welt ab „Mittel“; solange sie
+// fehlen (Niedrig, Offline-Datei, Ladefehler), bleiben die gemalten Bilder.
+const VIEWS = ["fenster_backstein", "fenster_villen", "fenster_hof", "fenster_gruen", "fenster_wiese"];
+const ARTS = ["bild_see", "bild_abendfeld", "bild_morgennebel", "bild_sonnenblumen", "bild_bach", "bild_wald", "bild_tafelberg"];
+const ROOM_PHOTO = {};
+let roomPhotoP = null;
+export function loadRoomPhotos(tier, base = "assets/img/") {
+  if (tier === "niedrig" || (typeof location !== "undefined" && location.protocol === "file:")) return Promise.resolve(false);
+  if (roomPhotoP) return roomPhotoP;
+  const L = new TextureLoader();
+  roomPhotoP = Promise.all(
+    [...VIEWS, ...ARTS].map((n) =>
+      L.loadAsync(`${base}${n}.jpg?v=1`)
+        .then((t) => {
+          t.colorSpace = SRGBColorSpace;
+          t.anisotropy = 4;
+          ROOM_PHOTO[n] = t;
+        })
+        .catch(() => null)
+    )
+  ).then(() => Object.keys(ROOM_PHOTO).length > 0);
+  return roomPhotoP;
+}
+export const roomPhotoCount = () => Object.keys(ROOM_PHOTO).length;
+// Fensterblick je Raum: Altbau und WG zur Backsteinzeile, Villen zu den Stadtvillen,
+// Neubau zum Wohnhof, Eigenheim am Stadtrand zur Wiese, Ämter und Läden ins Grüne
+function viewFor(id, hid) {
+  if (id === "home") {
+    if (["villa", "penthouse", "etw"].includes(hid)) return "fenster_villen";
+    if (["eigenheim", "sanierung"].includes(hid)) return "fenster_wiese";
+    if (["zweizimmer", "notunterkunft", "einzimmer"].includes(hid)) return "fenster_hof";
+    return "fenster_backstein";
+  }
+  return ["rathaus", "bundestag", "praesidialamt", "ministerien", "sparkasse"].includes(id) ? "fenster_villen" : ["vhs", "arzt", "kiosk", "kneipe"].includes(id) ? "fenster_gruen" : "fenster_backstein";
+}
+
 // Ausblick durchs Fenster: Himmelsverlauf, Dächer und Baumkronen der Nachbarschaft
 let VIEW = null;
 function windowView() {
@@ -167,8 +205,218 @@ function artTexture(seed) {
   return t;
 }
 
+// Verlauf für das Selbstleuchten der Decke (oben im Bild = Türseite, unten = Fensterwand):
+// zur Fensterwand heller, zu den Wänden weich dunkler (wie Umgebungsverdeckung in der Kehle)
+let CEIL = null;
+// Kopfkissen: Kasten, in der Mitte aufgeplustert, an den Rändern flach (glatt schattiert)
+function pillowGeometry(w, h, d, seg = 1) {
+  let geo = new BoxGeometry(w, h, d, Math.round(14 * seg), 3, Math.round(10 * seg));
+  const p = geo.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const nx = p.getX(i) / (w / 2), nz = p.getZ(i) / (d / 2);
+    const f = Math.max(0, (1 - nx * nx) * (1 - nz * nz));
+    p.setY(i, p.getY(i) * (0.18 + 0.82 * Math.sqrt(f)));
+    // Ecken etwas eingezogen wie bei einem echten Kissen
+    const pinch = 1 - 0.06 * (nx * nx * nz * nz);
+    p.setX(i, p.getX(i) * pinch);
+    p.setZ(i, p.getZ(i) * pinch);
+  }
+  geo.deleteAttribute("normal");
+  geo.deleteAttribute("uv");
+  geo = mergeVertices(geo, 1e-4);
+  const q = geo.attributes.position, uv = new Float32Array(q.count * 2);
+  for (let i = 0; i < q.count; i++) (uv[i * 2] = q.getX(i) / 0.35 + 0.5), (uv[i * 2 + 1] = q.getZ(i) / 0.35 + 0.5);
+  geo.setAttribute("uv", new Float32BufferAttribute(uv, 2));
+  geo.computeVertexNormals();
+  return geo;
+}
+// Bettdecke als Stofffläche: oben leicht gewölbt mit weichen Falten, an beiden Seiten und am
+// Fußende über eine runde Kante nach unten hängend (hang Meter), am Kopfende umgeschlagen.
+// Breite w = Matratze, von z0 (Kopfseite) bis z1 (Fußende), Oberkante der Matratze bei top.
+// foot = false: Fußende liegt flach (für die quer gelegte Strickdecke).
+function duvetGeometry(w, L, top, z0, z1, hang, seg = 1, seed = 1, { foot = true, head = 0.05, thick = 0.05, rr = 0.07 } = {}) {
+  const R = rng(seed), ph = [R() * 6.3, R() * 6.3, R() * 6.3, R() * 6.3, R() * 6.3];
+  const arc = (rr * Math.PI) / 2;
+  const sxMax = w / 2 + arc + hang, szFoot = foot ? arc + hang : 0, szHead = head;
+  const nx = Math.round(40 * seg), nz = Math.round(44 * seg);
+  // Bogenlänge → (Versatz nach außen, Absinken) über die runde Kante
+  const bend = (s) => {
+    if (s <= 0) return [s, 0, 0];
+    if (s <= arc) { const t = s / rr; return [rr * Math.sin(t), rr * (1 - Math.cos(t)), t / (Math.PI / 2)]; }
+    return [rr + 0.012 * (s - arc), rr + (s - arc), 1];
+  };
+  const len = z1 - z0;
+  const pos = [], uv = [], idx = [];
+  for (let j = 0; j <= nz; j++) {
+    // Längsrichtung: Kopf-Umschlag | Fläche | Fußende hängt
+    const sz = -szHead + (j / nz) * (szHead + len + szFoot);
+    for (let i = 0; i <= nx; i++) {
+      const sx = -sxMax + (i / nx) * sxMax * 2;
+      const [ox, dx, hx] = bend(Math.abs(sx) - w / 2);
+      let zz, dz, hz;
+      if (sz < 0) { const [o, d2, h2] = bend(-sz); zz = z0 - o; dz = d2; hz = h2; }
+      else if (sz > len) { const [o, d2, h2] = bend(sz - len); zz = z1 + o; dz = d2; hz = h2; }
+      else { zz = z0 + sz; dz = 0; hz = 0; }
+      const xx = Math.sign(sx) * (Math.min(Math.abs(sx), w / 2) + Math.max(0, ox));
+      // Wölbung oben (Füllung) und weiche Falten; hängende Teile schlagen Wellen
+      const fx = Math.min(1, Math.abs(sx) / (w / 2)), fz = Math.min(1, Math.max(0, sz / len));
+      const puff = thick * (1 - fx * fx * fx * fx) * (sz < 0 ? 0.4 : 1);
+      const wr = 0.008 * Math.sin(zz * 9 + ph[0] + xx * 3) * Math.sin(xx * 7 + ph[1]) + 0.006 * Math.sin(zz * 17 + xx * 11 + ph[2]) * fz;
+      // hängender Stoff: unregelmäßige, nach unten breiter werdende Wellen
+      const hangAmt = Math.max(hx, hz), along = hx > hz ? zz : xx, down = Math.max(dx, dz);
+      const wave = hangAmt * (0.006 + 0.03 * down) * (Math.sin(along * 11 + ph[3]) + 0.6 * Math.sin(along * 23 + ph[4]) + 0.4 * Math.sin(along * 5.3 + ph[0]));
+      // Ecken: hängen etwas tiefer als die Seiten, aber nicht bis zum Boden
+      const drop = Math.max(dx, dz) + 0.18 * Math.min(dx, dz);
+      const y = Math.max(0.05, top + puff + wr - drop);
+      pos.push(xx + (hx > hz ? Math.sign(sx) * wave : 0), y, zz + (hz >= hx ? wave * (sz > len ? 1 : 0) : 0));
+      uv.push((sx + sxMax) / (2 * sxMax), (sz + szHead) / (szHead + len + szFoot));
+    }
+  }
+  const row = nx + 1;
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+    const a = j * row + i, b = a + 1, c = a + row, d = c + 1;
+    idx.push(a, c, b, b, c, d);
+  }
+  const geo = new BufferGeometry();
+  geo.setAttribute("position", new Float32BufferAttribute(pos, 3));
+  geo.setAttribute("uv", new Float32BufferAttribute(uv, 2));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  geo.userData = { u: sxMax * 2, v: szHead + len + szFoot };
+  return geo;
+}
+// ---- Sonnenfleck: Maske in Fensterform (Rahmen, Mittelsprosse, Kämpfer), weiche Kanten ----
+const SUN_COLOR = new Color("#ffe1b3");
+let sunMask = null;
+function sunPatchMaterial() {
+  if (!sunMask && typeof document !== "undefined") {
+    const c = document.createElement("canvas");
+    c.width = c.height = 128;
+    const x = c.getContext("2d");
+    x.fillStyle = "#000";
+    x.fillRect(0, 0, 128, 128);
+    x.filter = "blur(1.4px)";
+    x.fillStyle = "#fff";
+    // Glas zwischen Rahmen (6 %), Mittelsprosse (3,6 %) und Kämpfer (bei 68 % Höhe, 3,3 %)
+    const fx = 8, fy = 8, mx = 64, my = Math.round(128 * (1 - 0.68)), ms = 2.5;
+    for (const [x0, x1] of [[fx, mx - ms], [mx + ms, 128 - fx]]) for (const [y0, y1] of [[fy, my - ms], [my + ms, 128 - fy]]) x.fillRect(x0, y0, x1 - x0, y1 - y0);
+    sunMask = new CanvasTexture(c);
+  }
+  // Mischung: Ziel × (1 + Quelle) – heller Boden wird viel heller, dunkler bleibt dunkel
+  return new MeshBasicMaterial({ color: "#000000", map: sunMask, transparent: true, depthWrite: false, toneMapped: false, side: DoubleSide, blending: CustomBlending, blendEquation: AddEquation, blendSrc: DstColorFactor, blendDst: OneFactor, fog: false });
+}
+function sunPatchGeometry() {
+  const geo = new BufferGeometry();
+  geo.setAttribute("position", new Float32BufferAttribute(new Float32Array(12), 3));
+  geo.setAttribute("uv", new Float32BufferAttribute([0, 0, 1, 0, 0, 1, 1, 1], 2));
+  geo.setIndex([0, 1, 2, 2, 1, 3]);
+  return geo;
+}
+// ---- Teppich (seit 2.7): Muster mit Bordüre und Fransen, Flor aus dem Samt-Foto ----
+const rugCache = new Map();
+function rugTexture(color, classic, aspect) {
+  const key = `${color}|${classic}|${aspect.toFixed(2)}`;
+  if (rugCache.has(key)) return rugCache.get(key);
+  if (typeof document === "undefined") return null;
+  const W = 512, H = Math.max(128, Math.min(1024, Math.round(512 / aspect)));
+  const c = document.createElement("canvas");
+  c.width = W;
+  c.height = H;
+  const x = c.getContext("2d");
+  const base = new Color(color), dark = base.clone().multiplyScalar(0.55), light = base.clone().lerp(new Color("#efe6d6"), 0.7), mid = base.clone().lerp(new Color("#c9a46a"), 0.45);
+  const css = (k) => k.getStyle();
+  x.fillStyle = css(base);
+  x.fillRect(0, 0, W, H);
+  const b = Math.round(W * 0.07);
+  // Bordüre: dunkles Band, darin ein Zickzack, innen und außen helle Zierlinien
+  x.fillStyle = css(dark);
+  x.fillRect(0, 0, W, b); x.fillRect(0, H - b, W, b); x.fillRect(0, 0, b, H); x.fillRect(W - b, 0, b, H);
+  x.strokeStyle = css(classic ? mid : light);
+  x.lineWidth = 3;
+  x.strokeRect(b * 0.18, b * 0.18, W - b * 0.36, H - b * 0.36);
+  x.strokeRect(b + 4, b + 4, W - 2 * b - 8, H - 2 * b - 8);
+  if (classic) {
+    x.lineWidth = 2;
+    x.beginPath();
+    const z = b * 0.32, step = b * 0.6;
+    for (const [x0, y0, x1, y1] of [[b * 0.5, b * 0.5, W - b * 0.5, b * 0.5], [b * 0.5, H - b * 0.5, W - b * 0.5, H - b * 0.5]]) {
+      for (let t = x0; t < x1; t += step) { x.moveTo(t, y0 - z / 2); x.lineTo(t + step / 2, y0 + z / 2); x.lineTo(t + step, y0 - z / 2); }
+    }
+    for (const xx of [b * 0.5, W - b * 0.5]) for (let t = b * 0.5; t < H - b * 0.5; t += step) { x.moveTo(xx - z / 2, t); x.lineTo(xx + z / 2, t + step / 2); x.lineTo(xx - z / 2, t + step); }
+    x.stroke();
+    // Mittelfeld: Medaillon (Raute mit Ringen) und Eckstücke
+    const cx = W / 2, cy = H / 2, rx = W * 0.2, ry = H * 0.22;
+    const diamond = (r1, r2, fill) => { x.beginPath(); x.moveTo(cx, cy - r2); x.lineTo(cx + r1, cy); x.lineTo(cx, cy + r2); x.lineTo(cx - r1, cy); x.closePath(); x.fillStyle = fill; x.fill(); };
+    diamond(rx, ry, css(dark));
+    diamond(rx * 0.75, ry * 0.75, css(mid));
+    diamond(rx * 0.45, ry * 0.45, css(base));
+    diamond(rx * 0.18, ry * 0.18, css(light));
+    x.fillStyle = css(dark);
+    for (const [ex, ey] of [[b + 6, b + 6], [W - b - 6, b + 6], [b + 6, H - b - 6], [W - b - 6, H - b - 6]]) {
+      x.beginPath(); x.moveTo(ex, ey); x.lineTo(ex + (ex < cx ? W * 0.14 : -W * 0.14), ey); x.lineTo(ex, ey + (ey < cy ? H * 0.16 : -H * 0.16)); x.closePath(); x.fill();
+    }
+  } else {
+    // modern: zwei feine Streifen quer
+    x.fillStyle = css(light);
+    for (const f of [0.3, 0.33, 0.67, 0.7]) x.fillRect(b + 10, H * f, W - 2 * b - 20, 3);
+  }
+  // Abnutzung und Wolligkeit: leichte Flecken
+  const R = rng(hash(key));
+  for (let i = 0; i < 2200; i++) {
+    x.fillStyle = R() < 0.5 ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.07)";
+    x.fillRect(R() * W, R() * H, 2, 2);
+  }
+  const t = new CanvasTexture(c);
+  t.colorSpace = SRGBColorSpace;
+  t.anisotropy = 4;
+  rugCache.set(key, t);
+  return t;
+}
+let fringeTex = null;
+function fringeTexture() {
+  if (fringeTex || typeof document === "undefined") return fringeTex;
+  const c = document.createElement("canvas");
+  c.width = 256; c.height = 16;
+  const x = c.getContext("2d");
+  const R = rng(5);
+  for (let i = 0; i < 256; i += 2) {
+    const len = 11 + R() * 5;
+    x.fillStyle = `rgba(236,228,212,${0.75 + R() * 0.25})`;
+    x.fillRect(i + R() * 0.6, 0, 1.2, len);
+  }
+  fringeTex = new CanvasTexture(c);
+  fringeTex.colorSpace = SRGBColorSpace;
+  return fringeTex;
+}
+function ceilingGlow() {
+  if (CEIL) return CEIL;
+  const n = 64, c = document.createElement("canvas");
+  c.width = c.height = n;
+  const x = c.getContext("2d"), img = x.createImageData(n, n);
+  for (let j = 0; j < n; j++)
+    for (let i = 0; i < n; i++) {
+      const u = (i + 0.5) / n, v = (j + 0.5) / n;
+      const edge = Math.min(u, 1 - u, v, 1 - v);
+      const kehle = Math.min(1, edge / 0.07);
+      const k = (0.62 + 0.38 * v) * (0.55 + 0.45 * kehle * kehle * (3 - 2 * kehle));
+      const g = Math.round(255 * Math.max(0, Math.min(1, k)));
+      const o = (j * n + i) * 4;
+      img.data[o] = img.data[o + 1] = img.data[o + 2] = g;
+      img.data[o + 3] = 255;
+    }
+  x.putImageData(img, 0, 0);
+  CEIL = new CanvasTexture(c);
+  CEIL.colorSpace = SRGBColorSpace;
+  return CEIL;
+}
+// Fotoboden (Holz, Parkett, Fliesen; ab „Mittel“) in Metern ausgelegt, sonst die gemalte Karte
+function floorMaps(kind, w, d, fallback) {
+  const set = photoSet(kind);
+  return set ? { ...pbrRepeat(set, w, d), roughness: 1 } : fallback;
+}
+
 class Room {
-  constructor({ w, d, h = 3.6, floorTex, wall = "#e9e5dc", name, shadows, detail = true, curtains = null, wainscot = null }) {
+  constructor({ w, d, h = 3.6, floorTex, wall = "#e9e5dc", name, shadows, detail = true, curtains = null, wainscot = null, view = null }) {
     this.detail = detail;
     this.w = w;
     this.d = d;
@@ -181,7 +429,9 @@ class Room {
     this.points = [];
     this.npcs = [];
     this.markers = [];
-    const floor = new Mesh(new PlaneGeometry(w, d), lam("#ffffff", { map: floorTex }));
+    // Boden: gemalte Karte (Textur) oder Fotoset aus floorMaps (Farbe, Normalen, Rauheit)
+    const { color: floorColor = "#ffffff", ...floorExtra } = floorTex?.isTexture ? { map: floorTex } : floorTex || {};
+    const floor = new Mesh(new PlaneGeometry(w, d), lam(floorColor, floorExtra));
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = shadows;
     this.group.add(floor);
@@ -276,10 +526,25 @@ class Room {
     mk(w + t * 2, t, 0, d / 2 + t / 2, 0, -1);
     mk(t, d, -w / 2 - t / 2, 0, 1, 0);
     mk(t, d, w / 2 + t / 2, 0, -1, 0);
+    // Decke: zeigt nach unten und ist darum nur von unten sichtbar – schaut die Kamera von
+    // oben in den Raum, bleibt sie offen; auf Augenhöhe sieht man eine helle Putzdecke statt
+    // Schwarz. Das Hauptlicht kommt von oben und erreicht sie nicht: Ein weicher Verlauf im
+    // Selbstleuchten steht für das von Boden und Wänden zurückgeworfene Licht (am Fenster
+    // heller, zur Tür und in den Ecken dunkler). CityWorld stellt ihn nach der Tageszeit ein.
+    {
+      const cg = new PlaneGeometry(w, d);
+      const cp = detail ? pbrRepeat(pbrSet("plaster", 256), Math.max(1, w / 3), Math.max(1, d / 3)) : null;
+      this.ceilMat = lam("#f3f0ea", { ...(cp ? { normalMap: cp.normalMap } : {}), roughness: 1, emissive: "#ffffff", emissiveMap: ceilingGlow(), emissiveIntensity: 0.55 });
+      const ceil = new Mesh(cg, this.ceilMat);
+      ceil.rotation.x = Math.PI / 2;
+      ceil.position.y = h;
+      ceil.name = "decke";
+      this.group.add(ceil);
+    }
     // Fenster in der Rückwand: Rahmen, Sprosse, Fensterbank; das Glas zeigt tagsüber
     // hellen Himmel, nachts tiefes Blau (Farbe stellt CityWorld nach der Uhrzeit ein)
     if (detail && h >= 3.2) {
-      this.winMat = new MeshBasicMaterial({ color: "#ffffff", map: windowView() });
+      this.winMat = new MeshBasicMaterial({ color: "#ffffff", map: (view && ROOM_PHOTO[view]) || windowView() });
       const frameM = lam("#f4f2ee", { roughness: 0.5 });
       const sillM = lam("#cfc8bb", { roughness: 0.6 });
       const n = Math.max(1, Math.floor((w - 1.5) / 3.4));
@@ -322,6 +587,15 @@ class Room {
           this.group.add(rod);
         }
         win.parts.push(...this.group.children.slice(before));
+        // Sonnenfleck auf dem Boden (Form des Fensters mit Kreuz); CityWorld stellt ihn
+        // mit updateSun() nach Sonnenstand und Wolken ein
+        const sp = new Mesh(sunPatchGeometry(), this.sunMat || (this.sunMat = sunPatchMaterial()));
+        sp.renderOrder = 2;
+        sp.visible = false;
+        sp.frustumCulled = false;
+        this.group.add(sp);
+        (this.sunPatches ||= []).push({ mesh: sp, x, y0: wy - wh / 2, y1: wy + wh / 2, ww, z0 });
+        win.parts.push(sp);
       }
     }
     // Ausgang in der Südwand
@@ -331,6 +605,60 @@ class Room {
     this.walls[1].extra = door; // Südwand: wird mit der Tür ausgeblendet
     this.spawn = { x: 0, z: d / 2 - 1.6, ry: Math.PI };
     this.point("exit", "Ausgang", "Zurück auf die Straße", 0, d / 2 - 0.7, [], { exit: true });
+  }
+  // Sonnenlicht durchs Fenster (seit 2.7): dir = Sonnenrichtung (Welt, zur Sonne hin),
+  // k = Stärke 0…1 (Tag, Sonnenhöhe, Wolken). Das Licht fällt durch die Fenster der Rückwand
+  // (−z) in den Raum; wo es den Boden trifft, wird dieser heller (Boden × (1 + Licht)).
+  // Steht die Sonne so tief, dass der Fleck durch die Vorderwand ginge, bleibt er an ihr.
+  updateSun(dir, k) {
+    const list = this.sunPatches;
+    if (!list?.length) return;
+    const on = k > 0.01;
+    for (const p of list) p.mesh.visible = on;
+    if (!on) return;
+    this.sunMat.color.copy(SUN_COLOR).multiplyScalar(2.8 * k);
+    // waagrecht: seitlich wie die Sonne (morgens von Osten), immer ins Zimmer hinein
+    let hx = -dir.x * 0.85, hz = 0.75;
+    const hl = Math.hypot(hx, hz);
+    hx /= hl; hz /= hl;
+    const top = Math.max(...list.map((p) => p.y1));
+    const minElev = Math.atan(top / Math.max(1, this.d - 0.5));
+    const elev = Math.max(minElev, Math.asin(Math.min(1, Math.max(0, dir.y))));
+    const cot = 1 / Math.tan(elev);
+    for (const p of list) {
+      const pa = p.mesh.geometry.attributes.position;
+      const pts = [[p.x - p.ww / 2, p.y0], [p.x + p.ww / 2, p.y0], [p.x - p.ww / 2, p.y1], [p.x + p.ww / 2, p.y1]];
+      pts.forEach(([wx, wy], i) => pa.setXYZ(i, wx + hx * wy * cot, 0.02, p.z0 + hz * wy * cot));
+      pa.needsUpdate = true;
+    }
+  }
+  // Teppich w × d (Meter) mit Muster, Flor und Fransen an den kurzen Seiten
+  rug(w, d, x, z, color, { classic = false, rot = 0 } = {}) {
+    const g = new Group();
+    g.position.set(x, 0, z);
+    g.rotation.y = rot;
+    const pile = photoSet("stoff_samt");
+    const map = rugTexture(color, classic, w / d);
+    const nm = pile ? pile.normalMap.clone() : null;
+    if (nm) (nm.repeat.set(w / 0.25, d / 0.25), (nm.needsUpdate = true));
+    const mat = lam(map ? "#ffffff" : color, { ...(map ? { map } : {}), ...(nm ? { normalMap: nm } : {}), roughness: 1 });
+    const m = new Mesh(new RoundedBoxGeometry(w, 0.014, d, 2, 0.006), mat);
+    m.position.y = 0.007;
+    m.receiveShadow = this.shadows;
+    g.add(m);
+    const ft = fringeTexture();
+    if (ft && this.detail) {
+      const fm = new MeshBasicMaterial({ map: ft, transparent: true, alphaTest: 0.3, color: "#d8d0c0", side: DoubleSide });
+      for (const sd of [-1, 1]) {
+        const f = new Mesh(new PlaneGeometry(d * 0.94, 0.06), fm);
+        // Fäden hängen am Teppichrand (obere Bildkante) und enden ungleich nach außen
+        f.rotation.set(-Math.PI / 2, 0, sd > 0 ? Math.PI / 2 : -Math.PI / 2);
+        f.position.set(sd * (w / 2 + 0.028), 0.004, 0);
+        g.add(f);
+      }
+    }
+    this.group.add(g);
+    return g;
   }
   box(w, h, d, color, x, y, z, { collide = false, rot = 0, cast = true, mat } = {}) {
     const m = new Mesh(new BoxGeometry(w, h, d), mat || lam(color));
@@ -345,6 +673,30 @@ class Room {
       this.colliders.push({ minX: x - hw, maxX: x + hw, minZ: z - hd, maxZ: z + hd });
     }
     return m;
+  }
+  // Flachbildfernseher, 55 Zoll (1,23 × 0,71 m) auf Standfuß, y = Oberkante des Möbels. Der
+  // ausgeschaltete Bildschirm ist tiefschwarz und glänzt (spiegelt Fenster und Lampen).
+  tv(x, y, z, rot = 0) {
+    const g = new Group();
+    g.position.set(x, y, z);
+    g.rotation.y = rot;
+    const bm = this.tvBody || (this.tvBody = lam("#1b1c1f", { roughness: 0.45, metalness: 0.2 }));
+    const sm = this.tvScreen || (this.tvScreen = lam("#030304", { roughness: 0.07, metalness: 0 }));
+    const add = (geo, mat, px, py, pz) => {
+      const m = new Mesh(geo, mat);
+      m.position.set(px, py, pz);
+      m.castShadow = this.shadows;
+      g.add(m);
+      return m;
+    };
+    const lift = 0.085, cy = lift + 0.358;
+    add(new BoxGeometry(1.236, 0.716, 0.026), bm, 0, cy, 0);
+    add(new BoxGeometry(0.82, 0.46, 0.045), bm, 0, cy - 0.04, -0.032); // Rückseite mit Technik
+    add(new PlaneGeometry(1.222, 0.702), sm, 0, cy, 0.0135).castShadow = false;
+    add(new BoxGeometry(0.07, lift, 0.035), bm, 0, lift / 2, -0.02); // Hals
+    add(new BoxGeometry(0.38, 0.012, 0.22), bm, 0, 0.006, 0); // Fuß
+    this.group.add(g);
+    return g;
   }
   // Möbelkorpus statt Kiste: überstehende Platte, zurückgesetzter Sockel, Füllungen auf der
   // Vorderseite (lokal −z; mit rot drehen). Ein Teil mit Vertexfarben (ein Draw-Call).
@@ -761,7 +1113,9 @@ class Room {
     const frame = new Mesh(new BoxGeometry(w + 0.08, h + 0.08, 0.04), lam("#3b2a1e", { roughness: 0.6 }));
     frame.position.set(x, y, z);
     frame.rotation.y = rotY;
-    const art = new Mesh(new PlaneGeometry(w, h), lam("#ffffff", { map: artTexture(seed), roughness: 0.85 }));
+    // Fotodruck hinter Glas (leicht glänzend) oder gemaltes Bild
+    const photo = ROOM_PHOTO[ARTS[Math.abs(Math.round(seed)) % ARTS.length]];
+    const art = new Mesh(new PlaneGeometry(w, h), lam("#ffffff", photo ? { map: photo, roughness: 0.35 } : { map: artTexture(seed), roughness: 0.85 }));
     art.position.set(x + Math.sin(rotY) * 0.021, y, z + Math.cos(rotY) * 0.021);
     art.rotation.y = rotY;
     this.group.add(frame, art);
@@ -873,11 +1227,59 @@ class Room {
     const hw = (swp ? D : w) / 2, hd = (swp ? w : D) / 2;
     this.colliders.push({ minX: x - hw, maxX: x + hw, minZ: z - hd, maxZ: z + hd });
   }
+  // Bett wie echt (seit 2.7): Holzrahmen auf Füßen, gepolstertes Kopfteil, Matratze mit runden
+  // Kanten, Bettdecke mit Falten, die über Seiten und Fußende hängt, aufgeplusterte Kissen und
+  // eine Strickdecke am Fußende. Stoffe: Gewebefotos (Leinen, Samt, Strick) in der Bettfarbe.
+  // Kopfende zeigt (bei rot = 0) nach −z, wie bisher.
   bed(x, z, rot = 0, color = "#5c7fb0", wide = 1.4) {
-    this.box(wide, 0.4, 2.1, "#7a5a3a", x, 0.2, z, { collide: true, rot });
-    this.box(wide - 0.1, 0.2, 2, "#f2f0ea", x, 0.5, z, { rot, cast: false });
-    this.box(wide - 0.05, 0.08, 1.4, color, x + Math.sin(rot) * 0.3, 0.62, z + Math.cos(rot) * 0.3, { rot, cast: false });
-    this.box(wide * 0.7, 0.14, 0.4, "#ffffff", x - Math.sin(rot) * 0.75, 0.66, z - Math.cos(rot) * 0.75, { rot, cast: false });
+    const L = 2.1, W = wide, seg = this.detail ? 1 : 0.5;
+    const g = new Group();
+    g.position.set(x, 0, z);
+    g.rotation.y = rot;
+    const fab = (kind, c, rx, ry, extra = {}) => {
+      const set = photoSet(kind);
+      return lam(c, { ...(set ? pbrRepeat(set, rx, ry) : {}), roughness: 1, ...extra });
+    };
+    const add = (geo, mat, px, py, pz, cast = true) => {
+      const m = new Mesh(geo, mat);
+      m.position.set(px, py, pz);
+      m.castShadow = cast && this.shadows;
+      m.receiveShadow = this.shadows;
+      g.add(m);
+      return m;
+    };
+    const legH = 0.07, frameH = 0.26, matH = 0.22;
+    const frameTop = legH + frameH, top = frameTop + matH;
+    // Rahmen und Füße
+    const wood = photoSet("boden_eiche");
+    const woodMat = lam(wood ? "#b7a089" : "#7a5a3a", { ...(wood ? pbrRepeat(wood, (W + 0.08) / 1.5, L / 1.5) : {}), roughness: 1 });
+    add(new RoundedBoxGeometry(W + 0.08, frameH, L, 2, 0.025), woodMat, 0, legH + frameH / 2, 0.02);
+    const legMat = lam("#2a2522", { roughness: 0.6 });
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) add(new CylinderGeometry(0.025, 0.02, legH, 8), legMat, sx * (W / 2 - 0.02), legH / 2, 0.02 + sz * (L / 2 - 0.05), false);
+    // Kopfteil: Samt, gepolstert
+    const head = new Color(color).lerp(new Color("#8c867e"), 0.65).getStyle();
+    add(new RoundedBoxGeometry(W + 0.14, 1.0, 0.1, 3, 0.045), fab("stoff_samt", head, (W + 0.14) / 0.5 / 2, 1 / 0.5 / 2), 0, 0.55, -L / 2 - 0.03);
+    // Matratze mit Laken
+    add(new RoundedBoxGeometry(W - 0.04, matH, L - 0.06, 3, 0.06), fab("stoff_leinen", "#f2efe9", 1, 1), 0, frameTop + matH / 2, 0.02, false);
+    // Kissen (zwei ab 1,3 m Breite), leicht ans Kopfteil gelehnt
+    const pillowMat = fab("stoff_leinen", "#fbfaf7", 1, 1);
+    const pn = W >= 1.3 ? 2 : 1, pw = Math.min(0.66, (W - 0.12) / pn - 0.04);
+    for (let i = 0; i < pn; i++) {
+      const pm = add(pillowGeometry(pw, 0.17, 0.44, seg), pillowMat, (i - (pn - 1) / 2) * (pw + 0.05), top + 0.075, -L / 2 + 0.3);
+      pm.rotation.x = 0.32;
+      pm.rotation.z = (i - (pn - 1) / 2) * 0.05;
+    }
+    // Bettdecke
+    const duvet = duvetGeometry(W - 0.02, L, top, -L / 2 + 0.6, L / 2 + 0.02, Math.min(0.32, top - 0.2), seg, hash(Math.round(x * 7 + z * 13)));
+    add(duvet, fab("stoff_leinen", color, duvet.userData.u / 0.35, duvet.userData.v / 0.35, { side: DoubleSide }), 0, 0, 0.02);
+    // Strickdecke quer am Fußende
+    const throwC = new Color(color).lerp(new Color("#e8dfd2"), 0.55).getStyle();
+    const thr = duvetGeometry(W + 0.1, L, top + 0.058, L / 2 - 0.68, L / 2 - 0.22, 0.2, seg * 0.6, hash(Math.round(x * 5 - z * 3)), { foot: false, head: 0.02, thick: 0.012, rr: 0.05 });
+    add(thr, fab("stoff_strick", throwC, thr.userData.u / 0.4, thr.userData.v / 0.4, { side: DoubleSide }), 0, 0, 0.02, false);
+    this.group.add(g);
+    const sw = Math.abs(Math.sin(rot)) > 0.5;
+    const hw = (sw ? L : W + 0.2) / 2, hd = (sw ? W + 0.2 : L) / 2;
+    this.colliders.push({ minX: x - hw, maxX: x + hw, minZ: z - hd, maxZ: z + hd });
   }
   sofa(x, z, rot = 0, color = "#6b7a8f") {
     (this.sofas ||= []).push({ x, z, rot });
@@ -1028,12 +1430,13 @@ function home(r, ctx) {
     // Sofa und Fernseher
     // Sofa und Fernseher seitlich (die Gasse von der Tür in den Raum bleibt frei)
     r.sofa(1.75, r.d / 2 - 2.2, Math.PI, big ? "#7b5ea7" : "#6b7a8f");
-    r.box(1.8, 1, 0.08, "#111111", 1.75, 1.3, -0.2, { cast: false });
-    r.box(1.9, 0.5, 0.45, "#5a4634", 1.75, 0.25, -0.2, { collide: true });
+    // Lowboard (Fronten zum Sofa) mit 55-Zoll-Fernseher darauf
+    r.counter(1.9, 0.5, 0.45, "#4c3b2d", 1.75, -0.2, { rot: Math.PI, top: "#3a2d22" });
+    r.tv(1.75, 0.5, -0.24);
     // Spielkonsole und Controller auf dem Fernsehtisch (seit 2.5; passt zum „Zocken“ am Sofa)
     if (r.model("konsole", 2.32, -0.16, 0, { scale: 0.75, y: 0.5 })) r.model("controller", 1.15, -0.12, 0.4, { scale: 0.45, y: 0.5 });
     if (big) {
-      r.box(4, 0.04, 2.6, "#7a3b3b", 1, 0.02, r.d / 2 - 3.6, { cast: false, mat: lam("#ffffff", { map: carpetTexture([2, 2], "#7a3b3b") }) });
+      r.rug(4, 2.6, 1, r.d / 2 - 3.6, "#7a3b3b", { classic: true });
       r.plant(r.w / 2 - 0.8, r.d / 2 - 1.5);
       if (hid === "villa") {
         r.box(2.2, 1.2, 0.6, "#8a8070", -r.w / 2 + 0.35, 0.6, r.d / 2 - 3, { collide: true });
@@ -1046,7 +1449,7 @@ function home(r, ctx) {
       ["#f4f1e8", "#e3ebf3", "#f1e2c8"].forEach((c, i) => r.box(0.24, 0.006, 0.16, c, -1.6 + (i - 1) * 0.04, ty + 0.004 + i * 0.007, r.d / 2 - 0.3 + (i - 1) * 0.02, { cast: false, rot: (i - 1) * 0.35 }));
     } else r.box(0.5, 0.9, 0.3, "#c0392b", -1.6, 0.45, r.d / 2 - 0.35, { collide: true });
     // Wohnlichkeit: Teppich in der Sofa-Ecke, Pflanze, Bilder, Stehlampe
-    if (!big && r.detail) r.box(3.0, 0.02, 2.3, "#8a7d6b", 1.75, 0.012, r.d / 2 - 3.25, { cast: false, mat: lam("#ffffff", { map: carpetTexture([1.5, 1.2], "#7d6f5f") }) });
+    if (!big && r.detail) r.rug(3.0, 2.3, 1.75, r.d / 2 - 3.25, "#7d6f5f");
     if (r.detail) {
       r.plant(r.w / 2 - 0.5, 0.9);
       r.floorLamp(3.15, r.d / 2 - 2.5);
@@ -1359,7 +1762,7 @@ function office(r, ctx, kind) {
   const T = { partei: "PARTEIHAUS · ORTSVEREIN", presse: "REDAKTION TAGESBLATT", ministerien: "KABINETTSSAAL", praesidialamt: "AMTSZIMMER DES PRÄSIDENTEN" }[kind];
   r.sign(T, 0, 3.0, 6);
   if (kind === "praesidialamt" || kind === "ministerien") {
-    r.box(6, 0.04, 4, "#6b2f3a", 0, 0.02, 0, { cast: false, mat: lam("#ffffff", { map: carpetTexture([3, 2], kind === "praesidialamt" ? "#6b2f3a" : "#2f4a6b") }) });
+    r.rug(6, 4, 0, 0, kind === "praesidialamt" ? "#6b2f3a" : "#2f4a6b", { classic: true });
     r.box(5, 0.78, 1.6, "#5a3a22", 0, 0.39, -1, { collide: true });
     for (let i = -2; i <= 2; i++) {
       r.chair(i * 1, 0.1, Math.PI, "#3a2a1a");
@@ -1417,8 +1820,8 @@ function renoHome(r, ctx) {
   // Boden: Dielen wachsen von links nach rechts über den Estrich
   const fb = site ? Math.min(1, (R.boden || 0) / 100) : 1;
   if (site && fb > 0) {
-    const wood = woodFloorTexture([(W * fb) / 3, Dp / 3], "#b98a5a");
-    r.box(W * fb, 0.02, Dp, "#ffffff", -W / 2 + (W * fb) / 2, 0.011, 0, { cast: false, mat: lam("#ffffff", { map: wood }) });
+    const { color: wc = "#ffffff", ...wood } = floorMaps("boden_eiche", W * fb, Dp, { map: woodFloorTexture([(W * fb) / 3, Dp / 3], "#b98a5a") });
+    r.box(W * fb, 0.02, Dp, "#ffffff", -W / 2 + (W * fb) / 2, 0.011, 0, { cast: false, mat: lam(wc, wood) });
   }
   // Elektrik: lose Kabel und Baustrahler oder fertige Deckenlampe
   const strom = site ? R.strom || 0 : 100;
@@ -1466,8 +1869,8 @@ function renoHome(r, ctx) {
   }
   if (has("sofa")) r.sofa(0.8, Dp / 2 - 2.2, Math.PI, "#7b8f6b");
   if (has("tv")) {
-    r.box(1.8, 1, 0.08, "#111111", 0.8, 1.3, -0.4, { cast: false });
-    r.box(1.9, 0.5, 0.45, "#5a4634", 0.8, 0.25, -0.4, { collide: true });
+    r.counter(1.9, 0.5, 0.45, "#4c3b2d", 0.8, -0.4, { rot: Math.PI, top: "#3a2d22" });
+    r.tv(0.8, 0.5, -0.44);
   }
   if (has("tisch")) {
     r.box(1.6, 0.06, 0.9, "#8a6a4a", 3.2, 0.75, 1.4);
@@ -1480,7 +1883,7 @@ function renoHome(r, ctx) {
     r.plane(screenTexture(["Lindenweg 7", "Renovierung"], { size: 36 }), 0.46, 0.28, -W / 2 + 1.07, 0.98, 0.9, Math.PI / 2);
   } else r.box(0.7, 0.5, 0.5, "#a78a62", -W / 2 + 1.1, 0.25, 0.9);
   if (has("regal")) r.shelf(-W / 2 + 0.3, 3, 1.6, Math.PI / 2, 3);
-  if (has("teppich")) r.box(3, 0.02, 2, "#ffffff", 0.8, 0.02, Dp / 2 - 3.2, { cast: false, mat: lam("#ffffff", { map: carpetTexture([2, 2], "#6b2f3a") }) });
+  if (has("teppich")) r.rug(3, 2, 0.8, Dp / 2 - 3.2, "#6b2f3a");
   if (has("pflanze")) r.plant(W / 2 - 0.8, Dp / 2 - 1.5);
   if (has("lampe")) {
     r.cyl(0.03, 1.6, "#333333", -W / 2 + 0.8, 0.8, Dp / 2 - 1.3);
@@ -1532,15 +1935,20 @@ export function buildInterior(id, ctx) {
   const [w, d] = id === "home" ? HOME_SIZE[hid] || [10, 8] : SIZES[id] || [16, 12];
   const floors = {
     jobcenter: tileFloorTexture([w / 2, d / 2], "#cfd6dc", "#bfc8cf"),
-    rathaus: woodFloorTexture([w / 3, d / 3], "#8a6040"),
+    rathaus: floorMaps("boden_parkett", w, d, woodFloorTexture([w / 3, d / 3], "#8a6040")),
     bundestag: carpetTexture([w / 3, d / 3], "#2d4d7a"),
     getraenke: tileFloorTexture([w / 2, d / 2], "#e1dccf", "#d3cdbe"),
     markt: tileFloorTexture([w / 2, d / 2], "#e8e8e2", "#d9d9d2"),
-    vhs: woodFloorTexture([w / 3, d / 3], "#b8946a"),
-    sparkasse: tileFloorTexture([w / 2, d / 2], "#e9e4de", "#d6d0c8"),
-    kneipe: woodFloorTexture([w / 3, d / 3], "#6e4a2c"),
+    vhs: floorMaps("boden_dielen", w, d, woodFloorTexture([w / 3, d / 3], "#b8946a")),
+    sparkasse: floorMaps("fliese_schach", w, d, tileFloorTexture([w / 2, d / 2], "#e9e4de", "#d6d0c8")),
+    kneipe: floorMaps("boden_bohlen", w, d, woodFloorTexture([w / 3, d / 3], "#6e4a2c")),
+    praesidialamt: floorMaps("boden_parkett", w, d, woodFloorTexture([w / 3, d / 3])),
+    ministerien: floorMaps("boden_parkett", w, d, woodFloorTexture([w / 3, d / 3])),
+    partei: floorMaps("boden_dielen", w, d, woodFloorTexture([w / 3, d / 3])),
+    presse: floorMaps("boden_eiche", w, d, woodFloorTexture([w / 3, d / 3])),
+    kiosk: floorMaps("boden_dielen", w, d, woodFloorTexture([w / 3, d / 3])),
     arzt: tileFloorTexture([w / 2, d / 2], "#dfe6e8", "#d2dbde"),
-    home: hid === "notunterkunft" ? tileFloorTexture([w / 2, d / 2], "#b8b8b0", "#a9a9a0") : hid === "sanierung" ? tileFloorTexture([w / 1.5, d / 1.5], "#8d8b86", "#83817b") : woodFloorTexture([w / 3, d / 3], hid === "eigenheim" ? "#b98a5a" : ["penthouse", "villa"].includes(hid) ? "#c9a57a" : "#a77b52"),
+    home: hid === "notunterkunft" ? tileFloorTexture([w / 2, d / 2], "#b8b8b0", "#a9a9a0") : hid === "sanierung" ? tileFloorTexture([w / 1.5, d / 1.5], "#8d8b86", "#83817b") : floorMaps(["penthouse", "villa", "etw"].includes(hid) ? "boden_parkett" : ["altbau", "wg", "eltern"].includes(hid) ? "boden_dielen" : "boden_eiche", w, d, woodFloorTexture([w / 3, d / 3], hid === "eigenheim" ? "#b98a5a" : ["penthouse", "villa"].includes(hid) ? "#c9a57a" : "#a77b52")),
   };
   const reno = ctx.g.player.reno;
   // Wandfarbe: alte Tapete → gewählte Farbe, je nach Fortschritt beim Streichen
@@ -1549,7 +1957,7 @@ export function buildInterior(id, ctx) {
   const curtains = id === "home" && hid !== "notunterkunft" ? (["penthouse", "villa"].includes(hid) ? "#c8b89a" : "#8f6f62") : id === "kneipe" ? "#6b2f2f" : null;
   // Lambris (untere Wandverkleidung): Holz in Amtsräumen und Gasthaus, abwaschbar hell in Praxis und Behörde
   const wainscots = { rathaus: "#6e4b30", kneipe: "#4f331f", praesidialamt: "#d8cdb8", bundestag: "#5d4129", ministerien: "#6a4a32", arzt: "#c7d6d9", jobcenter: "#c3cacf", vhs: "#a98a62", sparkasse: "#cfc5b6", partei: "#6e4b30" };
-  const r = new Room({ detail: ctx.detail !== false, w, d, h: id === "bundestag" ? 5 : 3.6, floorTex: floors[id] || woodFloorTexture([w / 3, d / 3]), wall: walls[id] || "#e4dfd5", shadows, curtains, wainscot: id === "home" ? null : wainscots[id] || null });
+  const r = new Room({ detail: ctx.detail !== false, w, d, h: id === "bundestag" ? 5 : 3.6, floorTex: floors[id] || woodFloorTexture([w / 3, d / 3]), wall: walls[id] || "#e4dfd5", shadows, curtains, wainscot: id === "home" ? null : wainscots[id] || null, view: viewFor(id, hid) });
   const helpers = {
     ...ctx,
     waiting: ctx.g.bots.filter((b) => b.rank <= 1 && ["eingereicht", "pruefung", "nachforderung"].includes(b.bg.status)).concat(ctx.g.bots.filter((b) => b.rank === 0)).filter((b, i, a) => a.indexOf(b) === i),
