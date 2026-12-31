@@ -22,6 +22,7 @@ import { MODELS } from "./models.js";
 import { wind, buildForest, buildBushField, buildGrass, buildShore, makeDuck } from "./nature.js";
 import { buildOutskirts } from "./outskirts.js";
 import { vendingTexture, kioskTexture } from "./goods.js";
+import { streetBinGeometry } from "./streetbin.js";
 import { buildStreetDetails, buildNeon } from "./details.js";
 import { buildStreetProps } from "./streetprops.js";
 import { WindowBatch, wallMaterial, placeWindows, gableRoof, hipRoof, gutters, parapet, shopWindow, shopGlow, roofDeckMaterial, roofTech } from "./architecture.js";
@@ -1934,21 +1935,24 @@ export class City {
       const d = L.door(b);
       return Math.hypot(d.x - x, d.z - z) < 3.5;
     }) && !L.BUS_STOPS.some((b) => Math.hypot(b.x - x, b.z - z) < 4);
-    for (const z of L.ROADS_Z) for (let x = -L.HALF + 12; x < L.HALF; x += 22) for (const s of [-1, 1]) if (free(x, z + s * off)) pts.push([x, z + s * off]);
+    const side = [];
+    for (const z of L.ROADS_Z) for (let x = -L.HALF + 12; x < L.HALF; x += 22) for (const s of [-1, 1]) if (free(x, z + s * off)) {
+      pts.push([x, z + s * off]);
+      side.push(s);
+    }
     this.binPts = pts;
-    const bins = new InstancedMesh(new CylinderGeometry(0.22, 0.19, 0.8, 10), lam("#3d6b4a"), pts.length);
-    const lids = new InstancedMesh(new CylinderGeometry(0.24, 0.24, 0.06, 10), lam("#2c2f33"), pts.length);
+    // echter Abfallbehälter am Pfosten (streetbin.js), Einwurf zur Straße, Pfosten zum Haus hin
+    const bins = new InstancedMesh(streetBinGeometry(), surface("#ffffff", { vertexColors: true, roughness: 0.62, metalness: 0.15 }), pts.length);
     const o = new Object3D();
     pts.forEach(([x, z], i) => {
-      o.position.set(x, 0.52, z);
+      o.position.set(x, 0.12, z);
+      o.rotation.y = side[i] > 0 ? Math.PI : 0;
       o.updateMatrix();
       bins.setMatrixAt(i, o.matrix);
-      o.position.set(x, 0.95, z);
-      o.updateMatrix();
-      lids.setMatrixAt(i, o.matrix);
     });
     bins.castShadow = this.q.shadows;
-    this.group.add(bins, lids);
+    bins.receiveShadow = this.q.shadows;
+    this.group.add(bins);
   }
   buildParking() {
     const P = L.PARKING;
