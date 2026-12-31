@@ -11,7 +11,8 @@ import {
   CapsuleGeometry, TubeGeometry, QuadraticBezierCurve3, Vector3, TorusGeometry, Matrix4, BufferGeometry, Float32BufferAttribute,
   MeshLambertMaterial, MeshBasicMaterial, InstancedMesh, Object3D, Color, DoubleSide, FrontSide, AdditiveBlending, CanvasTexture, SRGBColorSpace,
 } from "three";
-import { surface, metal, paint, glass, nearFade } from "./materials.js";
+import { surface, metal, paint, glass, nearFade, weathered } from "./materials.js";
+import { columnGeometry } from "./columns.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { Reflector } from "three/addons/objects/Reflector.js";
 import * as L from "./layout.js";
@@ -814,8 +815,10 @@ export class City {
     }
     // Stufen vor Regierungsgebäuden
     if (["bundestag", "praesidialamt", "rathaus", "ministerien"].includes(b.id)) {
+      // heller Naturstein (vorher der dunkle Sockelstein, wirkte wie schwarze Kästen); wird bei Regen nass
+      const sm = this.govStepMat || (this.govStepMat = this.pmat("concrete", 5, 0.3, { color: "#d6cfc1" }));
       for (let i = 0; i < 3; i++) {
-        const st = new Mesh(new BoxGeometry(Math.min(w - 2, 14) - i * 0.8, 0.22, 0.6), this.stoneMat);
+        const st = new Mesh(new BoxGeometry(Math.min(w - 2, 14) - i * 0.8, 0.22, 0.6), sm);
         st.position.set(0, 0.11 + i * 0.22, f * (d / 2 + 2.1 - i * 0.55));
         st.receiveShadow = cast;
         grp.add(st);
@@ -923,17 +926,18 @@ export class City {
     const cast = this.q.shadows;
     if (b.id === "rathaus") {
       // Säulenportikus über dem Eingang: zwei Säulen, Gebälk mit Goldschrift, Dreiecksgiebel
-      const stone = lam("#efe7d4", { roughness: 0.72 });
-      const pz = f * (d / 2 + 1.5), seg = this.q.name === "niedrig" ? 10 : 18;
+      // heller Kalkstein, unten etwas angeschmutzt, mit feinen Regenspuren
+      const stone = weathered(lam("#ece4d1", { roughness: 0.74 }), { grime: 0.16, mottle: 0.08, streak: 0.06 });
+      const pz = f * (d / 2 + 1.5);
+      // Säulen mit Basis, verjüngtem und kanneliertem Schaft und Kapitell (columns.js)
+      const cg = columnGeometry(3.06, 0.27, this.q);
       for (const sx of [-1, 1]) {
-        const col = new Mesh(new CylinderGeometry(0.23, 0.27, 3.06, seg), stone);
-        col.position.set(sx * 2.0, 0.44 + 1.53, pz);
-        const foot = new Mesh(new BoxGeometry(0.68, 0.2, 0.68), stone);
-        foot.position.set(sx * 2.0, 0.54, pz);
-        const capital = new Mesh(new BoxGeometry(0.64, 0.16, 0.64), stone);
-        capital.position.set(sx * 2.0, 3.42, pz);
-        col.castShadow = foot.castShadow = capital.castShadow = cast;
-        grp.add(col, foot, capital);
+        const col = new Mesh(cg, stone);
+        col.position.set(sx * 2.0, 0.44, pz);
+        col.userData.sharedGeo = true;
+        col.castShadow = cast;
+        col.receiveShadow = cast;
+        grp.add(col);
         // Säulen sind Hindernisse (die Tür in der Mitte bleibt frei)
         const cx = b.x + sx * 2.0, cz = b.z + pz;
         this.colliders.push({ id: "rathaus-saeule", h: 4, minX: cx - 0.34, maxX: cx + 0.34, minZ: cz - 0.34, maxZ: cz + 0.34 });
@@ -1007,18 +1011,14 @@ export class City {
       const n = b.id === "bundestag" ? 8 : 6;
       const ch = Math.min(h - 1, 8);
       for (let i = 0; i < n; i++) {
-        const cm = this.colMat || (this.colMat = lam("#f5f2ea"));
-        const col = new Mesh(new CylinderGeometry(0.36, 0.42, ch, this.q.name === "niedrig" ? 12 : 20), cm);
+        const cm = this.colMat || (this.colMat = weathered(lam("#f2eee5", { roughness: 0.7 }), { grime: 0.14, mottle: 0.07, streak: 0.06 }));
+        // Säule mit Basis, Kanneluren und Kapitell (columns.js)
+        const col = new Mesh(columnGeometry(ch, 0.4, this.q), cm);
         const cx = -w / 2 + 2 + (i * (w - 4)) / (n - 1);
-        col.position.set(cx, 0.9 + ch / 2, f * (d / 2 + 1.4));
-        col.castShadow = cast;
-        // Basis und Kapitell
-        const foot = new Mesh(new BoxGeometry(1.0, 0.26, 1.0), cm);
-        foot.position.set(cx, 0.9 + 0.13, f * (d / 2 + 1.4));
-        const cap = new Mesh(new BoxGeometry(0.98, 0.22, 0.98), cm);
-        cap.position.set(cx, 0.9 + ch - 0.11, f * (d / 2 + 1.4));
-        foot.castShadow = cap.castShadow = cast;
-        grp.add(col, foot, cap);
+        col.position.set(cx, 0.9, f * (d / 2 + 1.4));
+        col.userData.sharedGeo = true;
+        col.castShadow = col.receiveShadow = cast;
+        grp.add(col);
       }
       const arch = new Mesh(new BoxGeometry(w - 2, 0.6, 2.2), lam("#ebe6da"));
       arch.position.set(0, 0.9 + ch + 0.3, f * (d / 2 + 1.1));
