@@ -119,6 +119,8 @@ for (const hour of HOURS) {
       await W("const d = w.dog && w.dog.mesh; if (d) { const [an, ds, h] = a.dogCam; const r = d.rotation.y + an; w.debugCam = { pos: [d.position.x + Math.sin(r) * ds, h, d.position.z + Math.cos(r) * ds], at: [d.position.x, 0.32, d.position.z] }; }", v);
     }
     if (v.carCam) await W("const c = w.car && w.car.mesh; if (c) { const [an, ds, h] = a.carCam; const r = c.rotation.y + an; w.debugCam = { pos: [c.position.x + Math.sin(r) * ds, h, c.position.z + Math.cos(r) * ds], at: [c.position.x, 0.75, c.position.z] }; }", v);
+    // WEATHER: Straßen gleich so nass (oder trocken) wie nach längerem Regen, statt erst nach und nach
+    if (process.env.WEATHER) await W("if (w.city) w.city.wet = w.city.wetTarget || 0;");
     // warten, bis mindestens zwei Bilder mit der neuen Uhrzeit gerendert sind
     await W("w._shotT = w.time;");
     await page.waitForFunction(() => window.__praesimWorld.time > window.__praesimWorld._shotT + 0.1, null, { timeout: 120000 }).catch(() => {});

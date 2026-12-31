@@ -370,7 +370,12 @@ export class CityFX {
   lightMod() {
     const w = this.weather;
     return {
-      sun: w === "gewitter" ? 0.35 : w === "regen" ? 0.55 : w === "nebel" ? 0.6 : w === "wolken" ? 0.8 : w === "schnee" ? 0.75 : 1,
+      // direkte Sonne: Bei Regen, Gewitter, Nebel und Schnee ist die Wolkendecke geschlossen – kaum
+      // direktes Licht und keine harten Schatten (bis 2.7 waren es 0,55 bei Regen: Sonnenschatten im Regen).
+      // Das fehlende Licht kommt als weiches Himmelslicht von überall (CityWorld.applyLight).
+      sun: w === "gewitter" ? 0.08 : w === "regen" ? 0.13 : w === "nebel" ? 0.2 : w === "wolken" ? 0.8 : w === "schnee" ? 0.3 : 1,
+      // Bewölkung für den Himmel (0 klar … 0,65 Gewitter)
+      cloud: w === "gewitter" ? 0.65 : w === "regen" ? 0.45 : w === "nebel" ? 0.4 : w === "wolken" ? 0.2 : w === "schnee" ? 0.4 : 0,
       fogNear: w === "nebel" ? 8 : w === "regen" || w === "gewitter" ? 35 : w === "schnee" ? 30 : 70,
       // klare Sicht: weiter als früher (hinter der Stadt liegen Vorstadt, Felder und Hügel)
       fogFar: w === "nebel" ? 70 : w === "regen" || w === "gewitter" ? 150 : w === "schnee" ? 140 : w === "wolken" ? 280 : 330,

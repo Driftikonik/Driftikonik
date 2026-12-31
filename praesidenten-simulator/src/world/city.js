@@ -143,8 +143,11 @@ export class City {
   roadWear(m, axis, edge) {
     const W = L.ROAD_W.toFixed(1);
     const fine = this.q.name !== "niedrig";
+    const wetU = (this.wetU ||= { value: 0 });
     m.onBeforeCompile = (sh) => {
       sh.uniforms.uRoadEdge = { value: edge };
+      sh.uniforms.uWet = wetU;
+      sh.uniforms.uRainT = wind;
       sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vRP;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvRP = (modelMatrix * vec4(transformed, 1.0)).xz;");
       sh.fragmentShader = sh.fragmentShader
         .replace(
@@ -152,6 +155,8 @@ export class City {
           `#include <common>
         varying vec2 vRP;
         uniform float uRoadEdge;
+        uniform float uWet;
+        uniform float uRainT;
         float rdH(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
         float rdN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
           return mix(mix(rdH(i), rdH(i + vec2(1.0, 0.0)), f.x), mix(rdH(i + vec2(0.0, 1.0)), rdH(i + vec2(1.0, 1.0)), f.x), f.y); }
@@ -199,15 +204,60 @@ export class City {
         vec2 cp = vec2(alg * 0.32, acr * 1.15);
         float iso = rdN(cp) * 0.55 + rdN(cp * 2.3 + 4.1) * 0.27 + rdN(vRP * 6.1) * 0.18 - 0.5;
         seal = max(seal, rdLine(iso, 0.011) * smoothstep(0.64, 0.76, rdN(vRP * 0.07 + 17.0)) * step(0.35, rim) * 0.85);` : ""}
-        diffuseColor.rgb *= 1.0 - 0.5 * seal;`
+        diffuseColor.rgb *= 1.0 - 0.5 * seal;
+        // Pfützen bei Regen (seit 2.7): in Mulden, an der Rinne und in den Spurrinnen; je nasser,
+        // desto größer. Darin steht Wasser: dunkler, spiegelglatt, mit Regenringen.
+        float pudd = 0.0;
+        if (uWet > 0.01) {
+          float pk = rdN(vRP * 0.21) * 0.6 + rdN(vRP * 0.63 + 9.0) * 0.4 + 0.26 * (1.0 - smoothstep(0.05, 0.7, rim)) + 0.07 * clamp(tr, 0.0, 1.0);
+          float thr = 0.93 - 0.19 * uWet;
+          pudd = smoothstep(thr, thr + 0.025, pk) * smoothstep(0.0, 0.5, uWet);
+          // vollgesogener, dunklerer Rand um jede Pfütze
+          float soak = smoothstep(thr - 0.07, thr, pk) * (1.0 - pudd) * smoothstep(0.0, 0.5, uWet);
+          diffuseColor.rgb *= (1.0 - 0.45 * pudd) * (1.0 - 0.18 * soak);
+        }`
         )
         .replace(
           "#include <roughnessmap_fragment>",
           `#include <roughnessmap_fragment>
-        roughnessFactor *= 1.0 - 0.14 * clamp(tr, 0.0, 1.0);`
+        roughnessFactor *= 1.0 - 0.14 * clamp(tr, 0.0, 1.0);
+        roughnessFactor = mix(roughnessFactor, 0.035, pudd);`
+        )
+        .replace(
+          "#include <normal_fragment_maps>",
+          `#include <normal_fragment_maps>
+        if (pudd > 0.0) {
+          // Wasser ist glatt (keine Asphaltkörnung), Tropfen schlagen Ringe
+          vec2 g = vec2(0.0);
+          for (int i = 0; i < 2; i++) {
+            // zwei versetzte Raster, damit sich Ringe überlappen dürfen
+            vec2 rp = vRP * 2.2 + float(i) * vec2(0.5, 0.37);
+            vec2 rc = floor(rp);
+            float hh = rdH(rc + 0.37 + float(i) * 5.1);
+            float tt = uRainT * (0.7 + 0.5 * hh) + hh * 13.1;
+            // jeder Tropfen fällt an eine neue Stelle der Zelle, ist verschieden groß, und nicht in jedem Takt fällt einer
+            float hc = rdH(rc + floor(tt) * 1.618 + 2.7);
+            vec2 ctr = rc + 0.2 + 0.6 * vec2(hc, fract(hc * 7.31));
+            float ph = fract(tt), rad = ph * (0.3 + 0.35 * fract(hc * 3.7));
+            vec2 dv = rp - ctr;
+            float dd = length(dv);
+            float ring = sin((dd - rad) * 46.0) * (1.0 - ph) * (1.0 - smoothstep(0.0, 0.1, abs(dd - rad))) * step(0.3, fract(hc * 11.3));
+            g += dv / max(dd, 1e-3) * ring;
+          }
+          vec3 nw = (viewMatrix * vec4(g.x * 0.26, 0.0, g.y * 0.26, 0.0)).xyz;
+          normal = normalize(mix(normal, nonPerturbedNormal, pudd) + nw * pudd);
+        }`
+        )
+        .replace(
+          "#include <lights_fragment_maps>",
+          `#include <lights_fragment_maps>
+        // stehendes Wasser spiegelt den Himmel wie ein Spiegel (Asphalt nur matt)
+        #if defined( RE_IndirectSpecular )
+        radiance *= 1.0 + 2.2 * pudd;
+        #endif`
         );
     };
-    m.customProgramCacheKey = () => "strasse2-" + axis + (fine ? "-fein" : "");
+    m.customProgramCacheKey = () => "strasse3-" + axis + (fine ? "-fein" : "");
     return m;
   }
   propFree(x, z, pad = 0.4) {
@@ -1975,6 +2025,7 @@ export class City {
     const w0 = this.wet || 0;
     const w = w0 + (target - w0) * Math.min(1, dt * 0.25);
     this.wet = Math.abs(target - w) < 0.002 ? target : w;
+    if (this.wetU) this.wetU.value = this.q.name === "niedrig" ? 0 : this.wet;
     if (Math.abs(this.wet - (this.wetApplied ?? -1)) < 0.01) return;
     this.wetApplied = this.wet;
     for (const { m, base } of this.wetMats || []) {

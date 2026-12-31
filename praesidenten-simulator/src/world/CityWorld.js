@@ -2086,10 +2086,11 @@ export class CityWorld {
     if (this.fx) {
       const m = this.fx.lightMod();
       this.sun.intensity *= m.sun;
-      this.hemi.intensity = this.hemi.intensity * (0.72 + 0.28 * m.sun) + m.flash * 2.2;
+      // geschlossene Wolkendecke: das Sonnenlicht wird gestreut und kommt weich von überall
+      this.hemi.intensity = this.hemi.intensity * (1 + (1 - m.sun) * (0.5 + 2.1 * day)) + m.flash * 2.2;
       this.scene.fog.density = 1.55 / m.fogFar;
-      if (m.sun < 1) this.scene.fog.color.lerp(cGrey, (1 - m.sun) * 0.7);
-      this.sky.setOvercast(1 - m.sun);
+      if (m.cloud > 0) this.scene.fog.color.lerp(cGrey, m.cloud * 0.7);
+      this.sky.setOvercast(m.cloud);
     }
     // Dunst ist für Augenhöhe abgestimmt. Von oben (Prolog-Anflug, Übersicht) blickt die Kamera
     // 100–150 m weit – dort verschluckte er 40–65 % des Bildes („Milchglas“). Mit der Höhe
@@ -2103,6 +2104,8 @@ export class CityWorld {
       this.scene.environment = this.envGen.update(this.sky, this.groundTint.copy(this.sky.groundLight).multiplyScalar(0.8));
     }
     this.scene.environmentIntensity = (0.18 + Math.min(1, res.sun / 2.2) * 0.42) * (1 - 0.52 * day);
+    // unter Wolken spiegelt sich der helle, gleichmäßige Himmel stärker (nasse Straßen, Autolack, Glas)
+    if (this.fx) this.scene.environmentIntensity *= 1 + (this.fx.lightMod().cloud / 0.65) * 0.7 * (1 - res.night);
     // ohne Nachbearbeitung (mittel) fehlt die Belichtungsanpassung: Lack dort nachts stärker spiegeln lassen
     if (this.scene.environment) paintReflections(this.scene.environment, this.scene.environmentIntensity * (1 + res.night * (this.q.post ? 4 : 9)));
     // Die Umgebungs-Map liefert schon indirektes Licht: Halbkugellicht etwas zurücknehmen

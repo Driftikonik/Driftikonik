@@ -22,7 +22,7 @@ export class SkyEnvironment {
     this.pmrem = new PMREMGenerator(renderer);
     this.scene = new Scene();
     this.mat = new ShaderMaterial({
-      uniforms: { top: { value: new Color() }, horizon: { value: new Color() }, ground: { value: new Color() }, sunDir: { value: new Vector3(0, 1, 0) }, sun: { value: 1 }, skyDay: { value: null }, skyDusk: { value: null }, skyW: { value: new Vector4(0, 0, 0, 0) }, skyOv: { value: new Vector2(0, 1) } },
+      uniforms: { top: { value: new Color() }, horizon: { value: new Color() }, ground: { value: new Color() }, sunDir: { value: new Vector3(0, 1, 0) }, sun: { value: 1 }, skyDay: { value: null }, skyDusk: { value: null }, skyW: { value: new Vector4(0, 0, 0, 0) }, skyOv: { value: new Vector3(0, 1, 0) } },
       vertexShader: `varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
       fragmentShader: `uniform vec3 top; uniform vec3 horizon; uniform vec3 ground; uniform vec3 sunDir; uniform float sun; varying vec3 vDir;
         ${SKY_HDR_GLSL}
