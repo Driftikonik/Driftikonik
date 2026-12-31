@@ -4,26 +4,46 @@
 //  je drei erhabene Füllungen mit Fase, Holzmaserung, Messinggriffe), darüber
 //  ein Oberlicht aus Glas (nachts von innen erleuchtet), ringsum ein Steingewände.
 //  Die Füllungen haben eine echte Normalenkarte: Licht und Schatten an den Kanten
-//  ändern sich mit dem Sonnenstand.
+//  ändern sich mit dem Sonnenstand. Die Reihenhäuser bekommen eine einflügelige Tür
+//  mit sechs Füllungen in ihrer Türfarbe (townDoorMaterial).
 //  Spieleentwickler: Niyadim
 // =====================================================================
 import { Group, Mesh, BoxGeometry, SphereGeometry, CanvasTexture, SRGBColorSpace, Color } from "three";
 import { surface, metal } from "./materials.js";
 import { rng, lobbyTexture } from "./textures.js";
 
-const W = 256, H = 274; // Seitenverhältnis der Tür 2,1 × 2,25 m
 const TEX = new Map();
 
-// Füllungen je Flügel (in Pixeln, Flügel 128 breit): oben hoch, Mitte klein, unten mittel
-const PANELS = [
-  [16, 16, 112, 128],
-  [16, 142, 112, 178],
-  [16, 192, 112, 248],
-];
+// Zweiflügelige Tür 2,1 × 2,25 m: Füllungen je Flügel (in Pixeln, Flügel 128 breit): oben hoch, Mitte klein, unten mittel
+const DOUBLE = {
+  W: 256, H: 274, leaves: [0, 128], bev: 9, grain: 260,
+  panels: [[16, 16, 112, 128], [16, 142, 112, 178], [16, 192, 112, 248]],
+  brass(x) {
+    // Griffschilder neben der Fuge, Briefschlitz unten links
+    x.fillStyle = "#a88a4c";
+    for (const gx of [116, 133]) x.fillRect(gx, 128, 7, 30);
+    x.fillRect(48, 214, 34, 6);
+    x.fillStyle = "rgba(0,0,0,0.5)";
+    x.fillRect(51, 216, 28, 2);
+  },
+};
+// Einflügelige Haustür der Reihenhäuser 1,12 × 2,3 m: sechs Füllungen, Briefschlitz im Mittelriegel
+const SINGLE = {
+  W: 128, H: 262, leaves: [0], bev: 7, grain: 130,
+  panels: [[14, 14, 60, 116], [68, 14, 114, 116], [14, 132, 60, 182], [68, 132, 114, 182], [14, 194, 60, 248], [68, 194, 114, 248]],
+  brass(x) {
+    x.fillStyle = "#a88a4c";
+    x.fillRect(40, 120, 48, 8);
+    x.fillStyle = "rgba(0,0,0,0.55)";
+    x.fillRect(43, 123, 42, 2);
+  },
+};
 
-function doorTextures(hex) {
-  if (TEX.has(hex)) return TEX.get(hex);
-  const R = rng(hex.length * 7 + parseInt(hex.slice(1), 16) % 997);
+function panelTextures(hex, L) {
+  const key = hex + L.W;
+  if (TEX.has(key)) return TEX.get(key);
+  const { W, H, bev } = L;
+  const R = rng(hex.length * 7 + (parseInt(hex.slice(1), 16) % 997));
   const base = new Color(hex);
   // Farbbild
   const c = document.createElement("canvas");
@@ -33,7 +53,7 @@ function doorTextures(hex) {
   x.fillStyle = hex;
   x.fillRect(0, 0, W, H);
   // Maserung: feine senkrechte Linien, leicht wellig, heller und dunkler
-  for (let i = 0; i < 260; i++) {
+  for (let i = 0; i < L.grain; i++) {
     const px = R() * W, dark = R() < 0.6;
     x.strokeStyle = dark ? `rgba(0,0,0,${0.05 + R() * 0.1})` : `rgba(255,235,200,${0.03 + R() * 0.06})`;
     x.lineWidth = 0.6 + R() * 1.2;
@@ -49,9 +69,9 @@ function doorTextures(hex) {
   const hx = hc.getContext("2d");
   hx.fillStyle = "rgb(150,150,150)";
   hx.fillRect(0, 0, W, H);
-  for (const ox of [0, 128])
-    for (const [a, b, cx, d] of PANELS) {
-      const x0 = ox + a, y0 = b, x1 = ox + cx, y1 = d, bev = 9;
+  for (const ox of L.leaves)
+    for (const [a, b, cx, d] of L.panels) {
+      const x0 = ox + a, y0 = b, x1 = ox + cx, y1 = d;
       // Vertiefung am Rand der Füllung, dann ansteigende Fase, oben das flache Feld
       hx.fillStyle = "rgb(95,95,95)";
       hx.fillRect(x0, y0, x1 - x0, y1 - y0);
@@ -76,16 +96,14 @@ function doorTextures(hex) {
       x.fillRect(x0 + 2, y1 - 2 - bev, x1 - x0 - 4, bev);
     }
   // Fuge zwischen den Flügeln
-  x.fillStyle = "rgba(0,0,0,0.6)";
-  x.fillRect(127, 0, 2, H);
-  hx.fillStyle = "rgb(40,40,40)";
-  hx.fillRect(127, 0, 2, H);
-  // Messing: Griffschilder neben der Fuge, Briefschlitz unten links, Trittblech
-  x.fillStyle = "#a88a4c";
-  for (const gx of [116, 133]) x.fillRect(gx, 128, 7, 30);
-  x.fillRect(48, 214, 34, 6);
-  x.fillStyle = "rgba(0,0,0,0.5)";
-  x.fillRect(51, 216, 28, 2);
+  if (L.leaves.length > 1) {
+    x.fillStyle = "rgba(0,0,0,0.6)";
+    x.fillRect(W / 2 - 1, 0, 2, H);
+    hx.fillStyle = "rgb(40,40,40)";
+    hx.fillRect(W / 2 - 1, 0, 2, H);
+  }
+  // Messing (Griffschilder, Briefschlitz)
+  L.brass(x);
   // unten Spritzwasser und Abrieb
   const g = x.createLinearGradient(0, H - 30, 0, H);
   g.addColorStop(0, "rgba(0,0,0,0)");
@@ -114,8 +132,16 @@ function doorTextures(hex) {
   map.anisotropy = 4;
   const normalMap = new CanvasTexture(nc);
   const t = { map, normalMap, base };
-  TEX.set(hex, t);
+  TEX.set(key, t);
   return t;
+}
+const doorTextures = (hex) => panelTextures(hex, DOUBLE);
+
+// Reihenhaus-Türen: helles Holzbild, die Farbe jeder Tür kommt aus der Vertexfarbe (Türfarbe des Hauses).
+// Auf „Niedrig“ ohne Normalenkarte.
+export function townDoorMaterial(q) {
+  const t = panelTextures("#e2ddd3", SINGLE);
+  return surface("#ffffff", { map: t.map, ...(q.name !== "niedrig" ? { normalMap: t.normalMap } : {}), vertexColors: true, roughness: 0.55 });
 }
 
 // Holzfarben: Eiche dunkel, Tannengrün, Ochsenblut, Taubenblau, Nussbaum

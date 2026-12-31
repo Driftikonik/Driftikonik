@@ -14,6 +14,7 @@ import { surface, metal, weathered } from "./materials.js";
 import { pbrSet, pbrRepeat } from "./pbr.js";
 import { roofDeckMaterial } from "./architecture.js";
 import { rng } from "./textures.js";
+import { townDoorMaterial } from "./doors.js";
 
 // Bauflucht: Hausfront direkt hinter dem Gehweg (Gehweg endet 6,4 m neben der Straßenmitte)
 export const FRONT = 6.45;
@@ -336,6 +337,7 @@ export function buildTownhouses(city) {
     stone: () => weathered(texMat("stone", 1 / 2.6), { grime: 0.2 }),
     roof: () => texMat("roof", 1 / 1.6, 1 / 1.2),
     plain: () => surface("#ffffff", { vertexColors: true, roughness: 0.78 }),
+    door: () => townDoorMaterial(q),
     deck: () => roofDeckMaterial(q, "bitumen", [0, 0], { vertexColors: true, color: "#ffffff" }),
     deckKies: () => roofDeckMaterial(q, "kies", [0, 0], { vertexColors: true, color: "#ffffff" }),
     metal: () => metal("#ffffff", { vertexColors: true, roughness: 0.42, metalness: 0.7 }),
@@ -412,7 +414,9 @@ function buildHouse(h, buf, col, windows, q) {
     lbox(trimK, a - 0.72, a - 0.56, 0, 2.62, -0.1, 0, trimC, ["bottom", "back"]);
     lbox(trimK, a + 0.56, a + 0.72, 0, 2.62, -0.1, 0, trimC, ["bottom", "back"]);
     lbox(trimK, a - 0.72, a + 0.72, 2.46, 2.72, -0.12, 0, trimC, ["bottom", "back"]);
-    lbox("plain", a - 0.56, a + 0.56, 0.16, 2.46, -0.04, 0, col(h.doorHex), ["bottom", "back"]);
+    // Türblatt: Kanten einfarbig, Vorderseite mit sechs Füllungen (Holzbild in der Türfarbe)
+    lbox("plain", a - 0.56, a + 0.56, 0.16, 2.46, -0.04, 0, col(h.doorHex), ["bottom", "back", "front"]);
+    lpoly("door", [[a + 0.56, 0.16, -0.04], [a - 0.56, 0.16, -0.04], [a - 0.56, 2.46, -0.04], [a + 0.56, 2.46, -0.04]], col(h.doorHex), [[0, 0], [1, 0], [1, 1], [0, 1]]);
     // Oberlicht und Türgriff
     lbox("metal", a + 0.32, a + 0.38, 1.0, 1.3, -0.08, -0.04, col("#c9ccd1"), ["bottom", "back"]);
     lbox("stone", a - 0.8, a + 0.8, 0, 0.16, -0.45, 0, stoneC, ["bottom", "back"]);
