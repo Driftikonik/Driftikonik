@@ -394,7 +394,7 @@ function buildHouse(h, buf, col, windows, q) {
   const win = (a, y, b, nA, nB, wWidth, wHeight, opts = {}) => {
     const p = F.W(a, y, b);
     const [nx, nz] = F.dir(nA, nB);
-    windows.window(p[0], y, p[2], Math.atan2(nx, nz), wWidth, wHeight, { style, lit: 0.4, ...opts });
+    windows.window(p[0], y, p[2], Math.atan2(nx, nz), wWidth, wHeight, { style, lit: 0.4, group: h.seed, ...opts });
   };
   const upperY = (f) => gf + (f - 1) * fh + fh * 0.52;
   const groundY = Math.min(gf - 0.45 - wh / 2, 1.05 + wh / 2);

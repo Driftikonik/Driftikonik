@@ -42,13 +42,65 @@ function revealShade(g) {
   g.setAttribute("color", new Float32BufferAttribute(c, 3));
   return g;
 }
+// Fensterflügel (seit 2.8): Rahmen rund um jede Scheibe, Mittelpfosten (zwei Flügel treffen sich),
+// bei Altbauten ein Kämpfer mit Oberlicht darüber. Zwischen Rahmen und Glas eine schwarze Dichtung.
+// Der Rahmen liegt 13 cm hinter der Vorderkante der Faschen; seine Innenkanten sind abgedunkelt.
+// Farbe je Haus über die Instanzfarbe (weiß, cremeweiß, anthrazit, Holzbraun, Tannengrün).
+function sashGeometry(transom) {
+  const X = 0.455, Y = 0.455, sx = 0.06, st = 0.05, sb = 0.068, z0 = 0.02, z1 = 0.075, dz = z1 - z0, zc = (z0 + z1) / 2;
+  const y0 = -Y + sb, y1 = Y - st, xi = X - sx, mw = 0.075, ty = 0.2, th = 0.05;
+  const top = transom ? ty - th / 2 : y1;
+  const parts = [
+    box(2 * X, st, dz, 0, Y - st / 2, zc),
+    box(2 * X, sb, dz, 0, -Y + sb / 2, zc),
+    box(sx, 2 * Y, dz, -X + sx / 2, 0, zc),
+    box(sx, 2 * Y, dz, X - sx / 2, 0, zc),
+    box(mw, top - y0, dz, 0, (top + y0) / 2, zc),
+  ];
+  if (transom) parts.push(box(2 * xi, th, dz, 0, ty, zc));
+  const ops = [[-xi, -mw / 2, y0, top], [mw / 2, xi, y0, top]];
+  if (transom) ops.push([-xi, xi, ty + th / 2, y1]);
+  const g = 0.012, gz = 0.05, seals = [];
+  for (const [a, b, c, d] of ops)
+    seals.push(
+      new PlaneGeometry(b - a, g).translate((a + b) / 2, d - g / 2, gz),
+      new PlaneGeometry(b - a, g).translate((a + b) / 2, c + g / 2, gz),
+      new PlaneGeometry(g, d - c - 2 * g).translate(a + g / 2, (c + d) / 2, gz),
+      new PlaneGeometry(g, d - c - 2 * g).translate(b - g / 2, (c + d) / 2, gz)
+    );
+  const geo = merge([...parts, ...seals]);
+  const nBody = parts.length * 36;
+  const n = geo.attributes.normal, col = new Float32Array(n.count * 3);
+  for (let i = 0; i < n.count; i++) {
+    const nz = n.getZ(i);
+    const k = i >= nBody ? 0.12 : nz > 0.5 ? 1 : nz < -0.5 ? 0.5 : 0.7;
+    col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = k;
+  }
+  geo.setAttribute("color", new Float32BufferAttribute(col, 3));
+  return geo;
+}
+// Rahmenfarben je Bauart mit Anteil
+const SASH_COLORS = {
+  old: [["#ecebe6", 0.5], ["#e4dac4", 0.15], ["#6b4a33", 0.25], ["#3d5144", 0.1]],
+  classic: [["#ecebe6", 0.6], ["#e4dac4", 0.15], ["#4b4f55", 0.25]],
+};
+function sashColor(style, group) {
+  const list = SASH_COLORS[style];
+  if (!list || group == null) return null;
+  let h = 2166136261;
+  for (const ch of String(group)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
+  let r = (Math.imul(h ^ (h >>> 15), 2246822507) >>> 0) / 4294967296;
+  for (const [c, p] of list) if ((r -= p) < 0) return new Color(c);
+  return new Color(list[0][0]);
+}
 // Einheitsfenster (1 × 1, Blick nach +z, Wandfläche bei z = 0)
 const UNIT = {
   // Faschen/Laibung 20 cm tief: die Scheibe liegt sichtbar in der Wand statt wie ein Aufkleber
   // darauf. Die Innenseiten sind über Vertexfarben abgedunkelt (dort kommt kaum Himmelslicht hin –
   // oben am Sturz am wenigsten), so wirkt das Fenster auch auf der Schattenseite eingetieft.
   frame: () => revealShade(merge([box(1.1, 0.09, 0.2, 0, 0.5, 0.1), box(1.1, 0.09, 0.2, 0, -0.5, 0.1), box(0.09, 1.0, 0.2, -0.5, 0, 0.1), box(0.09, 1.0, 0.2, 0.5, 0, 0.1)])),
-  mullion: () => merge([box(0.035, 0.94, 0.04, 0, 0, 0.045), box(0.94, 0.035, 0.04, 0, 0.18, 0.045)]),
+  sashO: () => sashGeometry(true),
+  sashC: () => sashGeometry(false),
   sill: () => box(1.22, 0.06, 0.28, 0, -0.56, 0.14),
   glass: () => new PlaneGeometry(0.94, 0.94).translate(0, 0, 0.03),
   back: () => new PlaneGeometry(0.94, 0.94).translate(0, 0, 0.006),
@@ -893,9 +945,10 @@ export class WindowBatch {
   }
   // Fenster an Weltposition (Mitte der Öffnung), Blickrichtung ry
   // shop: Ladenart 0–3 (Schaufenster mit Ladeninnerem, immer beleuchtet), sonst Wohnungsfenster
-  window(x, y, z, ry, w, h, { lit = 0.4, style = "classic", balcony = false, shop = -1 } = {}) {
+  // group: Kennung des Hauses (alle Fenster eines Hauses bekommen dieselbe Rahmenfarbe)
+  window(x, y, z, ry, w, h, { lit = 0.4, style = "classic", balcony = false, shop = -1, group = null } = {}) {
     for (const k of ["frame", "glass", "back"]) this.push(k, x, y, z, ry, w, h);
-    if (this.q.name !== "niedrig") this.push("mullion", x, y, z, ry, w, h);
+    if (this.q.name !== "niedrig") this.push(style === "old" ? "sashO" : "sashC", x, y, z, ry, w, h, 1, sashColor(style, group));
     this.push("sill", x, y, z, ry, w, h);
     // Regenspuren unter der Bank (nicht auf „Niedrig“, nicht unter Schaufenstern)
     if (this.q.name !== "niedrig" && shop < 0) this.push("stain", x, y, z, ry, w, h, 1, (this.RS() * 4) | 0);
@@ -918,7 +971,8 @@ export class WindowBatch {
     const G = glass("#8496a6", { opacity: 0.7, roughness: 0.04, metalness: 0.92, envMapIntensity: 1.25 });
     const mats = {
       frame: surface("#e9e6df", { roughness: 0.62, vertexColors: true }),
-      mullion: surface("#e9e6df", { roughness: 0.5 }),
+      sashO: null,
+      sashC: null,
       sill: surface("#d7d2c8", { roughness: 0.7 }),
       key: surface("#d9cfbd", { roughness: 0.8 }),
       glass: G,
@@ -934,6 +988,7 @@ export class WindowBatch {
       mullV: metal("#59616b", { roughness: 0.4, metalness: 0.7 }),
       band: surface("#cfd4d8", { roughness: 0.6 }),
     };
+    mats.sashO = mats.sashC = surface("#ffffff", { roughness: 0.48, vertexColors: true });
     // Raumtiefe hinter der Scheibe (nicht auf „Niedrig“)
     if (this.q.name !== "niedrig") {
       interiorMapping(mats.lit, 4, 0, 3.6, [-1.0, 1.0, -1.1, 0.72]);
@@ -977,6 +1032,11 @@ export class WindowBatch {
       o.updateMatrix();
       m.setMatrixAt(i, o.matrix);
     });
+    // Fensterrahmen: Farbe je Haus (ohne Angabe gebrochenes Weiß)
+    if (key === "sashO" || key === "sashC") {
+      const w = new Color("#e9e6df");
+      list.forEach((it, i) => m.setColorAt(i, it.tint || w));
+    }
     // Scheiben leicht unterschiedlich getönt (Spiegelung wirkt lebendiger)
     if (key === "glass") {
       const c = new Color();
@@ -1074,7 +1134,7 @@ export function placeWindows(batch, b, { w, h, d }, style, opts = {}) {
         const cy = base + f * fh + fh * 0.5;
         const px = b.x + s.nx * s.off + Math.cos(ry) * t;
         const pz = b.z + s.nz * s.off - Math.sin(ry) * t;
-        batch.window(px, cy, pz, ry, ww, wh, { style, lit: 0.4, balcony: opts.residential && f > 0 && isFront && i % 2 === 0 });
+        batch.window(px, cy, pz, ry, ww, wh, { style, lit: 0.4, balcony: opts.residential && f > 0 && isFront && i % 2 === 0, group: b.id ?? `${b.x},${b.z}` });
       }
     }
   }
