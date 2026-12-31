@@ -15,6 +15,7 @@ import { makeHumanoid, animateHumanoid, disposeHumanoid, lookFor } from "./chara
 import { REAL, ensureRole, hasRole } from "./realpeople.js";
 import { textTexture, rng } from "./textures.js";
 import { makeCar, flashLights } from "./vehicles.js";
+import { makeRain } from "./rain.js";
 
 const lam = (c, x = {}) => surface(c, x);
 function dispose(root) {
@@ -345,16 +346,9 @@ export class CityFX {
     this.rain = this.snow = null;
     const n = this.q.name === "hoch" ? 2600 : this.q.name === "mittel" ? 1500 : 700;
     if (type === "regen" || type === "gewitter") {
-      const pos = new Float32Array(n * 6);
-      for (let i = 0; i < n; i++) {
-        const x = (Math.random() - 0.5) * 60, y = Math.random() * 30, z = (Math.random() - 0.5) * 60;
-        pos.set([x, y, z, x + 0.05, y - 0.7, z], i * 6);
-      }
-      const geom = new BufferGeometry();
-      geom.setAttribute("position", new Float32BufferAttribute(pos, 3));
-      this.rain = new LineSegments(geom, new LineBasicMaterial({ color: "#aac4dc", transparent: true, opacity: 0.55 }));
-      this.rain.frustumCulled = false;
-      g.add(this.rain);
+      // Tropfen auf der Grafikkarte, sichtbar vor allem im Licht (rain.js)
+      this.rain = makeRain(Math.round(n * 1.5), this.lamps, this.q.name === "hoch" ? 160 : this.q.name === "mittel" ? 110 : 60);
+      g.add(this.rain.mesh);
     }
     if (type === "schnee") {
       const pos = new Float32Array(n * 3);
@@ -488,22 +482,7 @@ export class CityFX {
     if (this.bulbs) this.bulbs.material.color.setRGB(1, 0.75 + Math.sin(t * 3) * 0.15, 0.45);
     // Wetter folgt der Kamera
     const cx = camera.position.x, cz = camera.position.z;
-    if (this.rain) {
-      this.rain.position.set(cx, 0, cz);
-      const a = this.rain.geometry.attributes.position;
-      const arr = a.array;
-      const v = 24 * dt;
-      for (let i = 0; i < arr.length; i += 6) {
-        arr[i + 1] -= v;
-        arr[i + 4] -= v;
-        if (arr[i + 4] < 0) {
-          const y = 26 + Math.random() * 6;
-          arr[i + 1] = y;
-          arr[i + 4] = y - 0.7;
-        }
-      }
-      a.needsUpdate = true;
-    }
+    if (this.rain) this.rain.update(t % 300, camera, night, this.lamps?.k.value, this.flash, this.hemi);
     if (this.snow) {
       this.snow.position.set(cx, 0, cz);
       const a = this.snow.geometry.attributes.position;

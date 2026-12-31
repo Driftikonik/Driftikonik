@@ -214,6 +214,9 @@ export class CityWorld {
     // welche Oberflächenfotos gelten ("ultra-2048" aus dem Ultra-Paket, "jpg-1024", "jpg-512" oder "" gemalt)
     this.photoInfo = PHOTO_INFO;
     if (this.fx) this.fx.onThunder = () => this.onEvent?.("thunder");
+    // Regentropfen leuchten im Schein der nächsten Laternen (dieselben, die sich auf der nassen Straße spiegeln)
+    if (this.fx && this.city.lampGlintP && this.city.lampGlintK) this.fx.lamps = { p: this.city.lampGlintP, k: this.city.lampGlintK };
+    if (this.fx) this.fx.hemi = this.hemi;
     this.car = null;
     this.driving = false;
     this.ghost = false;
