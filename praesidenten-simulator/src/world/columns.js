@@ -101,51 +101,61 @@ export function columnGeometry(h, r, q) {
 // Gebälk und Giebel eines Portikus, lokal: Vorderseite +z, Wand bei z = 0, Unterkante y = 0 (Oberkante der Säulen),
 // Mitte x = 0. w: Breite des Architravs, dep: Tiefe bis zur Vorderkante des Architravs.
 // Gibt die Geometrie zurück und die Höhe der Inschrift (Fries) für die Goldbuchstaben.
-export function porticoTopGeometry(w, dep, q, ped = 0.5) {
+export function porticoTopGeometry(w, dep, q, ped = 0.5, s = 1, attic = 0) {
   const fine = q.name !== "niedrig";
   const parts = [];
-  const B = (bw, y0, y1, d) => parts.push(new BoxGeometry(bw, y1 - y0, d).translate(0, (y0 + y1) / 2, d / 2));
+  // Maße gelten für Säulen von gut 3 m; s skaliert alle Höhen und Überstände (große Säulenhallen)
+  const B = (bw, y0, y1, d) => parts.push(new BoxGeometry(bw, (y1 - y0) * s, d).translate(0, ((y0 + y1) / 2) * s, d / 2));
+  const o = (v) => v * s;
   // Architrav: zwei Faszien, die obere springt etwas vor, darüber ein schmales Band
-  B(w, 0, 0.1, dep - 0.02);
-  B(w + 0.04, 0.1, 0.19, dep);
-  B(w + 0.12, 0.19, 0.22, dep + 0.04);
+  B(w, 0, 0.1, dep - o(0.02));
+  B(w + o(0.04), 0.1, 0.19, dep);
+  B(w + o(0.12), 0.19, 0.22, dep + o(0.04));
   // Fries (Inschrift)
-  const frieze = [0.22, 0.52];
-  B(w, frieze[0], frieze[1], dep - 0.02);
+  const frieze = [o(0.22), o(0.52)];
+  B(w, 0.22, 0.52, dep - o(0.02));
   // Bettgesims, Zahnschnitt, Kranzgesims, Sima
-  const e = frieze[1];
-  B(w + 0.16, e, e + 0.04, dep + 0.06);
-  const dy0 = e + 0.04, dy1 = e + 0.1;
+  const e = 0.52;
+  B(w + o(0.16), e, e + 0.04, dep + o(0.06));
+  const dy0 = o(e + 0.04), dy1 = o(e + 0.1);
   if (fine) {
-    const dw = 0.07, step = 0.15, half = (w + 0.3) / 2;
-    for (let x = -half + dw / 2; x <= half - dw / 2 + 1e-6; x += step) parts.push(new BoxGeometry(dw, dy1 - dy0, dw).translate(x, (dy0 + dy1) / 2, dep + 0.06 + dw / 2));
-    for (const sx of [-1, 1]) for (let z = 0.12; z < dep + 0.06; z += step) parts.push(new BoxGeometry(dw, dy1 - dy0, dw).translate(sx * (half - dw / 2), (dy0 + dy1) / 2, z));
+    const dw = o(0.07), step = o(0.15), half = (w + o(0.3)) / 2;
+    const n = Math.floor((2 * half - dw) / step), x0 = -(n * step) / 2;
+    for (let i = 0; i <= n; i++) parts.push(new BoxGeometry(dw, dy1 - dy0, dw).translate(x0 + i * step, (dy0 + dy1) / 2, dep + o(0.06) + dw / 2));
+    for (const sx of [-1, 1]) for (let z = o(0.12); z < dep + o(0.06); z += step) parts.push(new BoxGeometry(dw, dy1 - dy0, dw).translate(sx * (half - dw / 2), (dy0 + dy1) / 2, z));
   }
-  B(w + 0.24, dy0, dy1, dep + 0.04);
-  B(w + 0.5, e + 0.1, e + 0.2, dep + 0.25);
-  B(w + 0.56, e + 0.2, e + 0.24, dep + 0.28);
-  // Giebel: zurückgesetztes Giebelfeld, darauf zwei Schräggesimse mit Überstand
-  const top = e + 0.24, gw = w + 0.36;
-  const tri = new Shape();
-  tri.moveTo(-gw / 2, 0);
-  tri.lineTo(gw / 2, 0);
-  tri.lineTo(0, ped);
-  tri.closePath();
-  const tym = new ExtrudeGeometry(tri, { depth: dep + 0.04, bevelEnabled: false }).translate(0, top, 0);
-  tym.clearGroups();
-  parts.push(tym);
-  // Schräggesimse laufen parallel zur Giebelkante vom Ende des Kranzgesimses bis zum First
-  const half = (w + 0.56) / 2, a = Math.atan2(ped, gw / 2), L = half / Math.cos(a) + 0.04;
-  for (const sx of [-1, 1])
-    for (const [t, off, d] of [[0.14, 0.07, dep + 0.25], [0.04, 0.16, dep + 0.29]]) {
-      const g = new BoxGeometry(L, t, d).translate(0, off, d / 2);
-      g.rotateZ(-sx * a);
-      g.translate((sx * half) / 2, top + ped - (half / 2) * Math.tan(a), 0);
-      parts.push(g);
-    }
+  B(w + o(0.24), e + 0.04, e + 0.1, dep + o(0.04));
+  B(w + o(0.5), e + 0.1, e + 0.2, dep + o(0.25));
+  B(w + o(0.56), e + 0.2, e + 0.24, dep + o(0.28));
+  const top = o(e + 0.24);
+  if (ped > 0) {
+    // Giebel: zurückgesetztes Giebelfeld, darauf zwei Schräggesimse mit Überstand
+    const gw = w + o(0.36);
+    const tri = new Shape();
+    tri.moveTo(-gw / 2, 0);
+    tri.lineTo(gw / 2, 0);
+    tri.lineTo(0, ped);
+    tri.closePath();
+    const tym = new ExtrudeGeometry(tri, { depth: dep + o(0.04), bevelEnabled: false }).translate(0, top, 0);
+    tym.clearGroups();
+    parts.push(tym);
+    // Schräggesimse laufen parallel zur Giebelkante vom Ende des Kranzgesimses bis zum First
+    const half = (w + o(0.56)) / 2, a = Math.atan2(ped, gw / 2), L = half / Math.cos(a) + o(0.04);
+    for (const sx of [-1, 1])
+      for (const [t, off, d] of [[o(0.14), o(0.07), dep + o(0.25)], [o(0.04), o(0.16), dep + o(0.29)]]) {
+        const g = new BoxGeometry(L, t, d).translate(0, off, d / 2);
+        g.rotateZ(-sx * a);
+        g.translate((sx * half) / 2, top + ped - (half / 2) * Math.tan(a), 0);
+        parts.push(g);
+      }
+  } else if (attic > 0) {
+    // ohne Giebel (lange Säulenhalle): niedrige Attika über dem Kranzgesims mit Abdeckplatte
+    parts.push(new BoxGeometry(w + o(0.2), attic, dep).translate(0, top + attic / 2, dep / 2));
+    parts.push(new BoxGeometry(w + o(0.32), o(0.06), dep + o(0.06)).translate(0, top + attic + o(0.03), (dep + o(0.06)) / 2));
+  }
   for (const g of parts) {
     g.deleteAttribute("uv");
     if (g.index) parts[parts.indexOf(g)] = g.toNonIndexed();
   }
-  return { geometry: mergeGeometries(parts), frieze };
+  return { geometry: mergeGeometries(parts), frieze, top: top + (ped > 0 ? ped : attic > 0 ? attic + o(0.06) : 0) };
 }

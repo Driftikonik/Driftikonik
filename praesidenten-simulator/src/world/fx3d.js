@@ -22,7 +22,7 @@ function dispose(root) {
   // Figuren teilen sich Materialien, Autos teilen sich Geometrien: nur Eigenes freigeben
   const skip = new Set();
   root.traverse((o) => {
-    if (o.userData?.own) {
+    if (o.userData?.own || o.userData?.real) {
       disposeHumanoid(o);
       o.traverse((c) => skip.add(c));
     }

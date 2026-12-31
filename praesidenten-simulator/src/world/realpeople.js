@@ -700,6 +700,12 @@ export function makeRealHuman({ id, name, look = {}, rank = 0, tag = "dark", sha
   const hair = parts.f_opacity || parts.opacity;
   if (hair && age >= 55 && (look.figur || look.ident)) hair.material = greyed(hair.material, Math.min(0.85, (age - 50) / 30));
   model.traverse((o) => {
+    // Geometrien und Bilder gehören dem Zwischenspeicher der Figur (alle Kopien teilen sie, Gesicht und
+    // Hals teilen sich sogar die Eckpunkt-Puffer): allgemeine Aufräum-Rundgänge dürfen sie nicht freigeben
+    if (o.isMesh) {
+      o.userData.sharedGeo = true;
+      if (!o.material?.userData?.ownMat) o.userData.sharedMat = true;
+    }
     if (!o.isSkinnedMesh) return;
     o.castShadow = shadows;
     o.receiveShadow = shadows && REAL.tier === "hoch";

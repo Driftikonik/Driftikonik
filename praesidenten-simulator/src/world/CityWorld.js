@@ -106,10 +106,12 @@ ShaderChunk.fog_fragment = `#ifdef USE_FOG
 #endif`;
 const cWarm = new Color("#ffb27a"), cDay = new Color("#fff3dc"), cMoon = new Color("#b2bfe6"), cGrey = new Color("#8d949c");
 
-// Rekursiv aufräumen, aber geteilte Figuren-Geometrien nicht anfassen
+// Rekursiv aufräumen, aber geteilte Figuren-Geometrien nicht anfassen. Echte Menschen (realpeople.js)
+// haben kein legL: früher lief der Rundgang in sie hinein und gab die Kopf-Geometrien frei, die sich
+// alle Figuren mit demselben Gesicht teilen – danach fehlte z. B. der Spielfigur der Kopf.
 function disposeTree(root) {
   const walk = (o) => {
-    if (o.userData?.body && o.userData?.legL) {
+    if (o.userData?.real || (o.userData?.body && o.userData?.legL)) {
       disposeHumanoid(o);
       return;
     }

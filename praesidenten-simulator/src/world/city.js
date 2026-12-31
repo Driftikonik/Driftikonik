@@ -1017,7 +1017,12 @@ export class City {
     }
     if (b.id === "praesidialamt" || b.id === "bundestag") {
       const n = b.id === "bundestag" ? 8 : 6;
-      const ch = Math.min(h - 1, 8);
+      // Gebälk wie beim Rathaus-Portikus (columns.js), passend zur Säulenhöhe größer und ohne Giebel.
+      // Oberkante wie bei der früheren flachen Platte (Säulen + 0,6 m), damit die oberste Fensterreihe
+      // frei bleibt: die Säulen werden um das höhere Gebälk kürzer (Verhältnis gut 9:1 wie ionische Säulen)
+      const es = b.id === "bundestag" ? 1.35 : 1.3;
+      const ent = porticoTopGeometry(w - 2, 2.2, this.q, 0, es);
+      const ch = Math.min(h - 1, 8) + 0.6 - ent.top;
       for (let i = 0; i < n; i++) {
         const cm = this.colMat || (this.colMat = weathered(lam("#f2eee5", { roughness: 0.7 }), { grime: 0.14, mottle: 0.07, streak: 0.06 }));
         // Säule mit Basis, Kanneluren und Kapitell (columns.js)
@@ -1028,14 +1033,20 @@ export class City {
         col.castShadow = col.receiveShadow = cast;
         grp.add(col);
       }
-      const arch = new Mesh(new BoxGeometry(w - 2, 0.6, 2.2), lam("#ebe6da"));
-      arch.position.set(0, 0.9 + ch + 0.3, f * (d / 2 + 1.1));
-      arch.castShadow = cast;
+      const em = this.entMat || (this.entMat = weathered(lam("#ebe6da", { roughness: 0.72 }), { grime: 0.15, mottle: 0.07, streak: 0.08 }));
+      const arch = new Mesh(ent.geometry, em);
+      arch.position.set(0, 0.9 + ch, f * (d / 2));
+      arch.rotation.y = f > 0 ? 0 : Math.PI;
+      arch.castShadow = arch.receiveShadow = cast;
       grp.add(arch);
-      // Inschrift im Gebälk über den Säulen
-      const lw = Math.min(w - 6, 9.5);
-      const letters = new Mesh(new PlaneGeometry(lw, 0.5), this.goldLetters(b.sign, lw, 0.5));
-      letters.position.set(0, arch.position.y, f * (d / 2 + 2.21));
+      // Inschrift im Fries über den Säulen: dunkle Bronzebuchstaben – der Fries liegt mittags im Schatten
+      // des Kranzgesimses, helles Gold auf hellem Stein war dort kaum zu lesen
+      // (die Fläche darf etwas höher als der Fries sein: die Buchstaben füllen nur gut die Hälfte davon)
+      const lh = (ent.frieze[1] - ent.frieze[0]) * 1.1;
+      const lw = Math.min(w - 6, lh * 19);
+      const bronze = this.letters(b.sign, lw, lh, { fg: "#5e4520", shadow: "rgba(18,12,4,0.55)", font: "Georgia, 'Times New Roman', serif", glow: "#ffd48a" });
+      const letters = new Mesh(new PlaneGeometry(lw, lh), bronze);
+      letters.position.set(0, 0.9 + ch + (ent.frieze[0] + ent.frieze[1]) / 2, f * (d / 2 + 2.2 - 0.02 * es + 0.012));
       letters.rotation.y = f > 0 ? 0 : Math.PI;
       grp.add(letters);
       this.flagPole(grp, w / 2 - 1, h, b.id === "bundestag" ? "#e7c463" : "#3f63a8");
