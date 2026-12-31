@@ -53,6 +53,8 @@ const UNIT = {
   glass: () => new PlaneGeometry(0.94, 0.94).translate(0, 0, 0.03),
   back: () => new PlaneGeometry(0.94, 0.94).translate(0, 0, 0.006),
   lit: () => new PlaneGeometry(0.94, 0.94).translate(0, 0, 0.012),
+  // Gardinen/Rollos (seit 2.7) zwischen dunklem Raum und Scheibe
+  drape: () => new PlaneGeometry(0.94, 0.94).translate(0, 0, 0.009),
   key: () => box(0.16, 0.2, 0.08, 0, 0.6, 0.04),
   balcony: () =>
     merge([
@@ -73,6 +75,76 @@ const ugeo = () => {
   UGEO.balcony = merge([box(1.9, 0.12, 1.0, 0, -0.62, 0.5), box(1.84, 0.05, 0.05, 0, 0.36, 0.98), ...Array.from({ length: 10 }, (_, i) => box(0.022, 0.9, 0.022, -0.86 + i * 0.19, -0.12, 0.98)), ...[-1, 1].flatMap((s) => [box(0.04, 0.05, 0.96, s * 0.93, 0.36, 0.5), ...Array.from({ length: 5 }, (_, i) => box(0.022, 0.9, 0.022, s * 0.93, -0.12, 0.1 + i * 0.2))])]);
   return UGEO;
 };
+
+// Hinter dem Glas (seit 2.7): vier Arten in einem Bild, Durchsicht über Alpha-Test
+// 0 helle Seitenschals mit Raffung · 1 Scheibengardine unten mit Bogenkante ·
+// 2 halb heruntergelassenes Rollo · 3 dunklere Vorhänge (Samt, Blaugrau, Weinrot)
+let DRAPETEX = null;
+function drapeTexture() {
+  if (DRAPETEX) return DRAPETEX;
+  const N = 256;
+  const c = document.createElement("canvas");
+  c.width = N * 4;
+  c.height = N;
+  const x = c.getContext("2d");
+  const R = rng(31);
+  const panel = (ox, side, cw, col, tie) => {
+    const o = side ? ox + N : ox, sg = side ? -1 : 1;
+    x.fillStyle = col;
+    x.beginPath();
+    x.moveTo(o, 0);
+    x.lineTo(o + sg * cw, 0);
+    if (tie) {
+      x.quadraticCurveTo(o + sg * cw * 0.55, N * 0.42, o + sg * cw * 0.5, N * 0.6);
+      x.quadraticCurveTo(o + sg * cw * 0.62, N * 0.8, o + sg * cw * 0.74, N);
+    } else x.lineTo(o + sg * cw, N);
+    x.lineTo(o, N);
+    x.fill();
+    // Falten: helle und dunkle Streifen, oben enger
+    for (let k = 3; k < cw * 0.75; k += 6) {
+      const g = x.createLinearGradient(0, 0, 0, N);
+      g.addColorStop(0, "rgba(0,0,0,0.2)");
+      g.addColorStop(1, "rgba(0,0,0,0.08)");
+      x.fillStyle = g;
+      x.fillRect(o + sg * k - (side ? 3 : 0), 0, 3, N * (tie ? 0.58 : 1));
+      x.fillStyle = "rgba(255,255,255,0.12)";
+      x.fillRect(o + sg * (k + 3) - (side ? 2 : 0), 0, 2, N * (tie ? 0.58 : 1));
+    }
+  };
+  // 0: helle Schals
+  panel(0, 0, N * 0.26, "#ece4d4", true);
+  panel(0, 1, N * 0.26, "#ece4d4", true);
+  // 1: Scheibengardine (untere 45 %) mit Bogenkante und Lochmuster
+  {
+    const ox = N, top = N * 0.55;
+    x.fillStyle = "#f1eee8";
+    x.beginPath();
+    x.moveTo(ox, N);
+    x.lineTo(ox, top);
+    for (let i = 0; i < 8; i++) x.quadraticCurveTo(ox + (i + 0.5) * (N / 8), top + 14, ox + (i + 1) * (N / 8), top);
+    x.lineTo(ox + N, N);
+    x.fill();
+    x.fillStyle = "rgba(120,110,95,0.25)";
+    for (let yy = top + 18; yy < N; yy += 9) for (let xx = ox + 4 + ((yy / 9) % 2) * 4; xx < ox + N; xx += 8) x.fillRect(xx, yy, 2, 2);
+  }
+  // 2: Rollo, gut ein Drittel herunter, mit Zugleiste
+  {
+    const ox = N * 2, bh = N * (0.32 + R() * 0.12);
+    x.fillStyle = "#ddd5c6";
+    x.fillRect(ox, 0, N, bh);
+    x.fillStyle = "rgba(0,0,0,0.08)";
+    for (let k = 6; k < bh; k += 7) x.fillRect(ox, k, N, 1);
+    x.fillStyle = "#9c9282";
+    x.fillRect(ox, bh - 5, N, 5);
+  }
+  // 3: dunklere, schwere Vorhänge
+  panel(N * 3, 0, N * 0.22, "#5d6b78", false);
+  panel(N * 3, 1, N * 0.22, "#5d6b78", false);
+  DRAPETEX = new CanvasTexture(c);
+  DRAPETEX.colorSpace = SRGBColorSpace;
+  DRAPETEX.anisotropy = 4;
+  return DRAPETEX;
+}
 
 // Raum hinter einem beleuchteten Fenster: vier Zimmer (Wohnzimmer, Küche, Fernsehzimmer, Arbeitszimmer)
 // mit Deckenlampe, Bild an der Wand, Möbeln und Vorhängen mit Falten. Seit 2.4 128 statt 64 Pixel je Zimmer:
@@ -620,6 +692,7 @@ export class WindowBatch {
     this.items = {};
     this.o = new Object3D();
     this.R = rng(42);
+    this.RD = rng(4242); // eigene Folge für Gardinen (die erleuchteten Fenster bleiben dieselben)
   }
   push(kind, x, y, z, ry, sx, sy, sz = 1, tint = null) {
     (this.items[kind] ||= []).push({ x, y, z, ry, sx, sy, sz, tint });
@@ -638,12 +711,15 @@ export class WindowBatch {
       if (shop >= 0) this.push("shop", x, y, z, ry, w, h, 1, shop);
       else this.push("lit", x, y, z, ry, w, h, 1, t);
     } else if (shop >= 0) this.push("shop", x, y, z, ry, w, h, 1, shop);
+    // Wohnungen ohne Licht: meist Gardinen, Scheibengardinen oder ein Rollo (nicht auf „Niedrig“)
+    else if (this.q.name !== "niedrig" && this.RD() < 0.7) this.push("drape", x, y, z, ry, w, h, 1, [0, 0, 1, 2, 3, 0, 2][(this.RD() * 7) | 0]);
   }
   build(parent, shadows) {
     const U = ugeo();
     // helle, spiegelnde Scheiben (zeigen den Himmel), dahinter dunkler Raum
     // etwas dunkler als früher: echte Scheiben wirken tagsüber dunkel und spiegeln nur den Himmel
-    const G = glass("#8496a6", { opacity: 0.82, roughness: 0.04, metalness: 0.92, envMapIntensity: 1.25 });
+    // seit 2.7 etwas durchsichtiger (0,82 → 0,7): Gardinen und Rollos dahinter sind zu sehen
+    const G = glass("#8496a6", { opacity: 0.7, roughness: 0.04, metalness: 0.92, envMapIntensity: 1.25 });
     const mats = {
       frame: surface("#e9e6df", { roughness: 0.62, vertexColors: true }),
       mullion: surface("#e9e6df", { roughness: 0.5 }),
@@ -651,6 +727,8 @@ export class WindowBatch {
       key: surface("#d9cfbd", { roughness: 0.8 }),
       glass: G,
       back: surface("#262c34", { roughness: 0.9 }),
+      // tagsüber vom Fensterlicht angestrahlt (Eigenleuchten über dasselbe Bild), nachts dunkel
+      drape: surface("#ffffff", { map: drapeTexture(), alphaTest: 0.5, roughness: 0.95, emissive: "#ffffff", emissiveMap: drapeTexture(), emissiveIntensity: 0.32 }),
       lit: new MeshBasicMaterial({ map: roomTexture(), color: new Color(0, 0, 0) }),
       // Felder: 512 px (Hoch/Ultra), 384 px (Mittel, Handy), 256 px (Niedrig)
       shop: new MeshBasicMaterial({ map: shopTexture(this.q.name === "niedrig" ? 256 : this.q.name === "mittel" ? 384 : 512), color: new Color(0, 0, 0) }),
@@ -662,22 +740,23 @@ export class WindowBatch {
     for (const [k, list] of Object.entries(this.items)) {
       if (!list.length) continue;
       let geom = U[k];
-      if (k === "lit" || k === "shop") {
+      if (k === "lit" || k === "shop" || k === "drape") {
         // mehrere Räume (bzw. Ladenarten) aus einer Textur: UV-Versatz je Gruppe über eigene Geometrien
         const cells = k === "shop" ? SHOP_CELLS : 4;
         const groups = Array.from({ length: cells }, (_, t) => list.filter((it) => (it.tint | 0) === t));
         groups.forEach((gl, t) => {
           if (!gl.length) return;
-          const g = U.lit.clone();
+          const g = (k === "drape" ? U.drape : U.lit).clone();
           const uv = g.attributes.uv;
           for (let i = 0; i < uv.count; i++) uv.setX(i, (uv.getX(i) + t) / cells);
-          this.instanced(k + t, g, mats[k], gl, parent, false, false);
+          this.instanced(k + t, g, mats[k], gl, parent, false, k === "drape" && shadows);
         });
         continue;
       }
       this.instanced(k, geom, mats[k], list, parent, shadows && ["frame", "sill", "balcony", "band"].includes(k), shadows && k !== "lit");
     }
     this.litMat = mats.lit;
+    this.drapeMat = this.items.drape?.length ? mats.drape : null;
     this.shopMat = this.items.shop?.length ? mats.shop : null;
     if (!this.shopMat) mats.shop.dispose();
     this.glassMat = G;
@@ -702,7 +781,7 @@ export class WindowBatch {
     }
     m.castShadow = cast;
     m.receiveShadow = receive;
-    m.userData.sharedGeo = !/^(lit|shop)\d$/.test(key);
+    m.userData.sharedGeo = !/^(lit|shop|drape)\d$/.test(key);
     parent.add(m);
     this.meshes[key] = m;
   }
@@ -718,6 +797,7 @@ export class WindowBatch {
     const ks = 0.34 + lit * (this.q.post ? 0.56 : 0.5);
     if (this.shopMat) this.shopMat.color.setRGB(ks, ks, ks);
     if (this.glassMat) this.glassMat.opacity = this.glassBase * (1 - lit * 0.55);
+    if (this.drapeMat) this.drapeMat.emissiveIntensity = 0.32 * (1 - lit);
   }
 }
 

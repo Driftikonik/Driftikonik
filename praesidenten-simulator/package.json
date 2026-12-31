@@ -1,6 +1,6 @@
 {
   "name": "praesidenten-simulator",
-  "version": "2.6.0",
+  "version": "2.7.0",
   "description": "Präsidenten- und Lebenssimulator (PWA / Capacitor). Spieleentwickler: Niyadim",
   "scripts": {
     "build": "node build.mjs",
