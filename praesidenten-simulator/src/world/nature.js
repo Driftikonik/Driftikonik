@@ -717,41 +717,8 @@ export function buildShore(group, q, lake) {
   group.add(stones);
 }
 
-// Stockente (Erpel oder Weibchen) aus weichen Formen
-export function makeDuck(male, q) {
-  const parts = [];
-  const body = new SphereGeometry(0.26, 14, 10);
-  body.scale(0.85, 0.62, 1.35);
-  parts.push(colorize(body, (c, x, y, z) => (male ? (z > 0.12 ? c.set("#6b4630") : y > 0.05 ? c.set("#b8b6ae") : c.set("#d7d4cc")) : c.set("#8a6a46").multiplyScalar(0.85 + (y + 0.2) * 0.6))));
-  const tail = new ConeGeometry(0.09, 0.22, 8);
-  tail.rotateX(-Math.PI / 2 - 0.5);
-  tail.translate(0, 0.08, -0.36);
-  parts.push(colorize(tail, (c) => c.set(male ? "#1f1f1f" : "#6e5236")));
-  for (const s of [-1, 1]) {
-    const wing = new SphereGeometry(0.2, 10, 6);
-    wing.scale(0.25, 0.42, 1.15);
-    wing.translate(s * 0.19, 0.06, -0.04);
-    parts.push(colorize(wing, (c, x, y, z) => (male && z < -0.12 && z > -0.22 ? c.set("#3d4fb0") : c.set(male ? "#8f8c84" : "#7a5c3c"))));
-  }
-  const neck = new CylinderGeometry(0.07, 0.09, 0.16, 10);
-  neck.translate(0, 0.2, 0.24);
-  parts.push(colorize(neck, (c, x, y) => (male && y < 0.15 ? c.set("#ffffff") : c.set(male ? "#1f5e34" : "#8a6a46"))));
-  const head = new SphereGeometry(0.105, 14, 10);
-  head.scale(0.9, 0.95, 1.15);
-  head.translate(0, 0.33, 0.29);
-  parts.push(colorize(head, (c) => c.set(male ? "#1d6b3a" : "#7d5e3e")));
-  const beak = new BoxGeometry(0.07, 0.035, 0.13);
-  beak.translate(0, 0.3, 0.42);
-  parts.push(colorize(beak, (c) => c.set(male ? "#e3b52a" : "#c98a2e")));
-  for (const s of [-1, 1]) {
-    const eye = new SphereGeometry(0.016, 6, 5);
-    eye.translate(s * 0.07, 0.35, 0.35);
-    parts.push(colorize(eye, (c) => c.set("#0a0a0a")));
-  }
-  const m = new Mesh(merge(parts), surface("#ffffff", { vertexColors: true, roughness: 0.6 }));
-  m.castShadow = q.shadows;
-  return m;
-}
+// Stockente: eigene Datei (duck.js) mit geformtem Körper und Gefieder
+export { makeDuck } from "./duck.js";
 
 // Waldrand am Horizont: zwei Ringbänder, deren Oberkante die Kronen-Silhouette
 // als Geometrie formt (undurchsichtig, kein Alpha-Test – günstig für Handys).
