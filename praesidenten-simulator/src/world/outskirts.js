@@ -13,6 +13,7 @@ import { surface } from "./materials.js";
 import { pbrSet, pbrRepeat } from "./pbr.js";
 import { rng } from "./textures.js";
 import { hedgeMesh, HEDGE_COLORS } from "./hedges.js";
+import { paintedForest, paintedTreeMats } from "./nature.js";
 
 const CITY = L.HALF; // 80: Rand der begehbaren Stadt
 export const BAND = 240; // bis hierhin Vorstadt, danach Felder
@@ -498,7 +499,13 @@ export function buildOutskirts(city, { showcase = false } = {}) {
   // Bäume
   const T = treeGeos();
   const leaf = surface("#ffffff", { roughness: 0.92 }), bark = surface("#5a4434", { roughness: 0.95 });
-  const decid = plan.trees.filter((t) => !t[4]), firs = plan.trees.filter((t) => t[4]);
+  // seit 2.7: Bäume, die man von der Stadt aus gut sieht (bis 200 m vom Mittelpunkt), sind echte
+  // gebaute Bäume mit Ästen und Blattkarten statt runder Laubballen; nur die fernen bleiben grob.
+  const NEAR = 200;
+  const isNear = (t) => !low && Math.max(Math.abs(t[0]), Math.abs(t[1])) < NEAR;
+  const nearTrees = plan.trees.filter(isNear);
+  const farTrees = plan.trees.filter((t) => !isNear(t));
+  const decid = farTrees.filter((t) => !t[4]), firs = farTrees.filter((t) => t[4]);
   const o = new Object3D(), c = new Color();
   // je Himmelsrichtung ein eigener Satz: was hinter der Kamera liegt, wird gar nicht gezeichnet
   const SECT = 4;
@@ -521,14 +528,25 @@ export function buildOutskirts(city, { showcase = false } = {}) {
       meshes.push(m);
     }
   };
-  inst(T.trunk, bark, plan.trees);
+  inst(T.trunk, bark, farTrees);
+  const ptMats = nearTrees.length ? paintedTreeMats(q) : null;
+  if (ptMats) {
+    // gleiche Aufteilung nach Himmelsrichtung; Nadel- oder Laubbaum wie im Plan (r < 0.22 heißt bei den gebauten Bäumen Nadelbaum)
+    for (let k = 0; k < 4; k++) {
+      const list = nearTrees
+        .filter(([x, z]) => Math.floor(((Math.atan2(z, x) + Math.PI) / (2 * Math.PI)) * 4) % 4 === k)
+        // etwas größer als die Stadtbäume: am Stadtrand stehen alte, ausgewachsene Bäume
+        .map(([x, z, s, r, fir]) => [x, z, s * (fir ? 1.3 : 1.4), fir ? r * 0.21 : 0.22 + r * 0.77]);
+      if (list.length) meshes.push(...paintedForest(group, list, q, "mid", false, ptMats, "trees"));
+    }
+  }
   inst(T.crown, leaf, decid, (r, cc) => cc.setRGB(0.2 + r * 0.08, 0.34 + r * 0.1, 0.12 + r * 0.05));
   inst(T.firC, leaf, firs, (r, cc) => cc.setRGB(0.1 + r * 0.04, 0.2 + r * 0.06, 0.12 + r * 0.04));
   // Hügel am Horizont
   const hills = buildHills(group, q);
   meshes.push(hills);
   // nachts: Wände, Dächer, Bäume und Hügel abdunkeln (Fenster leuchten über die Leuchtkarte weiter)
-  const dimMats = [wallMat, roofMat, plainMat, leaf, bark, hills.material];
+  const dimMats = [wallMat, roofMat, plainMat, leaf, bark, hills.material, ...(ptMats ? Object.values(ptMats) : [])];
   const base = dimMats.map((m) => m.color.clone());
   let last = -1;
   const dim = (night) => {

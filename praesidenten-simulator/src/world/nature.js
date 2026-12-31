@@ -372,8 +372,11 @@ function foliage(mat, scale = 7) {
 // pts: [x, z, scale, rand]
 export function buildForest(group, pts, q) {
   if (MODELS.trees && q.name !== "niedrig") return buildModelForest(group, pts, q);
-  const lod = q.name === "hoch" ? "hi" : q.name === "mittel" ? "mid" : "lo";
-  const V = treeVariants(lod);
+  paintedForest(group, pts, q, q.name === "hoch" ? "hi" : q.name === "mittel" ? "mid" : "lo", q.shadows);
+}
+// Gebaute Bäume (Stamm, Äste, Blattballen und Blattkarten). Auch für den Stadtrand (seit 2.7):
+// dort ohne Schatten und mit eigenen Materialien, die outskirts.js nachts abdunkelt.
+export function paintedTreeMats(q) {
   const barkMat = surface("#ffffff", { vertexColors: true, roughness: 0.95, ...(q.name !== "niedrig" ? { normalMap: pbrSet("wood", 256).normalMap } : {}) });
   const leafMat = surface("#ffffff", { vertexColors: true, roughness: 0.82 });
   if (q.name !== "niedrig") foliage(windy(leafMat, 2.0, 0.035));
@@ -381,6 +384,12 @@ export function buildForest(group, pts, q) {
   if (q.name !== "niedrig") windy(cardMat, 2.0, 0.035);
   const needleMat = surface("#ffffff", { vertexColors: true, map: needleTexture(), alphaTest: 0.45, side: DoubleSide, roughness: 0.8 });
   if (q.name !== "niedrig") windy(needleMat, 2.0, 0.02);
+  return { barkMat, leafMat, cardMat, needleMat };
+}
+export function paintedForest(group, pts, q, lod, shadows, mats = paintedTreeMats(q), tag = null) {
+  const V = treeVariants(lod);
+  const { barkMat, leafMat, cardMat, needleMat } = mats;
+  const made = [];
   const groups = V.map(() => []);
   for (const p of pts) groups[p[3] < 0.22 ? 3 : Math.floor((p[3] - 0.22) / 0.26) % 3].push(p);
   const o = new Object3D();
@@ -397,12 +406,16 @@ export function buildForest(group, pts, q) {
         m.setMatrixAt(i, o.matrix);
       });
       // Karten werfen keine Schatten (teuer); die Ballen übernehmen das, vergrößert
-      m.castShadow = q.shadows && geo !== V[vi].cards;
-      m.receiveShadow = q.shadows && mat !== barkMat;
-      if (geo === V[vi].leaves && V[vi].grow > 1) m.customDepthMaterial = crownDepth(V[vi].grow);
+      m.castShadow = shadows && geo !== V[vi].cards;
+      m.receiveShadow = shadows && mat !== barkMat;
+      if (shadows && geo === V[vi].leaves && V[vi].grow > 1) m.customDepthMaterial = crownDepth(V[vi].grow);
+      m.computeBoundingSphere();
+      if (tag) m.userData.outskirts = tag;
       group.add(m);
+      made.push(m);
     }
   });
+  return made;
 }
 
 // Echte Bäume (ez-tree, MIT; vorbereitet mit tools/models/make_models.mjs): Eiche, Esche,
