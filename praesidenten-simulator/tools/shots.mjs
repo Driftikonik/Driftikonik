@@ -24,11 +24,14 @@ await page.evaluate((q) => {
   sessionStorage.setItem("praesim-intro", "1");
 }, Q);
 await page.reload();
-await page.click("#btn-new");
+// Der Startbildschirm zeichnet eine 3D-Szene; auf langsamen Rechnern (Software-Grafik) dauert ein Klick
+// dort über 30 Sekunden, darum großzügige Wartezeiten
+const slow = { timeout: 180000 };
+await page.click("#btn-new", slow);
 await page.waitForTimeout(300);
 // erwachsene Figur (Standard ist seit 1.5 der Start bei 0 Jahren)
-if (!process.env.BABY) await page.click("#bio-unten");
-await page.click("#btn-start");
+if (!process.env.BABY) await page.click("#bio-unten", slow);
+await page.click("#btn-start", slow);
 await page.waitForSelector("#loading", { state: "detached", timeout: 240000 });
 await page.waitForFunction(() => window.__praesimWorld?.time > 0.5, null, { timeout: 240000 }).catch((e) => {
   // Welt lädt nicht: Fehler aus der Seite zeigen, statt nur „Timeout“

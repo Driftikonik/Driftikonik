@@ -921,28 +921,53 @@ export class City {
       grp.add(doorFrame);
       // Glas-Doppeltür: spiegelt tagsüber den Himmel, nachts von innen beleuchtet
       // (nachts sieht man den erleuchteten Eingangsbereich dahinter statt einer flachen Lichtfläche)
-      const door = new Mesh(new BoxGeometry(2.1, 2.7, 0.08), lam("#5a6b7a", { emissive: "#ffffff", emissiveMap: lobbyTexture(), emissiveIntensity: 0, roughness: 0.06, metalness: 0.85, envMapIntensity: 1.4 }));
+      // tagsüber sieht man die Eingangshalle gedämpft hinter der Spiegelung, nachts leuchtet sie
+      const door = new Mesh(new BoxGeometry(2.1, 2.7, 0.08), lam("#aeb7bf", { map: lobbyTexture(), emissive: "#ffffff", emissiveMap: lobbyTexture(), emissiveIntensity: 0, roughness: 0.05, metalness: 0.3, envMapIntensity: 1.3 }));
       door.position.set(0, 0.9 + 1.35 - 0.6, f * (d / 2 + 0.17));
       this.nightMats.push(door.material);
       grp.add(door);
       if (!this.doorParts) {
-        const fm = metal("#2b3038", { roughness: 0.4, metalness: 0.75 }), hm = metal("#c9ccd1", { roughness: 0.25, metalness: 0.95 });
-        this.doorParts = { fm, hm, mull: new BoxGeometry(0.08, 2.7, 0.06), rail: new BoxGeometry(2.1, 0.12, 0.05), bar: new BoxGeometry(0.03, 0.75, 0.03) };
+        // Profile der zwei Flügel (Rahmen, Mittelstoß, Sockel, Kämpfer zum Oberlicht), Stoßgriffe mit Haltern,
+        // Glasmarkierung in Augenhöhe, Sauberlaufmatte auf der oberen Stufe
+        const fm = metal("#2b3038", { roughness: 0.4, metalness: 0.75 }), hm = metal("#c9ccd1", { roughness: 0.22, metalness: 0.95 });
+        const prof = [];
+        for (const x of [-1.01, -0.045, 0.045, 1.01]) prof.push(new BoxGeometry(0.085, 2.3, 0.06).translate(x, 1.45, 0));
+        prof.push(new BoxGeometry(2.1, 0.2, 0.06).translate(0, 0.4, 0));
+        prof.push(new BoxGeometry(2.1, 0.09, 0.06).translate(0, 2.6, 0));
+        prof.push(new BoxGeometry(2.1, 0.06, 0.06).translate(0, 2.97, 0));
+        for (const x of [-1.01, 1.01]) prof.push(new BoxGeometry(0.085, 0.4, 0.06).translate(x, 2.8, 0));
+        const bars = [];
+        for (const sx of [-0.15, 0.15]) {
+          bars.push(new CylinderGeometry(0.017, 0.017, 1.25, 10).translate(sx, 1.25, 0.075));
+          for (const y of [0.78, 1.72]) bars.push(new CylinderGeometry(0.01, 0.01, 0.07, 6).rotateX(Math.PI / 2).translate(sx, y, 0.04));
+        }
+        const ni = (g) => (g.index ? g.toNonIndexed() : g);
+        const mg = (list) => mergeGeometries(list.map((g) => {
+          const n = ni(g);
+          n.deleteAttribute("uv");
+          return n;
+        }));
+        const markM = lam("#ffffff", { transparent: true, opacity: 0.55, roughness: 0.6 });
+        const matM = lam("#2e3033", { roughness: 0.95 });
+        this.doorParts = { fm, hm, prof: mg(prof), bars: mg(bars), mark: new PlaneGeometry(1.9, 0.07), markM, mat: new PlaneGeometry(1.9, 0.3), matM };
       }
       const DP = this.doorParts;
       const dz = f * (d / 2 + 0.23);
-      const mull = new Mesh(DP.mull, DP.fm);
-      mull.position.set(0, 1.65, dz);
-      const rail = new Mesh(DP.rail, DP.fm);
-      rail.position.set(0, 0.36, dz);
-      grp.add(mull, rail);
-      for (const sx of [-0.16, 0.16]) {
-        const bar = new Mesh(DP.bar, DP.hm);
-        bar.userData.sharedGeo = true;
-        bar.position.set(sx, 1.35, dz + f * 0.05);
-        grp.add(bar);
-      }
-      for (const m of [mull, rail]) m.userData.sharedGeo = true;
+      const prof = new Mesh(DP.prof, DP.fm);
+      prof.position.set(0, 0, dz);
+      prof.rotation.y = f > 0 ? 0 : Math.PI;
+      const bars = new Mesh(DP.bars, DP.hm);
+      bars.position.set(0, 0, dz);
+      bars.rotation.y = f > 0 ? 0 : Math.PI;
+      const mark = new Mesh(DP.mark, DP.markM);
+      mark.position.set(0, 1.5, f * (d / 2 + 0.215));
+      mark.rotation.y = f > 0 ? 0 : Math.PI;
+      const mat = new Mesh(DP.mat, DP.matM);
+      mat.rotation.x = -Math.PI / 2;
+      mat.position.set(0, 0.302, f * (d / 2 + 0.36));
+      mat.receiveShadow = cast;
+      grp.add(prof, bars, mark, mat);
+      for (const m of [prof, bars, mark, mat]) m.userData.sharedGeo = true;
     }
     for (let i = 0; i < (colonnade || (b.id === "kiosk" && !homeStyle) ? 0 : 2); i++) {
       const st = new Mesh(new BoxGeometry(3.2 - i * 0.4, 0.15, 0.55), this.stoneMat);
@@ -952,12 +977,7 @@ export class City {
     }
     // Vordach (das Rathaus bekommt stattdessen einen Säulenportikus, siehe extras; Bundestag und
     // Präsidialamt haben eine Säulenhalle, unter der ein Vordach nur als graue Platte wirkte)
-    if (homeStyle || !["rathaus", "bundestag", "praesidialamt", "kiosk"].includes(b.id)) {
-      const canopy = new Mesh(new BoxGeometry(3.8, 0.16, 1.6), metal(darker(roofC, 1.15), { roughness: 0.5, metalness: 0.5 }));
-      canopy.position.set(0, 3.45, f * (d / 2 + 0.75));
-      canopy.castShadow = cast;
-      grp.add(canopy);
-    }
+    if (homeStyle || !["rathaus", "bundestag", "praesidialamt", "kiosk"].includes(b.id)) this.entranceCanopy(grp, { d, f, cast });
     // Ladenlokale: vorgebaute, beleuchtete Schaufenster mit Regalen
     if (shop) {
       const sw = shopWindow(grp, { w, d, f }, b.id, cast);
@@ -1474,6 +1494,50 @@ export class City {
     grp.add(m);
   }
   // Büdchen: Verkaufsfenster mit Theke und Markise, Zeitungsständer, Eis-Aufsteller
+  // Vordach (seit 2.8): Stahlrahmen mit Verbundglas statt einer dunklen Platte – Stirnblende, Seitenträger,
+  // Wandprofil, zwei Querträger unter dem Glas, zwei schräge Konsolen zur Wand, zwei Einbauleuchten (nachts an)
+  entranceCanopy(grp, { d, f, cast }) {
+    if (!this.canopyParts) {
+      const frame = [];
+      frame.push(new BoxGeometry(3.8, 0.16, 0.05).translate(0, 3.46, 1.475));
+      for (const sx of [-1, 1]) frame.push(new BoxGeometry(0.05, 0.16, 1.45).translate(sx * 1.875, 3.46, 0.75));
+      frame.push(new BoxGeometry(3.8, 0.12, 0.08).translate(0, 3.47, 0.04));
+      for (const sx of [-1, 1]) frame.push(new BoxGeometry(0.04, 0.09, 1.42).translate(sx * 0.63, 3.43, 0.75));
+      const a = Math.atan2(0.54, 1.17), len = Math.hypot(0.54, 1.17);
+      for (const sx of [-1, 1]) {
+        frame.push(new BoxGeometry(0.05, 0.05, len).rotateX(-a).translate(sx * 1.84, 2.85 + 0.27, 0.03 + 0.585));
+        frame.push(new BoxGeometry(0.12, 0.22, 0.02).translate(sx * 1.84, 2.85, 0.01));
+      }
+      const ni = (g) => (g.index ? g.toNonIndexed() : g);
+      const mg = (list) => mergeGeometries(list.map((g) => {
+        const n = ni(g);
+        n.deleteAttribute("uv");
+        return n;
+      }));
+      const lights = mg([-0.63, 0.63].map((x) => new CylinderGeometry(0.07, 0.07, 0.02, 16).translate(x, 3.375, 0.8)));
+      const lightM = lam("#fff6e6", { emissive: "#ffe6c0", emissiveIntensity: 0, roughness: 0.3 });
+      this.nightMats.push(lightM);
+      this.canopyParts = {
+        frame: mg(frame),
+        glass: new BoxGeometry(3.72, 0.022, 1.42).translate(0, 3.55, 0.76),
+        lights,
+        frameM: metal("#3a3f46", { roughness: 0.4, metalness: 0.7 }),
+        // leicht satiniertes Verbundglas mit wenig Metallanteil: spiegelt nachts nicht den Taghimmel
+        glassM: glass("#93a6a1", { opacity: 0.45, roughness: 0.5, metalness: 0, envMapIntensity: 0.06 }),
+        lightM,
+      };
+    }
+    const C = this.canopyParts;
+    for (const [geo, mat, sh] of [[C.frame, C.frameM, true], [C.glass, C.glassM, false], [C.lights, C.lightM, false]]) {
+      const m = new Mesh(geo, mat);
+      m.position.set(0, 0, f * (d / 2));
+      m.rotation.y = f > 0 ? 0 : Math.PI;
+      m.castShadow = sh && cast;
+      m.receiveShadow = cast;
+      m.userData.sharedGeo = true;
+      grp.add(m);
+    }
+  }
   // Kiosk (seit 2.8): vorgebautes Verkaufsfenster mit Edelstahl-Theke und Schiebefenster (eine Hälfte
   // offen), Auslage mit Seitenwänden, Decke und Lichtleiste; gestreifte Markise mit Volant, Seitenteilen
   // und Fallstange; schmale Personaltür mit Glaseinsatz und Stufe; Zeitungsständer mit erfundenen Titeln;
