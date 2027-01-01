@@ -564,12 +564,15 @@ function bladeTexture() {
   const x = c.getContext("2d");
   const R = rng(3);
   const tips = ["#6f8c47", "#7b9450", "#5f7f3d", "#86995a", "#688a43", "#9a9a62"];
-  for (let i = 0; i < 150; i++) {
-    // hinten (zuerst gemalt) dunkler, vorne heller: Tiefe im Büschel
-    const back = i < 60, bx = 10 + R() * (N - 20), h = (0.35 + R() * 0.62) * N, lean = (R() - 0.5) * 0.36 * h, w = 1.3 + R() * 1.4;
+  // seit E40: Büschel als Kuppel (Mitte hoch, Rand kurz und nach außen geneigt) statt gerader Kamm;
+  // Grundfarbe nah am Rasen darunter, damit der Büschel aus dem Rasen wächst statt dunkel darauf zu stehen
+  for (let i = 0; i < 190; i++) {
+    // hinten (zuerst gemalt) etwas dunkler, vorne heller: Tiefe im Büschel
+    const back = i < 70, u = R() * 2 - 1, bx = N / 2 + u * (N / 2 - 12), dome = Math.sqrt(1 - u * u);
+    const h = (0.14 + 0.8 * dome * (0.5 + R() * 0.5)) * N, lean = (u * 0.42 + (R() - 0.5) * 0.3) * h, w = 1.2 + R() * 1.3;
     const g = x.createLinearGradient(0, N, 0, N - h);
-    g.addColorStop(0, back ? "#25381a" : "#33502a");
-    g.addColorStop(0.45, back ? "#425f2c" : "#557535");
+    g.addColorStop(0, back ? "#34492a" : "#415a2f");
+    g.addColorStop(0.45, back ? "#4d6a33" : "#5e7c3b");
     g.addColorStop(1, R() < 0.12 ? tips[5] : tips[(R() * 5) | 0]);
     x.fillStyle = g;
     x.beginPath();
@@ -591,14 +594,25 @@ export function buildGrass(group, q, isFree) {
   const R = rng(808);
   const planes = [];
   for (let i = 0; i < 3; i++) {
-    const p = new PlaneGeometry(0.6, 0.42);
-    // 3 cm im Boden: keine gerade Unterkante, die Halme wachsen aus dem Rasen
-    p.translate(0, 0.18, 0);
-    p.rotateY((i / 3) * Math.PI);
-    planes.push(p);
+    // Vorder- und Rückseite als eigene Flächen: beide mit fast senkrecht nach oben zeigenden
+    // Normalen, damit der Büschel wie der Rasen beleuchtet wird (keine schwarzen Seiten im Gegenlicht)
+    for (const side of [1, -1]) {
+      const p = new PlaneGeometry(0.6, 0.42);
+      // 3 cm im Boden: keine gerade Unterkante, die Halme wachsen aus dem Rasen
+      p.translate(0, 0.18, 0);
+      if (side < 0) p.rotateY(Math.PI);
+      p.rotateY((i / 3) * Math.PI);
+      const n = p.attributes.normal;
+      for (let k = 0; k < n.count; k++) {
+        const v = new Vector3(n.getX(k) * 0.35, 1, n.getZ(k) * 0.35).normalize();
+        n.setXYZ(k, v.x, v.y, v.z);
+      }
+      planes.push(p);
+    }
   }
   const geo = mergeGeometries(planes);
-  const mat = surface("#ffffff", { map: bladeTexture(), alphaTest: 0.4, side: DoubleSide, roughness: 0.9 });
+  // mit Normalen nach oben bekommen die Halme volles Sonnenlicht: etwas gedämpft, damit sie zum Rasen passen
+  const mat = surface("#e3e3e3", { map: bladeTexture(), alphaTest: 0.4, roughness: 0.9 });
   // mit Kantenglättung weiche Halmränder statt Treppenstufen
   if (q.aa) mat.alphaToCoverage = true;
   windy(mat, 0.05, 0.12);
