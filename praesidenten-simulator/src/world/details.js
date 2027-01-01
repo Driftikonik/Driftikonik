@@ -6,6 +6,7 @@
 // =====================================================================
 import { InstancedMesh, Object3D, Mesh, Group, CylinderGeometry, LatheGeometry, TorusGeometry, BoxGeometry, SphereGeometry, PlaneGeometry, Vector2, Color, CanvasTexture, SRGBColorSpace, MeshBasicMaterial, DoubleSide } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { surface, metal, paint } from "./materials.js";
 import { rng, textTexture } from "./textures.js";
 import * as L from "./layout.js";
@@ -65,7 +66,7 @@ function manholeTexture() {
   return MANHOLE;
 }
 
-export function buildStreetDetails(group, q, { isFree, lampPts = [] }) {
+export function buildStreetDetails(group, q, { isFree, lampPts = [], nightMats = null }) {
   const cast = q.shadows;
   const R = rng(2468);
   const off = L.ROAD_W / 2;
@@ -95,38 +96,103 @@ export function buildStreetDetails(group, q, { isFree, lampPts = [] }) {
   if (hasProp("hydrant")) placeProps(group, "hydrant", hydPts, { cast });
   else placeInst(group, hyd, paint("#c0261d"), hydPts, { cast });
 
-  // --- Briefkästen (gelb) an Gebäuden ---
-  const box = merge([
-    new BoxGeometry(0.42, 0.5, 0.3).translate(0, 1.0, 0),
-    new CylinderGeometry(0.21, 0.21, 0.42, 14, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).rotateY(Math.PI / 2).translate(0, 1.25, 0),
-    new CylinderGeometry(0.035, 0.035, 0.8, 8).translate(0, 0.4, -0.05),
-  ]);
+  // --- Briefkästen an Gebäuden (seit 2.8): Kasten mit abgerundeten Kanten und gewölbtem Dach,
+  // Einwurfklappe mit Regenlippe, Aufschrift „BRIEFE“ mit Umschlag-Zeichen (frei erfunden),
+  // weißes Leerungsschild, Schloss; auf einem Vierkantpfosten mit Fußplatte und Halteblech ---
   const mail = [];
   for (const id of ["rathaus", "sparkasse", "presse", "arzt", "markt", "vhs"]) {
     const b = L.byId[id];
     const d = L.door(b);
     mail.push([d.x + b.w * 0.33, d.z + (b.face || 1) * 0.5, b.face > 0 ? 0 : Math.PI]);
   }
-  placeInst(group, box, paint("#f2c230"), mail, { cast });
+  const yb = 0.8, hb = 0.54, wb = 0.44, db = 0.3;
+  const mailBody = merge([
+    new RoundedBoxGeometry(wb, hb, db, 3, 0.03).translate(0, yb + hb / 2, 0),
+    new CylinderGeometry(db / 2, db / 2, wb - 0.01, 22, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).translate(0, yb + hb - 0.002, 0),
+    // Regenlippe über dem Einwurf
+    new BoxGeometry(wb - 0.06, 0.028, 0.05).translate(0, yb + hb - 0.075, db / 2 + 0.015),
+  ]);
+  const mailDark = merge([
+    new BoxGeometry(wb - 0.1, 0.03, 0.02).translate(0, yb + hb - 0.108, db / 2 + 0.004),
+    new CylinderGeometry(0.018, 0.018, 0.02, 12).rotateX(Math.PI / 2).translate(wb / 2 - 0.07, yb + 0.08, db / 2 + 0.006),
+  ]);
+  const mailPost = merge([
+    new BoxGeometry(0.07, yb + 0.05, 0.07).translate(0, (yb + 0.05) / 2, -0.02),
+    new BoxGeometry(0.2, 0.012, 0.2).translate(0, 0.006, -0.02),
+    new BoxGeometry(0.16, 0.24, 0.012).translate(0, yb + 0.02, -db / 2 - 0.006),
+  ]);
+  placeInst(group, mailBody, paint("#f0bf2a"), mail, { cast });
+  placeInst(group, mailDark, surface("#17181a", { roughness: 0.5 }), mail, { cast: false });
+  placeInst(group, mailPost, metal("#6d737a", { roughness: 0.45 }), mail, { cast });
+  placeInst(group, new PlaneGeometry(wb - 0.06, hb - 0.16).translate(0, yb + (hb - 0.16) / 2 + 0.04, db / 2 + 0.002), surface("#ffffff", { map: mailFrontTexture(), transparent: true, alphaTest: 0.4, roughness: 0.5 }), mail, { cast: false });
 
-  // --- Geldautomaten (Stationen auf der Straße): Säule mit Bildschirm, Tastenfeld, rotem Kopf ---
-  for (const sp of L.STREET_SPOTS.filter((x) => x.kind === "atm")) {
-    const g = new Group();
-    const body = new Mesh(new BoxGeometry(0.7, 1.55, 0.42), metal("#4a5058", { roughness: 0.35, metalness: 0.7 }));
-    body.position.y = 0.775;
-    body.castShadow = cast;
-    const head = new Mesh(new BoxGeometry(0.72, 0.18, 0.44), surface("#d0261d", { roughness: 0.5 }));
-    head.position.y = 1.64;
-    const scr = new Mesh(new PlaneGeometry(0.4, 0.3), new MeshBasicMaterial({ color: "#bcdcff" }));
-    scr.position.set(0, 1.25, 0.215);
-    const pad = new Mesh(new BoxGeometry(0.34, 0.05, 0.16), metal("#2a2e33"));
-    pad.position.set(0, 0.98, 0.27);
-    const logo = new Mesh(new PlaneGeometry(0.6, 0.12), surface("#ffffff", { map: textTexture("GELDAUTOMAT", { w: 256, h: 52, size: 30, bg: "#d0261d", radius: 4 }) }));
-    logo.position.set(0, 1.64, 0.225);
-    g.add(body, head, scr, pad, logo);
-    g.position.set(sp.x, 0.12, sp.z - (sp.face || 1) * 0.3);
-    g.rotation.y = (sp.face || 1) > 0 ? 0 : Math.PI;
-    group.add(g);
+  // --- Geldautomaten (seit 2.8): freistehende Außensäule aus Anthrazit und gebürstetem Stahl,
+  // Leuchtkopf „GELDAUTOMAT“, Sichtschutz-Blenden und Dach über dem leicht geneigten Bildschirm
+  // mit Softkeys, geneigtes PIN-Feld mit Farbtasten unter einer Abdeckung, Kartenschlitz mit grünem
+  // Licht, Belegausgabe, Geldausgabe mit Verschluss, Kamera, Sockel. Bildschirm und Kopf leuchten nachts. ---
+  const atms = L.STREET_SPOTS.filter((x) => x.kind === "atm");
+  if (atms.length) {
+    const body = metal("#3a3f46", { roughness: 0.4, metalness: 0.75 });
+    const steel = metal("#b7bcc2", { roughness: 0.28, metalness: 0.9 });
+    const dark = surface("#141619", { roughness: 0.45 });
+    const headTex = textTexture("GELDAUTOMAT", { w: 512, h: 96, size: 56, bg: "#c8261d", fg: "#ffffff", radius: 0, font: "Barlow Condensed" });
+    const headMat = surface("#ffffff", { map: headTex, emissive: "#ffffff", emissiveMap: headTex, emissiveIntensity: 0, roughness: 0.4 });
+    const redMat = surface("#c8261d", { roughness: 0.45, emissive: "#c8261d", emissiveIntensity: 0 });
+    nightMats?.push(headMat, redMat);
+    const screenMat = new MeshBasicMaterial({ map: atmScreenTexture(), color: "#c9d2dc" });
+    const padMat = surface("#ffffff", { map: atmPadTexture(), roughness: 0.35, metalness: 0.4 });
+    const green = new MeshBasicMaterial({ color: "#3dff8a" });
+    for (const sp of atms) {
+      const g = new Group();
+      const part = (geo, mat, x, y, z, sh = false) => {
+        const m = new Mesh(geo, mat);
+        m.position.set(x, y, z);
+        m.castShadow = sh && cast;
+        m.receiveShadow = cast;
+        g.add(m);
+        return m;
+      };
+      part(new BoxGeometry(0.8, 0.1, 0.56), dark, 0, 0.05, 0);
+      part(new RoundedBoxGeometry(0.72, 1.5, 0.5, 2, 0.025), body, 0, 0.85, 0, true);
+      // Frontplatte aus gebürstetem Stahl
+      part(new BoxGeometry(0.62, 1.02, 0.03), steel, 0, 1.06, 0.262);
+      // Kopf mit Schrift vorn und seitlich rot
+      part(new BoxGeometry(0.74, 0.2, 0.52), redMat, 0, 1.7, 0, true);
+      part(new PlaneGeometry(0.7, 0.16), headMat, 0, 1.7, 0.2605);
+      // Dach und Sichtschutz am Bildschirm
+      part(new BoxGeometry(0.66, 0.035, 0.2), body, 0, 1.585, 0.36, true);
+      for (const sx of [-1, 1]) part(new BoxGeometry(0.025, 0.56, 0.2), body, sx * 0.318, 1.31, 0.36, true);
+      // Bildschirm im Rahmen, leicht nach hinten geneigt, links und rechts je vier Softkeys
+      const bez = part(new BoxGeometry(0.42, 0.33, 0.02), dark, 0, 1.33, 0.285);
+      bez.rotation.x = -0.12;
+      const scr = part(new PlaneGeometry(0.3, 0.225), screenMat, 0, 1.333, 0.2965);
+      scr.rotation.x = -0.12;
+      for (const sx of [-1, 1]) for (let i = 0; i < 4; i++) {
+        const k = part(new BoxGeometry(0.03, 0.022, 0.012), steel, sx * 0.183, 1.42 - i * 0.055, 0.299 - (1.42 - i * 0.055 - 1.33) * 0.12);
+        k.rotation.x = -0.12;
+      }
+      // Kamera über dem Bildschirm
+      part(new SphereGeometry(0.012, 10, 8), dark, 0, 1.53, 0.282);
+      // geneigtes Tastenfeld mit Abdeckung
+      const shelf = part(new BoxGeometry(0.5, 0.03, 0.2), steel, 0, 1.0, 0.36);
+      shelf.rotation.x = 0.42;
+      const pad = part(new PlaneGeometry(0.2, 0.16), padMat, -0.05, 1.018, 0.365);
+      pad.rotation.x = -Math.PI / 2 + 0.42;
+      const hood = part(new BoxGeometry(0.26, 0.012, 0.11), body, -0.05, 1.1, 0.32);
+      hood.rotation.x = 0.2;
+      // Kartenschlitz mit grünem Licht, Belegausgabe
+      part(new BoxGeometry(0.11, 0.05, 0.03), dark, 0.19, 1.1, 0.285);
+      part(new BoxGeometry(0.09, 0.01, 0.005), green, 0.19, 1.118, 0.301);
+      part(new BoxGeometry(0.1, 0.012, 0.004), dark, -0.19, 1.13, 0.2795);
+      // Geldausgabe mit Verschluss
+      part(new BoxGeometry(0.36, 0.08, 0.03), dark, 0, 0.82, 0.282);
+      part(new BoxGeometry(0.32, 0.03, 0.006), steel, 0, 0.82, 0.299);
+      // Sockelblende
+      part(new BoxGeometry(0.64, 0.12, 0.012), dark, 0, 0.2, 0.256);
+      g.position.set(sp.x, 0.12, sp.z - (sp.face || 1) * 0.3);
+      g.rotation.y = (sp.face || 1) > 0 ? 0 : Math.PI;
+      group.add(g);
+    }
   }
 
   // --- Fahrräder an Bügeln ---
@@ -230,4 +296,110 @@ export function buildNeon(group, list) {
     out.push(mat);
   }
   return out;
+}
+
+// Briefkasten-Vorderseite: „BRIEFE“, Umschlag-Zeichen im Kreis (frei erfunden), weißes Leerungsschild
+let MAILTEX = null;
+function mailFrontTexture() {
+  if (MAILTEX) return MAILTEX;
+  const c = document.createElement("canvas");
+  c.width = 256;
+  c.height = 256;
+  const g = c.getContext("2d");
+  g.fillStyle = "#1c1c1c";
+  g.font = "700 40px 'Barlow Condensed', 'Arial Narrow', sans-serif";
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.fillText("BRIEFE", 128, 150);
+  // Umschlag im Kreis
+  g.lineWidth = 7;
+  g.strokeStyle = "#1c1c1c";
+  g.beginPath();
+  g.arc(128, 88, 40, 0, Math.PI * 2);
+  g.stroke();
+  g.lineWidth = 5;
+  g.strokeRect(100, 70, 56, 38);
+  g.beginPath();
+  g.moveTo(100, 70);
+  g.lineTo(128, 94);
+  g.lineTo(156, 70);
+  g.stroke();
+  // Leerungsschild
+  g.fillStyle = "#f7f7f2";
+  g.fillRect(44, 182, 168, 66);
+  g.strokeStyle = "#8a8a84";
+  g.lineWidth = 2;
+  g.strokeRect(44, 182, 168, 66);
+  g.fillStyle = "#2a2a2a";
+  g.font = "700 17px Arial, sans-serif";
+  g.fillText("Leerung", 128, 198);
+  g.font = "15px Arial, sans-serif";
+  g.fillText("Mo–Fr 17:30", 128, 218);
+  g.fillText("Sa 12:00", 128, 236);
+  MAILTEX = new CanvasTexture(c);
+  MAILTEX.colorSpace = SRGBColorSpace;
+  return MAILTEX;
+}
+// Geldautomat: Startbildschirm und PIN-Feld
+function atmScreenTexture() {
+  const c = document.createElement("canvas");
+  c.width = 320;
+  c.height = 240;
+  const g = c.getContext("2d");
+  const gr = g.createLinearGradient(0, 0, 0, 240);
+  gr.addColorStop(0, "#1d4f8f");
+  gr.addColorStop(1, "#0d2a52");
+  g.fillStyle = gr;
+  g.fillRect(0, 0, 320, 240);
+  g.fillStyle = "#ffffff";
+  g.textAlign = "center";
+  g.font = "700 34px Arial, sans-serif";
+  g.fillText("Willkommen", 160, 66);
+  g.font = "20px Arial, sans-serif";
+  g.fillText("Bitte stecken Sie Ihre Karte ein", 160, 104);
+  // Karte mit Pfeil
+  g.fillStyle = "#e9eef5";
+  g.fillRect(118, 130, 84, 54);
+  g.fillStyle = "#d8a640";
+  g.fillRect(130, 146, 18, 14);
+  g.fillStyle = "#ffffff";
+  g.beginPath();
+  g.moveTo(230, 150);
+  g.lineTo(258, 157);
+  g.lineTo(230, 164);
+  g.fill();
+  g.font = "15px Arial, sans-serif";
+  g.fillStyle = "#b9cbe3";
+  g.fillText("Deutsch · English · Türkçe", 160, 218);
+  const t = new CanvasTexture(c);
+  t.colorSpace = SRGBColorSpace;
+  return t;
+}
+function atmPadTexture() {
+  const c = document.createElement("canvas");
+  c.width = 200;
+  c.height = 160;
+  const g = c.getContext("2d");
+  g.fillStyle = "#5b6066";
+  g.fillRect(0, 0, 200, 160);
+  const keys = ["1", "2", "3", "", "4", "5", "6", "", "7", "8", "9", "", "", "0", "", ""];
+  const fn = [null, null, null, "#c62828", null, null, null, "#e0b020", null, null, null, "#2e8b3c", null, null, null, null];
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.font = "700 20px Arial, sans-serif";
+  for (let i = 0; i < 16; i++) {
+    const x = 8 + (i % 4) * 47, y = 6 + Math.floor(i / 4) * 38;
+    if (i >= 12 && i !== 13) continue;
+    g.fillStyle = fn[i] || "#d5d9de";
+    g.fillRect(x, y, 41, 32);
+    g.fillStyle = "rgba(0,0,0,0.25)";
+    g.fillRect(x, y + 29, 41, 3);
+    if (keys[i]) {
+      g.fillStyle = "#222";
+      g.fillText(keys[i], x + 20, y + 16);
+    }
+  }
+  const t = new CanvasTexture(c);
+  t.colorSpace = SRGBColorSpace;
+  return t;
 }

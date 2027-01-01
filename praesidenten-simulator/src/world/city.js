@@ -409,7 +409,7 @@ export class City {
     // Stadtrand: Vorstadt, Landstraßen, Felder und Hügel statt eines runden Waldrings (Insel-Eindruck)
     this.outskirts = buildOutskirts(this, { showcase });
     // Straßendetails dürfen auf Gehwege, aber nicht in Häuser, Kreuzungen oder Laternen
-    buildStreetDetails(this.group, this.q, { isFree: (x, z, pad) => this.propFree(x, z, pad) });
+    buildStreetDetails(this.group, this.q, { isFree: (x, z, pad) => this.propFree(x, z, pad), nightMats: this.nightMats });
     // echte Gegenstände (ab „Mittel“): Kästen, Pflanzkästen, Café-Tische, Höfe, Park
     this.streetProps = showcase ? null : buildStreetProps(this);
     this.neonMats = buildNeon(this.group, this.neonList());
