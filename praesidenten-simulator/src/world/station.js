@@ -9,7 +9,7 @@
 import { Group, Mesh, BoxGeometry, CylinderGeometry, PlaneGeometry, TorusGeometry, TubeGeometry, CatmullRomCurve3, Vector3, CanvasTexture, SRGBColorSpace, MeshBasicMaterial, DoubleSide, Color, RepeatWrapping } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { surface, metal, glass } from "./materials.js";
-import { STATION, PRICE, CAMERAS, SPEED_LIMIT } from "../carlife.js";
+import { STATION, PRICE, CAMERAS, SPEED_LIMIT, WASH } from "../carlife.js";
 
 const RED = "#c8262c", DARK = "#1d2126", WHITE = "#f4f5f2";
 
@@ -350,6 +350,147 @@ function emergencyTexture() {
     x.beginPath();
     x.arc(48, 66, 30, 0, Math.PI * 2);
     x.stroke();
+  });
+}
+
+// ---------------- Waschanlage (seit 2.8) ----------------
+// kleiner Zufallsgenerator mit festem Startwert: jedes Mal dasselbe Bild
+const seeded = (n) => () => ((n = (n * 16807) % 2147483647) / 2147483647);
+// Sandwichpaneele außen: waagerechte Fugen alle 1 m, eine Stoßfuge je Kachel
+function panelTexture() {
+  const t = canvasT(256, 256, (x) => {
+    for (let i = 0; i < 4; i++) {
+      const g = x.createLinearGradient(0, i * 64, 0, i * 64 + 64);
+      g.addColorStop(0, "#e4e7ea");
+      g.addColorStop(1, "#d6dadd");
+      x.fillStyle = g;
+      x.fillRect(0, i * 64, 256, 64);
+      x.fillStyle = "#a9afb5";
+      x.fillRect(0, i * 64, 256, 2);
+      x.fillStyle = "#f3f5f6";
+      x.fillRect(0, i * 64 + 2, 256, 1);
+    }
+    x.fillStyle = "#b9bfc4";
+    x.fillRect(0, 0, 2, 256);
+  });
+  t.wrapS = t.wrapT = RepeatWrapping;
+  return t;
+}
+// Wandfliesen innen: 20 x 20 cm, eine Kachel = 1,2 m
+function tileTexture() {
+  const r = seeded(7);
+  const t = canvasT(256, 256, (x) => {
+    x.fillStyle = "#aab0b4";
+    x.fillRect(0, 0, 256, 256);
+    const s = 256 / 6;
+    for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) {
+      const v = 236 + Math.floor(r() * 12);
+      x.fillStyle = `rgb(${v},${v + 2},${v + 3})`;
+      x.fillRect(i * s + 1.5, j * s + 1.5, s - 3, s - 3);
+    }
+  });
+  t.wrapS = t.wrapT = RepeatWrapping;
+  return t;
+}
+// Nasser Hallenboden: Beton mit Flecken und Kalkrändern
+function washFloorTexture() {
+  const r = seeded(11);
+  const t = canvasT(256, 256, (x) => {
+    x.fillStyle = "#7d8186";
+    x.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 160; i++) {
+      const v = 95 + Math.floor(r() * 60);
+      x.fillStyle = `rgba(${v},${v + 3},${v + 6},0.18)`;
+      x.beginPath();
+      x.arc(r() * 256, r() * 256, 4 + r() * 22, 0, Math.PI * 2);
+      x.fill();
+    }
+  });
+  t.wrapS = t.wrapT = RepeatWrapping;
+  return t;
+}
+// Abflussrinne: Gitterstäbe quer
+function grateTexture() {
+  const t = canvasT(64, 64, (x) => {
+    x.fillStyle = "#1b1d20";
+    x.fillRect(0, 0, 64, 64);
+    x.fillStyle = "#6b7177";
+    for (let i = 0; i < 4; i++) x.fillRect(i * 16 + 3, 0, 8, 64);
+    x.fillStyle = "#8c9298";
+    for (let i = 0; i < 4; i++) x.fillRect(i * 16 + 3, 0, 2, 64);
+  });
+  t.wrapS = t.wrapT = RepeatWrapping;
+  return t;
+}
+// Textilbürste: viele schmale Lamellen in Blautönen, einzelne helle Streifen, dunkle Spalten
+function brushTexture() {
+  const r = seeded(23);
+  const t = canvasT(256, 64, (x) => {
+    x.fillStyle = "#123474";
+    x.fillRect(0, 0, 256, 64);
+    const cols = ["#2f6fe0", "#3f82f0", "#2459c2", "#5a98f5", "#1d4aa8"];
+    for (let px = 0; px < 256; ) {
+      const w = 3 + Math.floor(r() * 5);
+      x.fillStyle = r() < 0.1 ? "#dfe8f3" : cols[Math.floor(r() * cols.length)];
+      x.fillRect(px, 0, w - 1, 64);
+      px += w;
+    }
+  });
+  t.wrapS = t.wrapT = RepeatWrapping;
+  return t;
+}
+// Bürste mit unruhiger Oberfläche (Lamellen stehen unterschiedlich weit ab), Enden leicht eingezogen
+function brushGeometry(r, h) {
+  const g = new CylinderGeometry(r, r, h, 48, 12, true);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const a = Math.atan2(z, x);
+    const e = Math.abs(y) / (h / 2);
+    const k = (1 + 0.07 * Math.sin(a * 17 + y * 2.1) + 0.045 * Math.sin(a * 31 - y * 3.7)) * (1 - 0.14 * Math.pow(e, 6));
+    p.setX(i, x * k);
+    p.setZ(i, z * k);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+// Laufschrift am Portal (LED-Matrix)
+function washDisplayTexture(txt, col) {
+  return canvasT(512, 96, (x) => {
+    x.fillStyle = "#050607";
+    x.fillRect(0, 0, 512, 96);
+    x.fillStyle = col;
+    x.font = '700 52px "Courier New", monospace';
+    x.textAlign = "center";
+    x.fillText(txt, 256, 66);
+    x.fillStyle = "rgba(0,0,0,0.5)";
+    for (let i = 0; i < 512; i += 4) x.fillRect(i, 0, 1, 96);
+    for (let j = 0; j < 96; j += 4) x.fillRect(0, j, 512, 1);
+  });
+}
+// Bedienterminal an der Einfahrt: Programme und Preise wie im Spiel (WASH)
+function washTerminalTexture() {
+  return canvasT(256, 200, (x) => {
+    x.fillStyle = "#0f2742";
+    x.fillRect(0, 0, 256, 200);
+    x.fillStyle = "#ffffff";
+    x.textAlign = "left";
+    x.font = "700 24px Arial, sans-serif";
+    x.fillText("WASCHANLAGE", 16, 36);
+    x.font = "16px Arial, sans-serif";
+    x.fillStyle = "#9fb6cf";
+    x.fillText("Bitte Programm wählen", 16, 60);
+    [["Basis", WASH.basis.price], ["Premium + Wachs", WASH.premium.price]].forEach(([n, pr], i) => {
+      const y = 82 + i * 52;
+      x.fillStyle = i ? "#c9a227" : "#2f6fe0";
+      x.fillRect(12, y, 232, 42);
+      x.fillStyle = "#ffffff";
+      x.font = "700 18px Arial, sans-serif";
+      x.fillText(n, 22, y + 27);
+      x.textAlign = "right";
+      x.fillText(`${pr} €`, 236, y + 27);
+      x.textAlign = "left";
+    });
   });
 }
 
@@ -710,22 +851,104 @@ export function buildStation(city) {
   col("staubsauger", V.x - 0.4, V.x + 0.4, V.z - 0.3, V.z + 0.3, 2);
 
   // ---------------- Waschstraße ----------------
+  // Halle aus Sandwichpaneelen mit dunklem Sockel; innen gefliest, nasser Boden mit Abflussrinne,
+  // Fahrschienen für das Portal, Radführung, LED-Leuchtbänder unter der Decke, Chemie-Schrank
   const W = S.hall;
   const ww = W.x1 - W.x0, wd = W.z1 - W.z0, wx = (W.x0 + W.x1) / 2, wz = (W.z0 + W.z1) / 2;
-  const hallWall = surface("#dfe3e6", { roughness: 0.6 });
+  const pTex = panelTexture();
+  pTex.repeat.set(2, W.h / 4);
+  const hallWall = surface("#ffffff", { map: pTex, roughness: 0.55, metalness: 0.1 });
   const blueBand = surface("#1f6fd1", { emissive: "#1f6fd1", emissiveIntensity: 0.15, roughness: 0.5 });
   city.nightMats.push(blueBand);
-  for (const z of [W.z0 + 0.15, W.z1 - 0.15]) {
+  const plinth = surface("#5b6168", { roughness: 0.7 });
+  for (const [z, o] of [[W.z0 + 0.15, -1], [W.z1 - 0.15, 1]]) {
     box(ww, W.h, 0.3, hallWall, wx, W.h / 2, z);
     box(ww, 0.4, 0.34, blueBand, wx, W.h - 0.35, z);
+    box(ww, 0.45, 0.04, plinth, wx, 0.225, z + o * 0.17, false);
   }
   box(ww + 0.4, 0.3, wd + 0.4, surface("#40464d", { roughness: 0.6 }), wx, W.h + 0.15, wz);
   // Rückwand (Portalanlage: einfahren, waschen, rückwärts wieder raus)
   box(0.3, W.h, wd, hallWall, W.x1 - 0.15, W.h / 2, wz);
+  box(0.04, 0.45, wd, plinth, W.x1 + 0.02, 0.225, wz, false);
   col("waschhalle-n", W.x0, W.x1, W.z0, W.z0 + 0.3, W.h);
   col("waschhalle-s", W.x0, W.x1, W.z1 - 0.3, W.z1, W.h);
   col("waschhalle-o", W.x1 - 0.3, W.x1, W.z0, W.z1, W.h);
-  // Schild über der Einfahrt
+  // Innen: Fliesen bis 3 m, nachts vom Licht der Leuchtbänder aufgehellt
+  const tTex = tileTexture();
+  const tiles = (len) => {
+    const t = tTex.clone();
+    t.repeat.set(len / 1.2, 3 / 1.2);
+    t.needsUpdate = true;
+    const m = surface("#ffffff", { map: t, emissive: "#4a4e52", emissiveMap: t, emissiveIntensity: 0, roughness: 0.2, metalness: 0.05 });
+    city.nightMats.push(m);
+    return m;
+  };
+  const inLen = ww - 0.3;
+  for (const [z, ry] of [[W.z0 + 0.302, 0], [W.z1 - 0.302, Math.PI]]) {
+    const tw = new Mesh(new PlaneGeometry(inLen, 3), tiles(inLen));
+    tw.position.set(W.x0 + inLen / 2, 1.5, z);
+    tw.rotation.y = ry;
+    add(tw, false, true);
+  }
+  const tb = new Mesh(new PlaneGeometry(wd - 0.6, 3), tiles(wd - 0.6));
+  tb.position.set(W.x1 - 0.302, 1.5, wz);
+  tb.rotation.y = -Math.PI / 2;
+  add(tb, false, true);
+  // nasser Boden und Rinne
+  const fTex = washFloorTexture();
+  fTex.repeat.set(inLen / 3, (wd - 0.6) / 3);
+  const floorM = surface("#ffffff", { map: fTex, emissive: "#2a2c2f", emissiveMap: fTex, emissiveIntensity: 0, roughness: 0.18, metalness: 0.05 });
+  city.nightMats.push(floorM);
+  const wf = new Mesh(new PlaneGeometry(inLen, wd - 0.6), floorM);
+  wf.rotation.x = -Math.PI / 2;
+  wf.position.set(W.x0 + inLen / 2, 0.062, wz);
+  add(wf, false, true);
+  const gLen = ww - 2.4;
+  const gTex = grateTexture();
+  gTex.repeat.set(gLen / 0.4, 1);
+  const grate = new Mesh(new PlaneGeometry(gLen, 0.26), surface("#ffffff", { map: gTex, roughness: 0.5, metalness: 0.6 }));
+  grate.rotation.x = -Math.PI / 2;
+  grate.position.set(W.x0 + 1.0 + gLen / 2, 0.068, wz + 1.55);
+  add(grate, false, true);
+  // Fahrschienen des Portals (Fuß, Steg, Kopf) entlang beider Wände
+  const steelM = metal("#8d949b", { roughness: 0.45, metalness: 0.75 });
+  const railLen = ww - 1.2;
+  const railG = [];
+  for (const s of [-1, 1]) {
+    const rz = wz + s * (wd / 2 - 0.6);
+    railG.push(new BoxGeometry(railLen, 0.02, 0.16).translate(0, 0.07, rz), new BoxGeometry(railLen, 0.08, 0.035).translate(0, 0.12, rz), new BoxGeometry(railLen, 0.035, 0.075).translate(0, 0.175, rz));
+  }
+  // Radführung links (verzinkte Rohre, vorn aufgeweitet)
+  const guideM = metal("#b7bcc1", { roughness: 0.4, metalness: 0.8 });
+  const gLn = 4.6;
+  for (const dz of [-0.55, -1.05]) railG.push(new CylinderGeometry(0.04, 0.04, gLn, 10).rotateZ(Math.PI / 2).translate(0, 0.11, S.wash.z + dz));
+  const rails = new Mesh(mergeGeometries(railG.slice(0, 6)), steelM);
+  rails.position.x = W.x0 + 0.4 + railLen / 2;
+  add(rails, false, true);
+  const guide = new Mesh(mergeGeometries(railG.slice(6)), guideM);
+  guide.position.x = S.wash.x - 1.2;
+  add(guide, false, true);
+  for (const dz of [-0.55, -1.05]) {
+    const flare = new Mesh(new CylinderGeometry(0.04, 0.04, 0.9, 10), guideM);
+    flare.rotation.z = Math.PI / 2;
+    flare.rotation.y = dz > -0.8 ? 0.35 : -0.35;
+    flare.position.set(S.wash.x - 1.2 - gLn / 2 - 0.42, 0.11, S.wash.z + dz + (dz > -0.8 ? 0.15 : -0.15));
+    add(flare, false, true);
+  }
+  // LED-Leuchtbänder unter der Decke
+  const ledM = surface("#eef2f5", { emissive: "#ffffff", emissiveIntensity: 0, roughness: 0.3 });
+  city.nightMats.push(ledM);
+  for (const s of [-1, 1]) box(ww - 1.6, 0.05, 0.14, ledM, wx - 0.3, W.h - 0.03, wz + s * 1.6, false);
+  // Chemie-Schrank und Kanister an der Rückwand
+  box(0.5, 1.7, 1.2, surface("#c9cdd1", { roughness: 0.45, metalness: 0.3 }), W.x1 - 0.55, 0.9, W.z1 - 1.1);
+  box(0.02, 0.25, 0.5, surface("#e8b21c", { roughness: 0.5 }), W.x1 - 0.81, 1.4, W.z1 - 1.1, false);
+  ["#2f6fe0", "#e8b21c", "#c8262c"].forEach((c, i) => {
+    const can = new Mesh(new CylinderGeometry(0.17, 0.17, 0.52, 14), surface(c, { roughness: 0.55 }));
+    can.position.set(W.x1 - 0.55, 0.32, W.z0 + 0.65 + i * 0.42);
+    add(can);
+  });
+  // Schild über der Einfahrt auf einem Stahlsturz
+  box(0.2, 1.0, wd, surface("#40464d", { roughness: 0.55 }), W.x0 + 0.1, W.h - 0.55, wz);
   const washTex = logoTexture(1024, 160, { sub: "WASCHANLAGE" });
   const ws = surface("#ffffff", { map: washTex, emissive: "#ffffff", emissiveMap: washTex, emissiveIntensity: 0.15, roughness: 0.4 });
   city.nightMats.push(ws);
@@ -733,33 +956,103 @@ export function buildStation(city) {
   wsign.position.set(W.x0 - 0.05, W.h - 0.6, wz);
   wsign.rotation.y = -Math.PI / 2;
   grp.add(wsign);
-  // Portal mit drei Bürsten (zwei senkrecht, eine waagerecht) – fährt beim Waschen über das Auto
+  // Portal: Edelstahl-Seitenständer auf Fahrwerken, Querträger mit Anzeige, zwei senkrechte und eine
+  // waagerechte Textilbürste, Sprühbogen mit Düsen, Trocknerdüse – fährt beim Waschen über das Auto
   const gantry = new Group();
   gantry.position.set(S.wash.x, 0, S.wash.z);
-  const frame = metal("#9aa3ad", { roughness: 0.4 });
+  const frame = metal("#c3c9cf", { roughness: 0.32, metalness: 0.75 });
+  const dark = surface("#33383e", { roughness: 0.6 });
+  const stripe = surface("#1f6fd1", { roughness: 0.45 });
+  const gBox = (w, h, d, m, x, y, z) => {
+    const o = new Mesh(new BoxGeometry(w, h, d), m);
+    o.position.set(x, y, z);
+    gantry.add(o);
+    return o;
+  };
+  const side = wd / 2 - 0.6;
   for (const s of [-1, 1]) {
-    const leg = new Mesh(new BoxGeometry(0.25, 3.4, 0.25), frame);
-    leg.position.set(0, 1.7, s * (wd / 2 - 0.6));
-    gantry.add(leg);
+    gBox(0.75, 0.24, 0.3, dark, 0, 0.31, s * side);
+    gBox(0.45, 3.05, 0.3, frame, 0, 1.95, s * side);
+    gBox(0.02, 2.6, 0.18, stripe, -0.235, 1.8, s * side);
   }
-  const top = new Mesh(new BoxGeometry(0.4, 0.3, wd - 1.0), frame);
-  top.position.y = 3.45;
-  gantry.add(top);
-  const brushMat = surface("#2f6fe0", { roughness: 0.95 });
+  gBox(0.7, 0.5, wd - 0.9, frame, 0, 3.6, 0);
+  gBox(0.02, 0.5, wd - 0.9, stripe, 0.36, 3.6, 0);
+  // Anzeige zur Einfahrt hin
+  const dispIdle = washDisplayTexture("EINFAHRT FREI", "#3dff7a");
+  const dispBusy = washDisplayTexture("PROGRAMM LÄUFT", "#ffb020");
+  const dispMat = new MeshBasicMaterial({ map: dispIdle, color: "#d8d8d8" });
+  const disp = new Mesh(new PlaneGeometry(2.2, 0.41), dispMat);
+  disp.position.set(-0.356, 3.6, 0);
+  disp.rotation.y = -Math.PI / 2;
+  gantry.add(disp);
+  const brushMat = surface("#ffffff", { map: brushTexture(), roughness: 0.95, side: DoubleSide });
+  brushMat.map.repeat.set(3, 1);
+  const hubM = surface("#1d2a44", { roughness: 0.6 });
   const brushes = [];
+  const makeBrush = (r, h) => {
+    const b = new Mesh(brushGeometry(r, h), brushMat);
+    for (const e of [-1, 1]) {
+      const hub = new Mesh(new CylinderGeometry(r * 0.9, r * 0.9, 0.05, 24), hubM);
+      hub.position.y = e * (h / 2 - 0.03);
+      b.add(hub);
+    }
+    return b;
+  };
   for (const s of [-1, 1]) {
-    const b = new Mesh(new CylinderGeometry(0.5, 0.5, 2.3, 14, 1), brushMat);
-    b.position.set(0.55, 1.35, s * 2.2);
+    const b = makeBrush(0.5, 2.3);
+    b.position.set(0.75, 1.35, s * 2.2);
+    const shaft = new Mesh(new CylinderGeometry(0.05, 0.05, 0.85, 10), frame);
+    shaft.position.y = 1.15 + 0.42;
+    const motor = new Mesh(new CylinderGeometry(0.14, 0.14, 0.3, 16), dark);
+    motor.position.y = 1.15 + 0.7;
+    b.add(shaft, motor);
     gantry.add(b);
     brushes.push(b);
+    gBox(0.7, 0.3, 0.4, frame, 0.65, 3.5, s * 2.2);
   }
-  const hb = new Mesh(new CylinderGeometry(0.42, 0.42, wd - 1.8, 14, 1), brushMat);
+  const hb = makeBrush(0.42, wd - 1.8);
   hb.rotation.x = Math.PI / 2;
   hb.position.set(-0.6, 2.35, 0);
+  for (const e of [-1, 1]) {
+    const stub = new Mesh(new CylinderGeometry(0.05, 0.05, 0.22, 10), frame);
+    stub.position.y = e * ((wd - 1.8) / 2 + 0.1);
+    hb.add(stub);
+    gBox(0.08, 1.05, 0.08, frame, -0.6, 2.87, e * ((wd - 1.8) / 2 + 0.2));
+    gBox(0.35, 0.08, 0.08, frame, -0.45, 3.38, e * ((wd - 1.8) / 2 + 0.2));
+  }
   gantry.add(hb);
   brushes.push(hb);
-  gantry.traverse((o) => o.isMesh && (o.castShadow = shadows));
+  // Trocknerdüse (Haube mit dunklem Luftschlitz) vor dem Querträger
+  gBox(0.45, 0.3, 3.6, frame, -0.6, 3.1, 0);
+  gBox(0.28, 0.02, 3.4, dark, -0.6, 2.945, 0);
+  gBox(0.35, 0.12, 3.6, frame, -0.45, 3.31, 0);
+  // Sprühbogen mit Düsen hinter den Ständern
+  const sprayG = [];
+  const zs = 2.55;
+  for (const s of [-1, 1]) {
+    sprayG.push(new CylinderGeometry(0.025, 0.025, 2.9, 8).translate(0.3, 1.85, s * zs));
+    for (let y = 0.6; y < 3.2; y += 0.42) sprayG.push(new BoxGeometry(0.04, 0.04, 0.07).translate(0.3, y, s * (zs - 0.05)));
+  }
+  sprayG.push(new CylinderGeometry(0.025, 0.025, zs * 2, 8).rotateX(Math.PI / 2).translate(0.3, 3.3, 0));
+  for (let z = -2.1; z <= 2.11; z += 0.6) sprayG.push(new BoxGeometry(0.04, 0.07, 0.04).translate(0.3, 3.25, z));
+  gantry.add(new Mesh(mergeGeometries(sprayG), metal("#aab1b8", { roughness: 0.35 })));
+  gantry.traverse((o) => o.isMesh && o !== disp && (o.castShadow = shadows));
   grp.add(gantry);
+  // Bedienterminal links vor der Einfahrt (Fahrerseite) auf einer kleinen Insel mit Anfahrschutz
+  const T = { x: W.x0 - 1.3, z: S.wash.z - 1.55 };
+  box(0.7, 0.12, 0.6, surface("#c8c6bf", { roughness: 0.8 }), T.x, 0.11, T.z, false);
+  const termBody = surface("#2b2f35", { roughness: 0.45, metalness: 0.3 });
+  box(0.42, 1.3, 0.3, termBody, T.x, 0.82, T.z);
+  box(0.46, 0.08, 0.36, surface("#1f6fd1", { roughness: 0.45 }), T.x, 1.51, T.z);
+  const tTx = washTerminalTexture();
+  const termScreen = new Mesh(new PlaneGeometry(0.3, 0.234), new MeshBasicMaterial({ map: tTx, color: "#cfcfcf" }));
+  termScreen.position.set(T.x, 1.22, T.z + 0.151);
+  grp.add(termScreen);
+  box(0.16, 0.05, 0.02, surface("#111316", { roughness: 0.3 }), T.x, 0.98, T.z + 0.155, false);
+  const bollard = new Mesh(new CylinderGeometry(0.06, 0.06, 0.9, 12), surface("#e8b21c", { roughness: 0.5 }));
+  bollard.position.set(T.x - 0.45, 0.5, T.z);
+  add(bollard);
+  col("waschterminal", T.x - 0.5, T.x + 0.25, T.z - 0.25, T.z + 0.25, 1.5);
   // Ampel an der Einfahrt (grün = frei)
   const lampGreen = new MeshBasicMaterial({ color: "#2fd17f", toneMapped: false });
   const lampRed = new MeshBasicMaterial({ color: "#3a1210", toneMapped: false });
@@ -882,6 +1175,7 @@ export function buildStation(city) {
       if (washT <= 0) return;
       washT = Math.max(0, washT - dt);
       for (const b of brushes) b.rotation.y += dt * 9;
+      dispMat.map = washT > 0 ? dispBusy : dispIdle;
       gantry.position.x = S.wash.x + Math.sin(washT * 1.4) * 1.6;
       spray.material.opacity = washT > 0 ? 0.18 + Math.sin(washT * 12) * 0.05 : 0;
       lampRed.color.set(washT > 0 ? "#ff3020" : "#3a1210");
