@@ -111,6 +111,8 @@ for (const hour of HOURS) {
     // propCam: [Gegenstand, Nummer, Abstand, Höhe, Winkel, absolut]: Kamera vor einem echten Gegenstand (streetprops.js);
     // absolut = true: Winkel in Weltrichtung (0 = von +z), sonst relativ zur Drehung des Gegenstands
     if (v.propCam) await W("const [k, i, ds, h, an = 0, abs = false] = a.propCam; const p = (w.city.streetProps?.sets[k] || [])[i]; if (p) { const r = (abs ? 0 : p[2] || 0) + an; w.debugCam = { pos: [p[0] + Math.sin(r) * ds, (p[4] || 0) + h, p[1] + Math.cos(r) * ds], at: [p[0], (p[4] || 0) + 0.45, p[1]] }; }", v);
+    // js: beliebiger Ausdruck in der Welt vor dem Foto (z. B. den Bus festhalten), a = Ansicht
+    if (v.js) await W(v.js, v);
     // busCam: Kamera seitlich am ersten Linienbus (rechte Seite mit Türen = −x des Busses)
     if (v.busCam) await W("const b = w.traffic.buses[0].mesh; b.updateMatrixWorld(); const [an, ds, h] = a.busCam; const r = b.rotation.y + an; w.debugCam = { pos: [b.position.x + Math.sin(r) * ds, h, b.position.z + Math.cos(r) * ds], at: [b.position.x, 1.5, b.position.z] };", v);
     // dogCam: [Winkel, Abstand, Höhe]: Kamera am Hund (DOG=1), erst nachdem er der Figur gefolgt ist

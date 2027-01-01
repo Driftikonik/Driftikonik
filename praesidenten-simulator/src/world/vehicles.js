@@ -3,7 +3,8 @@
 //  Polizeimotorräder, Begleitfahrzeug mit Blaulicht (Eskorte)
 //  Spieleentwickler: Niyadim
 // =====================================================================
-import { Group, Mesh, Color, MeshBasicMaterial, MeshStandardMaterial, BoxGeometry, CylinderGeometry, SphereGeometry, PlaneGeometry, CapsuleGeometry, TorusGeometry, DoubleSide, CanvasTexture, SRGBColorSpace, Shape, ExtrudeGeometry } from "three";
+import { Group, Mesh, Color, MeshBasicMaterial, MeshStandardMaterial, BoxGeometry, CylinderGeometry, SphereGeometry, PlaneGeometry, CapsuleGeometry, TorusGeometry, CircleGeometry, LatheGeometry, TubeGeometry, CatmullRomCurve3, Vector2, Vector3, DoubleSide, CanvasTexture, SRGBColorSpace, Shape, ExtrudeGeometry } from "three";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { surface, metal, paint, glass, materialTier } from "./materials.js";
 import { carParts } from "./carmodel.js";
@@ -543,15 +544,267 @@ function busInteriorTexture() {
   t.anisotropy = 4;
   return t;
 }
-// Stadtbus (12 m): Karosserie mit gerundeten Dachkanten, Fensterband mit Pfosten, große
-// Frontscheibe, zwei Doppeltüren rechts, Zielanzeige, Klimaanlage, Radläufe, Lichter
+// Leinwand-Textur (Bus-Teile)
+const busCanvas = (w, h, draw, { srgb = true } = {}) => {
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  draw(c.getContext("2d"), w, h);
+  const t = new CanvasTexture(c);
+  if (srgb) t.colorSpace = SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+};
+// Stahlfelge (22,5 Zoll) von außen: zehn Handlöcher, Nabe mit zehn Radmuttern, Radkappe
+function busRimTexture() {
+  return busCanvas(256, 256, (x) => {
+    const g = x.createRadialGradient(128, 128, 10, 128, 128, 128);
+    g.addColorStop(0, "#e4e7ea");
+    g.addColorStop(0.55, "#c3c8ce");
+    g.addColorStop(0.86, "#9aa0a7");
+    g.addColorStop(0.9, "#5d6268");
+    g.addColorStop(0.94, "#b9bec4");
+    g.addColorStop(1, "#7c8187");
+    x.fillStyle = g;
+    x.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2;
+      x.save();
+      x.translate(128 + Math.cos(a) * 80, 128 + Math.sin(a) * 80);
+      x.rotate(a);
+      x.fillStyle = "#15171a";
+      x.beginPath();
+      x.ellipse(0, 0, 11, 17, 0, 0, Math.PI * 2);
+      x.fill();
+      x.restore();
+    }
+    x.fillStyle = "#a9aeb4";
+    x.beginPath();
+    x.arc(128, 128, 56, 0, Math.PI * 2);
+    x.fill();
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2 + 0.31;
+      x.fillStyle = "#6b7076";
+      x.beginPath();
+      x.arc(128 + Math.cos(a) * 43, 128 + Math.sin(a) * 43, 7.5, 0, Math.PI * 2);
+      x.fill();
+      x.fillStyle = "#d9dde1";
+      x.beginPath();
+      x.arc(128 + Math.cos(a) * 43 - 1.5, 128 + Math.sin(a) * 43 - 1.5, 3.5, 0, Math.PI * 2);
+      x.fill();
+    }
+    const cap = x.createRadialGradient(120, 120, 2, 128, 128, 30);
+    cap.addColorStop(0, "#f2f4f6");
+    cap.addColorStop(1, "#80868c");
+    x.fillStyle = cap;
+    x.beginPath();
+    x.arc(128, 128, 28, 0, Math.PI * 2);
+    x.fill();
+  });
+}
+// Schriftzug auf dem Lack (freier Name), transparenter Grund
+function busLettering(text, w, h, { color = "#2a2e33", weight = 700, size = 0.62 } = {}) {
+  return busCanvas(w, h, (x) => {
+    x.fillStyle = color;
+    x.font = `${weight} ${Math.round(h * size)}px "Barlow Condensed", "Arial Narrow", Arial, sans-serif`;
+    x.textBaseline = "middle";
+    x.fillText(text, 4, h * 0.55, w - 8);
+  });
+}
+// Lüftungsgitter der Motorklappe (Lamellen)
+function busLouvreTexture() {
+  return busCanvas(256, 96, (x) => {
+    x.fillStyle = "#1b1d20";
+    x.fillRect(0, 0, 256, 96);
+    for (let i = 0; i < 12; i++) {
+      const y = 4 + i * 7.6;
+      const g = x.createLinearGradient(0, y, 0, y + 5);
+      g.addColorStop(0, "#5b6066");
+      g.addColorStop(1, "#2a2d31");
+      x.fillStyle = g;
+      x.fillRect(4, y, 248, 4.6);
+    }
+  });
+}
+// Rollstuhl-Piktogramm (öffentliches Hinweiszeichen) an der Mitteltür
+function busAccessTexture() {
+  return busCanvas(96, 96, (x) => {
+    x.fillStyle = "#1f5fae";
+    x.fillRect(0, 0, 96, 96);
+    x.strokeStyle = "#ffffff";
+    x.fillStyle = "#ffffff";
+    x.lineWidth = 7;
+    x.lineCap = "round";
+    x.beginPath();
+    x.arc(44, 18, 8, 0, Math.PI * 2);
+    x.fill();
+    x.beginPath();
+    x.moveTo(42, 30);
+    x.lineTo(40, 56);
+    x.lineTo(64, 56);
+    x.lineTo(72, 76);
+    x.stroke();
+    x.beginPath();
+    x.moveTo(41, 42);
+    x.lineTo(58, 42);
+    x.stroke();
+    x.lineWidth = 5;
+    x.beginPath();
+    x.arc(44, 62, 20, -0.35 * Math.PI, 1.05 * Math.PI);
+    x.stroke();
+  });
+}
+function busDisplay(text, num = "42", w = 512, h = 64) {
+  return busCanvas(w, h, (x) => {
+    x.fillStyle = "#0e0a05";
+    x.fillRect(0, 0, w, h);
+    x.fillStyle = "#ffae2e";
+    x.font = `700 ${Math.round(h * 0.72)}px 'Barlow Condensed', 'Arial Narrow', Arial, sans-serif`;
+    x.textBaseline = "middle";
+    x.fillText(num, h * 0.2, h * 0.55);
+    if (text) {
+      x.textAlign = "center";
+      x.fillText(text, w * 0.58, h * 0.55, w * 0.78);
+    }
+    // LED-Raster: feine dunkle Linien
+    x.fillStyle = "rgba(0,0,0,0.35)";
+    for (let i = 0; i < w; i += 4) x.fillRect(i, 0, 1, h);
+    for (let i = 0; i < h; i += 4) x.fillRect(0, i, w, 1);
+  });
+}
+// Blick durch die Frontscheibe (Perspektive vom Gehweg aus): Armaturenbrett, Fahrer links in
+// Fahrtrichtung (von vorn gesehen rechts) mit Lenkrad und Trennscheibe, Gang mit Lichtbändern,
+// Sitzreihen, gelben Haltestangen, Fahrgästen und hinten die Heckscheibe
+function busFrontTexture() {
+  return busCanvas(512, 400, (x, w, h) => {
+    let sd = 777;
+    const R = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+    const k = 232, vx = 256, vy = 236, d0 = 6;
+    const P = (X, Y, D) => {
+      const s = d0 / (d0 + D);
+      return [vx + X * s * k, vy - (Y - 1.6) * s * k];
+    };
+    const quad = (pts, fill) => {
+      x.fillStyle = fill;
+      x.beginPath();
+      pts.forEach(([X, Y, D], i) => {
+        const [a, b] = P(X, Y, D);
+        i ? x.lineTo(a, b) : x.moveTo(a, b);
+      });
+      x.closePath();
+      x.fill();
+    };
+    const DEP = 11;
+    x.fillStyle = "#2b3139";
+    x.fillRect(0, 0, w, h);
+    // Decke, Boden, Seitenwände mit Fensterband
+    quad([[-1.25, 2.45, 0], [1.25, 2.45, 0], [1.25, 2.45, DEP], [-1.25, 2.45, DEP]], "#b9bcc0");
+    quad([[-1.25, 0.34, 0], [1.25, 0.34, 0], [1.25, 0.34, DEP], [-1.25, 0.34, DEP]], "#3c4046");
+    quad([[-0.3, 0.341, 0], [0.3, 0.341, 0], [0.3, 0.341, DEP], [-0.3, 0.341, DEP]], "#4a4f56");
+    for (const sx of [-1, 1]) {
+      quad([[sx * 1.25, 0.34, 0], [sx * 1.25, 2.45, 0], [sx * 1.25, 2.45, DEP], [sx * 1.25, 0.34, DEP]], "#59636d");
+      quad([[sx * 1.25, 1.12, 0], [sx * 1.25, 2.3, 0], [sx * 1.25, 2.3, DEP], [sx * 1.25, 1.12, DEP]], "#8fa3b3");
+      for (let D = 0.6; D < DEP; D += 1.5) quad([[sx * 1.249, 1.12, D], [sx * 1.249, 2.3, D], [sx * 1.249, 2.3, D + 0.12], [sx * 1.249, 1.12, D + 0.12]], "#1c2228");
+      // Lichtband an der Decke
+      quad([[sx * 0.62, 2.449, 0], [sx * 0.48, 2.449, 0], [sx * 0.48, 2.449, DEP], [sx * 0.62, 2.449, DEP]], "#fff4da");
+      // Gepäckablage / Werbeleiste über den Fenstern
+      quad([[sx * 1.25, 2.3, 0], [sx * 1.05, 2.36, 0], [sx * 1.05, 2.36, DEP], [sx * 1.25, 2.3, DEP]], "#d7d9dc");
+    }
+    // Heckscheibe am Ende
+    quad([[-1.0, 1.35, DEP], [1.0, 1.35, DEP], [1.0, 2.3, DEP], [-1.0, 2.3, DEP]], "#a9bccb");
+    // Sitzreihen von hinten nach vorn (Rückenlehnen zum Betrachter sind Sitzflächen-Vorderseiten)
+    const hair = ["#2a1c14", "#14110f", "#6a4a2a", "#b08a52", "#8a8a8a"], skin = ["#e0b89a", "#c99a78", "#8a5a3a", "#f0cdb0"];
+    const head = (X, Y, D) => {
+      const [a, b] = P(X, Y, D);
+      const s = d0 / (d0 + D);
+      x.fillStyle = skin[(R() * skin.length) | 0];
+      x.beginPath();
+      x.ellipse(a, b, 0.1 * s * k, 0.12 * s * k, 0, 0, Math.PI * 2);
+      x.fill();
+      x.fillStyle = hair[(R() * hair.length) | 0];
+      x.beginPath();
+      x.ellipse(a, b - 0.04 * s * k, 0.105 * s * k, 0.085 * s * k, 0, Math.PI, 0);
+      x.fill();
+    };
+    for (let D = 10.2; D > 2.2; D -= 0.82) {
+      for (const sx of [-1, 1]) {
+        const x0 = sx * 0.32, x1 = sx * 1.2;
+        quad([[x0, 0.78, D], [x1, 0.78, D], [x1, 1.32, D], [x0, 1.32, D]], "#26386a");
+        quad([[x0, 1.26, D], [x1, 1.26, D], [x1, 1.32, D], [x0, 1.32, D]], "#3a4f8a");
+        if (R() < 0.35) head(sx * (0.5 + R() * 0.5), 1.45, D + 0.3);
+      }
+    }
+    // stehende Fahrgäste im Gang
+    for (const D of [4.5, 7.5]) {
+      if (R() < 0.7) {
+        const X = (R() - 0.5) * 0.4;
+        quad([[X - 0.2, 0.34, D], [X + 0.2, 0.34, D], [X + 0.18, 1.5, D], [X - 0.18, 1.5, D]], ["#2a3a5a", "#5a2a2a", "#3a4a3a", "#6a6a70"][(R() * 4) | 0]);
+        head(X, 1.66, D);
+      }
+    }
+    // gelbe Haltestangen
+    for (const D of [1.6, 3.2, 5.4, 7.6]) for (const sx of [-1, 1]) {
+      const s = d0 / (d0 + D);
+      const [a, b0] = P(sx * 0.36, 0.34, D), [, b1] = P(sx * 0.36, 2.45, D);
+      x.fillStyle = "#e3b23a";
+      x.fillRect(a - 0.025 * s * k, b1, 0.05 * s * k, b0 - b1);
+    }
+    // Trennscheibe hinter dem Fahrer, Fahrersitz, Fahrer, Lenkrad
+    quad([[0.32, 0.34, 1.3], [1.25, 0.34, 1.3], [1.25, 2.0, 1.3], [0.32, 2.0, 1.3]], "rgba(70,80,92,0.55)");
+    quad([[0.55, 0.9, 1.05], [1.15, 0.9, 1.05], [1.12, 1.75, 1.1], [0.58, 1.75, 1.1]], "#1e2126");
+    quad([[0.56, 1.0, 0.85], [1.14, 1.0, 0.85], [1.08, 1.46, 0.85], [0.62, 1.46, 0.85]], "#7f9fc2");
+    quad([[0.78, 1.42, 0.86], [0.92, 1.42, 0.86], [0.92, 1.52, 0.86], [0.78, 1.52, 0.86]], "#c99a78");
+    {
+      const [a, b] = P(0.85, 1.64, 0.86);
+      const s = d0 / (d0 + 0.86);
+      x.fillStyle = "#c99a78";
+      x.beginPath();
+      x.ellipse(a, b, 0.1 * s * k, 0.125 * s * k, 0, 0, Math.PI * 2);
+      x.fill();
+      x.fillStyle = "#2a1c14";
+      x.beginPath();
+      x.ellipse(a, b - 0.05 * s * k, 0.105 * s * k, 0.08 * s * k, 0, Math.PI, 0);
+      x.fill();
+      const [c, e] = P(0.85, 1.18, 0.45);
+      const s2 = d0 / (d0 + 0.45);
+      x.strokeStyle = "#101214";
+      x.lineWidth = 0.045 * s2 * k;
+      x.beginPath();
+      x.ellipse(c, e, 0.22 * s2 * k, 0.07 * s2 * k, 0, 0, Math.PI * 2);
+      x.stroke();
+    }
+    // Armaturenbrett quer vor der Scheibe, Fahrscheindrucker links
+    quad([[-1.25, 0.34, 0.05], [1.25, 0.34, 0.05], [1.25, 1.12, 0.35], [-1.25, 1.06, 0.35]], "#1d2024");
+    quad([[-1.25, 1.03, 0.3], [1.25, 1.09, 0.3], [1.25, 1.12, 0.35], [-1.25, 1.06, 0.35]], "#383d44");
+    quad([[-0.75, 1.06, 0.4], [-0.45, 1.06, 0.4], [-0.45, 1.3, 0.42], [-0.75, 1.3, 0.42]], "#5b6168");
+    quad([[0.62, 1.1, 0.34], [1.08, 1.12, 0.34], [1.08, 1.2, 0.36], [0.62, 1.18, 0.36]], "#0f2a3a");
+    // Licht von oben, leichte Spiegelung oben auf der Scheibe
+    const g = x.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, "rgba(255,248,230,0.16)");
+    g.addColorStop(0.6, "rgba(0,0,0,0)");
+    g.addColorStop(1, "rgba(0,0,0,0.25)");
+    x.fillStyle = g;
+    x.fillRect(0, 0, w, h);
+  });
+}
+// Stadtbus (12 m, seit 2.8): Karosserie mit gerundeten Dachkanten und ausgeschnittenen Radläufen
+// (dunkles Radhaus dahinter), echte Busräder (Reifen mit Flanke, Stahlfelge mit Handlöchern und
+// Radmuttern), tiefes Fensterband wie beim Niederflurbus mit Fahrerfenster, Front mit schwarz
+// eingefasster Scheibe, LED-Zielanzeige, Scheinwerfern mit Tagfahrlicht, Blinkern, Wischern und
+// Spiegeln an geschwungenen Armen, zwei Doppeltüren mit Rahmen, Mitteldichtung, Türknopf und
+// Rollstuhl-Zeichen, Seitenzielanzeige, Schriftzug der (frei erfundenen) Verkehrsbetriebe,
+// Rammschutzleisten und Seitenmarkierungsleuchten, Heck mit Motorklappe, Lüftungsgitter,
+// Rückleuchten-Säulen, Liniennummer und Kennzeichen, Klimaanlage und Dachluken.
 let BUS = null;
 export function makeBusVehicle(shadows = true) {
   if (!BUS) {
     const L = 11.5, W = 2.5, H = 2.95, y0 = 0.32, r = 0.42;
-    // Seitenprofil (z entlang der Länge, y hoch), extrudiert über die Breite
+    const AXF = 2.95, AXR = -2.9, WC = 0.49, AR = 0.64; // Achsen, Radmitte, Radlauf-Radius
+    const aa = Math.asin((WC - y0) / AR);
+    // Seitenprofil (z entlang der Länge, y hoch), extrudiert über die Breite; Unterkante mit Radläufen
     const sh = new Shape();
     sh.moveTo(-L / 2, y0);
+    for (const zc of [AXR, AXF]) sh.absarc(zc, WC, AR, Math.PI + aa, -aa, true);
     sh.lineTo(L / 2 - 0.05, y0);
     sh.lineTo(L / 2, y0 + 0.5);
     sh.lineTo(L / 2 - 0.08, y0 + H - r);
@@ -560,76 +813,170 @@ export function makeBusVehicle(shadows = true) {
     sh.quadraticCurveTo(-L / 2, y0 + H, -L / 2, y0 + H - r);
     sh.lineTo(-L / 2, y0);
     const bevel = 0.06;
-    const body = new ExtrudeGeometry(sh, { depth: W - bevel * 2, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 2, curveSegments: 6 });
+    const body = new ExtrudeGeometry(sh, { depth: W - bevel * 2, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 3, curveSegments: 10 });
     body.translate(0, 0, -(W - bevel * 2) / 2);
     body.rotateY(-Math.PI / 2);
-    // Fensterband (Seiten) mit Pfosten, Frontscheibe, Heckscheibe
-    const winY = y0 + 1.45, winH = 1.15;
-    const glassParts = [new BoxGeometry(W + 0.05, winH, L - 2.4).translate(0, winY + winH / 2, -0.55)];
-    glassParts.push(new BoxGeometry(W - 0.25, H - 1.0, 0.06).rotateX(-0.06).translate(0, y0 + 0.75 + (H - 1.0) / 2, L / 2 - 0.02));
-    glassParts.push(new BoxGeometry(W - 0.5, 0.9, 0.06).translate(0, winY + 0.55, -L / 2 + 0.01));
-    const posts = [];
-    for (let i = 0; i <= 8; i++) {
-      const z = -L / 2 + 1.25 + i * ((L - 2.4) / 8) - 0.55 + 0.55;
-      for (const sx of [-1, 1]) posts.push(new BoxGeometry(0.04, winH + 0.02, 0.09).translate(sx * (W / 2 + 0.035), winY + winH / 2, z - 0.55));
+    const XS = W / 2; // Außenseite der Flanken
+    // Front- und Heckfläche liegen wegen der Fase 6 cm weiter außen als das Profil
+    const fz = (y) => (y < y0 + 0.5 ? L / 2 - 0.05 + (0.05 * (y - y0)) / 0.5 : L / 2 - (0.08 * (y - y0 - 0.5)) / (H - r - 0.5)) + bevel;
+    const RZ = -L / 2 - bevel;
+    // Fensterband (Seiten) tief wie beim Niederflurbus, Fahrerfenster links, Frontscheibe, Heckscheibe
+    const winY = y0 + 0.8, winH = 1.52, bandL = L - 2.4, bandZ = -0.55;
+    const glassParts = [new BoxGeometry(W + 0.05, winH, bandL).translate(0, winY + winH / 2, bandZ)];
+    glassParts.push(new BoxGeometry(0.05, winH + 0.12, 1.3).translate(XS + 0.005, winY + (winH - 0.12) / 2, L / 2 - 1.08));
+    glassParts.push(new BoxGeometry(W - 0.3, 1.72, 0.05).rotateX(-0.04).translate(0, 1.84, fz(1.84) + 0.008));
+    glassParts.push(new BoxGeometry(W - 0.6, 0.86, 0.05).translate(0, 2.2, RZ - 0.02));
+    // schwarze Einfassung der Scheiben (Siebdruckrand, Fensterpfosten), Türrahmen, Wischer, Spiegelarme
+    const black = [];
+    black.push(new BoxGeometry(W - 0.16, 2.12, 0.04).rotateX(-0.04).translate(0, 2.01, fz(2.01) - 0.004));
+    black.push(new BoxGeometry(W - 0.46, 1.06, 0.04).translate(0, 2.22, RZ - 0.012));
+    for (let i = 0; i <= 6; i++) {
+      const z = bandZ - bandL / 2 + i * (bandL / 6);
+      for (const sx of [-1, 1]) black.push(new BoxGeometry(0.03, winH + 0.02, i === 0 || i === 6 ? 0.08 : 0.12).translate(sx * (XS + 0.03), winY + winH / 2, z));
     }
-    // Türen rechts (in Fahrtrichtung rechts = −x): vorn und Mitte, je zwei Glasflügel mit Rahmen
+    for (const sx of [-1, 1]) black.push(new BoxGeometry(0.035, 0.05, bandL + 0.04).translate(sx * (XS + 0.03), winY - 0.01, bandZ));
+    black.push(new BoxGeometry(0.035, winH + 0.16, 0.08).translate(XS + 0.03, winY + (winH - 0.12) / 2, L / 2 - 0.42));
+    // Türen rechts (in Fahrtrichtung rechts = −x): vorn und Mitte, je zwei Glasflügel mit Rahmen und Mitteldichtung
     const doors = [];
-    const doorFrames = [];
-    for (const dz of [L / 2 - 1.05, 0.2]) {
-      doors.push(new BoxGeometry(0.03, 2.2, 1.25).translate(-W / 2 - 0.03, y0 + 1.15, dz));
-      doorFrames.push(new BoxGeometry(0.05, 2.28, 0.06).translate(-W / 2 - 0.04, y0 + 1.15, dz));
-      doorFrames.push(new BoxGeometry(0.05, 0.05, 1.3).translate(-W / 2 - 0.04, y0 + 2.27, dz));
+    const DOORS = [L / 2 - 1.05, 0.2];
+    const dTop = 2.6, dBot = y0 + 0.06, dH = dTop - dBot, dY = (dTop + dBot) / 2;
+    for (const dz of DOORS) {
+      for (const s of [-1, 1]) doors.push(new BoxGeometry(0.03, dH - 0.06, 0.62).translate(-XS - 0.03, dY, dz + s * 0.325));
+      black.push(new BoxGeometry(0.05, dH, 0.06).translate(-XS - 0.035, dY, dz - 0.65));
+      black.push(new BoxGeometry(0.05, dH, 0.06).translate(-XS - 0.035, dY, dz + 0.65));
+      black.push(new BoxGeometry(0.05, 0.06, 1.36).translate(-XS - 0.035, dTop, dz));
+      black.push(new BoxGeometry(0.05, dH, 0.05).translate(-XS - 0.045, dY, dz)); // Mitteldichtung
+      for (const s of [-1, 1]) {
+        const cz = dz + s * 0.32;
+        black.push(new BoxGeometry(0.045, 0.05, 0.56).translate(-XS - 0.04, dBot + 0.06, cz));
+        black.push(new BoxGeometry(0.045, 0.05, 0.56).translate(-XS - 0.04, dTop - 0.06, cz));
+        black.push(new BoxGeometry(0.045, 0.045, 0.56).translate(-XS - 0.04, 1.2, cz)); // Sprosse
+        for (const e of [-1, 1]) black.push(new BoxGeometry(0.045, dH - 0.1, 0.045).translate(-XS - 0.04, dY, cz + e * 0.27));
+      }
     }
-    // dunkle Teile: Schürze/Stoßfänger, Radläufe, Klimaanlage-Gitter
-    const dark = [new BoxGeometry(W + 0.04, 0.28, L + 0.04).translate(0, y0 + 0.14, 0)];
-    // Vorderachse hinter der Fronttür (langer Frontüberhang wie beim Stadtbus)
-    for (const z of [2.95, -2.9]) for (const sx of [-1, 1]) dark.push(new BoxGeometry(0.06, 0.62, 1.25).translate(sx * (W / 2 + 0.01), y0 + 0.3, z));
-    const roofParts = [new BoxGeometry(1.6, 0.32, 3.2).translate(0, y0 + H + 0.16, -1.2), new BoxGeometry(1.2, 0.18, 1.4).translate(0, y0 + H + 0.09, 3.0)];
-    // Lichter
-    const heads = [], tails = [];
+    // Wischer (in Ruhestellung unten), Spiegel an geschwungenen Armen
+    for (const sx of [-1, 1]) black.push(new BoxGeometry(0.9, 0.025, 0.03).rotateZ(sx * 0.16).translate(sx * 0.5, 1.12, fz(1.12) + 0.064));
+    const mirrors = [];
     for (const sx of [-1, 1]) {
-      heads.push(new BoxGeometry(0.42, 0.16, 0.05).translate(sx * (W / 2 - 0.35), y0 + 0.55, L / 2 + 0.01));
-      tails.push(new BoxGeometry(0.16, 0.6, 0.05).translate(sx * (W / 2 - 0.15), y0 + 0.9, -L / 2 - 0.01));
+      const arm = new CatmullRomCurve3([new Vector3(sx * (XS - 0.08), 2.98, L / 2 - 0.2), new Vector3(sx * (XS + 0.1), 3.12, L / 2 + 0.11), new Vector3(sx * (XS + 0.2), 3.0, L / 2 + 0.36), new Vector3(sx * (XS + 0.21), 2.72, L / 2 + 0.4)]);
+      black.push(new TubeGeometry(arm, 20, 0.024, 6, false));
+      mirrors.push(new BoxGeometry(0.22, 0.44, 0.07).rotateY(sx * 0.18).translate(sx * (XS + 0.22), 2.48, L / 2 + 0.41));
     }
-    // Zielanzeige (LED, orange) vorn und an der Seite
-    const c = document.createElement("canvas");
-    c.width = 256;
-    c.height = 40;
-    const x = c.getContext("2d");
-    x.fillStyle = "#120b04";
-    x.fillRect(0, 0, 256, 40);
-    x.fillStyle = "#ffae2e";
-    x.font = "700 28px 'Barlow Condensed', 'Arial Narrow', Arial, sans-serif";
-    x.fillText("42", 10, 30);
-    x.textAlign = "center";
-    x.fillText("Rathaus · Park", 150, 30);
-    const tex = new CanvasTexture(c);
-    tex.colorSpace = SRGBColorSpace;
-    const sign = new PlaneGeometry(1.8, 0.28).translate(0, y0 + H - 0.28, L / 2 + 0.035);
+    // dunkle Teile: Stoßfänger vorn und hinten, Rammschutzleisten, Unterkante, Radhäuser (innen)
+    const dark = [];
+    dark.push(new BoxGeometry(W - 0.06, 0.36, 0.14).translate(0, y0 + 0.12, fz(y0 + 0.12) + 0.02));
+    dark.push(new BoxGeometry(W - 0.06, 0.32, 0.14).translate(0, y0 + 0.1, RZ - 0.02));
+    const archFree = (z0, z1, sx) => {
+      // Abschnitte der Flanke zwischen Radläufen (und Türen auf der rechten Seite)
+      const cuts = [[AXR - AR, AXR + AR], [AXF - AR, AXF + AR]];
+      if (sx < 0) for (const dz of DOORS) cuts.push([dz - 0.68, dz + 0.68]);
+      cuts.sort((a, b) => a[0] - b[0]);
+      const out = [];
+      let z = z0;
+      for (const [a, b] of cuts) {
+        if (a > z + 0.1) out.push([z, Math.min(a, z1)]);
+        z = Math.max(z, b);
+      }
+      if (z1 > z + 0.1) out.push([z, z1]);
+      return out;
+    };
+    for (const sx of [-1, 1])
+      for (const [a, b] of archFree(-L / 2 + 0.08, L / 2 - 0.1, sx)) {
+        dark.push(new BoxGeometry(0.03, 0.11, b - a).translate(sx * (XS + 0.012), 0.6, (a + b) / 2));
+        dark.push(new BoxGeometry(0.02, 0.1, b - a).translate(sx * (XS + 0.004), y0 + 0.02, (a + b) / 2));
+      }
+    for (const zc of [AXR, AXF]) for (const sx of [-1, 1]) dark.push(new BoxGeometry(0.03, AR + WC - y0 + 0.1, AR * 2 + 0.1).translate(sx * 0.78, (y0 + WC + AR) / 2, zc));
+    const liners = [];
+    for (const zc of [AXR, AXF]) liners.push(new CylinderGeometry(AR - 0.065, AR - 0.065, W - 0.1, 24, 1, true, -aa - 0.14, Math.PI + 2 * aa + 0.28).rotateZ(Math.PI / 2).translate(0, WC, zc));
+    const roofParts = [new RoundedBoxGeometry(1.7, 0.32, 3.4, 2, 0.07).translate(0, y0 + H + bevel + 0.12, -1.2), new RoundedBoxGeometry(1.1, 0.16, 1.2, 2, 0.05).translate(0, y0 + H + bevel + 0.04, 3.1), new BoxGeometry(0.8, 0.08, 0.8).translate(0, y0 + H + bevel + 0.02, 1.4)];
+    // Lichter: Scheinwerfer (zwei runde LED-Linsen je Seite), Tagfahrlicht-Leiste, Blinker, Rückleuchten-Säulen
+    const heads = [], tails = [], ambers = [], housings = [], reverse = [];
+    for (const sx of [-1, 1]) {
+      housings.push(new BoxGeometry(0.56, 0.24, 0.06).translate(sx * (XS - 0.38), 0.72, fz(0.72) + 0.02));
+      for (const k of [0, 1]) heads.push(new CylinderGeometry(0.06, 0.06, 0.03, 16).rotateX(Math.PI / 2).translate(sx * (XS - 0.22 - k * 0.17), 0.75, fz(0.72) + 0.06));
+      heads.push(new BoxGeometry(0.42, 0.028, 0.02).translate(sx * (XS - 0.36), 0.64, fz(0.72) + 0.06));
+      ambers.push(new BoxGeometry(0.08, 0.16, 0.02).translate(sx * (XS - 0.06), 0.72, fz(0.72) + 0.06));
+      housings.push(new BoxGeometry(0.24, 1.08, 0.06).translate(sx * (XS - 0.16), 1.0, RZ - 0.02));
+      tails.push(new BoxGeometry(0.18, 0.42, 0.02).translate(sx * (XS - 0.16), 1.27, RZ - 0.055));
+      ambers.push(new BoxGeometry(0.18, 0.2, 0.02).translate(sx * (XS - 0.16), 0.93, RZ - 0.055));
+      reverse.push(new BoxGeometry(0.18, 0.14, 0.02).translate(sx * (XS - 0.16), 0.66, RZ - 0.055));
+      // Seitenmarkierungsleuchten (orange) entlang der Unterkante
+      for (const z of [-4.9, -1.2, 1.35, 4.9]) if (!(sx < 0 && DOORS.some((dz) => Math.abs(z - dz) < 0.75))) ambers.push(new BoxGeometry(0.02, 0.045, 0.1).translate(sx * (XS + 0.02), 0.44, z));
+    }
+    // Front: Zielanzeige hinter der Scheibe oben, Heck: Liniennummer, Seite: Anzeige hinter der Fronttür
+    const signF = new PlaneGeometry(1.9, 0.26).rotateX(-0.04).translate(0, 2.86, fz(2.86) + 0.02);
+    const signS = new PlaneGeometry(1.05, 0.2).rotateY(-Math.PI / 2).translate(-(W + 0.05) / 2 - 0.009, winY + winH - 0.2, 3.35);
+    const signR = new PlaneGeometry(0.46, 0.22).rotateY(Math.PI).translate(0, 2.84, RZ - 0.003);
     const ni = (g) => (g.index ? g.toNonIndexed() : g);
-    const mg = (list) => mergeGeometries(list.map((g) => {
+    const mg = (list, keepUv = false) => mergeGeometries(list.map((g) => {
       const n = ni(g);
-      if (n.attributes.uv) n.deleteAttribute("uv");
+      if (!keepUv && n.attributes.uv) n.deleteAttribute("uv");
       return n;
     }));
     // Innenraum-Bild auf beiden Seiten knapp vor dem Fensterband (Türflügel liegen davor)
-    const bandL = L - 2.4;
-    const sideR = new PlaneGeometry(bandL, winH).rotateY(-Math.PI / 2).translate(-(W + 0.05) / 2 - 0.004, winY + winH / 2, -0.55);
-    const sideL = new PlaneGeometry(bandL, winH).rotateY(Math.PI / 2).translate((W + 0.05) / 2 + 0.004, winY + winH / 2, -0.55);
+    const sideR = new PlaneGeometry(bandL, winH).rotateY(-Math.PI / 2).translate(-(W + 0.05) / 2 - 0.004, winY + winH / 2, bandZ);
+    const sideL = new PlaneGeometry(bandL, winH).rotateY(Math.PI / 2).translate((W + 0.05) / 2 + 0.004, winY + winH / 2, bandZ);
+    // Blick durch die Frontscheibe: Fahrer, Armaturenbrett, Gang mit Sitzreihen bis zur Heckscheibe
+    const front = new PlaneGeometry(W - 0.3, 1.72).rotateX(-0.04).translate(0, 1.84, fz(1.84) + 0.036);
+    // Schriftzüge auf dem Lack: Verkehrsbetriebe (frei erfunden), Wagennummer
+    const letL = new PlaneGeometry(3.6, 0.3).rotateY(Math.PI / 2).translate(XS + 0.004, 0.93, -0.05);
+    const letR = new PlaneGeometry(1.7, 0.26).rotateY(-Math.PI / 2).translate(-XS - 0.004, 0.93, -1.33);
+    const numL = new PlaneGeometry(0.5, 0.2).rotateY(Math.PI / 2).translate(XS + 0.004, 0.84, 4.95);
+    const numR = new PlaneGeometry(0.5, 0.2).rotateY(-Math.PI / 2).translate(-XS - 0.004, 0.93, -4.6);
+    const numF = new PlaneGeometry(0.5, 0.2).translate(0, 0.8, fz(0.8) + 0.004);
+    const louvre = new PlaneGeometry(1.7, 0.6).rotateY(Math.PI).translate(0, 0.95, RZ - 0.004);
+    const lid = [new BoxGeometry(1.9, 0.025, 0.02).translate(0, 1.42, RZ - 0.005), new BoxGeometry(0.025, 0.95, 0.02).translate(-0.95, 0.96, RZ - 0.005), new BoxGeometry(0.025, 0.95, 0.02).translate(0.95, 0.96, RZ - 0.005)];
+    const plate = new PlaneGeometry(0.52, 0.115).rotateY(Math.PI).translate(0, 0.42, RZ - 0.095);
+    const access = new PlaneGeometry(0.2, 0.2).rotateY(-Math.PI / 2).translate(-XS - 0.05, 1.42, DOORS[1] + 0.32);
+    const buttons = DOORS.map((dz) => new CylinderGeometry(0.035, 0.035, 0.02, 14).rotateZ(Math.PI / 2).translate(-XS - 0.01, 1.2, dz + 0.78));
+    // Räder: Reifen (Drehprofil mit runder Flanke), Felgenschüssel, Felge
+    const RT = 0.28, RR = 0.3;
+    const prof = [[RR, -RT / 2 + 0.02], [RR + 0.03, -RT / 2], [WC - 0.06, -RT / 2], [WC - 0.015, -RT / 2 + 0.035], [WC, -RT / 2 + 0.08], [WC, RT / 2 - 0.08], [WC - 0.015, RT / 2 - 0.035], [WC - 0.06, RT / 2], [RR + 0.03, RT / 2], [RR, RT / 2 - 0.02]];
+    const tire = new LatheGeometry(prof.map(([a, b]) => new Vector2(a, b)), 32).rotateZ(-Math.PI / 2);
+    const rimFace = new CircleGeometry(RR, 28).rotateY(Math.PI / 2).translate(RT / 2 - 0.045, 0, 0);
+    const rimBarrel = new CylinderGeometry(RR, RR, 0.05, 28, 1, true).rotateZ(Math.PI / 2).translate(RT / 2 - 0.02, 0, 0);
     BUS = {
       side: mergeGeometries([sideR, sideL]),
       sideTex: busInteriorTexture(),
+      front,
+      frontTex: busFrontTexture(),
       body,
       glass: mg(glassParts),
-      posts: mg([...posts, ...doorFrames]),
+      black: mg(black),
+      mirrors: mg(mirrors),
       doors: mg(doors),
       dark: mg(dark),
+      liners: mg(liners),
       roof: mg(roofParts),
       heads: mg(heads),
       tails: mg(tails),
-      sign,
-      tex,
+      ambers: mg(ambers),
+      reverse: mg(reverse),
+      housings: mg(housings),
+      signF,
+      signS,
+      signR,
+      letL,
+      letR,
+      nums: mergeGeometries([numL, numR, numF].map(ni)),
+      louvre,
+      lid: mg(lid),
+      plate,
+      access,
+      buttons: mg(buttons),
+      tire,
+      rimFace,
+      rimBarrel,
+      wheelAt: [AXF, AXR].flatMap((z) => [-1, 1].map((sx) => [sx * (XS - 0.16), WC, z, sx])),
+      tex: busDisplay("Rathaus · Park"),
+      texS: busDisplay("Rathaus · Park", "42", 384, 64),
+      texR: busDisplay("", "42", 128, 64),
+      rimTex: busRimTexture(),
+      letTexL: busLettering("Verkehrsbetriebe Kesselbach", 1024, 86),
+      letTexR: busLettering("VB Kesselbach", 512, 78),
+      numTex: busLettering("Wagen 17", 160, 64, { weight: 600, size: 0.56 }),
+      louvreTex: busLouvreTexture(),
+      accessTex: busAccessTexture(),
     };
   }
   const B = BUS;
@@ -651,22 +998,56 @@ export function makeBusVehicle(shadows = true) {
   const sideMat = new MeshStandardMaterial({ map: B.sideTex, color: "#6e7a86", roughness: 0.08, metalness: 0.45, envMapIntensity: 1.2, emissive: "#ffffff", emissiveMap: B.sideTex, emissiveIntensity: 0 });
   sideMat.userData.nightK = 0.85;
   add(B.side, sideMat);
-  add(B.posts, lam("#1a1c20"), true);
-  add(B.doors, glass("#22313c", { opacity: 0.95, transparent: false, emissive: "#ffe2a8", emissiveIntensity: 0 }), true);
-  add(B.dark, lam("#2b2e33", { roughness: 0.8 }), true);
-  add(B.roof, metal("#d9dde2", { roughness: 0.5 }), true);
-  add(B.heads, new MeshStandardMaterial({ color: "#fffaf0", emissive: "#fff4d6", emissiveIntensity: 0.6 }), true);
-  add(B.tails, new MeshStandardMaterial({ color: "#7a0c0c", emissive: "#ff2a1a", emissiveIntensity: 0.4 }), true);
-  add(B.sign, new MeshBasicMaterial({ map: B.tex, toneMapped: false }));
-  for (const z of [2.95, -2.9])
-    for (const sx of [-1, 1]) {
-      const w = wheel(0.5, 0.2, shadows);
-      w.position.set(sx * 1.08, 0.52, z);
-      root.add(w);
+  const frontMat = sideMat.clone();
+  frontMat.map = frontMat.emissiveMap = B.frontTex;
+  frontMat.color.set("#7d8892");
+  frontMat.userData.nightK = 0.6;
+  add(B.front, frontMat);
+  const blackMat = new MeshStandardMaterial({ color: "#0f1113", roughness: 0.35, metalness: 0.1 });
+  add(B.black, blackMat, true);
+  add(B.mirrors, new MeshStandardMaterial({ color: "#16181b", roughness: 0.3, metalness: 0.2 }), true);
+  const doorMat = glass("#22313c", { opacity: 0.95, transparent: false, emissive: "#ffe2a8", emissiveIntensity: 0 });
+  doorMat.userData.nightK = 0.12;
+  add(B.doors, doorMat, true);
+  add(B.dark, lam("#2b2e33", { roughness: 0.75 }), true);
+  add(B.liners, lam("#111214", { roughness: 0.95, side: DoubleSide }));
+  add(B.roof, metal("#d9dde2", { roughness: 0.45 }), true);
+  add(B.housings, new MeshStandardMaterial({ color: "#0c0d0f", roughness: 0.15, metalness: 0.5 }));
+  add(B.heads, new MeshStandardMaterial({ color: "#fffaf0", emissive: "#fff4d6", emissiveIntensity: 0.7, roughness: 0.1 }));
+  add(B.tails, new MeshStandardMaterial({ color: "#7a0c0c", emissive: "#ff2a1a", emissiveIntensity: 0.45, roughness: 0.2 }));
+  add(B.ambers, new MeshStandardMaterial({ color: "#a85a0a", emissive: "#ff9a1e", emissiveIntensity: 0.25, roughness: 0.2 }));
+  add(B.reverse, new MeshStandardMaterial({ color: "#e8e8e4", roughness: 0.15, metalness: 0.2 }));
+  add(B.signF, new MeshBasicMaterial({ map: B.tex, toneMapped: false }));
+  add(B.signS, new MeshBasicMaterial({ map: B.texS, toneMapped: false }));
+  add(B.signR, new MeshBasicMaterial({ map: B.texR, toneMapped: false }));
+  const decal = (map) => new MeshStandardMaterial({ map, transparent: true, roughness: 0.35, metalness: 0.1, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+  add(B.letL, decal(B.letTexL));
+  add(B.letR, decal(B.letTexR));
+  add(B.nums, decal(B.numTex));
+  add(B.louvre, lam("#ffffff", { map: B.louvreTex, roughness: 0.6 }));
+  add(B.lid, lam("#8f7a1e", { roughness: 0.5 }));
+  add(B.plate, lam("#ffffff", { map: plateTexture(), roughness: 0.45 }));
+  add(B.access, new MeshStandardMaterial({ map: B.accessTex, roughness: 0.3 }));
+  add(B.buttons, new MeshStandardMaterial({ color: "#2f9a5f", emissive: "#2fd17f", emissiveIntensity: 0.25, roughness: 0.3 }));
+  const tireMat = lam("#1c1d20", { roughness: 0.88, side: DoubleSide });
+  const rimMat = metal("#ffffff", { map: B.rimTex, roughness: 0.38 });
+  const barrelMat = metal("#8d9298", { roughness: 0.5, side: DoubleSide });
+  for (const [x, y, z, sx] of B.wheelAt) {
+    const w = new Group();
+    w.position.set(x, y, z);
+    if (sx < 0) w.rotation.y = Math.PI;
+    for (const [geo, mat] of [[B.tire, tireMat], [B.rimFace, rimMat], [B.rimBarrel, barrelMat]]) {
+      const m = new Mesh(geo, mat);
+      m.castShadow = shadows;
+      m.receiveShadow = shadows;
+      m.userData.sharedGeo = true;
+      w.add(m);
     }
+    root.add(w);
+  }
   const g2 = new Group();
   g2.add(root);
-  g2.userData = { len: 5.75, wid: 1.3, lights: [], interior: [winMat, sideMat, root.children[4].material] };
+  g2.userData = { len: 5.75, wid: 1.3, lights: [], interior: [winMat, sideMat, frontMat, doorMat] };
   return g2;
 }
 export function makeSchoolVehicle(model, shadows = true) {
