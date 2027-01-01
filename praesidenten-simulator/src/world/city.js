@@ -105,6 +105,107 @@ function shoreRing(r, seg) {
   return g;
 }
 
+// Fahnenmotive (frei erfunden, keine echten Hoheitszeichen):
+//  stadt      – Stadt Kesselbach: Gold über Rot, in der Mitte ein Wappenschild mit schwarzem Kessel über blauen Wellen
+//  republik   – Bundestag/Ministerien: Gold mit breitem blauem Mittelstreifen, weiß abgesetzt
+//  praesident – Standarte des Präsidialamts: Blau mit goldenem Rand und goldenem Stern
+const FLAGS = new Map();
+function flagTexture(kind) {
+  if (FLAGS.has(kind)) return FLAGS.get(kind);
+  const W = 512, H = 308;
+  const c = document.createElement("canvas");
+  c.width = W;
+  c.height = H;
+  const g = c.getContext("2d");
+  const shield = (cx, cy, s) => {
+    g.save();
+    g.translate(cx, cy);
+    g.scale(s, s);
+    g.beginPath();
+    g.moveTo(-50, -60);
+    g.lineTo(50, -60);
+    g.lineTo(50, 5);
+    g.quadraticCurveTo(50, 50, 0, 68);
+    g.quadraticCurveTo(-50, 50, -50, 5);
+    g.closePath();
+    g.fillStyle = "#f4f1e8";
+    g.fill();
+    g.lineWidth = 5;
+    g.strokeStyle = "#2a2a2a";
+    g.stroke();
+    g.clip();
+    // Kessel: bauchiger Topf mit Rand, Henkelbügel und drei Füßen
+    g.fillStyle = "#1e1e1e";
+    g.beginPath();
+    g.ellipse(0, -8, 30, 24, 0, 0, Math.PI * 2);
+    g.fill();
+    g.fillRect(-34, -34, 68, 8);
+    for (const fx of [-18, 0, 18]) g.fillRect(fx - 3, 12, 6, 12);
+    g.lineWidth = 5;
+    g.strokeStyle = "#1e1e1e";
+    g.beginPath();
+    g.arc(0, -34, 26, Math.PI, 0);
+    g.stroke();
+    // Bach: zwei blaue Wellenlinien
+    g.strokeStyle = "#2c5fa8";
+    g.lineWidth = 7;
+    for (const wy of [38, 52]) {
+      g.beginPath();
+      for (let xx = -56; xx <= 56; xx += 2) {
+        const yy = wy + Math.sin(xx * 0.16) * 4;
+        if (xx === -56) g.moveTo(xx, yy);
+        else g.lineTo(xx, yy);
+      }
+      g.stroke();
+    }
+    g.restore();
+  };
+  if (kind === "stadt") {
+    g.fillStyle = "#d9a934";
+    g.fillRect(0, 0, W, H / 2);
+    g.fillStyle = "#a3262a";
+    g.fillRect(0, H / 2, W, H / 2);
+    shield(W / 2, H / 2 - 4, 1.55);
+  } else if (kind === "praesident") {
+    g.fillStyle = "#d6b24a";
+    g.fillRect(0, 0, W, H);
+    g.fillStyle = "#24427f";
+    g.fillRect(22, 22, W - 44, H - 44);
+    g.fillStyle = "#e3bf55";
+    g.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const a = -Math.PI / 2 + (i * Math.PI) / 5, r = i % 2 ? 30 : 74;
+      g.lineTo(W / 2 + Math.cos(a) * r, H / 2 + 6 + Math.sin(a) * r);
+    }
+    g.closePath();
+    g.fill();
+  } else {
+    g.fillStyle = "#deb13c";
+    g.fillRect(0, 0, W, H);
+    g.fillStyle = "#f4f1e8";
+    g.fillRect(0, H * 0.3, W, H * 0.4);
+    g.fillStyle = "#22427c";
+    g.fillRect(0, H * 0.34, W, H * 0.32);
+  }
+  // Stoffstruktur: feine Webfäden und leichte Helligkeitsschwankung
+  const img = g.getImageData(0, 0, W, H), d = img.data;
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const i = (y * W + x) * 4;
+      const n = ((x % 3 === 0 ? -7 : 0) + (y % 3 === 0 ? -5 : 0) + (Math.sin(x * 0.05 + y * 0.013) * 4)) | 0;
+      d[i] = Math.max(0, d[i] + n);
+      d[i + 1] = Math.max(0, d[i + 1] + n);
+      d[i + 2] = Math.max(0, d[i + 2] + n);
+    }
+  }
+  g.putImageData(img, 0, 0);
+  const tex = new CanvasTexture(c);
+  tex.colorSpace = SRGBColorSpace;
+  tex.anisotropy = 4;
+  FLAGS.set(kind, tex);
+  return tex;
+}
+
 // Ampel (lokal: Signalgeber schaut nach +z, Mast im Ursprung). Teile für getrennte Materialien:
 // pole (Stahl), head (schwarz: Kammern, Schuten, Tafel, Schellen), rim (weißer Tafelrand),
 // lens (ein Glas, je Lampe instanziert) und lampY (Höhen der drei Gläser: rot, gelb, grün)
@@ -1082,13 +1183,13 @@ export class City {
     pole.castShadow = this.q.shadows;
     const knob = new Mesh(new SphereGeometry(0.09, 10, 8), metal("#d8b84f", { roughness: 0.3 }));
     knob.position.set(x, 7.05, z);
-    const flag = new Mesh(new PlaneGeometry(1.8, 1.1, 6, 1), lam(color, { side: DoubleSide }));
+    const flag = new Mesh(new PlaneGeometry(1.8, 1.1, 12, 6), lam(color, { side: DoubleSide, roughness: 0.92 }));
     flag.position.set(x + 0.92, 6.4, z);
     flag.userData.base = flag.geometry.attributes.position.array.slice();
     grp.add(pole, knob, flag);
     this.flags.push(flag);
     if (stripe) {
-      const st = new Mesh(new PlaneGeometry(1.8, 0.28, 6, 1), lam(stripe, { side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 }));
+      const st = new Mesh(new PlaneGeometry(1.8, 0.28, 12, 2), lam(stripe, { side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, roughness: 0.92 }));
       st.position.copy(flag.position);
       st.position.z += 0.002;
       st.userData.base = st.geometry.attributes.position.array.slice();
@@ -1214,9 +1315,9 @@ export class City {
       letters.position.set(0, STYLOBATE + ch + (ent.frieze[0] + ent.frieze[1]) / 2, f * (d / 2 + 2.2 - 0.02 * es + 0.012));
       letters.rotation.y = f > 0 ? 0 : Math.PI;
       grp.add(letters);
-      this.flagPole(grp, w / 2 - 1, h, b.id === "bundestag" ? "#e7c463" : "#3f63a8");
+      this.flagPole(grp, w / 2 - 1, h, b.id === "bundestag" ? "republik" : "praesident");
     }
-    if (b.id === "rathaus" || b.id === "ministerien") this.flagPole(grp, -w / 2 + 1, h, "#e7c463");
+    if (b.id === "rathaus" || b.id === "ministerien") this.flagPole(grp, -w / 2 + 1, h, b.id === "rathaus" ? "stadt" : "republik");
     if (b.id === "kneipe") this.fachwerk(grp, { w, h, d, f });
     if (b.id === "kiosk") this.kioskFront(grp, { w, h, d, f });
     if (b.id === "jobcenter") this.jobcenterFront(grp, { w, h, d, f });
@@ -1541,13 +1642,18 @@ export class City {
       grp.add(fx, wash);
     }
   }
-  flagPole(grp, x, h, color) {
-    const pole = new Mesh(new CylinderGeometry(0.07, 0.07, 8, 8), lam("#d9d9d9"));
+  // Fahnenmast auf dem Dach: schlanker Aluminiummast mit vergoldetem Knauf, daran eine Stofffahne
+  // mit eigenem Motiv (flagTexture) statt einer einfarbigen Fläche; sie bauscht sich im Wind (Animation
+  // mit neu berechneten Normalen, damit die Falten Licht und Schatten bekommen)
+  flagPole(grp, x, h, kind) {
+    const pole = new Mesh(new CylinderGeometry(0.045, 0.075, 8, 12), metal("#dfe2e6", { roughness: 0.32, metalness: 0.8 }));
     pole.position.set(x, h + 4, 0);
-    const flag = new Mesh(new PlaneGeometry(2.6, 1.6, 6, 1), lam(color, { side: DoubleSide }));
-    flag.position.set(x + 1.35, h + 7.1, 0);
+    const knob = new Mesh(new SphereGeometry(0.11, 12, 8), metal("#d6b553", { roughness: 0.28, metalness: 0.95 }));
+    knob.position.set(x, h + 8.08, 0);
+    const flag = new Mesh(new PlaneGeometry(2.6, 1.56, 16, 8), lam("#ffffff", { map: flagTexture(kind), side: DoubleSide, roughness: 0.92 }));
+    flag.position.set(x + 1.35, h + 7.12, 0);
     flag.userData.base = flag.geometry.attributes.position.array.slice();
-    grp.add(pole, flag);
+    grp.add(pole, knob, flag);
     this.flags.push(flag);
   }
   setHome(housing, reno = null) {
@@ -2398,11 +2504,16 @@ export class City {
     for (const f of this.flags) {
       const p = f.geometry.attributes.position;
       const base = f.userData.base;
+      // Wellen laufen vom Mast zum freien Ende und werden dorthin größer; eine zweite, schräg laufende
+      // Welle wirft Falten, das freie Ende hängt etwas durch
+      const x0 = f.geometry.parameters.width / 2;
       for (let i = 0; i < p.count; i++) {
-        const x = base[i * 3];
-        p.array[i * 3 + 2] = Math.sin(t * 4 + x * 2.2) * 0.12 * (x + 1.3);
+        const x = base[i * 3], y = base[i * 3 + 1], k = x + x0;
+        p.array[i * 3 + 2] = Math.sin(t * 4 + x * 2.2) * 0.1 * k + Math.sin(t * 2.7 + x * 3.6 + y * 2.1) * 0.035 * k;
+        p.array[i * 3 + 1] = y - 0.018 * k * k;
       }
       p.needsUpdate = true;
+      f.geometry.computeVertexNormals();
     }
     for (const d of this.ducks) {
       d.a += dt * d.s;
