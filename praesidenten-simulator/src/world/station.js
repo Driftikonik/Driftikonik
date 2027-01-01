@@ -239,6 +239,120 @@ function hazardTexture() {
   return t;
 }
 
+// Paneeldecke unter dem Tankdach: schmale Metallpaneele mit dunklen Fugen, alle 2,4 m ein Querstoß
+function ceilingTexture() {
+  const t = canvasT(256, 256, (x) => {
+    x.fillStyle = "#e6e7e5";
+    x.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 16; i++) {
+      const g = x.createLinearGradient(i * 16, 0, i * 16 + 16, 0);
+      g.addColorStop(0, "#f1f2f0");
+      g.addColorStop(1, "#dcdddb");
+      x.fillStyle = g;
+      x.fillRect(i * 16, 0, 16, 256);
+      x.fillStyle = "#a9acae";
+      x.fillRect(i * 16, 0, 1.5, 256);
+    }
+    x.fillStyle = "#9a9da0";
+    x.fillRect(0, 0, 256, 2);
+  });
+  t.wrapS = t.wrapT = RepeatWrapping;
+  return t;
+}
+// Feuerlöscher-Kasten: rotes Blech mit weißem Piktogramm und Schrift
+function extinguisherTexture() {
+  return canvasT(96, 176, (x) => {
+    x.fillStyle = "#c21f24";
+    x.fillRect(0, 0, 96, 176);
+    x.strokeStyle = "#8f1418";
+    x.lineWidth = 3;
+    x.strokeRect(3, 3, 90, 170);
+    x.fillStyle = "#ffffff";
+    x.fillRect(14, 16, 68, 80);
+    x.fillStyle = "#c21f24";
+    x.beginPath();
+    x.roundRect ? x.roundRect(36, 34, 24, 54, 8) : x.rect(36, 34, 24, 54);
+    x.fill();
+    x.fillRect(42, 24, 12, 12);
+    x.fillRect(52, 26, 18, 5);
+    x.fillStyle = "#ffffff";
+    x.textAlign = "center";
+    x.font = "700 13px Arial, sans-serif";
+    x.fillText("FEUER-", 48, 122);
+    x.fillText("LÖSCHER", 48, 138);
+    x.fillStyle = "#ffffff";
+    x.fillRect(30, 152, 36, 8);
+  });
+}
+// Sicherheitsschild an der Zapfinsel: Rauchverbot, Handyverbot, Motor aus (eigene einfache Piktogramme)
+function safetyTexture() {
+  return canvasT(320, 128, (x) => {
+    x.fillStyle = "#f7f7f4";
+    x.fillRect(0, 0, 320, 128);
+    const ban = (cx, draw) => {
+      x.fillStyle = "#ffffff";
+      x.beginPath();
+      x.arc(cx, 52, 34, 0, Math.PI * 2);
+      x.fill();
+      x.fillStyle = "#1c1c1c";
+      draw(cx);
+      x.strokeStyle = "#cc1f26";
+      x.lineWidth = 8;
+      x.beginPath();
+      x.arc(cx, 52, 32, 0, Math.PI * 2);
+      x.stroke();
+      x.beginPath();
+      x.moveTo(cx - 22, 30);
+      x.lineTo(cx + 22, 74);
+      x.stroke();
+    };
+    ban(54, (cx) => {
+      x.fillRect(cx - 20, 50, 34, 8);
+      x.fillStyle = "#e0702a";
+      x.fillRect(cx + 14, 50, 5, 8);
+      x.fillStyle = "#777";
+      x.fillRect(cx + 10, 38, 3, 9);
+    });
+    ban(160, (cx) => {
+      x.beginPath();
+      x.roundRect ? x.roundRect(cx - 10, 32, 20, 40, 4) : x.rect(cx - 10, 32, 20, 40);
+      x.fill();
+      x.fillStyle = "#ffffff";
+      x.fillRect(cx - 7, 37, 14, 26);
+    });
+    x.fillStyle = "#1f5fae";
+    x.beginPath();
+    x.arc(266, 52, 34, 0, Math.PI * 2);
+    x.fill();
+    x.fillStyle = "#ffffff";
+    x.textAlign = "center";
+    x.font = "700 17px Arial, sans-serif";
+    x.fillText("MOTOR", 266, 50);
+    x.fillText("AUS", 266, 68);
+    x.fillStyle = "#1c1c1c";
+    x.font = "700 14px Arial, sans-serif";
+    x.fillText("Rauchen, offenes Feuer und Handy verboten", 160, 112);
+  });
+}
+// Not-Aus-Schalter: gelbes Gehäuse mit Aufschrift
+function emergencyTexture() {
+  return canvasT(96, 128, (x) => {
+    x.fillStyle = "#f2c230";
+    x.fillRect(0, 0, 96, 128);
+    x.fillStyle = "#1b1c1e";
+    x.textAlign = "center";
+    x.font = "700 15px Arial, sans-serif";
+    x.fillText("NOT-AUS", 48, 22);
+    x.font = "11px Arial, sans-serif";
+    x.fillText("Zapfanlage", 48, 116);
+    x.strokeStyle = "#1b1c1e";
+    x.lineWidth = 2;
+    x.beginPath();
+    x.arc(48, 66, 30, 0, Math.PI * 2);
+    x.stroke();
+  });
+}
+
 export function buildStation(city) {
   const S = STATION;
   const q = city.q;
@@ -302,16 +416,28 @@ export function buildStation(city) {
   // rote Unterkante (nur der Rand – die Unterseite bleibt weiß mit Downlights)
   for (const sz2 of [-1, 1]) box(cw + 0.16, 0.12, 0.1, redBand, cx, C.y + 0.02, cz + sz2 * (cd / 2 + 0.03), false);
   for (const sx2 of [-1, 1]) box(0.1, 0.12, cd + 0.16, redBand, cx + sx2 * (cw / 2 + 0.03), C.y + 0.02, cz, false);
-  // Downlights unter dem Dach (leuchten nachts hell)
+  // Unterseite (seit 2.8): Paneeldecke aus schmalen Metallpaneelen statt einer glatten weißen Fläche
+  const ceilTex = ceilingTexture();
+  ceilTex.repeat.set(cw / 2.4, cd / 2.4);
+  // nachts hellt das von den LED-Leuchten und vom hellen Beton zurückgeworfene Licht die Decke auf
+  const ceilMat = surface("#ffffff", { map: ceilTex, emissive: "#a39d90", emissiveMap: ceilTex, emissiveIntensity: 0, roughness: 0.5, metalness: 0.15 });
+  city.nightMats.push(ceilMat);
+  const ceil = new Mesh(new PlaneGeometry(cw, cd), ceilMat);
+  ceil.rotation.x = Math.PI / 2;
+  ceil.position.set(cx, C.y - 0.004, cz);
+  add(ceil, false, true);
+  // Leuchten: quadratische LED-Einbaupaneele mit Metallrahmen (leuchten nachts hell)
   const dl = surface("#fffdf4", { emissive: "#fff6dc", emissiveIntensity: 0.2, roughness: 0.2 });
   city.nightMats.push(dl);
-  const dls = [];
+  const dls = [], frames = [];
   for (let i = 0; i < 4; i++)
     for (let j = 0; j < 3; j++) {
-      const g = new CylinderGeometry(0.34, 0.34, 0.05, 16);
-      dls.push(g.translate(C.x0 + 1.8 + i * ((cw - 3.6) / 3), C.y - 0.01, C.z0 + 2 + j * ((cd - 4) / 2)));
+      const lx = C.x0 + 1.8 + i * ((cw - 3.6) / 3), lz = C.z0 + 2 + j * ((cd - 4) / 2);
+      dls.push(new BoxGeometry(0.56, 0.02, 0.56).translate(lx, C.y - 0.03, lz));
+      frames.push(new BoxGeometry(0.66, 0.04, 0.66).translate(lx, C.y - 0.018, lz));
     }
   add(new Mesh(mergeGeometries(dls), dl), false, false);
+  add(new Mesh(mergeGeometries(frames), metal("#c4c8cc", { roughness: 0.35 })), false, false);
   // Lichtpfützen unter dem Dach (nur nachts sichtbar)
   const poolTex = (() => {
     const c = document.createElement("canvas");
@@ -337,6 +463,11 @@ export function buildStation(city) {
   const curb = surface("#c3c1ba", { roughness: 0.8 });
   const yellow = surface("#f2c230", { roughness: 0.6 });
   const steel = metal("#b8bec6", { roughness: 0.35 });
+  const colMat = surface("#e2e4e4", { roughness: 0.42, metalness: 0.15 }), colRed = surface(RED, { roughness: 0.45 });
+  const colCap = metal("#aeb3b8", { roughness: 0.4 }), colJoint = surface("#8d9295", { roughness: 0.8 });
+  const extM = surface("#b81d22", { roughness: 0.4 }), extLabel = surface("#ffffff", { map: extinguisherTexture(), roughness: 0.45 });
+  const emM = surface("#f2c230", { roughness: 0.5 }), emLabel = surface("#ffffff", { map: emergencyTexture(), roughness: 0.5 });
+  const emBtn = surface("#d0231f", { roughness: 0.35 }), safetyM = surface("#ffffff", { map: safetyTexture(), roughness: 0.5 });
   const pumpBody = surface(WHITE, { roughness: 0.35 });
   const pumpRed = surface(RED, { roughness: 0.4 });
   const hoseMat = surface("#15171a", { roughness: 0.6 });
@@ -351,9 +482,41 @@ export function buildStation(city) {
       bump.rotation.y = Math.PI / 2;
       add(bump);
     }
-    // Dachstützen auf der Insel
+    // Dachstützen auf der Insel (seit 2.8): pulverbeschichtete Verkleidung mit Fuge, rotes Band und
+    // Kopfplatte unter dem Dach; an der Außenseite Feuerlöscher-Kasten bzw. Not-Aus mit Sicherheitsschild
+    const midX = (isl.x0 + isl.x1) / 2;
     for (const px of isl.posts) {
-      box(0.42, C.y, 0.42, steel, px, C.y / 2 + 0.18, isl.z);
+      const colH = C.y - 0.18;
+      box(0.42, colH, 0.42, colMat, px, 0.18 + colH / 2, isl.z);
+      box(0.44, 0.34, 0.44, colRed, px, C.y - 0.62, isl.z, false);
+      box(0.68, 0.05, 0.68, colCap, px, C.y - 0.045, isl.z, false);
+      box(0.012, colH - 0.5, 0.43, colJoint, px, 0.18 + colH / 2 - 0.2, isl.z, false);
+      const out = px < midX ? -1 : 1, fx = px + out * 0.215, ry = out * Math.PI / 2;
+      const mount = (w, h, d, mat, y, z = 0) => {
+        const m = box(w, h, d, mat, fx + out * (d / 2), y, isl.z + z, false);
+        m.rotation.y = ry;
+        return m;
+      };
+      if (px < midX) {
+        mount(0.34, 0.6, 0.2, extM, 1.35);
+        const lab = new Mesh(new PlaneGeometry(0.32, 0.58), extLabel);
+        lab.position.set(fx + out * 0.202, 1.35, isl.z);
+        lab.rotation.y = ry;
+        add(lab, false, false);
+      } else {
+        mount(0.2, 0.26, 0.1, emM, 1.32);
+        const lab = new Mesh(new PlaneGeometry(0.18, 0.24), emLabel);
+        lab.position.set(fx + out * 0.102, 1.32, isl.z);
+        lab.rotation.y = ry;
+        add(lab, false, false);
+        const btn = new Mesh(new CylinderGeometry(0.045, 0.05, 0.05, 16).rotateZ(Math.PI / 2), emBtn);
+        btn.position.set(fx + out * 0.125, 1.325, isl.z);
+        add(btn, false, false);
+      }
+      const sign = new Mesh(new PlaneGeometry(0.62, 0.25), safetyM);
+      sign.position.set(fx + out * 0.004, 2.15, isl.z);
+      sign.rotation.y = ry;
+      add(sign, false, false);
       // Anfahrschutz: runde Stahlmanschette mit gelb-schwarzem Warnband
       const sl = new Mesh(new CylinderGeometry(0.31, 0.31, 0.9, 20), metal("#9aa1a9", { roughness: 0.4 }));
       sl.position.set(px, 0.63, isl.z);
