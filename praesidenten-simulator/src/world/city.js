@@ -105,6 +105,79 @@ function shoreRing(r, seg) {
   return g;
 }
 
+// Ampel (lokal: Signalgeber schaut nach +z, Mast im Ursprung). Teile für getrennte Materialien:
+// pole (Stahl), head (schwarz: Kammern, Schuten, Tafel, Schellen), rim (weißer Tafelrand),
+// lens (ein Glas, je Lampe instanziert) und lampY (Höhen der drei Gläser: rot, gelb, grün)
+function trafficLightGeometry(q) {
+  const seg = q.name === "niedrig" ? 8 : 14;
+  const clean = (g) => {
+    const h = g.index ? g.toNonIndexed() : g;
+    h.deleteAttribute("uv");
+    return h;
+  };
+  const pole = [];
+  const shaft = new CylinderGeometry(0.055, 0.065, 3.6, seg);
+  shaft.translate(0, 1.8, 0);
+  pole.push(shaft);
+  const foot = new CylinderGeometry(0.095, 0.11, 0.28, seg);
+  foot.translate(0, 0.14, 0);
+  pole.push(foot);
+  const cap = new CylinderGeometry(0.03, 0.065, 0.06, seg);
+  cap.translate(0, 3.63, 0);
+  pole.push(cap);
+  const mw = 0.3, mh = 0.3, md = 0.2, zc = 0.2, y0 = 2.62;
+  const lampY = [0, 1, 2].map((j) => y0 + (2.5 - j) * mh);
+  const head = [];
+  for (let j = 0; j < 3; j++) {
+    const yc = lampY[j];
+    const box = new BoxGeometry(mw, mh - 0.012, md);
+    box.translate(0, yc, zc);
+    head.push(box);
+    // Blende vorne mit runder Öffnung: Ring um das Glas
+    const ring = new RingGeometry(0.1, 0.135, seg);
+    ring.translate(0, yc, zc + md / 2 + 0.002);
+    head.push(ring);
+    // Schute: halbe Röhre über dem oberen Glasrand, nach vorne offen
+    const visor = new CylinderGeometry(0.128, 0.128, 0.17, seg, 1, true, -Math.PI / 2, Math.PI);
+    visor.rotateX(-Math.PI / 2);
+    visor.translate(0, yc, zc + md / 2 + 0.085);
+    head.push(visor);
+  }
+  // Kontrasttafel hinter den Kammern, zwei Schellen zum Mast
+  const pw = 0.5, ph = 3 * mh + 0.2, pz = zc - md / 2 - 0.012;
+  const plate = new BoxGeometry(pw, ph, 0.014);
+  plate.translate(0, y0 + 1.5 * mh, pz);
+  head.push(plate);
+  for (const yy of [y0 + 0.35 * mh, y0 + 2.65 * mh]) {
+    const arm = new BoxGeometry(0.06, 0.05, pz - 0.05);
+    arm.translate(0, yy, (pz + 0.05) / 2);
+    head.push(arm);
+    const clamp = new CylinderGeometry(0.07, 0.07, 0.05, seg, 1, true);
+    clamp.translate(0, yy, 0);
+    head.push(clamp);
+  }
+  // weißer Rand der Tafel (vier Leisten, knapp vor der Tafel)
+  const rim = [];
+  const b = 0.035, rz = pz + 0.009;
+  for (const s of [-1, 1]) {
+    const v = new BoxGeometry(b, ph, 0.004);
+    v.translate(s * (pw / 2 - b / 2), y0 + 1.5 * mh, rz);
+    rim.push(v);
+    const hb = new BoxGeometry(pw - 2 * b, b, 0.004);
+    hb.translate(0, y0 + 1.5 * mh + s * (ph / 2 - b / 2), rz);
+    rim.push(hb);
+  }
+  const lens = new CircleGeometry(0.1, seg);
+  lens.translate(0, 0, zc + md / 2 + 0.001);
+  return {
+    pole: mergeGeometries(pole.map(clean)),
+    head: mergeGeometries(head.map(clean)),
+    rim: mergeGeometries(rim.map(clean)),
+    lens,
+    lampY,
+  };
+}
+
 // Bodenstrahler vor den Regierungsbauten: Erdspieß mit Grundplatte, U-Bügel mit Stellschrauben und ein
 // rundes Strahlergehäuse mit Kühlrippen, das schräg nach oben zur Fassade zeigt (lokal Richtung -z).
 // Zwei Materialgruppen: 0 = Gehäuse, 1 = Glas
@@ -1989,32 +2062,40 @@ export class City {
       heads.push({ x: k.x - off, z: k.z + off, axis: "z", rot: 0 });
     }
     const n = heads.length;
-    const poles = new InstancedMesh(new CylinderGeometry(0.07, 0.09, 3.4, 7), lam("#2f343b"), n);
-    const boxes = new InstancedMesh(new BoxGeometry(0.34, 0.95, 0.26), lam("#1c1f24"), n);
+    // Seit 2.8 wie echte Ampeln: grauer Stahlmast mit Fußmanschette und Kappe; davor an zwei Schellen
+    // der Signalgeber aus drei Kammern mit Schuten (Blendschutz) über den Gläsern und einer schwarzen
+    // Kontrasttafel mit weißem Rand. Die Gläser sind auch aus getönt (rot, gelb, grün erkennbar).
+    const T = trafficLightGeometry(this.q);
+    const poles = new InstancedMesh(T.pole, metal("#5d636b", { roughness: 0.5, metalness: 0.55 }), n);
+    // beidseitig: die Schuten sind offene Halbröhren, von unten sieht man ihre Innenseite
+    const boxes = new InstancedMesh(T.head, lam("#16181b", { roughness: 0.55, side: DoubleSide }), n);
+    const rims = new InstancedMesh(T.rim, lam("#e9e9e4", { roughness: 0.6 }), n);
     this.lightMat = new MeshBasicMaterial({ color: "#ffffff" });
-    const lamps = new InstancedMesh(new SphereGeometry(0.085, 10, 8), this.lightMat, n * 3);
+    const lamps = new InstancedMesh(T.lens, this.lightMat, n * 3);
     const o = new Object3D();
     heads.forEach((h, i) => {
       o.rotation.set(0, h.rot, 0);
-      o.position.set(h.x, 1.7, h.z);
+      o.position.set(h.x, 0, h.z);
       o.updateMatrix();
       poles.setMatrixAt(i, o.matrix);
-      o.position.set(h.x, 3.2, h.z);
-      o.updateMatrix();
       boxes.setMatrixAt(i, o.matrix);
+      rims.setMatrixAt(i, o.matrix);
       for (let j = 0; j < 3; j++) {
-        const fx = Math.sin(h.rot) * 0.14, fz = Math.cos(h.rot) * 0.14;
-        o.position.set(h.x + fx, 3.5 - j * 0.3, h.z + fz);
+        o.position.set(h.x, T.lampY[j], h.z);
         o.updateMatrix();
         lamps.setMatrixAt(i * 3 + j, o.matrix);
       }
     });
-    poles.castShadow = this.q.shadows;
-    this.group.add(poles, boxes, lamps);
+    poles.castShadow = boxes.castShadow = this.q.shadows;
+    this.group.add(poles, boxes, rims, lamps);
     this.tlHeads = heads;
     this.tlLamps = lamps;
     this.tlKey = "";
-    this.tlColors = { red: new Color("#ff3b30"), yellow: new Color("#ffcc00"), green: new Color("#34d158"), off: new Color("#262a30") };
+    this.tlColors = {
+      red: new Color("#ff3b30"), yellow: new Color("#ffc21a"), green: new Color("#2fe07a"),
+      // ausgeschaltete Gläser: dunkel, aber in ihrer Farbe getönt
+      offRed: new Color("#3b1512"), offYellow: new Color("#3a2c0c"), offGreen: new Color("#0f2e1d"),
+    };
     this.updateLights(0);
   }
   updateLights(t) {
@@ -2025,9 +2106,9 @@ export class City {
     const C = this.tlColors;
     this.tlHeads.forEach((h, i) => {
       const st = h.axis === "x" ? sx : sz;
-      this.tlLamps.setColorAt(i * 3, st === "red" ? C.red : C.off);
-      this.tlLamps.setColorAt(i * 3 + 1, st === "yellow" ? C.yellow : C.off);
-      this.tlLamps.setColorAt(i * 3 + 2, st === "green" ? C.green : C.off);
+      this.tlLamps.setColorAt(i * 3, st === "red" ? C.red : C.offRed);
+      this.tlLamps.setColorAt(i * 3 + 1, st === "yellow" ? C.yellow : C.offYellow);
+      this.tlLamps.setColorAt(i * 3 + 2, st === "green" ? C.green : C.offGreen);
     });
     this.tlLamps.instanceColor.needsUpdate = true;
   }
