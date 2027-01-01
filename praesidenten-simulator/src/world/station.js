@@ -6,7 +6,7 @@
 //  drehenden Bürsten. Name und Logo sind frei erfunden.
 //  Spieleentwickler: Niyadim
 // =====================================================================
-import { Group, Mesh, BoxGeometry, CylinderGeometry, PlaneGeometry, TorusGeometry, CanvasTexture, SRGBColorSpace, MeshBasicMaterial, DoubleSide, Color } from "three";
+import { Group, Mesh, BoxGeometry, CylinderGeometry, PlaneGeometry, TorusGeometry, TubeGeometry, CatmullRomCurve3, Vector3, CanvasTexture, SRGBColorSpace, MeshBasicMaterial, DoubleSide, Color, RepeatWrapping } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { surface, metal, glass } from "./materials.js";
 import { STATION, PRICE, CAMERAS, SPEED_LIMIT } from "../carlife.js";
@@ -105,6 +105,137 @@ function pumpScreen(n, ev) {
   x.fillText(ev ? `⚡${n}` : String(n), 92, 84);
   const t = new CanvasTexture(c);
   t.colorSpace = SRGBColorSpace;
+  return t;
+}
+
+const canvasT = (w, h, draw) => {
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  draw(c.getContext("2d"));
+  const t = new CanvasTexture(c);
+  t.colorSpace = SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+};
+const LED = (x, txt, px, X, Y, col = "#f4f4f0") => {
+  x.fillStyle = col;
+  x.font = `700 ${px}px "Courier New", monospace`;
+  x.textAlign = "right";
+  x.fillText(txt, X, Y);
+};
+// Zapfsäulen-Anzeige: Betrag, Liter, Preis je Liter (Ruhezustand: 0,00)
+function pumpFaceTexture() {
+  return canvasT(256, 200, (x) => {
+    x.fillStyle = "#0b0c0e";
+    x.fillRect(0, 0, 256, 200);
+    const rows = [["EURO", "0,00", 58], ["LITER", "0,00", 44], ["EURO/L", "1,799", 30]];
+    let y = 14;
+    rows.forEach(([n, v, px]) => {
+      x.fillStyle = "#1c2024";
+      x.fillRect(10, y, 236, px + 10);
+      x.fillStyle = "#8d959d";
+      x.font = `700 15px Arial, sans-serif`;
+      x.textAlign = "left";
+      x.fillText(n, 16, y + 18);
+      LED(x, v, px, 238, y + px + 2);
+      y += px + 20;
+    });
+  });
+}
+function pumpHeadTexture(grades) {
+  return canvasT(512, 154, (x) => {
+    x.fillStyle = RED;
+    x.fillRect(0, 0, 512, 154);
+    x.fillStyle = WHITE;
+    x.fillRect(0, 0, 512, 30);
+    x.fillStyle = "#20262c";
+    x.font = `800 24px "Barlow Condensed", Arial, sans-serif`;
+    x.textAlign = "center";
+    x.fillText("KESSEL-TANK", 256, 23);
+    grades.forEach(([n, v], j) => {
+      const X = 12 + j * 166;
+      x.fillStyle = "#16191d";
+      x.fillRect(X, 40, 156, 104);
+      x.fillStyle = "#c9cdd2";
+      x.font = `700 20px "Barlow Condensed", Arial, sans-serif`;
+      x.textAlign = "center";
+      x.fillText(n, X + 78, 62);
+      LED(x, v.toFixed(2).replace(".", ","), 44, X + 128, 124, "#ffb21e");
+      LED(x, "9", 26, X + 148, 108, "#ffb21e");
+    });
+  });
+}
+function grilleTexture() {
+  return canvasT(128, 48, (x) => {
+    x.fillStyle = "#e9ebea";
+    x.fillRect(0, 0, 128, 48);
+    x.fillStyle = "#4b5157";
+    for (let i = 0; i < 9; i++) x.fillRect(6, 4 + i * 4.8, 116, 2.2);
+  });
+}
+function terminalTexture() {
+  return canvasT(80, 144, (x) => {
+    x.fillStyle = "#2a2f35";
+    x.fillRect(0, 0, 80, 144);
+    x.fillStyle = "#123a5c";
+    x.fillRect(8, 8, 64, 44);
+    x.fillStyle = "#d9e6f2";
+    x.font = `700 10px Arial, sans-serif`;
+    x.textAlign = "center";
+    x.fillText("Karte", 40, 26);
+    x.fillText("oder Kasse", 40, 40);
+    for (let r = 0; r < 4; r++) for (let c = 0; c < 3; c++) {
+      x.fillStyle = r === 3 ? ["#c62828", "#cfd4d9", "#2e8b3c"][c] : "#cfd4d9";
+      x.fillRect(12 + c * 20, 60 + r * 15, 16, 11);
+    }
+    x.fillStyle = "#0d0f11";
+    x.fillRect(14, 126, 52, 6);
+    x.fillStyle = "#3dff8a";
+    x.fillRect(14, 133, 52, 2);
+  });
+}
+function gradeLabel(n, k) {
+  const col = { b: "#1d5fbf", s: "#2f9a5f", d: "#202326" }[k];
+  return canvasT(160, 48, (x) => {
+    x.fillStyle = col;
+    x.fillRect(0, 0, 160, 48);
+    x.fillStyle = "#ffffff";
+    x.font = `700 28px "Barlow Condensed", Arial, sans-serif`;
+    x.textAlign = "center";
+    x.textBaseline = "middle";
+    x.fillText(n, 80, 26);
+  });
+}
+function pumpNumber(n) {
+  return canvasT(96, 96, (x) => {
+    x.fillStyle = WHITE;
+    x.beginPath();
+    x.arc(48, 48, 44, 0, Math.PI * 2);
+    x.fill();
+    x.fillStyle = "#20262c";
+    x.font = `800 60px "Barlow Condensed", Arial, sans-serif`;
+    x.textAlign = "center";
+    x.textBaseline = "middle";
+    x.fillText(String(n), 48, 52);
+  });
+}
+function hazardTexture() {
+  const t = canvasT(256, 32, (x) => {
+    x.fillStyle = "#f2c230";
+    x.fillRect(0, 0, 256, 32);
+    x.fillStyle = "#1b1c1e";
+    for (let i = -2; i < 12; i++) {
+      x.beginPath();
+      x.moveTo(i * 32, 32);
+      x.lineTo(i * 32 + 16, 32);
+      x.lineTo(i * 32 + 48, 0);
+      x.lineTo(i * 32 + 32, 0);
+      x.fill();
+    }
+  });
+  t.wrapS = RepeatWrapping;
+  t.repeat.set(2, 1);
   return t;
 }
 
@@ -223,41 +354,90 @@ export function buildStation(city) {
     // Dachstützen auf der Insel
     for (const px of isl.posts) {
       box(0.42, C.y, 0.42, steel, px, C.y / 2 + 0.18, isl.z);
-      box(0.5, 0.9, 0.5, pumpRed, px, 0.63, isl.z); // Anfahrschutz-Manschette
+      // Anfahrschutz: runde Stahlmanschette mit gelb-schwarzem Warnband
+      const sl = new Mesh(new CylinderGeometry(0.31, 0.31, 0.9, 20), metal("#9aa1a9", { roughness: 0.4 }));
+      sl.position.set(px, 0.63, isl.z);
+      add(sl);
+      const band = new Mesh(new CylinderGeometry(0.315, 0.315, 0.22, 20, 1, true), surface("#ffffff", { map: hazardTexture(), roughness: 0.55 }));
+      band.position.set(px, 0.9, isl.z);
+      add(band, false);
     }
     col("tank-insel", isl.x0, isl.x1, isl.z - 0.65, isl.z + 0.65, 1.8);
   });
+  // Zapfsäulen (seit 2.8): Sockel mit Edelstahl-Blende, Unterschrank mit Lüftungsgitter und Tür-Fuge,
+  // je Seite eine dunkle Anzeige (Betrag, Liter, Preis je Liter) mit Bezahlterminal darunter, drei
+  // Zapfpistolen (Griff in Sortenfarbe, Auslauf, Bügel) in Haltern mit Sortenschild, Schläuche hängen
+  // im Bogen vom Kopf herab; Kopf mit Sortenpreisen (wie am Preis-Pylon) und der Säulennummer an den Enden.
+  const grades = [["SUPER E10", PRICE.benzin, "b"], ["SUPER E5", PRICE.benzin + 0.06, "s"], ["DIESEL", PRICE.benzin - 0.1, "d"]];
+  const faceMat = new MeshBasicMaterial({ map: pumpFaceTexture(), toneMapped: false, color: "#d8d8d8" });
+  const headMat = surface("#ffffff", { map: pumpHeadTexture(grades), roughness: 0.4 });
+  const grille = surface("#ffffff", { map: grilleTexture(), roughness: 0.5 });
+  const darkPanel = surface("#1a1d21", { roughness: 0.25, metalness: 0.2 });
+  const termMat = surface("#ffffff", { map: terminalTexture(), roughness: 0.35 });
+  const pumpDark = surface("#2b3036", { roughness: 0.6 });
+  const label = {};
+  for (const [n, , k] of grades) label[k] = new MeshBasicMaterial({ map: gradeLabel(n, k), toneMapped: false, color: "#e6e6e6" });
   S.pumps.forEach((pu, i) => {
     const g = new Group();
     g.position.set(pu.x, 0.18, pu.z);
-    // Säulenkörper, Sockel, Kopf mit Display auf beiden Seiten
-    const base = new Mesh(new BoxGeometry(1.1, 0.25, 0.62), surface("#3a3f45", { roughness: 0.7 }));
-    base.position.y = 0.125;
-    g.add(base);
-    const body = new Mesh(new BoxGeometry(1.0, 1.6, 0.5), pumpBody);
-    body.position.y = 1.05;
-    g.add(body);
-    const head = new Mesh(new BoxGeometry(1.04, 0.36, 0.54), pumpRed);
-    head.position.y = 2.03;
-    g.add(head);
-    const scr = pumpScreen(i + 1, false);
-    const sm = new MeshBasicMaterial({ map: scr, toneMapped: false });
-    for (const s of [-1, 1]) {
-      const screen = new Mesh(new PlaneGeometry(0.5, 0.36), sm);
-      screen.position.set(0, 1.5, s * 0.255);
-      if (s < 0) screen.rotation.y = Math.PI;
-      g.add(screen);
-      // drei Zapfpistolen je Seite (blau = Super, schwarz = Diesel, grün = E5)
-      ["b", "d", "s"].forEach((k, j) => {
-        const holster = new Mesh(new BoxGeometry(0.12, 0.22, 0.1), nozzle[k]);
-        holster.position.set(-0.32 + j * 0.32, 1.05, s * 0.3);
-        g.add(holster);
-        // Schlauch in einem Bogen vom Kopf zur Pistole
-        const hose = new Mesh(new TorusGeometry(0.28, 0.018, 5, 12, Math.PI), hoseMat);
-        hose.position.set(-0.32 + j * 0.32, 1.42, s * 0.32);
-        hose.rotation.set(0, Math.PI / 2, Math.PI / 2);
+    const part = (geo, mat, x, y, z) => {
+      const m = new Mesh(geo, mat);
+      m.position.set(x, y, z);
+      g.add(m);
+      return m;
+    };
+    part(new BoxGeometry(1.12, 0.2, 0.64), pumpDark, 0, 0.1, 0);
+    for (const s2 of [-1, 1]) part(new BoxGeometry(1.0, 0.16, 0.01), steel, 0, 0.12, s2 * 0.322);
+    // Unterschrank, Mittelteil, Kopf
+    part(new BoxGeometry(0.98, 0.98, 0.5), pumpBody, 0, 0.69, 0);
+    part(new BoxGeometry(0.94, 0.62, 0.46), pumpBody, 0, 1.49, 0);
+    part(new BoxGeometry(1.06, 0.34, 0.56), pumpRed, 0, 1.97, 0);
+    part(new BoxGeometry(1.06, 0.04, 0.56), pumpBody, 0, 2.16, 0);
+    for (const s2 of [-1, 1]) {
+      const f = s2; // Seite: +z oder −z
+      const rot = f > 0 ? 0 : Math.PI;
+      // Lüftungsgitter und Türfuge am Unterschrank
+      const gr = part(new PlaneGeometry(0.84, 0.3), grille, 0, 0.42, f * 0.2515);
+      gr.rotation.y = rot;
+      part(new BoxGeometry(0.004, 0.86, 0.004), pumpDark, 0.16, 0.69, f * 0.251);
+      // Anzeige im dunklen Glasfeld, mittig
+      part(new BoxGeometry(0.5, 0.5, 0.02), darkPanel, 0, 1.53, f * 0.235);
+      const face = part(new PlaneGeometry(0.44, 0.44), faceMat, 0, 1.53, f * 0.2465);
+      face.rotation.y = rot;
+      // Kopf: Sortenpreise
+      const hp = part(new PlaneGeometry(1.0, 0.3), headMat, 0, 1.97, f * 0.2805);
+      hp.rotation.y = rot;
+      // Bezahlterminal (Bildschirm, Tasten, Kartenschlitz) am Unterschrank zwischen den Pistolen
+      const term = part(new PlaneGeometry(0.18, 0.32), termMat, f * 0.06, 0.98, f * 0.2515);
+      term.rotation.y = rot;
+      // Zapfpistolen an den Seiten (von vorn gesehen links E10 und E5, rechts Diesel) in Haltern mit
+      // Sortenschild; die Schläuche kommen oben an den Ecken heraus und hängen seitlich im Bogen herab
+      // (nicht vor der Anzeige)
+      grades.forEach(([, , k], j) => {
+        const x = [-0.39, -0.23, 0.36][j];
+        const xs = x * f;
+        const lab = part(new PlaneGeometry(0.14, 0.05), label[k], xs, 1.22, f * 0.2515);
+        lab.rotation.y = rot;
+        part(new BoxGeometry(0.12, 0.2, 0.06), pumpDark, xs, 0.99, f * 0.28);
+        const gripMat = nozzle[k];
+        // Griff (schräg), Auslauf nach unten in den Halter, Bügel
+        const grip = part(new BoxGeometry(0.05, 0.17, 0.06), gripMat, xs, 1.09, f * 0.325);
+        grip.rotation.x = f * 0.35;
+        const spout = part(new CylinderGeometry(0.012, 0.014, 0.18, 8), steel, xs, 0.98, f * 0.298);
+        spout.rotation.x = f * -0.4;
+        const guard = part(new TorusGeometry(0.045, 0.008, 5, 10, Math.PI), pumpDark, xs, 1.04, f * 0.355);
+        guard.rotation.set(0, Math.PI / 2, Math.PI / 2 + 0.4);
+        const ex = Math.sign(xs) * 0.52;
+        const h0 = new Vector3(ex, 1.8, f * (0.16 + j * 0.03)), h1 = new Vector3(ex * 1.04, 1.25, f * 0.34), hb = new Vector3((ex + xs) / 2 + Math.sign(xs) * 0.06, 0.6, f * 0.44), h2 = new Vector3(xs, 1.16, f * 0.34);
+        const hose = new Mesh(new TubeGeometry(new CatmullRomCurve3([h0, h1, hb, h2]), 24, 0.016, 6, false), hoseMat);
         g.add(hose);
       });
+    }
+    // Säulennummer an beiden Enden
+    const numMat = new MeshBasicMaterial({ map: pumpNumber(i + 1), toneMapped: false, color: "#e8e8e8" });
+    for (const sx of [-1, 1]) {
+      const nm = part(new PlaneGeometry(0.3, 0.3), numMat, sx * 0.531, 1.97, 0);
+      nm.rotation.y = sx * Math.PI / 2;
     }
     g.traverse((o) => {
       if (o.isMesh) {
