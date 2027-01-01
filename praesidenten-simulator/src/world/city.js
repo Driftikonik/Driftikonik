@@ -302,6 +302,110 @@ function trafficLightGeometry(q) {
   };
 }
 
+// Fußgängerampel (seit 2.8; lokal: schaut nach +z, Mast im Ursprung): zwei quadratische Kammern
+// (oben rot, unten grün) mit U-Schuten und zwei Schellen, unter der Autoampel. Dazu der gelbe
+// Anforderungstaster in Griffhöhe (eigene Geometrie, ebenfalls lokal nach +z).
+function pedLightGeometry(q) {
+  const seg = q.name === "niedrig" ? 8 : 12;
+  const clean = (g) => {
+    const h = g.index ? g.toNonIndexed() : g;
+    h.deleteAttribute("uv");
+    return h;
+  };
+  const mw = 0.24, mh = 0.24, md = 0.15, zc = 0.18;
+  const lampY = [2.33, 2.08];
+  const head = [];
+  for (const yc of lampY) {
+    head.push(new BoxGeometry(mw, mh - 0.01, md).translate(0, yc, zc));
+    head.push(new BoxGeometry(mw - 0.02, 0.008, 0.09).translate(0, yc + mh / 2 - 0.02, zc + md / 2 + 0.045));
+    for (const s of [-1, 1]) head.push(new BoxGeometry(0.008, mh * 0.55, 0.09).translate(s * (mw / 2 - 0.015), yc + mh * 0.2, zc + md / 2 + 0.045));
+  }
+  for (const yy of [2.0, 2.41]) {
+    head.push(new BoxGeometry(0.05, 0.04, zc - md / 2 - 0.05).translate(0, yy, (zc - md / 2 + 0.05) / 2));
+    head.push(new CylinderGeometry(0.068, 0.068, 0.04, seg, 1, true).translate(0, yy, 0));
+  }
+  const lens = new PlaneGeometry(0.19, 0.19).translate(0, 0, zc + md / 2 + 0.002);
+  const btn = [new BoxGeometry(0.13, 0.27, 0.09).translate(0, 1.05, 0.11)];
+  for (const yy of [0.96, 1.14]) btn.push(new CylinderGeometry(0.068, 0.068, 0.035, seg, 1, true).translate(0, yy, 0));
+  const btnFace = new PlaneGeometry(0.1, 0.23).translate(0, 1.05, 0.157);
+  return { head: mergeGeometries(head.map(clean)), lens, lampY, btn: mergeGeometries(btn.map(clean)), btnFace };
+}
+// Sinnbild im Glas: stehende Figur (rot) oder gehende Figur (grün) auf schwarzem Grund
+function pedSignTexture(walk, col) {
+  const c = document.createElement("canvas");
+  c.width = c.height = 128;
+  const x = c.getContext("2d");
+  x.fillStyle = "#0a0b0c";
+  x.fillRect(0, 0, 128, 128);
+  x.fillStyle = col;
+  x.strokeStyle = col;
+  x.lineCap = "round";
+  x.lineJoin = "round";
+  x.beginPath();
+  x.arc(walk ? 66 : 64, 22, 11, 0, Math.PI * 2);
+  x.fill();
+  const line = (w, pts) => {
+    x.lineWidth = w;
+    x.beginPath();
+    pts.forEach(([px, py], i) => (i ? x.lineTo(px, py) : x.moveTo(px, py)));
+    x.stroke();
+  };
+  if (!walk) {
+    line(18, [[64, 44], [64, 76]]);
+    line(9, [[53, 44], [47, 78]]);
+    line(9, [[75, 44], [81, 78]]);
+    line(10, [[58, 80], [57, 116]]);
+    line(10, [[70, 80], [71, 116]]);
+  } else {
+    line(16, [[64, 42], [60, 74]]);
+    line(8, [[61, 46], [46, 62], [40, 78]]);
+    line(8, [[64, 46], [78, 60], [86, 74]]);
+    line(9, [[60, 76], [46, 96], [36, 114]]);
+    line(9, [[60, 76], [72, 96], [86, 112]]);
+  }
+  const t = new CanvasTexture(c);
+  t.colorSpace = SRGBColorSpace;
+  return t;
+}
+// Vorderseite des Anforderungstasters: Feld „Signal kommt“ (aus), Drucktaste, Pfeil zum Überweg
+function pedButtonTexture() {
+  const c = document.createElement("canvas");
+  c.width = 64;
+  c.height = 148;
+  const x = c.getContext("2d");
+  x.fillStyle = "#f2c200";
+  x.fillRect(0, 0, 64, 148);
+  x.fillStyle = "#161718";
+  x.fillRect(6, 8, 52, 40);
+  x.fillStyle = "#5c4f1c";
+  x.font = "700 11px Arial, sans-serif";
+  x.textAlign = "center";
+  x.fillText("SIGNAL", 32, 25);
+  x.fillText("KOMMT", 32, 40);
+  x.fillStyle = "#2a2b2d";
+  x.beginPath();
+  x.arc(32, 80, 15, 0, Math.PI * 2);
+  x.fill();
+  x.fillStyle = "#d9dadc";
+  x.beginPath();
+  x.arc(32, 80, 11, 0, Math.PI * 2);
+  x.fill();
+  x.fillStyle = "#1a1b1c";
+  x.beginPath();
+  x.moveTo(14, 124);
+  x.lineTo(40, 124);
+  x.lineTo(40, 116);
+  x.lineTo(52, 128);
+  x.lineTo(40, 140);
+  x.lineTo(40, 132);
+  x.lineTo(14, 132);
+  x.closePath();
+  x.fill();
+  const t = new CanvasTexture(c);
+  t.colorSpace = SRGBColorSpace;
+  return t;
+}
+
 // Bodenstrahler vor den Regierungsbauten: Erdspieß mit Grundplatte, U-Bügel mit Stellschrauben und ein
 // rundes Strahlergehäuse mit Kühlrippen, das schräg nach oben zur Fassade zeigt (lokal Richtung -z).
 // Zwei Materialgruppen: 0 = Gehäuse, 1 = Glas
@@ -2556,6 +2660,54 @@ export class City {
     });
     poles.castShadow = boxes.castShadow = this.q.shadows;
     this.group.add(poles, boxes, rims, lamps);
+    // Fußgängerampeln: je Ecke eine für jeden angrenzenden Überweg, schaut zur Ecke gegenüber.
+    // Grün, solange der Verkehr in Gehrichtung Grün hat; bei Gelb und Rot steht das rote Männchen.
+    // Der gelbe Taster hängt an der Seite, an der man vor dem Überweg wartet.
+    const W = L.ROAD_W;
+    const peds = [], btns = [];
+    for (const k of L.CROSSINGS) {
+      const r = L.ROADS_X.find((rr) => rr.x === k.x && k.z >= rr.from && k.z <= rr.to);
+      for (const sx of [-1, 1])
+        for (const sz of [-1, 1]) {
+          const x = k.x + sx * off, z = k.z + sz * off;
+          peds.push({ x, z, rot: sz > 0 ? Math.PI : 0, axis: "z" });
+          btns.push({ x, z, rot: (sx * Math.PI) / 2 });
+          const cont = !r || (sz < 0 ? k.z - W / 2 - 1.3 > r.from : k.z + W / 2 + 1.3 < r.to);
+          if (cont) {
+            peds.push({ x, z, rot: (-sx * Math.PI) / 2, axis: "x" });
+            btns.push({ x, z, rot: sz > 0 ? 0 : Math.PI });
+          }
+        }
+    }
+    const P = pedLightGeometry(this.q);
+    const pn = peds.length;
+    const pedBox = new InstancedMesh(P.head, boxes.material, pn);
+    this.pedRed = new InstancedMesh(P.lens, new MeshBasicMaterial({ color: "#ffffff", map: pedSignTexture(false, "#ff3b30") }), pn);
+    this.pedGreen = new InstancedMesh(P.lens, new MeshBasicMaterial({ color: "#ffffff", map: pedSignTexture(true, "#2fe07a") }), pn);
+    peds.forEach((h, i) => {
+      o.rotation.set(0, h.rot, 0);
+      o.position.set(h.x, 0, h.z);
+      o.updateMatrix();
+      pedBox.setMatrixAt(i, o.matrix);
+      o.position.set(h.x, P.lampY[0], h.z);
+      o.updateMatrix();
+      this.pedRed.setMatrixAt(i, o.matrix);
+      o.position.set(h.x, P.lampY[1], h.z);
+      o.updateMatrix();
+      this.pedGreen.setMatrixAt(i, o.matrix);
+    });
+    const btnBox = new InstancedMesh(P.btn, lam("#f2c200", { roughness: 0.5 }), btns.length);
+    const btnFace = new InstancedMesh(P.btnFace, lam("#ffffff", { map: pedButtonTexture(), roughness: 0.5 }), btns.length);
+    btns.forEach((b, i) => {
+      o.rotation.set(0, b.rot, 0);
+      o.position.set(b.x, 0, b.z);
+      o.updateMatrix();
+      btnBox.setMatrixAt(i, o.matrix);
+      btnFace.setMatrixAt(i, o.matrix);
+    });
+    pedBox.castShadow = btnBox.castShadow = this.q.shadows;
+    this.group.add(pedBox, this.pedRed, this.pedGreen, btnBox, btnFace);
+    this.pedHeads = peds;
     this.tlHeads = heads;
     this.tlLamps = lamps;
     this.tlKey = "";
@@ -2563,6 +2715,7 @@ export class City {
       red: new Color("#ff3b30"), yellow: new Color("#ffc21a"), green: new Color("#2fe07a"),
       // ausgeschaltete Gläser: dunkel, aber in ihrer Farbe getönt
       offRed: new Color("#3b1512"), offYellow: new Color("#3a2c0c"), offGreen: new Color("#0f2e1d"),
+      pedOn: new Color("#ffffff"), pedOff: new Color("#2b2b2b"),
     };
     this.updateLights(0);
   }
@@ -2579,6 +2732,13 @@ export class City {
       this.tlLamps.setColorAt(i * 3 + 2, st === "green" ? C.green : C.offGreen);
     });
     this.tlLamps.instanceColor.needsUpdate = true;
+    this.pedHeads.forEach((p, i) => {
+      const go = (p.axis === "x" ? sx : sz) === "green";
+      this.pedRed.setColorAt(i, go ? C.pedOff : C.pedOn);
+      this.pedGreen.setColorAt(i, go ? C.pedOn : C.pedOff);
+    });
+    this.pedRed.instanceColor.needsUpdate = true;
+    this.pedGreen.instanceColor.needsUpdate = true;
   }
   buildBusStops() {
     for (const b of L.BUS_STOPS) {
