@@ -20,6 +20,7 @@ import { hash, rng } from "./textures.js";
 import { CityFX } from "./fx3d.js";
 import { UltraPeople } from "./ultrapeople.js";
 import { UltraProps, hasUltraProps } from "./ultraprops.js";
+import { buildPigeons } from "./pigeons.js";
 import { ULTRA } from "./ultra.js";
 import { PHOTO_INFO } from "./pbr.js";
 import { makeCar, makeBike, flashLights, makeSchoolVehicle, makeDog, carMats } from "./vehicles.js";
@@ -213,6 +214,8 @@ export class CityWorld {
     // Ultra-Stufe mit eingelesenem Paket: Menschen in Kameranähe in Originalschärfe
     this.ultraPeople = this.q.ultra && !this.showcase && [...ULTRA.files.keys()].some((k) => k.startsWith("people/")) ? new UltraPeople(this) : null;
     this.ultraProps = this.q.ultra && !this.showcase && hasUltraProps() ? new UltraProps(this) : null;
+    // Stadttauben auf dem Marktplatz (fliegen auf, wenn jemand zu nahe kommt)
+    this.pigeons = this.showcase ? null : buildPigeons(this.city, this.q);
     // welche Oberflächenfotos gelten ("ultra-2048" aus dem Ultra-Paket, "jpg-1024", "jpg-512" oder "" gemalt)
     this.photoInfo = PHOTO_INFO;
     if (this.fx) this.fx.onThunder = () => this.onEvent?.("thunder");
@@ -1529,6 +1532,7 @@ export class CityWorld {
     this.city.hours = this.hours; // Fassadenuhren zeigen die Spielzeit
     this.city.camPos = this.camera.position; // für die Spiegelungen der Laternen auf nasser Fahrbahn
     this.city.update(dt, this.time, this.light.night, this.sky);
+    this.pigeons?.update(dt, peds, this.light.night);
     if (this.fx && !inside) this.fx.update(dt, this.time, this.camera, this.light.night);
     this.ultraPeople?.update(dt);
     this.ultraProps?.update(dt);
