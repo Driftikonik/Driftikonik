@@ -9,7 +9,7 @@ import { STATION, inStation } from "../carlife.js";
 import {
   Group, Mesh, BoxGeometry, CylinderGeometry, SphereGeometry, PlaneGeometry, CircleGeometry, RingGeometry, IcosahedronGeometry, ConeGeometry,
   CapsuleGeometry, TubeGeometry, QuadraticBezierCurve3, Vector3, TorusGeometry, Matrix4, BufferGeometry, Float32BufferAttribute,
-  MeshLambertMaterial, MeshBasicMaterial, InstancedMesh, Object3D, Color, DoubleSide, FrontSide, AdditiveBlending, CanvasTexture, SRGBColorSpace,
+  MeshLambertMaterial, MeshBasicMaterial, InstancedMesh, Object3D, Color, DoubleSide, FrontSide, AdditiveBlending, CanvasTexture, SRGBColorSpace, RepeatWrapping,
 } from "three";
 import { surface, metal, paint, glass, nearFade, weathered } from "./materials.js";
 import { columnGeometry, porticoTopGeometry } from "./columns.js";
@@ -105,6 +105,28 @@ function shoreRing(r, seg) {
   return g;
 }
 
+// Haltestellenschild: gelbe Scheibe, grüner Rand, grünes H
+let HSIGN = null;
+function haltestelleTexture() {
+  if (HSIGN) return HSIGN;
+  const c = document.createElement("canvas");
+  c.width = c.height = 256;
+  const g = c.getContext("2d");
+  g.fillStyle = "#13873e";
+  g.fillRect(0, 0, 256, 256);
+  g.fillStyle = "#f2c618";
+  g.beginPath();
+  g.arc(128, 128, 112, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = "#13873e";
+  g.font = "bold 170px Arial, sans-serif";
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.fillText("H", 128, 136);
+  HSIGN = new CanvasTexture(c);
+  HSIGN.colorSpace = SRGBColorSpace;
+  return HSIGN;
+}
 // Fahnenmotive (frei erfunden, keine echten Hoheitszeichen):
 //  stadt      – Stadt Kesselbach: Gold über Rot, in der Mitte ein Wappenschild mit schwarzem Kessel über blauen Wellen
 //  republik   – Bundestag/Ministerien: Gold mit breitem blauem Mittelstreifen, weiß abgesetzt
@@ -2224,33 +2246,7 @@ export class City {
       grp.position.set(b.x, 0.12, b.z);
       const f = b.face || -1; // Wartende schauen zur Straße
       grp.rotation.y = f > 0 ? Math.PI : 0;
-      const roof = new Mesh(new BoxGeometry(3.4, 0.1, 1.4), lam("#3a4250"));
-      roof.position.set(0, 2.45, 0.1);
-      roof.castShadow = this.q.shadows;
-      const back = new Mesh(new BoxGeometry(3.3, 2.1, 0.05), new MeshLambertMaterial({ color: "#b9d4e6", transparent: true, opacity: 0.35 }));
-      back.position.set(0, 1.25, 0.75);
-      // Werbevitrine: tags vom Licht beschienen, nachts hinterleuchtet (statt immer voll leuchtend – überstrahlte nachts)
-      if (!this.stopAdMat) {
-        const t = posterTexture("Klipp", "Werde Creator!", "#ff3b6b");
-        this.stopAdMat = lam("#ffffff", { map: t, emissive: "#ffffff", emissiveMap: t, emissiveIntensity: 0, roughness: 0.3 });
-        this.nightMats.push(this.stopAdMat);
-      }
-      const ad = new Mesh(new PlaneGeometry(1.1, 1.6), this.stopAdMat);
-      ad.position.set(1.05, 1.25, 0.72);
-      ad.rotation.y = Math.PI;
-      const bench = new Mesh(new BoxGeometry(2, 0.1, 0.42), lam("#8a5a34"));
-      bench.position.set(-0.3, 0.46, 0.45);
-      for (const x of [-1.6, 1.6]) {
-        const post = new Mesh(new CylinderGeometry(0.05, 0.05, 2.45, 6), lam("#3a4250"));
-        post.position.set(x, 1.22, 0.7);
-        grp.add(post);
-      }
-      // Haltestellenschild: grünes H auf gelbem Grund
-      const signPole = new Mesh(new CylinderGeometry(0.045, 0.045, 2.9, 6), lam("#9aa0a6"));
-      signPole.position.set(-2.1, 1.45, -0.2);
-      const sign = new Mesh(new CircleGeometry(0.32, 24), new MeshBasicMaterial({ map: textTexture("H", { w: 128, h: 128, bg: "#f2c618", fg: "#13873e", size: 96, radius: 64 }), side: DoubleSide }));
-      sign.position.set(-2.1, 2.75, -0.2);
-      grp.add(roof, back, ad, bench, signPole, sign);
+      this.busShelter(grp, b);
       // Snack- und Kaffeeautomat neben dem Wartehäuschen (leuchtende Front)
       const vend = new Group();
       vend.position.set(2.55, 0, 0.42);
@@ -2283,6 +2279,162 @@ export class City {
       this.group.add(grp);
     }
     this.buildBakery();
+  }
+  // Wartehäuschen (seit 2.8): Stahlrahmen aus Vierkantprofilen, Rückwand und eine Seitenwand aus Glas mit
+  // Vogelschutz-Punkten, leicht geneigtes Glasdach mit dunkler Blende und dem Haltestellennamen, Werbevitrine
+  // im Alurahmen, Metallbank mit Lochblech-Sitz auf zwei Beinen, Fahrplankasten und das H-Schild mit
+  // Namensschild. Lokal: Straße auf −z, Rückwand bei z = 0,72. Nachts leuchtet ein Lichtband unter dem Dach.
+  busShelter(grp, b) {
+    const cast = this.q.shadows;
+    if (!this.shelterMats) {
+      const glassM = surface("#d6e6ee", { transparent: true, opacity: 0.2, roughness: 0.05, metalness: 0.1, depthWrite: false, side: DoubleSide });
+      // Punktraster (Vogelschutz) als Streifen auf dem Glas
+      const c = document.createElement("canvas");
+      c.width = 256;
+      c.height = 32;
+      const g = c.getContext("2d");
+      g.fillStyle = "#ffffff";
+      for (let x = 4; x < 256; x += 10) for (let y = 4; y < 32; y += 10) {
+        g.beginPath();
+        g.arc(x + ((y / 10) % 2) * 5, y, 2.6, 0, Math.PI * 2);
+        g.fill();
+      }
+      const dots = new CanvasTexture(c);
+      dots.colorSpace = SRGBColorSpace;
+      // Lochblech für den Sitz
+      const c2 = document.createElement("canvas");
+      c2.width = c2.height = 64;
+      const g2 = c2.getContext("2d");
+      g2.fillStyle = "#8d949c";
+      g2.fillRect(0, 0, 64, 64);
+      g2.fillStyle = "#2a2e33";
+      for (let x = 4; x < 64; x += 8) for (let y = 4; y < 64; y += 8) {
+        g2.beginPath();
+        g2.arc(x, y, 2.2, 0, Math.PI * 2);
+        g2.fill();
+      }
+      const holes = new CanvasTexture(c2);
+      holes.colorSpace = SRGBColorSpace;
+      holes.wrapS = holes.wrapT = RepeatWrapping;
+      holes.repeat.set(16, 4);
+      const light = new MeshBasicMaterial({ color: "#fff3dc", transparent: true, opacity: 0 });
+      this.shelterLight = light;
+      this.shelterMats = {
+        steel: metal("#4b525b", { roughness: 0.45, metalness: 0.7 }),
+        alu: metal("#c3c8ce", { roughness: 0.3, metalness: 0.9 }),
+        glass: glassM,
+        dots: new MeshBasicMaterial({ map: dots, transparent: true, opacity: 0.7, depthWrite: false, side: DoubleSide }),
+        seat: metal("#ffffff", { map: holes, roughness: 0.4, metalness: 0.6 }),
+        fascia: lam("#2d333b", { roughness: 0.6 }),
+        light,
+      };
+    }
+    const M = this.shelterMats;
+    // Werbevitrine: tags vom Licht beschienen, nachts hinterleuchtet (statt immer voll leuchtend – überstrahlte nachts)
+    if (!this.stopAdMat) {
+      const t = posterTexture("Klipp", "Werde Creator!", "#ff3b6b");
+      this.stopAdMat = lam("#ffffff", { map: t, emissive: "#ffffff", emissiveMap: t, emissiveIntensity: 0, roughness: 0.3 });
+      this.nightMats.push(this.stopAdMat);
+    }
+    const add = (geo, mat, x, y, z, shadow = true) => {
+      const m = new Mesh(geo, mat);
+      m.position.set(x, y, z);
+      if (shadow) m.castShadow = cast;
+      m.receiveShadow = cast;
+      grp.add(m);
+      return m;
+    };
+    const W = 3.4, zb = 0.72, zf = -0.62, H = 2.42;
+    // Pfosten: hinten an beiden Enden, dazu einer vorne an der Seitenwand
+    for (const x of [-W / 2, W / 2]) add(new BoxGeometry(0.08, H, 0.08), M.steel, x, H / 2, zb);
+    add(new BoxGeometry(0.08, H - 0.05, 0.08), M.steel, -W / 2, (H - 0.05) / 2, zf + 0.25);
+    // Dach: Kragträger, Randprofile, Glasfläche (vorne etwas tiefer), Blende mit Namen, Lichtband
+    const tilt = 0.06;
+    for (const x of [-W / 2, W / 2]) {
+      const beam = add(new BoxGeometry(0.08, 0.12, zb - zf + 0.1), M.steel, x, H + 0.02, (zb + zf) / 2);
+      beam.rotation.x = -tilt;
+    }
+    const roofG = add(new BoxGeometry(W + 0.1, 0.025, zb - zf + 0.12), M.glass, 0, H + 0.1, (zb + zf) / 2, false);
+    roofG.rotation.x = -tilt;
+    const backRail = add(new BoxGeometry(W + 0.1, 0.1, 0.08), M.steel, 0, H + 0.1 + ((zb - zf) / 2) * tilt, zb + 0.02);
+    backRail.rotation.x = -tilt;
+    const fy = H + 0.08 - ((zb - zf) / 2) * tilt;
+    add(new BoxGeometry(W + 0.16, 0.22, 0.05), M.fascia, 0, fy, zf - 0.04);
+    if (!this.shelterName) this.shelterName = new Map();
+    let nameMat = this.shelterName.get(b.name);
+    if (!nameMat) {
+      nameMat = new MeshBasicMaterial({ map: textTexture(b.name, { w: 1024, h: 64, bg: null, fg: "#f2f4f6", size: 44, font: "Barlow Condensed" }), transparent: true, alphaTest: 0.3 });
+      this.shelterName.set(b.name, nameMat);
+    }
+    const label = add(new PlaneGeometry(3.2, 0.2), nameMat, 0, fy, zf - 0.068, false);
+    label.rotation.y = Math.PI;
+    const strip = add(new PlaneGeometry(W - 0.4, 0.06), M.light, 0, H - 0.005, (zb + zf) / 2, false);
+    strip.rotation.x = Math.PI / 2;
+    // Rückwand links aus Glas (rechts sitzt die Vitrine), Seitenwand links; unten und oben Profile
+    const gw = W - 1.3, gx = -W / 2 + gw / 2 + 0.04;
+    add(new BoxGeometry(gw, H - 0.35, 0.012), M.glass, gx, 0.2 + (H - 0.35) / 2, zb, false);
+    const dotsB = add(new PlaneGeometry(gw - 0.06, 0.16), M.dots, gx, 1.45, zb - 0.01, false);
+    dotsB.rotation.y = Math.PI;
+    const sideD = zb - zf - 0.3;
+    add(new BoxGeometry(0.012, H - 0.35, sideD), M.glass, -W / 2, 0.2 + (H - 0.35) / 2, zb - sideD / 2, false);
+    const dotsS = add(new PlaneGeometry(sideD - 0.06, 0.16), M.dots, -W / 2 + 0.01, 1.45, zb - sideD / 2, false);
+    dotsS.rotation.y = Math.PI / 2;
+    for (const y of [0.18, H - 0.13]) {
+      add(new BoxGeometry(gw + 0.04, 0.05, 0.06), M.steel, gx, y, zb);
+      add(new BoxGeometry(0.06, 0.05, sideD), M.steel, -W / 2, y, zb - sideD / 2);
+    }
+    // Werbevitrine: Alukasten, beleuchtetes Plakat zur Straße
+    const vx = W / 2 - 0.62;
+    add(new BoxGeometry(1.22, 1.86, 0.12), M.alu, vx, 0.18 + 0.93 + 0.05, zb);
+    const ad = add(new PlaneGeometry(1.1, 1.6), this.stopAdMat, vx, 1.16, zb - 0.062, false);
+    ad.rotation.y = Math.PI;
+    for (const x of [vx - 0.5, vx + 0.5]) add(new BoxGeometry(0.06, 0.18, 0.06), M.alu, x, 0.09, zb);
+    // Bank: Lochblech-Sitz, Rückenlehne am Glas, zwei Beine
+    const bx = -0.55;
+    add(new BoxGeometry(1.7, 0.035, 0.4), M.seat, bx, 0.47, zb - 0.28);
+    add(new BoxGeometry(1.7, 0.03, 0.42), M.steel, bx, 0.445, zb - 0.27);
+    for (const x of [bx - 0.7, bx + 0.7]) {
+      add(new BoxGeometry(0.05, 0.44, 0.05), M.steel, x, 0.22, zb - 0.38);
+      add(new BoxGeometry(0.05, 0.05, 0.36), M.steel, x, 0.42, zb - 0.22);
+    }
+    // Fahrplankasten am vorderen Pfosten
+    if (!this.timetableMat) {
+      const c = document.createElement("canvas");
+      c.width = 128;
+      c.height = 192;
+      const g = c.getContext("2d");
+      g.fillStyle = "#f7f7f4";
+      g.fillRect(0, 0, 128, 192);
+      g.fillStyle = "#13873e";
+      g.fillRect(0, 0, 128, 22);
+      g.fillStyle = "#3b3f45";
+      for (let y = 34; y < 184; y += 9) g.fillRect(10, y, 20 + ((y * 7) % 60), 3);
+      for (let y = 34; y < 184; y += 9) g.fillRect(86, y, 30, 3);
+      const t = new CanvasTexture(c);
+      t.colorSpace = SRGBColorSpace;
+      this.timetableMat = lam("#ffffff", { map: t, roughness: 0.35 });
+    }
+    add(new BoxGeometry(0.4, 0.58, 0.04), M.alu, -W / 2 - 0.0, 1.45, zf + 0.25 - 0.06);
+    const tt = add(new PlaneGeometry(0.34, 0.5), this.timetableMat, -W / 2, 1.45, zf + 0.25 - 0.082, false);
+    tt.rotation.y = Math.PI;
+    // Haltestellenschild: gelbe Scheibe mit grünem H und grünem Rand, darunter das Namensschild
+    add(new CylinderGeometry(0.04, 0.045, 2.95, 10), M.alu, -2.1, 1.475, -0.2);
+    if (!this.hSignMat) this.hSignMat = new MeshBasicMaterial({ map: haltestelleTexture() });
+    const rim = add(new CylinderGeometry(0.335, 0.335, 0.02, 32, 1, true), M.alu, -2.1, 2.7, -0.2, false);
+    rim.rotation.x = Math.PI / 2;
+    add(new BoxGeometry(0.62, 0.18, 0.02), M.alu, -2.1, 2.27, -0.2, false);
+    for (const s of [-1, 1]) {
+      // beide Seiten lesbar (nicht gespiegelt): je eine Scheibe und ein Namensschild pro Seite
+      const disc = add(new CircleGeometry(0.33, 32), this.hSignMat, -2.1, 2.7, -0.2 + s * 0.011, false);
+      disc.rotation.y = s > 0 ? 0 : Math.PI;
+      const np = add(new PlaneGeometry(0.58, 0.14), this.signNameMat(b.name), -2.1, 2.27, -0.2 + s * 0.011, false);
+      np.rotation.y = s > 0 ? 0 : Math.PI;
+    }
+  }
+  signNameMat(name) {
+    if (!this.signNames) this.signNames = new Map();
+    if (!this.signNames.has(name)) this.signNames.set(name, new MeshBasicMaterial({ map: textTexture(name, { w: 512, h: 128, bg: "#f2f2ee", fg: "#13873e", size: 64, radius: 6, font: "Barlow Condensed" }) }));
+    return this.signNames.get(name);
   }
   // Bäckerei-Stand „Kesselkorn“ auf dem Marktplatz (Theke Richtung Platz)
   buildBakery() {
@@ -2500,6 +2652,7 @@ export class City {
       }
     }
     if (this.washMat) this.washMat.opacity = (this.blackout ? 0 : Math.max(0, night - 0.15)) * 0.62;
+    if (this.shelterLight) this.shelterLight.opacity = this.blackout ? 0 : Math.min(1, Math.max(0, night - 0.1) * 1.6);
     for (const m of this.markers) m.material.opacity = 0.42 + Math.sin(t * 3) * 0.24;
     for (const f of this.flags) {
       const p = f.geometry.attributes.position;
