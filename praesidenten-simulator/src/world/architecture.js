@@ -11,13 +11,14 @@
 //  Alle Fenster einer Stadt sind wenige InstancedMeshes (schnell).
 //  Spieleentwickler: Niyadim
 // =====================================================================
-import { Group, Mesh, InstancedMesh, Object3D, BoxGeometry, PlaneGeometry, CylinderGeometry, LatheGeometry, Vector2, Shape, ExtrudeGeometry, MeshBasicMaterial, Color, CanvasTexture, SRGBColorSpace, DoubleSide, Float32BufferAttribute, BufferGeometry } from "three";
+import { Group, Mesh, InstancedMesh, Object3D, BoxGeometry, PlaneGeometry, CylinderGeometry, LatheGeometry, Vector2, Shape, ExtrudeGeometry, MeshBasicMaterial, Color, CanvasTexture, SRGBColorSpace, DoubleSide, RepeatWrapping, Float32BufferAttribute, BufferGeometry } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { surface, metal, glass, paint, materialTier, weathered } from "./materials.js";
 import { carParts } from "./carmodel.js";
 import { pbrSet, pbrRepeat } from "./pbr.js";
 import { rng } from "./textures.js";
 import { atmUnit } from "./details.js";
+import { CARS } from "../cars.js";
 
 const ni = (g) => {
   const c = g.index ? g.toNonIndexed() : g;
@@ -1637,6 +1638,89 @@ function canvasTex(wd, ht, draw) {
   t.colorSpace = SRGBColorSpace;
   return t;
 }
+// Showroom (seit 2.8): Rückwand mit grafitgrauem Markenband, Schriftzug und einem Wandbildschirm
+function showroomWallTexture() {
+  // Band und Schriftzug oben (die Ausstellungswagen verdecken den unteren Teil der Wand)
+  return canvasTex(512, 256, (x) => {
+    x.fillStyle = "#eeeeec";
+    x.fillRect(0, 0, 512, 256);
+    x.fillStyle = "#2b2f35";
+    x.fillRect(0, 0, 512, 60);
+    x.fillStyle = "#c9a45a";
+    x.fillRect(0, 60, 512, 3);
+    x.fillStyle = "#f1f1ef";
+    x.textAlign = "left";
+    x.font = "700 28px Arial, sans-serif";
+    x.fillText("AUTOHAUS", 22, 40);
+    const gap = 22 + x.measureText("AUTOHAUS").width + 16;
+    x.font = "300 21px Arial, sans-serif";
+    x.fillText("KESSELBACH", gap, 40);
+    // Wandbildschirm mit Fahrzeug-Silhouette unter dem Band
+    x.fillStyle = "#15181c";
+    x.fillRect(318, 76, 172, 96);
+    const g = x.createLinearGradient(0, 80, 0, 168);
+    g.addColorStop(0, "#3b5673");
+    g.addColorStop(1, "#1b2633");
+    x.fillStyle = g;
+    x.fillRect(323, 81, 162, 86);
+    x.fillStyle = "#d9dee4";
+    x.beginPath();
+    x.moveTo(338, 150);
+    x.lineTo(352, 135);
+    x.quadraticCurveTo(386, 115, 424, 124);
+    x.lineTo(462, 139);
+    x.lineTo(468, 150);
+    x.closePath();
+    x.fill();
+    x.fillStyle = "#15181c";
+    for (const wx of [362, 442]) {
+      x.beginPath();
+      x.arc(wx, 151, 7, 0, Math.PI * 2);
+      x.fill();
+    }
+  });
+}
+// Großformatige Bodenfliesen (60 x 60 cm) mit feinen Fugen
+function showroomFloorTexture() {
+  const t = canvasTex(128, 128, (x) => {
+    x.fillStyle = "#d6d8da";
+    x.fillRect(0, 0, 128, 128);
+    for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) {
+      x.fillStyle = (i + j) % 2 ? "#d2d4d6" : "#d9dbdd";
+      x.fillRect(i * 64 + 1, j * 64 + 1, 62, 62);
+    }
+    x.fillStyle = "#a7abaf";
+    x.fillRect(0, 0, 128, 1);
+    x.fillRect(0, 64, 128, 1);
+    x.fillRect(0, 0, 1, 128);
+    x.fillRect(64, 0, 1, 128);
+  });
+  t.wrapS = t.wrapT = RepeatWrapping;
+  return t;
+}
+// Preisschild am Ausstellungswagen: Modellname und Preis direkt aus dem Autohaus-Katalog des Spiels
+function priceCardTexture(car) {
+  const euro = String(car.price).replace(/\B(?=(\d{3})+(?!\d))/g, ".") + " €";
+  return canvasTex(256, 180, (x) => {
+    x.fillStyle = "#ffffff";
+    x.fillRect(0, 0, 256, 180);
+    x.fillStyle = "#2b2f35";
+    x.fillRect(0, 0, 256, 34);
+    x.fillStyle = "#ffffff";
+    x.textAlign = "center";
+    x.font = "700 17px Arial, sans-serif";
+    x.fillText("AUSSTELLUNGSWAGEN", 128, 23);
+    x.fillStyle = "#1c1f23";
+    x.font = "700 22px Arial, sans-serif";
+    x.fillText(car.name, 128, 72);
+    x.font = "15px Arial, sans-serif";
+    x.fillStyle = "#555a60";
+    x.fillText(car.sub.split(" · ").slice(1).join(" · ") || car.sub, 128, 96);
+    x.fillStyle = "#b3261e";
+    x.font = "700 34px Arial, sans-serif";
+    x.fillText(euro, 128, 146);
+  });
+}
 // Titelseite einer (fiktiven) Zeitung: Kopf, Schlagzeile, Foto, Textspalten
 // Prospektständer der SB-Zone: drei Fächer mit Faltblättern (Konto, Sparen, Vorsorge)
 function flyerTexture() {
@@ -1790,13 +1874,35 @@ export function shopWindow(grp, { w, d, f }, kind, shadows) {
     }
     if (kind === "autohaus") {
       // Showroom: heller Fliesenboden, Ausstellungswagen quer zur Scheibe, Spots unter der Decke
-      back.material.color.set("#f4f4f1");
-      const floor = new Mesh(new PlaneGeometry(ww, depth), shopLit(surface("#d9dcdf", { roughness: 0.25, metalness: 0.1 })));
+      back.material.color.set("#ffffff");
+      back.material.map = showroomWallTexture();
+      const tiles = showroomFloorTexture();
+      tiles.repeat.set(ww / 1.2, depth / 1.2);
+      const floor = new Mesh(new PlaneGeometry(ww, depth), shopLit(surface("#ffffff", { map: tiles, roughness: 0.22, metalness: 0.1 })));
       floor.rotation.x = -Math.PI / 2;
       floor.position.set(cx, y0 + 0.005, (z0 + z1) / 2);
       floor.userData.noAO = true;
       grp.add(floor);
       const style = side < 0 ? "sport" : "suv";
+      // Preisständer vorn an der Scheibe (Modell und Preis wie im Autohaus-Menü)
+      const model = Object.values(CARS).find((c) => c.style === style && !c.lease);
+      if (model) {
+        const standM = metal("#3a3f46", { roughness: 0.4 });
+        const sx = cx - side * (ww / 2 - 0.45), sz = z1 - f * 0.45;
+        const stand = new Mesh(merge([new CylinderGeometry(0.16, 0.16, 0.02, 20).translate(0, 0.01, 0), new CylinderGeometry(0.015, 0.015, 0.95, 8).translate(0, 0.49, 0)]), standM);
+        stand.position.set(sx, y0, sz);
+        grp.add(stand);
+        const card = new Group();
+        const board = new Mesh(new BoxGeometry(0.46, 0.33, 0.015), standM);
+        const face = new Mesh(new PlaneGeometry(0.44, 0.31), shopLit(surface("#ffffff", { map: priceCardTexture(model), roughness: 0.5 })));
+        face.position.z = 0.0085;
+        card.add(board, face);
+        card.rotation.order = "YXZ";
+        card.rotation.y = f > 0 ? 0 : Math.PI;
+        card.rotation.x = -0.45;
+        card.position.set(sx, y0 + 1.05, sz);
+        grp.add(card);
+      }
       const P = carParts(style, materialTier() === "hoch" ? "hi" : materialTier() === "mittel" ? "mid" : "lo");
       const car = new Group();
       const parts = [[P.paint, paint(side < 0 ? "#b0121b" : "#1e3f72")], [P.glass, glass("#5f7586", { opacity: 0.56, metalness: 0.88 })], [P.dark, surface("#17191d", { roughness: 0.82 })], [P.metal, metal("#c9ced6", { roughness: 0.28 })], [P.heads, surface("#fffaf0", { roughness: 0.1 })], [P.tails, surface("#7a0c0c", { roughness: 0.2 })], [P.plates, surface("#f2f2ec", { roughness: 0.5 })], [P.trim, surface("#0c0d0f", { roughness: 0.3 })], [P.housing, metal("#d4d8de", { roughness: 0.1 })]];
