@@ -30,7 +30,11 @@ await page.waitForTimeout(300);
 if (!process.env.BABY) await page.click("#bio-unten");
 await page.click("#btn-start");
 await page.waitForSelector("#loading", { state: "detached", timeout: 240000 });
-await page.waitForFunction(() => window.__praesimWorld?.time > 0.5, null, { timeout: 240000 });
+await page.waitForFunction(() => window.__praesimWorld?.time > 0.5, null, { timeout: 240000 }).catch((e) => {
+  // Welt lädt nicht: Fehler aus der Seite zeigen, statt nur „Timeout“
+  console.error("Welt lädt nicht:", errs.join(" | ") || "(keine Fehlermeldung)");
+  throw e;
+});
 if (await page.locator("#tut-skip").count()) await page.click("#tut-skip", { timeout: 180000 });
 // HUD ausblenden, damit man die Grafik sieht
 if (!process.env.HUD) await page.addStyleTag({ content: ".hud, .w-panel, .w-tr, .w-joy, .w-thumbs, .toasts, .hud-dock, .w-help, #admin-fab, .tut, .chapter, [class^='hud'] { display: none !important; }" });

@@ -8,7 +8,7 @@ import { buildStation } from "./station.js";
 import { STATION, inStation } from "../carlife.js";
 import {
   Group, Mesh, BoxGeometry, CylinderGeometry, SphereGeometry, PlaneGeometry, CircleGeometry, RingGeometry, IcosahedronGeometry, ConeGeometry,
-  CapsuleGeometry, TubeGeometry, QuadraticBezierCurve3, CatmullRomCurve3, LatheGeometry, Vector2, Vector3, TorusGeometry, Matrix4, BufferGeometry, Float32BufferAttribute,
+  CapsuleGeometry, TubeGeometry, Shape, ShapeGeometry, QuadraticBezierCurve3, CatmullRomCurve3, LatheGeometry, Vector2, Vector3, TorusGeometry, Matrix4, BufferGeometry, Float32BufferAttribute,
   MeshLambertMaterial, MeshBasicMaterial, InstancedMesh, Object3D, Color, DoubleSide, FrontSide, AdditiveBlending, CanvasTexture, SRGBColorSpace, RepeatWrapping,
 } from "three";
 import { surface, metal, paint, glass, nearFade, weathered } from "./materials.js";
@@ -24,6 +24,7 @@ import { MODELS } from "./models.js";
 import { wind, buildForest, buildBushField, buildGrass, buildShore, makeDuck } from "./nature.js";
 import { buildOutskirts } from "./outskirts.js";
 import { vendingTexture, kioskTexture } from "./goods.js";
+import { PAUSE } from "../needs.js";
 import { streetBinGeometry } from "./streetbin.js";
 import { buildStreetDetails, buildNeon } from "./details.js";
 import { buildStreetProps } from "./streetprops.js";
@@ -912,6 +913,8 @@ export class City {
       grp.add(wd.group);
     } else if (b.id === "bundestag" && !homeStyle) {
       this.parliamentPortal(grp, { d, f, cast, y0: STYLOBATE });
+    } else if (b.id === "kiosk" && !homeStyle) {
+      // Kiosk: schmale Personaltür neben dem Verkaufsfenster (kioskFront), keine große Glastür
     } else {
       const doorFrame = new Mesh(new BoxGeometry(2.5, 3.0, 0.2), metal("#2b3038", { roughness: 0.45, metalness: 0.7 }));
       doorFrame.position.set(0, 0.9 + 1.5 - 0.6, f * (d / 2 + 0.06));
@@ -941,7 +944,7 @@ export class City {
       }
       for (const m of [mull, rail]) m.userData.sharedGeo = true;
     }
-    for (let i = 0; i < (colonnade ? 0 : 2); i++) {
+    for (let i = 0; i < (colonnade || (b.id === "kiosk" && !homeStyle) ? 0 : 2); i++) {
       const st = new Mesh(new BoxGeometry(3.2 - i * 0.4, 0.15, 0.55), this.stoneMat);
       st.position.set(0, 0.075 + i * 0.15, f * (d / 2 + 0.55 - i * 0.3));
       st.receiveShadow = cast;
@@ -949,7 +952,7 @@ export class City {
     }
     // Vordach (das Rathaus bekommt stattdessen einen Säulenportikus, siehe extras; Bundestag und
     // Präsidialamt haben eine Säulenhalle, unter der ein Vordach nur als graue Platte wirkte)
-    if (homeStyle || !["rathaus", "bundestag", "praesidialamt"].includes(b.id)) {
+    if (homeStyle || !["rathaus", "bundestag", "praesidialamt", "kiosk"].includes(b.id)) {
       const canopy = new Mesh(new BoxGeometry(3.8, 0.16, 1.6), metal(darker(roofC, 1.15), { roughness: 0.5, metalness: 0.5 }));
       canopy.position.set(0, 3.45, f * (d / 2 + 0.75));
       canopy.castShadow = cast;
@@ -1125,7 +1128,7 @@ export class City {
       batch.build(grp, cast);
       grp.userData.batch = batch;
     }
-    this.extras(b, grp, { w, h, d, f, color, roofC });
+    this.extras(b, grp, { w, h, d, f, color, roofC, homeStyle });
     // Alles Undurchsichtige am Gebäude wirft Schatten: Schilder, Türrahmen, Vordächer, Säulen,
     // Fahnenmasten … (auf „mittel“ nur, was größer als ein Meter ist – spart Schatten-Zeichenaufrufe)
     if (cast) {
@@ -1219,7 +1222,7 @@ export class City {
       this.flags.push(st);
     }
   }
-  extras(b, grp, { w, h, d, f, color, roofC }) {
+  extras(b, grp, { w, h, d, f, color, roofC, homeStyle }) {
     const cast = this.q.shadows;
     if (b.id === "rathaus") {
       // Säulenportikus über dem Eingang: zwei Säulen, Gebälk mit Goldschrift, Dreiecksgiebel
@@ -1341,7 +1344,7 @@ export class City {
     }
     if (b.id === "rathaus" || b.id === "ministerien") this.flagPole(grp, -w / 2 + 1, h, b.id === "rathaus" ? "stadt" : "republik");
     if (b.id === "kneipe") this.fachwerk(grp, { w, h, d, f });
-    if (b.id === "kiosk") this.kioskFront(grp, { w, h, d, f });
+    if (b.id === "kiosk" && !homeStyle) this.kioskFront(grp, { w, h, d, f, b });
     if (b.id === "jobcenter") this.jobcenterFront(grp, { w, h, d, f });
     if (b.id === "partei") {
       // drei Fahnen vor dem Eingang, senkrechtes Banner an der Fassade
@@ -1471,71 +1474,237 @@ export class City {
     grp.add(m);
   }
   // Büdchen: Verkaufsfenster mit Theke und Markise, Zeitungsständer, Eis-Aufsteller
-  kioskFront(grp, { w, h, d, f }) {
+  // Kiosk (seit 2.8): vorgebautes Verkaufsfenster mit Edelstahl-Theke und Schiebefenster (eine Hälfte
+  // offen), Auslage mit Seitenwänden, Decke und Lichtleiste; gestreifte Markise mit Volant, Seitenteilen
+  // und Fallstange; schmale Personaltür mit Glaseinsatz und Stufe; Zeitungsständer mit erfundenen Titeln;
+  // Tafel mit den Preisen aus dem Spiel (needs.js). Der gelbe Ring vor der Mitte liegt jetzt vor der Theke.
+  kioskFront(grp, { w, h, d, f, b }) {
     const z0 = f * (d / 2);
-    const hx = w / 2 - 0.95;
-    // erleuchtetes Verkaufsfenster mit Auslage dahinter
-    // Auslage: gemalte Regale mit Getränken, Süßem und Zeitschriften (goods.js), nachts von innen beleuchtet
-    const kt = kioskTexture();
-    const back = new Mesh(new PlaneGeometry(1.3, 0.95), lam("#ffffff", { map: kt, emissive: "#ffe2b0", emissiveMap: kt, emissiveIntensity: 0, roughness: 0.7 }));
-    this.nightMats.push(back.material);
-    back.position.set(hx, 1.55, z0 + f * 0.012);
-    back.rotation.y = f > 0 ? 0 : Math.PI;
-    const frame = new Mesh(mergeGeometries([new BoxGeometry(1.46, 0.08, 0.1).translate(hx, 2.06, z0 + f * 0.05), new BoxGeometry(0.08, 1.05, 0.1).translate(hx - 0.69, 1.55, z0 + f * 0.05), new BoxGeometry(0.08, 1.05, 0.1).translate(hx + 0.69, 1.55, z0 + f * 0.05)]), metal("#2b3038", { roughness: 0.45, metalness: 0.7 }));
-    const counter = new Mesh(new BoxGeometry(1.5, 0.06, 0.42), lam("#8a6040", { roughness: 0.6 }));
-    counter.position.set(hx, 1.04, z0 + f * 0.2);
-    counter.castShadow = this.q.shadows;
-    // gestreifte Markise über dem Fenster (rot-weiß), schräg nach vorn
-    if (!this.awningMat) {
-      // scharfe Streifen in Stoffstruktur (feines Gewebe, Nähte), zur Vorderkante hin etwas ausgeblichen
+    const cast = this.q.shadows;
+    const rot = f > 0 ? 0 : Math.PI;
+    const put = (m, x, y, dz, c = false) => {
+      m.position.set(x, y, z0 + f * dz);
+      m.castShadow = c && cast;
+      m.receiveShadow = cast;
+      grp.add(m);
+      return m;
+    };
+    const box = (bw, bh, bd, mat, x, y, dz, c = false) => put(new Mesh(new BoxGeometry(bw, bh, bd), mat), x, y, dz, c);
+    const plane = (pw, ph, mat, x, y, dz) => {
+      const m = put(new Mesh(new PlaneGeometry(pw, ph), mat), x, y, dz);
+      m.rotation.y = rot;
+      return m;
+    };
+    const cvs = (cw, ch, draw) => {
       const c = document.createElement("canvas");
-      c.width = 256;
-      c.height = 64;
-      const x = c.getContext("2d");
-      for (let i = 0; i < 8; i++) {
-        x.fillStyle = i % 2 ? "#ece6da" : "#b8322a";
-        x.fillRect(i * 32, 0, 32, 64);
-        x.fillStyle = "rgba(0,0,0,0.18)";
-        x.fillRect(i * 32, 0, 1, 64);
-      }
-      const R = rng(31);
-      for (let y = 0; y < 64; y += 2) {
-        x.fillStyle = `rgba(0,0,0,${(0.03 + R() * 0.04).toFixed(3)})`;
-        x.fillRect(0, y, 256, 1);
-      }
-      for (let k = 0; k < 900; k++) {
-        x.fillStyle = `rgba(255,255,255,${(R() * 0.06).toFixed(3)})`;
-        x.fillRect(R() * 256, R() * 64, 2, 1);
-      }
-      const g = x.createLinearGradient(0, 0, 0, 64);
-      g.addColorStop(0, "rgba(0,0,0,0.12)");
-      g.addColorStop(0.7, "rgba(255,255,255,0)");
-      g.addColorStop(1, "rgba(255,255,255,0.08)");
-      x.fillStyle = g;
-      x.fillRect(0, 0, 256, 64);
+      c.width = cw;
+      c.height = ch;
+      draw(c.getContext("2d"));
       const t = new CanvasTexture(c);
       t.colorSpace = SRGBColorSpace;
       t.anisotropy = 4;
+      return t;
+    };
+    const frameM = metal("#2b3038", { roughness: 0.45, metalness: 0.7 });
+    const steel = metal("#c9ced6", { roughness: 0.28, metalness: 0.9 });
+    // ---------------- Verkaufsfenster als Vorbau ----------------
+    const cx = -0.2, bw = 2.6, bd = 0.45, yb = 0.98, yt = 2.32;
+    box(bw, yb - 0.1, bd, lam("#35433d", { roughness: 0.6 }), cx, (yb + 0.1) / 2, bd / 2, true);
+    const panel = lam("#44554d", { roughness: 0.5 });
+    for (const sx of [-1, 1]) plane(bw / 2 - 0.22, yb - 0.4, panel, cx + (sx * bw) / 4, (yb + 0.1) / 2 + 0.02, bd + 0.003);
+    box(bw + 0.2, 0.05, bd + 0.24, steel, cx, yb + 0.025, bd / 2 + 0.1, true);
+    box(bw + 0.08, 0.12, bd + 0.06, frameM, cx, yt + 0.06, bd / 2 + 0.01, true);
+    for (const sx of [-1, 1]) box(0.06, yt - yb, bd, frameM, cx + sx * (bw / 2 - 0.03), (yb + yt) / 2, bd / 2, true);
+    // Auslage: Regalwand (zweimal nebeneinander), helle Seitenwände, Decke mit Lichtleiste
+    const kt = kioskTexture();
+    const backM = lam("#ffffff", { map: kt, emissive: "#ffe2b0", emissiveMap: kt, emissiveIntensity: 0, roughness: 0.7 });
+    this.nightMats.push(backM);
+    for (const sx of [-1, 1]) plane(bw / 2 - 0.06, yt - yb - 0.04, backM, cx + sx * (bw / 4 - 0.03), (yb + yt) / 2, 0.012);
+    const inner = lam("#e6e0d4", { roughness: 0.8 });
+    for (const sx of [-1, 1]) {
+      const sw = put(new Mesh(new PlaneGeometry(bd - 0.02, yt - yb), inner), cx + sx * (bw / 2 - 0.062), (yb + yt) / 2, bd / 2);
+      sw.rotation.y = -sx * (Math.PI / 2);
+    }
+    const ceil = put(new Mesh(new PlaneGeometry(bw - 0.12, bd), inner), cx, yt - 0.004, bd / 2);
+    ceil.rotation.x = Math.PI / 2;
+    const stripM = lam("#fff6e2", { emissive: "#ffe9c4", emissiveIntensity: 0.25, roughness: 0.4 });
+    this.nightMats.push(stripM);
+    box(bw - 0.5, 0.025, 0.07, stripM, cx, yt - 0.02, bd * 0.55);
+    // Schiebefenster: Laufschienen, zwei Flügel auf der einen Hälfte (die andere ist offen)
+    box(bw - 0.08, 0.035, 0.08, frameM, cx, yb + 0.068, bd - 0.045);
+    box(bw - 0.08, 0.035, 0.08, frameM, cx, yt - 0.018, bd - 0.045);
+    const gl = glass("#a9bcc6", { opacity: 0.22, roughness: 0.04 });
+    const paneW = bw / 2 - 0.06, paneH = yt - yb - 0.1, pcx = cx - bw / 4 + 0.015;
+    for (const [k, dz] of [[0, bd - 0.025], [1, bd - 0.065]]) {
+      plane(paneW - 0.04, paneH - 0.04, gl, pcx + k * 0.03, (yb + yt) / 2 + 0.018, dz);
+      for (const sx of [-1, 1]) box(0.03, paneH, 0.02, frameM, pcx + k * 0.03 + sx * (paneW / 2 - 0.015), (yb + yt) / 2 + 0.018, dz);
+      for (const sy of [-1, 1]) box(paneW, 0.03, 0.02, frameM, pcx + k * 0.03, (yb + yt) / 2 + 0.018 + sy * (paneH / 2 - 0.015), dz);
+    }
+    box(0.025, 0.22, 0.03, steel, pcx + paneW / 2 - 0.07, 1.62, bd);
+    // Aufkleber und „Geöffnet“-Schild am geschlossenen Flügel
+    const sticker = lam("#ffffff", { map: textTexture("Kartenzahlung", { w: 256, h: 80, size: 30, bg: "#f4f6f8", fg: "#1f3b66", radius: 14 }), roughness: 0.5 });
+    plane(0.26, 0.08, sticker, pcx - paneW / 2 + 0.2, 1.24, bd - 0.013);
+    const open = lam("#ffffff", { map: textTexture("GEÖFFNET", { w: 256, h: 80, size: 40, bg: "#2e7d4f", fg: "#ffffff", radius: 10 }), roughness: 0.5 });
+    plane(0.32, 0.1, open, pcx, 2.08, bd - 0.013);
+    // Dinge auf der Theke: Kartenterminal, Kaugummi-Aufsteller
+    const term = box(0.08, 0.035, 0.15, lam("#1d2024", { roughness: 0.4 }), cx + 0.5, yb + 0.068, bd + 0.06);
+    term.rotation.x = f * 0.25;
+    const candy = cvs(128, 48, (x) => {
+      const cols = ["#d63b3b", "#f2c230", "#3a8ed6", "#46a85a", "#e07a2e", "#9a4ad6"];
+      x.fillStyle = "#f2efe8";
+      x.fillRect(0, 0, 128, 48);
+      for (let i = 0; i < 8; i++) {
+        x.fillStyle = cols[i % cols.length];
+        x.fillRect(4 + i * 15, 8, 12, 34);
+        x.fillStyle = "rgba(255,255,255,0.5)";
+        x.fillRect(6 + i * 15, 12, 3, 24);
+      }
+    });
+    box(0.32, 0.1, 0.14, lam("#ffffff", { map: candy, roughness: 0.5 }), cx + 0.95, yb + 0.1, bd + 0.02);
+    // ---------------- Markise mit Volant, Seitenteilen und Fallstange ----------------
+    const aw0 = 2.95, aw1 = 2.45, ad = 1.25, aww = 3.0;
+    if (!this.awningMat) {
+      // scharfe Streifen in Stoffstruktur (feines Gewebe, Nähte), zur Vorderkante hin etwas ausgeblichen
+      const stripes = (x, ch) => {
+        for (let i = 0; i < 8; i++) {
+          x.fillStyle = i % 2 ? "#ece6da" : "#b8322a";
+          x.fillRect(i * 32, 0, 32, ch);
+          x.fillStyle = "rgba(0,0,0,0.18)";
+          x.fillRect(i * 32, 0, 1, ch);
+        }
+        const R = rng(31);
+        for (let y = 0; y < ch; y += 2) {
+          x.fillStyle = `rgba(0,0,0,${(0.03 + R() * 0.04).toFixed(3)})`;
+          x.fillRect(0, y, 256, 1);
+        }
+      };
+      const t = cvs(256, 64, (x) => {
+        stripes(x, 64);
+        const g = x.createLinearGradient(0, 0, 0, 64);
+        g.addColorStop(0, "rgba(0,0,0,0.12)");
+        g.addColorStop(0.7, "rgba(255,255,255,0)");
+        g.addColorStop(1, "rgba(255,255,255,0.08)");
+        x.fillStyle = g;
+        x.fillRect(0, 0, 256, 64);
+      });
       this.awningMat = lam("#ffffff", { map: t, side: DoubleSide, roughness: 0.8 });
+      // Volant: dieselben Streifen, unten bogenförmig ausgeschnitten
+      const v = cvs(256, 48, (x) => {
+        stripes(x, 48);
+        x.globalCompositeOperation = "destination-out";
+        for (let i = 0; i < 8; i++) {
+          x.beginPath();
+          x.arc(i * 32 + 32, 48, 16, Math.PI, 0);
+          x.fill();
+        }
+      });
+      this.valanceMat = lam("#ffffff", { map: v, side: DoubleSide, roughness: 0.8, alphaTest: 0.5 });
     }
-    const aw = new Mesh(new PlaneGeometry(1.7, 0.75), this.awningMat);
-    aw.position.set(hx, 2.32, z0 + f * 0.33);
-    aw.rotation.set(f * -1.05, f > 0 ? 0 : Math.PI, 0);
-    aw.castShadow = this.q.shadows;
-    grp.add(back, frame, counter, aw);
-    // Zeitungsständer auf der anderen Seite
-    const rx = -(w / 2 - 0.85);
-    const rack = new Mesh(new BoxGeometry(0.9, 1.1, 0.32), metal("#3a3f47", { roughness: 0.5, metalness: 0.5 }));
-    rack.position.set(rx, 0.55 + 0.12, z0 + f * 0.3);
-    rack.rotation.x = f * -0.12;
-    rack.castShadow = this.q.shadows;
-    grp.add(rack);
-    for (let i = 0; i < 3; i++) {
-      const pg = new Mesh(new PlaneGeometry(0.24, 0.32), lam("#ffffff", { map: textTexture(["BOTE", "BILD", "SPORT"][i], { w: 96, h: 128, size: 22, bg: ["#f4f1e8", "#d0261d", "#1f4f9c"][i], fg: i ? "#ffffff" : "#111111", radius: 0 }), roughness: 0.8 }));
-      pg.position.set(rx - 0.28 + i * 0.28, 0.95, z0 + f * 0.475);
-      pg.rotation.set(f * -0.12, f > 0 ? 0 : Math.PI, 0);
-      grp.add(pg);
+    const slope = Math.hypot(ad, aw0 - aw1), tilt = Math.PI / 2 - Math.atan2(aw0 - aw1, ad);
+    const aw = put(new Mesh(new PlaneGeometry(aww, slope), this.awningMat), cx, (aw0 + aw1) / 2, ad / 2, true);
+    aw.rotation.set(-f * tilt, rot, 0);
+    const val = plane(aww, 0.24, this.valanceMat, cx, aw1 - 0.12, ad);
+    val.castShadow = cast;
+    const cheekM = lam("#b8322a", { side: DoubleSide, roughness: 0.8 });
+    const cheek = new Shape();
+    cheek.moveTo(0, aw0);
+    cheek.lineTo(f * ad, aw1);
+    cheek.lineTo(f * ad, aw1 - 0.06);
+    cheek.lineTo(0, aw1 + 0.02);
+    const cg = new ShapeGeometry(cheek);
+    cg.rotateY(-Math.PI / 2);
+    for (const sx of [-1, 1]) {
+      const m = new Mesh(cg, cheekM);
+      m.position.set(cx + (sx * aww) / 2, 0, z0);
+      m.castShadow = cast;
+      grp.add(m);
     }
+    const bar = box(aww + 0.04, 0.045, 0.045, frameM, cx, aw1, ad - 0.01);
+    bar.castShadow = false;
+    box(aww + 0.06, 0.08, 0.1, frameM, cx, aw0 + 0.02, 0.05);
+    // ---------------- Personaltür ----------------
+    // Der Steinsockel steht 0,2 m vor der Wand: Tür davor, Zarge füllt die Laibung bis zur Wand
+    const dx = 2.15, dw = 0.9, dh = 2.12, dd = 0.2;
+    box(0.07, dh + 0.08, dd + 0.06, frameM, dx - dw / 2 - 0.035, 0.14 + dh / 2, (dd + 0.06) / 2, true);
+    box(0.07, dh + 0.08, dd + 0.06, frameM, dx + dw / 2 + 0.035, 0.14 + dh / 2, (dd + 0.06) / 2, true);
+    box(dw + 0.14, 0.07, dd + 0.06, frameM, dx, 0.14 + dh + 0.035, (dd + 0.06) / 2, true);
+    box(dw, dh, 0.045, lam("#2f4a3c", { roughness: 0.5 }), dx, 0.14 + dh / 2, dd + 0.022, true);
+    plane(0.5, 0.62, glass("#22303a", { opacity: 0.9, transparent: false }), dx, 1.66, dd + 0.046);
+    for (const sy of [-1, 1]) box(0.56, 0.035, 0.02, frameM, dx, 1.66 + sy * 0.325, dd + 0.05);
+    for (const sx of [-1, 1]) box(0.035, 0.68, 0.02, frameM, dx + sx * 0.265, 1.66, dd + 0.05);
+    plane(dw - 0.06, 0.22, steel, dx, 0.27, dd + 0.046);
+    const hx = dx - dw / 2 + 0.1;
+    box(0.05, 0.17, 0.02, steel, hx, 1.02, dd + 0.052);
+    box(0.15, 0.025, 0.025, steel, hx + 0.06, 1.06, dd + 0.077);
+    const priv = lam("#ffffff", { map: textTexture("PRIVAT", { w: 160, h: 60, size: 34, bg: "#f4f4f0", fg: "#222222", radius: 6 }), roughness: 0.45 });
+    plane(0.22, 0.08, priv, dx, 1.24, dd + 0.046);
+    box(1.15, 0.13, 0.42, this.stoneMat || lam("#b9b4aa"), dx, 0.065, dd + 0.21);
+    // Wandleuchte über der Tür (nachts an)
+    box(0.18, 0.1, 0.16, frameM, dx, 2.5, 0.1);
+    const lampM = lam("#fff3da", { emissive: "#ffd9a0", emissiveIntensity: 0, roughness: 0.3 });
+    this.nightMats.push(lampM);
+    box(0.15, 0.02, 0.13, lampM, dx, 2.44, 0.1);
+    // ---------------- Zeitungsständer (erfundene Titel) ----------------
+    const rx = -(w / 2 - 0.75);
+    const titles = [["KESSELBOTE", "#f4f1e8", "#1f3b66"], ["SPORT", "#1f4f9c", "#ffffff"], ["RÄTSEL", "#f2c230", "#222222"], ["MOTOR", "#c8262c", "#ffffff"], ["GARTEN", "#3f7d46", "#ffffff"], ["KOCHEN", "#f4f1e8", "#b8322a"], ["REISEN", "#2a8fb0", "#ffffff"], ["WOHNEN", "#e9dfcf", "#5a4634"], ["STADTBLATT", "#f4f1e8", "#222222"]];
+    const cover = ([name, bg, fg], i) => cvs(128, 168, (x) => {
+      const R = rng(700 + i);
+      x.fillStyle = bg;
+      x.fillRect(0, 0, 128, 168);
+      x.fillStyle = fg;
+      x.font = `800 ${name.length > 7 ? 20 : 26}px "Barlow Condensed", "Arial Narrow", Arial, sans-serif`;
+      x.textAlign = "center";
+      x.fillText(name, 64, 26, 120);
+      x.fillRect(8, 32, 112, 2);
+      const g = x.createLinearGradient(0, 40, 0, 120);
+      const hue = Math.floor(R() * 360);
+      g.addColorStop(0, `hsl(${hue},35%,62%)`);
+      g.addColorStop(1, `hsl(${(hue + 40) % 360},30%,38%)`);
+      x.fillStyle = g;
+      x.fillRect(8, 40, 112, 74);
+      x.fillStyle = bg === "#f4f1e8" || bg === "#e9dfcf" || bg === "#f2c230" ? "#222222" : "#ffffff";
+      for (let k = 0; k < 4; k++) x.fillRect(8, 122 + k * 11, 40 + R() * 70, k ? 5 : 8);
+    });
+    const post = metal("#8d939a", { roughness: 0.4, metalness: 0.8 });
+    for (const sx of [-1, 1]) for (const dz of [0.28, 0.58]) box(0.022, 1.42, 0.022, post, rx + sx * 0.47, 0.71, dz);
+    for (let t = 0; t < 3; t++) {
+      const yB = 0.36 + t * 0.37, dzT = 0.56 - t * 0.09;
+      box(0.94, 0.022, 0.2, post, rx, yB, dzT - 0.06);
+      box(0.94, 0.05, 0.015, post, rx, yB + 0.03, dzT + 0.04);
+      for (let j = 0; j < 3; j++) {
+        const i = t * 3 + j;
+        const m = put(new Mesh(new PlaneGeometry(0.26, 0.34), lam("#ffffff", { map: cover(titles[i], i), roughness: 0.75 })), rx - 0.3 + j * 0.3, yB + 0.18, dzT - 0.02);
+        m.rotation.set(-f * 0.32, rot, 0);
+      }
+    }
+    const rackSign = lam("#ffffff", { map: textTexture("ZEITUNGEN · ZEITSCHRIFTEN", { w: 512, h: 64, size: 30, bg: "#1f4f9c", fg: "#ffffff", radius: 6 }), roughness: 0.5 });
+    plane(0.94, 0.12, rackSign, rx, 1.5, 0.59);
+    // ---------------- Preistafel an der Wand (Preise aus dem Spiel) ----------------
+    const eur = (v) => v.toFixed(2).replace(".", ",") + " €";
+    const menu = cvs(256, 184, (x) => {
+      x.fillStyle = "#23282a";
+      x.fillRect(0, 0, 256, 184);
+      x.fillStyle = "rgba(255,255,255,0.05)";
+      for (let k = 0; k < 40; k++) x.fillRect((k * 53) % 256, (k * 37) % 184, 30, 2);
+      x.fillStyle = "#f4efe2";
+      x.font = `700 26px "Barlow Condensed", "Arial Narrow", Arial, sans-serif`;
+      x.textAlign = "center";
+      x.fillText("KAFFEE & SNACKS", 128, 32);
+      x.font = `500 21px "Barlow Condensed", "Arial Narrow", Arial, sans-serif`;
+      [["Cappuccino", PAUSE.cappuccino?.geld], ["Laugenbrezel", PAUSE.brezel?.geld]].forEach(([n, v], k) => {
+        x.textAlign = "left";
+        x.fillText(n, 18, 76 + k * 34);
+        x.textAlign = "right";
+        if (v) x.fillText(eur(v), 238, 76 + k * 34);
+      });
+      x.textAlign = "center";
+      x.fillStyle = "#f2c230";
+      x.fillText("Kalte Getränke · Zeitungen", 128, 160);
+    });
+    box(0.86, 0.64, 0.04, lam("#6b4a2e", { roughness: 0.7 }), rx, 2.1, 0.02);
+    plane(0.78, 0.56, lam("#ffffff", { map: menu, roughness: 0.85 }), rx, 2.1, 0.042);
+    // Vorbau und Theke sind fest (die Figur läuft nicht hinein)
+    this.colliders.push({ id: "kiosk-theke", h: 2.4, minX: b.x + cx - bw / 2 - 0.1, maxX: b.x + cx + bw / 2 + 0.1, minZ: f > 0 ? b.z + d / 2 : b.z - d / 2 - bd - 0.15, maxZ: f > 0 ? b.z + d / 2 + bd + 0.15 : b.z - d / 2 });
   }
   // Jobcenter: Öffnungszeiten-Tafel neben der Tür, Infostele mit Lageplan an der Fassade
   jobcenterFront(grp, { w, h, d, f }) {
