@@ -4,7 +4,7 @@
 //  Sonnenglitzern, Lichtreflexe der Laternen bei Nacht, Ringe um die Enten.
 //  quality 1 = mehr Wellen (Grafikstufe „Hoch“), 0 = sparsam
 // =====================================================================
-import { ShaderMaterial, Color, Vector3, Vector2, MeshPhysicalMaterial } from "three";
+import { ShaderMaterial, Color, Vector3, Vector2, MeshPhysicalMaterial, MeshStandardMaterial } from "three";
 
 export function makeWaterMaterial(quality = 0) {
   return new ShaderMaterial({
@@ -141,4 +141,70 @@ export function updateWaterPBR(mat, { t, ducks, night = 0 }) {
   u.night.value = night;
   mat.envMapIntensity = 1.3 - night * 0.9;
   if (ducks) ducks.forEach((d, i) => i < 4 && u.ducks.value[i].set(d.g.position.x, d.g.position.z));
+}
+
+// Brunnenwasser (seit 2.8): flaches, klares Wasser über hellem Steingrund. Lichtnetz (Kaustik) am Grund,
+// Wellenringe und Schaum dort, wo der Wasservorhang bzw. die Fontäne auftrifft (Radius rI), zum Rand hin
+// dunkler (Schatten der Beckenwand). Nachts leuchten Unterwasserscheinwerfer das Wasser von unten an.
+// Koordinaten: lokale Ebene der CircleGeometry (vor der Drehung), also unabhängig von der Lage des Brunnens.
+export function makeFountainWater(rI, rOut, quality = 1) {
+  const u = { time: { value: 0 }, night: { value: 0 }, rI: { value: rI }, rOut: { value: rOut } };
+  const m = new MeshStandardMaterial({ color: "#ffffff", roughness: 0.06, metalness: 0, envMapIntensity: 1.25 });
+  m.userData.u = u;
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, u);
+    sh.vertexShader = sh.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec2 vLP;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvLP = position.xy;");
+    sh.fragmentShader = sh.fragmentShader
+      .replace("#include <common>", `#include <common>
+        varying vec2 vLP; uniform float time; uniform float night; uniform float rI; uniform float rOut;
+        float fwHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float fwNoise(vec2 p) {
+          vec2 i = floor(p), f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(fwHash(i), fwHash(i + vec2(1.0, 0.0)), f.x), mix(fwHash(i + vec2(0.0, 1.0)), fwHash(i + vec2(1.0, 1.0)), f.x), f.y);
+        }
+        // Lichtnetz: zwei verzerrte, gegeneinander gedrehte Linienscharen (kein regelmäßiges Gitter)
+        float fwCaustic(vec2 p, float t) {
+          vec2 q = p;
+          for (int i = 0; i < 3; i++) q += 0.55 * vec2(sin(q.y * 1.37 + t * 0.9 + float(i) * 1.7), sin(q.x * 1.21 - t * 0.7 + float(i) * 2.3));
+          vec2 w = mat2(0.6, -0.8, 0.8, 0.6) * q * 1.31 + vec2(sin(t * 0.5), cos(t * 0.4));
+          float a = pow(1.0 - abs(sin(q.x * 2.2 + sin(q.y * 0.9))), 9.0);
+          float b = pow(1.0 - abs(sin(w.y * 2.0 + sin(w.x * 1.1 + t * 0.6))), 9.0);
+          return (a + b) * 0.7;
+        }`)
+      .replace("#include <color_fragment>", `#include <color_fragment>
+        float fr = length(vLP);
+        float fd = fr - rI;
+        float fang = atan(vLP.y, vLP.x);
+        // heller Steingrund durch 40 cm Wasser, am Rand im Schatten der Wand
+        vec3 fcol = mix(vec3(0.15, 0.2, 0.18), vec3(0.06, 0.085, 0.085), smoothstep(rOut - 0.55, rOut, fr));
+        ${quality ? "fcol += vec3(0.05, 0.06, 0.052) * fwCaustic(vLP * 2.4, time) * (1.0 - night) * (1.0 - smoothstep(rOut - 0.5, rOut, fr));" : ""}
+        // Schaum, wo das Wasser auftrifft: aufgewühlt, in Flecken
+        float fn = fwNoise(vLP * 9.0 + vec2(time * 0.7, -time * 0.5)) * 0.6 + fwNoise(vLP * 23.0 - time * 1.3) * 0.4;
+        float foam = exp(-pow(fd / 0.18, 2.0)) * smoothstep(0.3, 0.75, fn + 0.12);
+        fcol = mix(fcol, vec3(0.86, 0.9, 0.9), clamp(foam, 0.0, 1.0) * 0.62);
+        diffuseColor.rgb = fcol * mix(1.0, 0.35, night);`)
+      .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
+        // Unterwasserscheinwerfer: warmes Licht um die Mitte und im Schaum
+        totalEmissiveRadiance += vec3(1.0, 0.86, 0.62) * night * (0.16 * exp(-pow((fr - rI * 0.8) / (rI * 0.4), 2.0)) + 0.38 * clamp(foam, 0.0, 1.0));`)
+      .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
+        vec2 fdir = fr > 0.001 ? vLP / fr : vec2(0.0);
+        // Wellenringe laufen vom Auftreffkreis nach innen und außen
+        float fring = cos(abs(fd) * 15.0 - time * 7.5) * exp(-abs(fd) * 1.6) * 0.07;
+        vec2 fg = fdir * sign(fd) * fring;
+        fg += vec2(sin(vLP.x * 5.0 + time * 1.7 + vLP.y * 2.0), cos(vLP.y * 6.0 - time * 1.9)) * 0.012;
+        fg += (vec2(fwNoise(vLP * 14.0 + time * 2.0), fwNoise(vLP * 14.0 - time * 2.0 + 5.0)) - 0.5) * 0.14 * exp(-pow(fd / 0.22, 2.0));
+        // Ebene liegt gedreht (−90° um x): lokales y zeigt in Welt −z
+        vec3 fwn = normalize(vec3(-fg.x, 1.0, fg.y));
+        normal = normalize((viewMatrix * vec4(fwn, 0.0)).xyz);`);
+  };
+  m.customProgramCacheKey = () => "brunnenwasser" + quality;
+  return m;
+}
+export function updateFountainWater(mat, t, night) {
+  mat.userData.u.time.value = t;
+  mat.userData.u.night.value = night;
+  mat.envMapIntensity = 1.25 - night * 0.85;
 }

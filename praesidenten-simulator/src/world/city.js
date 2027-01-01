@@ -8,7 +8,7 @@ import { buildStation } from "./station.js";
 import { STATION, inStation } from "../carlife.js";
 import {
   Group, Mesh, BoxGeometry, CylinderGeometry, SphereGeometry, PlaneGeometry, CircleGeometry, RingGeometry, IcosahedronGeometry, ConeGeometry,
-  CapsuleGeometry, TubeGeometry, QuadraticBezierCurve3, Vector3, TorusGeometry, Matrix4, BufferGeometry, Float32BufferAttribute,
+  CapsuleGeometry, TubeGeometry, QuadraticBezierCurve3, CatmullRomCurve3, LatheGeometry, Vector2, Vector3, TorusGeometry, Matrix4, BufferGeometry, Float32BufferAttribute,
   MeshLambertMaterial, MeshBasicMaterial, InstancedMesh, Object3D, Color, DoubleSide, FrontSide, AdditiveBlending, CanvasTexture, SRGBColorSpace, RepeatWrapping,
 } from "three";
 import { surface, metal, paint, glass, nearFade, weathered } from "./materials.js";
@@ -18,7 +18,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { Reflector } from "three/addons/objects/Reflector.js";
 import * as L from "./layout.js";
 import { facade, textTexture, posterTexture, rng, hash, glowTexture, beamTexture, washTexture, lampPoolTexture, lobbyTexture, paintWearTexture, mirrorConeTexture } from "./textures.js";
-import { makeWaterMaterial, updateWater, makeWaterPBR, updateWaterPBR } from "./water.js";
+import { makeWaterMaterial, updateWater, makeWaterPBR, updateWaterPBR, makeFountainWater, updateFountainWater } from "./water.js";
 import { pbrSet, pbrRepeat } from "./pbr.js";
 import { MODELS } from "./models.js";
 import { wind, buildForest, buildBushField, buildGrass, buildShore, makeDuck } from "./nature.js";
@@ -1845,22 +1845,129 @@ export class City {
       this.ducks.push({ g: duck, r: 4 + i * 2.2, a: i * 1.7, s: 0.12 + i * 0.03 });
     }
   }
+  // Brunnen vor dem Bundestag (seit 2.8): rundes Natursteinbecken mit Sockelstufe, Fußprofil und
+  // überstehendem, gerundetem Beckenrand; in der Mitte ein gedrechselter Schaft mit flacher Schale.
+  // Aus der Spitze steigt ein Strahl und fällt als Schirm aus zehn Bögen in die Schale; über den
+  // Schalenrand läuft ein Wasservorhang in das Becken. Stein unter Wasser und im Spritzbereich ist nass
+  // und dunkler. Brunnenwasser: Lichtnetz am Grund, Wellenringe, Schaum, nachts Unterwasserlicht.
   buildFountains() {
+    const W0 = 0.62, BOWL = 1.83, lite = this.q.name === "niedrig";
+    const seg = lite ? 28 : 56;
+    const V = (pts) => pts.map(([r, y]) => new Vector2(r, y));
+    // Stein nass färben: unter der Wasserlinie dunkel und leicht grünlich, im Spritzbereich etwas dunkler
+    const wetColors = (geo, fn) => {
+      const p = geo.attributes.position, c = new Float32Array(p.count * 3);
+      for (let i = 0; i < p.count; i++) {
+        const k = fn(Math.hypot(p.getX(i), p.getZ(i)), p.getY(i));
+        c[i * 3] = k[0];
+        c[i * 3 + 1] = k[1];
+        c[i * 3 + 2] = k[2];
+      }
+      geo.setAttribute("color", new Float32BufferAttribute(c, 3));
+      return geo;
+    };
+    const dry = [1, 1, 1], damp = [0.78, 0.78, 0.76], under = [0.42, 0.5, 0.46];
+    const basinGeo = wetColors(
+      new LatheGeometry(V([[2.86, 0], [2.86, 0.13], [2.84, 0.15], [2.6, 0.15], [2.6, 0.2], [2.64, 0.23], [2.64, 0.29], [2.56, 0.33], [2.52, 0.36],
+        [2.5, 0.56], [2.6, 0.58], [2.67, 0.61], [2.69, 0.66], [2.67, 0.72], [2.6, 0.76], [2.3, 0.78], [2.17, 0.765], [2.13, 0.73],
+        [2.12, 0.66], [2.1, 0.24], [2.06, 0.2], [1.5, 0.19], [0.5, 0.19], [0, 0.19]]), seg),
+      (r, y) => (r < 2.14 && y < W0 + 0.01 ? under : r < 2.2 && y < W0 + 0.1 ? damp : dry),
+    );
+    const pedGeo = wetColors(
+      mergeGeometries([
+        new LatheGeometry(V([[0.62, 0.19], [0.62, 0.3], [0.56, 0.34], [0.46, 0.37], [0.4, 0.42], [0.31, 0.5], [0.25, 0.68], [0.24, 0.8], [0.27, 0.94],
+          [0.35, 1.04], [0.37, 1.1], [0.33, 1.17], [0.24, 1.24], [0.19, 1.32], [0.2, 1.38], [0.28, 1.43], [0.55, 1.5], [0.86, 1.58], [1.1, 1.67],
+          [1.22, 1.74], [1.27, 1.79], [1.27, 1.86], [1.23, 1.89], [1.18, 1.88], [1.12, 1.8], [0.8, 1.74], [0.35, 1.71], [0, 1.71]]), seg),
+        // Aufsatz in der Schalenmitte mit Düse
+        new LatheGeometry(V([[0.2, 1.7], [0.2, 1.8], [0.15, 1.86], [0.12, 1.98], [0.16, 2.08], [0.17, 2.14], [0.12, 2.22], [0.07, 2.3], [0.045, 2.36], [0.045, 2.4], [0, 2.4]]), lite ? 14 : 24),
+      ]),
+      (r, y) => (y < W0 ? under : y < BOWL + 0.01 && r < 1.2 && y > 1.69 ? under : r > 1.0 && y > 1.55 ? damp : y < 1.5 ? damp : dry),
+    );
+    const stoneA = this.pmat("concrete", 10, 2.2, { color: "#ddd4c2" });
+    const stoneB = this.pmat("concrete", 4, 2.5, { color: "#e2d9c8" });
+    stoneA.vertexColors = stoneB.vertexColors = true;
+    // fließendes Wasser: Strähnen mit Lücken und Tropfen (Vorhang, Strahl) und Tropfenketten (Bögen)
+    const stripes = (w, h, draw) => {
+      const c = document.createElement("canvas");
+      c.width = w;
+      c.height = h;
+      const g = c.getContext("2d");
+      g.fillStyle = "#000";
+      g.fillRect(0, 0, w, h);
+      draw(g, rng(91));
+      const t = new CanvasTexture(c);
+      t.wrapS = t.wrapT = RepeatWrapping;
+      return t;
+    };
+    // dünner Wasserfilm als Grund, darauf feine Strähnen, die nach unten in Tropfen zerreißen
+    const strands = stripes(256, 256, (g, R) => {
+      g.fillStyle = "rgba(255,255,255,0.2)";
+      g.fillRect(0, 0, 256, 256);
+      for (let x = 0; x < 256; x += 2 + R() * 3) {
+        const w = 0.8 + R() * 1.6;
+        for (let y = -40; y < 256; ) {
+          const len = 30 + R() * 110, a = 0.25 + R() * 0.5;
+          g.fillStyle = `rgba(255,255,255,${a})`;
+          g.fillRect(x, y, w, len);
+          if (y + len > 256) g.fillRect(x, y - 256, w, len);
+          y += len + 2 + R() * 14;
+        }
+      }
+    });
+    strands.repeat.set(12, 1.4);
+    const drops = stripes(256, 32, (g, R) => {
+      for (let x = 0; x < 256; ) {
+        const len = 8 + R() * 26;
+        g.fillStyle = `rgba(255,255,255,${0.5 + R() * 0.5})`;
+        g.fillRect(x, 0, len, 32);
+        x += len + 3 + R() * 10;
+      }
+    });
+    drops.repeat.set(2, 1);
+    const wet = (map, o) => surface("#eaf5fb", { alphaMap: map, transparent: true, opacity: o, roughness: 0.06, metalness: 0, envMapIntensity: 1.6, side: DoubleSide, depthWrite: false, emissive: "#fff0d2", emissiveIntensity: 0 });
+    const curtainMat = wet(strands, 0.78), arcMat = wet(drops, 0.9);
+    // Vorhang: vom Schalenrand erst leicht nach außen, dann fast senkrecht bis ins Becken
+    const curtainGeo = new LatheGeometry(V([[1.285, 1.87], [1.31, 1.84], [1.35, 1.74], [1.38, 1.56], [1.4, 1.3], [1.415, 1.0], [1.42, W0 + 0.01]]), seg);
+    // Strahl aus der Düse und zehn Bögen (Wurfparabeln) zurück in die Schale
+    const TOP = 3.22;
+    const jetGeo = new CylinderGeometry(0.032, 0.045, TOP - 2.4, 10, 1, true).translate(0, (TOP + 2.4) / 2, 0);
+    const arcs = [];
+    for (let k = 0; k < 10; k++) {
+      const a = (k / 10) * Math.PI * 2 + 0.2;
+      const pts = [];
+      for (let i = 0; i <= 10; i++) {
+        const s = i / 10, r = 0.93 * s;
+        pts.push(new Vector3(Math.cos(a) * r, TOP + 0.16 * s - 1.55 * s * s, Math.sin(a) * r));
+      }
+      arcs.push(new TubeGeometry(new CatmullRomCurve3(pts), lite ? 10 : 18, 0.016, 5, false));
+    }
+    const arcGeo = mergeGeometries(arcs);
+    this.fountainFx = { maps: [strands, drops], mats: [curtainMat, arcMat], waters: [] };
     for (const x of [-12, 12]) {
       const z = -44;
-      const basin = new Mesh(new CylinderGeometry(2.3, 2.5, 0.6, 24), lam("#c9c4b6"));
-      basin.position.set(x, 0.3, z);
-      const water = new Mesh(new CircleGeometry(2.05, 24), lam("#5aa2cf", { emissive: "#2a6a9a", emissiveIntensity: 0.2 }));
-      water.rotation.x = -Math.PI / 2;
-      water.position.set(x, 0.58, z);
-      const col = new Mesh(new CylinderGeometry(0.25, 0.35, 1.8, 12), lam("#d6d1c3"));
-      col.position.set(x, 1.2, z);
-      const jet = new Mesh(new CylinderGeometry(0.05, 0.35, 1.4, 10, 1, true), new MeshBasicMaterial({ color: "#cfe9fb", transparent: true, opacity: 0.55, depthWrite: false }));
-      jet.position.set(x, 2.6, z);
-      this.add(basin, { cast: true, receive: true });
-      this.group.add(water, col, jet);
-      this.colliders.push({ id: "brunnen", h: 2, minX: x - 2.6, maxX: x + 2.6, minZ: z - 2.6, maxZ: z + 2.6 });
-      this.jets = [...(this.jets || []), jet];
+      const grp = new Group();
+      grp.position.set(x, 0, z);
+      const basin = new Mesh(basinGeo, stoneA);
+      basin.castShadow = basin.receiveShadow = this.q.shadows;
+      const ped = new Mesh(pedGeo, stoneB);
+      ped.castShadow = ped.receiveShadow = this.q.shadows;
+      const waterA = makeFountainWater(1.42, 2.12, lite ? 0 : 1), waterB = makeFountainWater(0.93, 1.2, lite ? 0 : 1);
+      this.fountainFx.waters.push(waterA, waterB);
+      const pool = new Mesh(new CircleGeometry(2.12, seg), waterA);
+      pool.rotation.x = -Math.PI / 2;
+      pool.position.y = W0;
+      pool.receiveShadow = this.q.shadows;
+      const bowl = new Mesh(new CircleGeometry(1.2, seg), waterB);
+      bowl.rotation.x = -Math.PI / 2;
+      bowl.position.y = BOWL;
+      bowl.receiveShadow = this.q.shadows;
+      const curtain = new Mesh(curtainGeo, curtainMat);
+      const jet = new Mesh(jetGeo, curtainMat);
+      const arc = new Mesh(arcGeo, arcMat);
+      curtain.renderOrder = jet.renderOrder = arc.renderOrder = 3;
+      grp.add(basin, ped, pool, bowl, curtain, jet, arc);
+      this.group.add(grp);
+      this.colliders.push({ id: "brunnen", h: 2, minX: x - 2.9, maxX: x + 2.9, minZ: z - 2.9, maxZ: z + 2.9 });
     }
   }
   blocked(x, z, pad = 3) {
@@ -2675,7 +2782,14 @@ export class City {
       d.g.rotation.y = -d.a;
       d.g.rotation.z = Math.sin(t * 2.3 + d.r) * 0.04;
     }
-    for (const j of this.jets || []) j.scale.y = 1 + Math.sin(t * 6) * 0.06;
+    if (this.fountainFx) {
+      // Wasser fließt: Vorhang nach unten, Strahl nach oben, Tropfenketten die Bögen entlang
+      const F = this.fountainFx, fl = this.blackout ? 0 : night;
+      F.maps[0].offset.y = -t * 0.9;
+      F.maps[1].offset.x = -t * 1.4;
+      for (const m of F.mats) m.emissiveIntensity = fl * 0.55;
+      for (const w of F.waters) updateFountainWater(w, t, fl);
+    }
     if (this.clockHand) this.clockHand.rotation.z = -t * 0.05;
     if (this.clocks) {
       const hrs = Number.isFinite(this.hours) ? this.hours : 12;
