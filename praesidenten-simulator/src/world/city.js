@@ -37,6 +37,9 @@ const cWhite = new Color(1, 1, 1);
 
 // Ladenlokale mit Schaufenstern im Erdgeschoss
 const SHOPS = new Set(["getraenke", "markt", "kneipe", "autohaus", "sparkasse", "presse"]);
+// Bauten mit großer Säulenhalle vor der Fassade und die Höhe ihres Unterbaus (drei Stufen à 0,22 m)
+const COLONNADE = new Set(["bundestag", "praesidialamt"]);
+const STYLOBATE = 0.66;
 export const BUILDING_STYLE = {
   jobcenter: "glass", rathaus: "old", getraenke: "shop", markt: "shop", sparkasse: "glass", vhs: "classic", partei: "classic",
   kneipe: "classic", arzt: "classic", kiosk: "shop", presse: "glass", bundestag: "classic", ministerien: "glass", praesidialamt: "old", autohaus: "glass",
@@ -701,11 +704,18 @@ export class City {
     // Eingang: Türrahmen, Glastür (nachts erleuchtet), Stufen, Vordach.
     // Alte und klassische Häuser (nicht der Bundestag) bekommen eine Holz-Kassettentür mit Steingewände und Oberlicht.
     const wooden = (style === "old" || style === "classic") && b.id !== "bundestag";
+    // Bauten mit Säulenhalle stehen auf einem Unterbau (Stylobat, 0,66 m hoch, siehe Stufen unten):
+    // Türen beginnen auf dessen Oberkante statt auf den zwei kleinen Eingangsstufen
+    const colonnade = !homeStyle && COLONNADE.has(b.id);
+    const lift = colonnade ? STYLOBATE - 0.3 : 0;
     if (wooden) {
       const wi = [...key].reduce((a, ch) => a + ch.charCodeAt(0), 0) % DOOR_WOODS.length;
       const wd = woodDoor(this.q, { f, z: d / 2, wood: DOOR_WOODS[wi], stone: style === "old" ? "#cdc4b1" : "#d9d3c6", cast });
       this.nightMats.push(wd.fanMat);
+      wd.group.position.y = lift;
       grp.add(wd.group);
+    } else if (b.id === "bundestag" && !homeStyle) {
+      this.parliamentPortal(grp, { d, f, cast, y0: STYLOBATE });
     } else {
       const doorFrame = new Mesh(new BoxGeometry(2.5, 3.0, 0.2), metal("#2b3038", { roughness: 0.45, metalness: 0.7 }));
       doorFrame.position.set(0, 0.9 + 1.5 - 0.6, f * (d / 2 + 0.06));
@@ -735,14 +745,15 @@ export class City {
       }
       for (const m of [mull, rail]) m.userData.sharedGeo = true;
     }
-    for (let i = 0; i < 2; i++) {
+    for (let i = 0; i < (colonnade ? 0 : 2); i++) {
       const st = new Mesh(new BoxGeometry(3.2 - i * 0.4, 0.15, 0.55), this.stoneMat);
       st.position.set(0, 0.075 + i * 0.15, f * (d / 2 + 0.55 - i * 0.3));
       st.receiveShadow = cast;
       grp.add(st);
     }
-    // Vordach (das Rathaus bekommt stattdessen einen Säulenportikus, siehe extras)
-    if (b.id !== "rathaus" || homeStyle) {
+    // Vordach (das Rathaus bekommt stattdessen einen Säulenportikus, siehe extras; Bundestag und
+    // Präsidialamt haben eine Säulenhalle, unter der ein Vordach nur als graue Platte wirkte)
+    if (homeStyle || !["rathaus", "bundestag", "praesidialamt"].includes(b.id)) {
       const canopy = new Mesh(new BoxGeometry(3.8, 0.16, 1.6), metal(darker(roofC, 1.15), { roughness: 0.5, metalness: 0.5 }));
       canopy.position.set(0, 3.45, f * (d / 2 + 0.75));
       canopy.castShadow = cast;
@@ -892,7 +903,22 @@ export class City {
     if (["bundestag", "praesidialamt", "rathaus", "ministerien"].includes(b.id)) {
       // heller Naturstein (vorher der dunkle Sockelstein, wirkte wie schwarze Kästen); wird bei Regen nass
       const sm = this.govStepMat || (this.govStepMat = this.pmat("concrete", 5, 0.3, { color: "#d6cfc1" }));
-      for (let i = 0; i < 3; i++) {
+      if (colonnade) {
+        // Säulenhalle: durchgehender Unterbau unter allen Säulen (vorher standen die Säulen auf 0,9 m
+        // Höhe über einer schmaleren, niedrigeren Treppe und schwebten), davor zwei Stufen über die ganze Breite
+        const pw = w - 2.6, pd = 2.0;
+        const plat = new Mesh(new BoxGeometry(pw, STYLOBATE, pd), sm);
+        plat.position.set(0, STYLOBATE / 2, f * (d / 2 + pd / 2));
+        plat.receiveShadow = plat.castShadow = cast;
+        grp.add(plat);
+        for (let i = 0; i < 2; i++) {
+          const st = new Mesh(new BoxGeometry(pw - 0.3 - i * 0.3, STYLOBATE / 3, 0.42 * (2 - i)), sm);
+          st.position.set(0, (STYLOBATE / 3) * (i + 0.5), f * (d / 2 + pd + 0.21 * (2 - i)));
+          st.receiveShadow = cast;
+          grp.add(st);
+        }
+      }
+      for (let i = 0; i < (colonnade ? 0 : 3); i++) {
         const st = new Mesh(new BoxGeometry(Math.min(w - 2, 14) - i * 0.8, 0.22, 0.6), sm);
         st.position.set(0, 0.11 + i * 0.22, f * (d / 2 + 2.1 - i * 0.55));
         st.receiveShadow = cast;
@@ -1087,20 +1113,21 @@ export class City {
       // frei bleibt: die Säulen werden um das höhere Gebälk kürzer (Verhältnis gut 9:1 wie ionische Säulen)
       const es = b.id === "bundestag" ? 1.35 : 1.3;
       const ent = porticoTopGeometry(w - 2, 2.2, this.q, 0, es);
-      const ch = Math.min(h - 1, 8) + 0.6 - ent.top;
+      // Säulen stehen auf dem Unterbau (Stylobat) statt in 0,9 m Höhe in der Luft
+      const ch = Math.min(h - 1, 8) + 0.6 - ent.top + (0.9 - STYLOBATE);
       for (let i = 0; i < n; i++) {
         const cm = this.colMat || (this.colMat = weathered(lam("#f2eee5", { roughness: 0.7 }), { grime: 0.14, mottle: 0.07, streak: 0.06 }));
         // Säule mit Basis, Kanneluren und Kapitell (columns.js)
         const col = new Mesh(columnGeometry(ch, 0.4, this.q), cm);
         const cx = -w / 2 + 2 + (i * (w - 4)) / (n - 1);
-        col.position.set(cx, 0.9, f * (d / 2 + 1.4));
+        col.position.set(cx, STYLOBATE, f * (d / 2 + 1.4));
         col.userData.sharedGeo = true;
         col.castShadow = col.receiveShadow = cast;
         grp.add(col);
       }
       const em = this.entMat || (this.entMat = weathered(lam("#ebe6da", { roughness: 0.72 }), { grime: 0.15, mottle: 0.07, streak: 0.08 }));
       const arch = new Mesh(ent.geometry, em);
-      arch.position.set(0, 0.9 + ch, f * (d / 2));
+      arch.position.set(0, STYLOBATE + ch, f * (d / 2));
       arch.rotation.y = f > 0 ? 0 : Math.PI;
       arch.castShadow = arch.receiveShadow = cast;
       grp.add(arch);
@@ -1111,7 +1138,7 @@ export class City {
       const lw = Math.min(w - 6, lh * 19);
       const bronze = this.letters(b.sign, lw, lh, { fg: "#5e4520", shadow: "rgba(18,12,4,0.55)", font: "Georgia, 'Times New Roman', serif", glow: "#ffd48a" });
       const letters = new Mesh(new PlaneGeometry(lw, lh), bronze);
-      letters.position.set(0, 0.9 + ch + (ent.frieze[0] + ent.frieze[1]) / 2, f * (d / 2 + 2.2 - 0.02 * es + 0.012));
+      letters.position.set(0, STYLOBATE + ch + (ent.frieze[0] + ent.frieze[1]) / 2, f * (d / 2 + 2.2 - 0.02 * es + 0.012));
       letters.rotation.y = f > 0 ? 0 : Math.PI;
       grp.add(letters);
       this.flagPole(grp, w / 2 - 1, h, b.id === "bundestag" ? "#e7c463" : "#3f63a8");
@@ -1367,6 +1394,55 @@ export class City {
     map.rotation.y = f > 0 ? 0 : Math.PI;
     grp.add(stele, map);
   }
+  // Hauptportal des Bundestags: hohe Doppeltür aus Bronze und Glas mit Oberlicht, in einem profilierten
+  // Steingewände mit Verdachung. Der Sockel steht 0,2 m vor der Wand; das Gewände reicht von der Wand bis
+  // 0,12 m vor den Sockel, die Tür sitzt darin zurückgesetzt (Laibung). Nachts leuchtet die Halle dahinter.
+  parliamentPortal(grp, { d, f, cast, y0 = 0.3 }) {
+    const sm = this.portalStone || (this.portalStone = weathered(lam("#e6e1d5", { roughness: 0.74 }), { grime: 0.12, mottle: 0.06, streak: 0.05 }));
+    if (!this.portalMats) {
+      const lobby = lam("#55616b", { emissive: "#ffffff", emissiveMap: lobbyTexture(), emissiveIntensity: 0, roughness: 0.05, metalness: 0.85, envMapIntensity: 1.5 });
+      this.nightMats.push(lobby);
+      this.portalMats = { bronze: metal("#5b4630", { roughness: 0.36, metalness: 0.85 }), brass: metal("#b5925a", { roughness: 0.22, metalness: 0.95 }), lobby };
+    }
+    const { bronze, brass, lobby } = this.portalMats;
+    const W = 2.6, H = 3.6, wall = d / 2, depth = 0.32, recess = 0.2;
+    const add = (geo, mat, x, y, z0, dz) => {
+      const m = new Mesh(geo, mat);
+      m.position.set(x, y, f * (wall + z0 + dz / 2));
+      m.castShadow = cast;
+      m.receiveShadow = cast;
+      grp.add(m);
+      return m;
+    };
+    // Gewände: breite Faschen außen, darin eine glatte Laibung bis zur Tür
+    for (const s of [-1, 1]) {
+      add(new BoxGeometry(0.38, H + 0.12, depth), sm, s * (W / 2 + 0.19), y0 + (H + 0.12) / 2, 0, depth);
+      add(new BoxGeometry(0.05, H + 0.12, 0.04), sm, s * (W / 2 + 0.4), y0 + (H + 0.12) / 2, 0, depth + 0.04);
+    }
+    const top = y0 + H + 0.12;
+    add(new BoxGeometry(W + 0.76, 0.5, depth), sm, 0, top + 0.25, 0, depth);
+    // Verdachung: Gesims mit Unterkante und Abdeckplatte
+    add(new BoxGeometry(W + 1.0, 0.08, depth + 0.1), sm, 0, top + 0.54, 0, depth + 0.1);
+    add(new BoxGeometry(W + 1.12, 0.12, depth + 0.18), sm, 0, top + 0.64, 0, depth + 0.18);
+    // Türblatt-Ebene (zurückgesetzt): Glas, Bronzerahmen, Kämpfer, Oberlicht mit Sprossen
+    const zg = recess, gw = W - 0.16, dh = 2.8;
+    add(new BoxGeometry(gw, H - 0.06, 0.04), lobby, 0, y0 + (H - 0.06) / 2, zg, 0.04);
+    const fz = zg + 0.02, fd = 0.07;
+    for (const s of [-1, 1]) add(new BoxGeometry(0.1, H, fd), bronze, s * (W / 2 - 0.05), y0 + H / 2, fz, fd);
+    add(new BoxGeometry(W, 0.1, fd), bronze, 0, y0 + H - 0.05, fz, fd);
+    add(new BoxGeometry(W, 0.16, fd + 0.02), bronze, 0, y0 + dh + 0.08, fz, fd + 0.02);
+    add(new BoxGeometry(0.12, dh, fd), bronze, 0, y0 + dh / 2, fz, fd);
+    for (const s of [-1, 1]) {
+      // Sockelblech und Querriegel je Flügel
+      add(new BoxGeometry(gw / 2 - 0.06, 0.32, fd - 0.01), bronze, s * (gw / 4 + 0.03), y0 + 0.16, fz, fd - 0.01);
+      add(new BoxGeometry(gw / 2 - 0.06, 0.06, fd - 0.02), bronze, s * (gw / 4 + 0.03), y0 + 1.05, fz, fd - 0.02);
+      // lange Stoßgriffe aus Messing am Mittelpfosten
+      add(new BoxGeometry(0.035, 1.3, 0.035), brass, s * 0.2, y0 + 1.25, fz + fd + 0.05, 0.035);
+      for (const yy of [0.62, 1.88]) add(new BoxGeometry(0.02, 0.02, 0.06), brass, s * 0.2, y0 + yy, fz + fd, 0.06);
+    }
+    const th = H - dh - 0.26, ty = y0 + dh + 0.16 + th / 2;
+    for (let k = 1; k < 6; k++) add(new BoxGeometry(0.035, th, 0.04), bronze, -gw / 2 + (k * gw) / 6, ty, fz, 0.04);
+  }
   floodlights(grp, { w, h, d, f }) {
     if (!this.washMat) this.washMat = new MeshBasicMaterial({ color: "#ffd9a0", map: washTexture(), transparent: true, opacity: 0, depthWrite: false, blending: AdditiveBlending, fog: false, side: DoubleSide });
     const n = Math.max(2, Math.round(w / 5));
@@ -1380,7 +1456,8 @@ export class City {
     for (let i = 0; i < n; i++) {
       const x = -w / 2 + ((i + 0.5) * w) / n;
       const fx = new Mesh(fixture, this.floodFixMats);
-      fx.position.set(x, 0.9, f * (d / 2 + 0.38));
+      // auf der Oberkante des Sockels (der 0,2 m vor der Wand endet), nicht davor in der Luft
+      fx.position.set(x, 0.9, f * (d / 2 + 0.12));
       fx.rotation.y = f > 0 ? 0 : Math.PI;
       fx.userData.sharedGeo = true;
       fx.userData.sharedMat = true;
