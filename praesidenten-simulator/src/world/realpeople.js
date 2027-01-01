@@ -9,7 +9,7 @@
 //  bekommen dabei den Hautton des Gesichts.
 //  Spieleentwickler: Niyadim
 // =====================================================================
-import { Group, SkinnedMesh, Skeleton, AnimationMixer, LoopRepeat, BufferGeometry, BufferAttribute, DoubleSide, Vector3, Quaternion, Color, MeshPhysicalMaterial, MeshStandardMaterial, Mesh, CylinderGeometry, SphereGeometry, BoxGeometry, Object3D, Sphere, LatheGeometry, TorusGeometry, Vector2 } from "three";
+import { Group, SkinnedMesh, Skeleton, AnimationMixer, LoopRepeat, BufferGeometry, BufferAttribute, DoubleSide, Vector3, Quaternion, Color, MeshPhysicalMaterial, MeshStandardMaterial, Mesh, CylinderGeometry, SphereGeometry, BoxGeometry, Object3D, Sphere, LatheGeometry, TorusGeometry, Vector2, Matrix4 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
@@ -699,6 +699,13 @@ export function makeRealHuman({ id, name, look = {}, rank = 0, tag = "dark", sha
   // Graue Haare im Alter (nur feste Personen, Passanten-Senioren sind schon grau)
   const hair = parts.f_opacity || parts.opacity;
   if (hair && age >= 55 && (look.figur || look.ident)) hair.material = greyed(hair.material, Math.min(0.85, (age - 50) / 30));
+  // Grenzkugel (Maße der stehenden Figur, y nach oben) in das eigene Koordinatensystem jedes Teils
+  // umrechnen: Die Teile liegen im Modell gekippt (z nach oben). Vorher galt die Kugel unverändert im
+  // gekippten System – sie lag dann flach am Boden fast einen Meter neben der Figur, und bei naher
+  // Kamera fiel die ganze Figur aus dem Bild (nur die Schärpe blieb, sie hat eine eigene Kugel).
+  model.updateMatrixWorld(true);
+  const toLocal = new Matrix4();
+  const modelInv = new Matrix4().copy(model.matrixWorld).invert();
   model.traverse((o) => {
     // Geometrien und Bilder gehören dem Zwischenspeicher der Figur (alle Kopien teilen sie, Gesicht und
     // Hals teilen sich sogar die Eckpunkt-Puffer): allgemeine Aufräum-Rundgänge dürfen sie nicht freigeben
@@ -709,7 +716,7 @@ export function makeRealHuman({ id, name, look = {}, rank = 0, tag = "dark", sha
     if (!o.isSkinnedMesh) return;
     o.castShadow = shadows;
     o.receiveShadow = shadows && REAL.tier === "hoch";
-    o.boundingSphere = B.sphere.clone();
+    o.boundingSphere = B.sphere.clone().applyMatrix4(toLocal.multiplyMatrices(modelInv, o.matrixWorld).invert());
   });
   const root = new Group();
   root.add(model);
