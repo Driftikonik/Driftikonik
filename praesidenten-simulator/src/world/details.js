@@ -130,69 +130,11 @@ export function buildStreetDetails(group, q, { isFree, lampPts = [], nightMats =
   // Leuchtkopf „GELDAUTOMAT“, Sichtschutz-Blenden und Dach über dem leicht geneigten Bildschirm
   // mit Softkeys, geneigtes PIN-Feld mit Farbtasten unter einer Abdeckung, Kartenschlitz mit grünem
   // Licht, Belegausgabe, Geldausgabe mit Verschluss, Kamera, Sockel. Bildschirm und Kopf leuchten nachts. ---
-  const atms = L.STREET_SPOTS.filter((x) => x.kind === "atm");
-  if (atms.length) {
-    const body = metal("#3a3f46", { roughness: 0.4, metalness: 0.75 });
-    const steel = metal("#b7bcc2", { roughness: 0.28, metalness: 0.9 });
-    const dark = surface("#141619", { roughness: 0.45 });
-    const headTex = textTexture("GELDAUTOMAT", { w: 512, h: 96, size: 56, bg: "#c8261d", fg: "#ffffff", radius: 0, font: "Barlow Condensed" });
-    const headMat = surface("#ffffff", { map: headTex, emissive: "#ffffff", emissiveMap: headTex, emissiveIntensity: 0, roughness: 0.4 });
-    const redMat = surface("#c8261d", { roughness: 0.45, emissive: "#c8261d", emissiveIntensity: 0 });
-    nightMats?.push(headMat, redMat);
-    const screenMat = new MeshBasicMaterial({ map: atmScreenTexture(), color: "#c9d2dc" });
-    const padMat = surface("#ffffff", { map: atmPadTexture(), roughness: 0.35, metalness: 0.4 });
-    const green = new MeshBasicMaterial({ color: "#3dff8a" });
-    for (const sp of atms) {
-      const g = new Group();
-      const part = (geo, mat, x, y, z, sh = false) => {
-        const m = new Mesh(geo, mat);
-        m.position.set(x, y, z);
-        m.castShadow = sh && cast;
-        m.receiveShadow = cast;
-        g.add(m);
-        return m;
-      };
-      part(new BoxGeometry(0.8, 0.1, 0.56), dark, 0, 0.05, 0);
-      part(new RoundedBoxGeometry(0.72, 1.5, 0.5, 2, 0.025), body, 0, 0.85, 0, true);
-      // Frontplatte aus gebürstetem Stahl
-      part(new BoxGeometry(0.62, 1.02, 0.03), steel, 0, 1.06, 0.262);
-      // Kopf mit Schrift vorn und seitlich rot
-      part(new BoxGeometry(0.74, 0.2, 0.52), redMat, 0, 1.7, 0, true);
-      part(new PlaneGeometry(0.7, 0.16), headMat, 0, 1.7, 0.2605);
-      // Dach und Sichtschutz am Bildschirm
-      part(new BoxGeometry(0.66, 0.035, 0.2), body, 0, 1.585, 0.36, true);
-      for (const sx of [-1, 1]) part(new BoxGeometry(0.025, 0.56, 0.2), body, sx * 0.318, 1.31, 0.36, true);
-      // Bildschirm im Rahmen, leicht nach hinten geneigt, links und rechts je vier Softkeys
-      const bez = part(new BoxGeometry(0.42, 0.33, 0.02), dark, 0, 1.33, 0.285);
-      bez.rotation.x = -0.12;
-      const scr = part(new PlaneGeometry(0.3, 0.225), screenMat, 0, 1.333, 0.2965);
-      scr.rotation.x = -0.12;
-      for (const sx of [-1, 1]) for (let i = 0; i < 4; i++) {
-        const k = part(new BoxGeometry(0.03, 0.022, 0.012), steel, sx * 0.183, 1.42 - i * 0.055, 0.299 - (1.42 - i * 0.055 - 1.33) * 0.12);
-        k.rotation.x = -0.12;
-      }
-      // Kamera über dem Bildschirm
-      part(new SphereGeometry(0.012, 10, 8), dark, 0, 1.53, 0.282);
-      // geneigtes Tastenfeld mit Abdeckung
-      const shelf = part(new BoxGeometry(0.5, 0.03, 0.2), steel, 0, 1.0, 0.36);
-      shelf.rotation.x = 0.42;
-      const pad = part(new PlaneGeometry(0.2, 0.16), padMat, -0.05, 1.018, 0.365);
-      pad.rotation.x = -Math.PI / 2 + 0.42;
-      const hood = part(new BoxGeometry(0.26, 0.012, 0.11), body, -0.05, 1.1, 0.32);
-      hood.rotation.x = 0.2;
-      // Kartenschlitz mit grünem Licht, Belegausgabe
-      part(new BoxGeometry(0.11, 0.05, 0.03), dark, 0.19, 1.1, 0.285);
-      part(new BoxGeometry(0.09, 0.01, 0.005), green, 0.19, 1.118, 0.301);
-      part(new BoxGeometry(0.1, 0.012, 0.004), dark, -0.19, 1.13, 0.2795);
-      // Geldausgabe mit Verschluss
-      part(new BoxGeometry(0.36, 0.08, 0.03), dark, 0, 0.82, 0.282);
-      part(new BoxGeometry(0.32, 0.03, 0.006), steel, 0, 0.82, 0.299);
-      // Sockelblende
-      part(new BoxGeometry(0.64, 0.12, 0.012), dark, 0, 0.2, 0.256);
-      g.position.set(sp.x, 0.12, sp.z - (sp.face || 1) * 0.3);
-      g.rotation.y = (sp.face || 1) > 0 ? 0 : Math.PI;
-      group.add(g);
-    }
+  for (const sp of L.STREET_SPOTS.filter((x) => x.kind === "atm")) {
+    const g = atmUnit(cast, nightMats);
+    g.position.set(sp.x, 0.12, sp.z - (sp.face || 1) * 0.3);
+    g.rotation.y = (sp.face || 1) > 0 ? 0 : Math.PI;
+    group.add(g);
   }
 
   // --- Fahrräder an Bügeln ---
@@ -298,6 +240,68 @@ export function buildNeon(group, list) {
   return out;
 }
 
+// Geldautomat als Gruppe (Ursprung am Boden, Front zeigt nach +z); auch in der SB-Zone der Sparkasse.
+// nightMats: Kopf leuchtet nachts (draußen); ohne nightMats bleibt er unbeleuchtet.
+let ATMTEX = null;
+export function atmUnit(cast, nightMats = null) {
+  ATMTEX ||= { screen: atmScreenTexture(), pad: atmPadTexture(), head: textTexture("GELDAUTOMAT", { w: 512, h: 96, size: 56, bg: "#c8261d", fg: "#ffffff", radius: 0, font: "Barlow Condensed" }) };
+  const body = metal("#3a3f46", { roughness: 0.4, metalness: 0.75 });
+  const steel = metal("#b7bcc2", { roughness: 0.28, metalness: 0.9 });
+  const dark = surface("#141619", { roughness: 0.45 });
+  const headMat = surface("#ffffff", { map: ATMTEX.head, emissive: "#ffffff", emissiveMap: ATMTEX.head, emissiveIntensity: 0, roughness: 0.4 });
+  const redMat = surface("#c8261d", { roughness: 0.45, emissive: "#c8261d", emissiveIntensity: 0 });
+  nightMats?.push(headMat, redMat);
+  const screenMat = new MeshBasicMaterial({ map: ATMTEX.screen, color: "#c9d2dc" });
+  const padMat = surface("#ffffff", { map: ATMTEX.pad, roughness: 0.35, metalness: 0.4 });
+  const green = new MeshBasicMaterial({ color: "#3dff8a" });
+  const g = new Group();
+  const part = (geo, mat, x, y, z, sh = false) => {
+    const m = new Mesh(geo, mat);
+    m.position.set(x, y, z);
+    m.castShadow = sh && cast;
+    m.receiveShadow = cast;
+    g.add(m);
+    return m;
+  };
+  part(new BoxGeometry(0.8, 0.1, 0.56), dark, 0, 0.05, 0);
+  part(new RoundedBoxGeometry(0.72, 1.5, 0.5, 2, 0.025), body, 0, 0.85, 0, true);
+  // Frontplatte aus gebürstetem Stahl
+  part(new BoxGeometry(0.62, 1.02, 0.03), steel, 0, 1.06, 0.262);
+  // Kopf mit Schrift vorn und seitlich rot
+  part(new BoxGeometry(0.74, 0.2, 0.52), redMat, 0, 1.7, 0, true);
+  part(new PlaneGeometry(0.7, 0.16), headMat, 0, 1.7, 0.2605);
+  // Dach und Sichtschutz am Bildschirm
+  part(new BoxGeometry(0.66, 0.035, 0.2), body, 0, 1.585, 0.36, true);
+  for (const sx of [-1, 1]) part(new BoxGeometry(0.025, 0.56, 0.2), body, sx * 0.318, 1.31, 0.36, true);
+  // Bildschirm im Rahmen, leicht nach hinten geneigt, links und rechts je vier Softkeys
+  const bez = part(new BoxGeometry(0.42, 0.33, 0.02), dark, 0, 1.33, 0.285);
+  bez.rotation.x = -0.12;
+  const scr = part(new PlaneGeometry(0.3, 0.225), screenMat, 0, 1.333, 0.2965);
+  scr.rotation.x = -0.12;
+  for (const sx of [-1, 1]) for (let i = 0; i < 4; i++) {
+    const k = part(new BoxGeometry(0.03, 0.022, 0.012), steel, sx * 0.183, 1.42 - i * 0.055, 0.299 - (1.42 - i * 0.055 - 1.33) * 0.12);
+    k.rotation.x = -0.12;
+  }
+  // Kamera über dem Bildschirm
+  part(new SphereGeometry(0.012, 10, 8), dark, 0, 1.53, 0.282);
+  // geneigtes Tastenfeld mit Abdeckung
+  const shelf = part(new BoxGeometry(0.5, 0.03, 0.2), steel, 0, 1.0, 0.36);
+  shelf.rotation.x = 0.42;
+  const pad = part(new PlaneGeometry(0.2, 0.16), padMat, -0.05, 1.018, 0.365);
+  pad.rotation.x = -Math.PI / 2 + 0.42;
+  const hood = part(new BoxGeometry(0.26, 0.012, 0.11), body, -0.05, 1.1, 0.32);
+  hood.rotation.x = 0.2;
+  // Kartenschlitz mit grünem Licht, Belegausgabe
+  part(new BoxGeometry(0.11, 0.05, 0.03), dark, 0.19, 1.1, 0.285);
+  part(new BoxGeometry(0.09, 0.01, 0.005), green, 0.19, 1.118, 0.301);
+  part(new BoxGeometry(0.1, 0.012, 0.004), dark, -0.19, 1.13, 0.2795);
+  // Geldausgabe mit Verschluss
+  part(new BoxGeometry(0.36, 0.08, 0.03), dark, 0, 0.82, 0.282);
+  part(new BoxGeometry(0.32, 0.03, 0.006), steel, 0, 0.82, 0.299);
+  // Sockelblende
+  part(new BoxGeometry(0.64, 0.12, 0.012), dark, 0, 0.2, 0.256);
+  return g;
+}
 // Briefkasten-Vorderseite: „BRIEFE“, Umschlag-Zeichen im Kreis (frei erfunden), weißes Leerungsschild
 let MAILTEX = null;
 function mailFrontTexture() {

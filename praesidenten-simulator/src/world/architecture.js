@@ -17,6 +17,7 @@ import { surface, metal, glass, paint, materialTier, weathered } from "./materia
 import { carParts } from "./carmodel.js";
 import { pbrSet, pbrRepeat } from "./pbr.js";
 import { rng } from "./textures.js";
+import { atmUnit } from "./details.js";
 
 const ni = (g) => {
   const c = g.index ? g.toNonIndexed() : g;
@@ -1637,6 +1638,29 @@ function canvasTex(wd, ht, draw) {
   return t;
 }
 // Titelseite einer (fiktiven) Zeitung: Kopf, Schlagzeile, Foto, Textspalten
+// Prospektständer der SB-Zone: drei Fächer mit Faltblättern (Konto, Sparen, Vorsorge)
+function flyerTexture() {
+  return canvasTex(72, 144, (x) => {
+    x.fillStyle = "#c4c9cf";
+    x.fillRect(0, 0, 72, 144);
+    const cols = [["#d0261d", "Konto"], ["#1f5fa8", "Sparen"], ["#2f8a4c", "Vorsorge"]];
+    x.textAlign = "center";
+    cols.forEach(([c, t], i) => {
+      const y = 6 + i * 46;
+      x.fillStyle = "#f4f4f2";
+      x.fillRect(8, y, 56, 40);
+      x.fillStyle = c;
+      x.fillRect(8, y, 56, 14);
+      x.fillStyle = "#fff";
+      x.font = "700 10px Arial, sans-serif";
+      x.fillText(t, 36, y + 11);
+      x.fillStyle = "#9a9a9a";
+      for (let k = 0; k < 3; k++) x.fillRect(14, y + 20 + k * 6, 44 - k * 8, 2);
+      x.fillStyle = "rgba(0,0,0,0.35)";
+      x.fillRect(4, y + 38, 64, 4);
+    });
+  });
+}
 function frontPage(seed) {
   const R = rng(seed);
   const heads = ["Haushalt beschlossen", "Neuer Bürgermeister", "Stadtfest am See", "Bus fährt öfter", "Rekord im Rathaus"];
@@ -1708,6 +1732,33 @@ export function shopWindow(grp, { w, d, f }, kind, shadows) {
     back.userData.shopLight = true;
     back.userData.shopWall = true;
     grp.add(back);
+    if (kind !== "autohaus") {
+      // Innenraum der Auslage (seit 2.8): helle Seitenwände, Decke mit Einbauleuchten und ein Boden,
+      // statt der dunklen Metall-Innenseiten des Rahmens (wirkten wie ein schwarzer Kasten)
+      const zc2 = (z0 + z1) / 2, inner = shopLit(surface(kind === "kneipe" ? "#c9a77c" : "#d9d5cc", { roughness: 0.85 }));
+      for (const sx of [-1, 1]) {
+        const wall = new Mesh(new PlaneGeometry(depth, sh), inner);
+        wall.rotation.y = -sx * Math.PI / 2;
+        wall.position.set(cx + sx * (ww / 2 - 0.002), y0 + sh / 2, zc2);
+        grp.add(wall);
+      }
+      const ceil = new Mesh(new PlaneGeometry(ww, depth), shopLit(surface("#e9e6e0", { roughness: 0.9 })));
+      ceil.rotation.x = Math.PI / 2;
+      ceil.position.set(cx, y0 + sh - 0.002, zc2);
+      grp.add(ceil);
+      const floorM = kind === "kneipe" ? surface("#7a5535", { roughness: 0.55 }) : surface("#bfbab1", { roughness: 0.35, metalness: 0.05 });
+      const floor = new Mesh(new PlaneGeometry(ww, depth), shopLit(floorM));
+      floor.rotation.x = -Math.PI / 2;
+      floor.position.set(cx, y0 + 0.004, zc2);
+      floor.userData.noAO = true;
+      grp.add(floor);
+      for (const lx of [-ww / 3, 0, ww / 3]) {
+        const dl = new Mesh(new CylinderGeometry(0.07, 0.07, 0.012, 14), new MeshBasicMaterial({ color: "#fff6e3" }));
+        dl.position.set(cx + lx, y0 + sh - 0.008, z0 + f * depth * 0.55);
+        dl.userData.shopLight = true;
+        grp.add(dl);
+      }
+    }
     if (kind === "autohaus") {
       // Showroom: heller Fliesenboden, Ausstellungswagen quer zur Scheibe, Spots unter der Decke
       back.material.color.set("#f4f4f1");
@@ -1755,21 +1806,21 @@ export function shopWindow(grp, { w, d, f }, kind, shadows) {
       const band = new Mesh(new BoxGeometry(ww, 0.26, 0.03), new MeshBasicMaterial({ color: "#d0261d" }));
       band.position.set(cx, y0 + sh - 0.32, z0 + f * 0.03);
       grp.add(band);
-      const atmM = metal("#4a5058", { roughness: 0.35, metalness: 0.7 });
-      for (const ax of [-ww / 4, ww / 4]) {
-        const atm = new Mesh(new BoxGeometry(0.62, 1.45, 0.42), atmM);
-        atm.position.set(cx + ax, y0 + 0.725, z0 + f * 0.24);
-        atm.castShadow = shadows;
-        const scr = new Mesh(new PlaneGeometry(0.34, 0.26), new MeshBasicMaterial({ color: "#bcdcff" }));
-        scr.position.set(cx + ax, y0 + 1.18, z0 + f * 0.452);
-        scr.rotation.y = f > 0 ? 0 : Math.PI;
-        scr.userData.shopLight = true;
-        const pad = new Mesh(new BoxGeometry(0.28, 0.04, 0.16), metal("#2a2e33"));
-        pad.position.set(cx + ax, y0 + 0.92, z0 + f * 0.5);
-        const logo = new Mesh(new BoxGeometry(0.62, 0.14, 0.43), new MeshBasicMaterial({ color: "#d0261d" }));
-        logo.position.set(cx + ax, y0 + 1.52, z0 + f * 0.24);
-        grp.add(atm, scr, pad, logo);
+      // zwei echte Geldautomaten (wie draußen), dazwischen ein Prospektständer
+      for (const ax of [-ww / 4 - 0.12, ww / 4 + 0.12]) {
+        const atm = atmUnit(shadows);
+        atm.position.set(cx + ax, y0, z0 + f * 0.3);
+        atm.rotation.y = f > 0 ? 0 : Math.PI;
+        atm.traverse((o) => o.isMesh && (o.userData.noAO = true));
+        grp.add(atm);
       }
+      const rack = new Mesh(box(0.42, 1.25, 0.06, cx, y0 + 0.625, z0 + f * 0.07), shopLit(metal("#9aa1a9", { roughness: 0.35 })));
+      grp.add(rack);
+      const flyers = new Mesh(new PlaneGeometry(0.36, 0.72), new MeshBasicMaterial({ map: flyerTexture() }));
+      flyers.position.set(cx, y0 + 0.55, z0 + f * 0.102);
+      flyers.rotation.y = f > 0 ? 0 : Math.PI;
+      flyers.userData.shopLight = true;
+      grp.add(flyers);
       const poster = new Mesh(
         new PlaneGeometry(0.7, 0.95),
         new MeshBasicMaterial({
@@ -1787,7 +1838,8 @@ export function shopWindow(grp, { w, d, f }, kind, shadows) {
           }),
         })
       );
-      poster.position.set(cx, y0 + 1.15, z0 + f * 0.025);
+      poster.position.set(cx, y0 + 1.49, z0 + f * 0.025);
+      poster.scale.setScalar(0.55);
       poster.rotation.y = f > 0 ? 0 : Math.PI;
       grp.add(poster);
     } else if (kind === "presse") {
