@@ -1685,6 +1685,7 @@ export function shopWindow(grp, { w, d, f }, kind, shadows) {
   const depth = kind === "autohaus" ? 2.2 : 0.85, sw = Math.min(w - 4.4, 9), sh = 2.2, y0 = 0.9;
   const z0 = f * (d / 2), z1 = f * (d / 2 + depth);
   const R = rng(kind.length * 31 + Math.round(w * 10));
+  let frameMats = null;
   for (const side of [-1, 1]) {
     const cx = side * (sw / 4 + 1.15);
     const ww = sw / 2 - 0.3;
@@ -1707,11 +1708,39 @@ export function shopWindow(grp, { w, d, f }, kind, shadows) {
         grp.add(sideG);
       }
     } else {
-      // Rahmen (Sockel, Sturz, Seiten) in Metall
-      const frame = merge([box(ww + 0.16, 0.55, depth, cx, y0 + 0.275 - 0.55, zc), box(ww + 0.16, 0.22, depth, cx, y0 + sh + 0.11, zc), box(0.08, sh, depth, cx - ww / 2 - 0.04, y0 + sh / 2, zc), box(0.08, sh, depth, cx + ww / 2 + 0.04, y0 + sh / 2, zc)]);
-      const fm = new Mesh(frame, metal("#2c3138", { roughness: 0.4, metalness: 0.75 }));
+      // Rahmen (seit 2.8): schlanke Pfosten und Sturz in Anthrazit mit Abdeckblech, Glasleisten rund um die
+      // Scheibe, Sockel mit polierten Natursteinplatten und einer Sohlbank aus Edelstahl – vorher ein
+      // schwarzer Metallkasten, der die Auslage wie einen dicken Bilderrahmen wirken ließ
+      // (Materialien je Laden neu: sie hängen von der Grafikstufe ab)
+      const M = frameMats || (frameMats = {
+        alu: metal("#4a5058", { roughness: 0.5, metalness: 0.45 }),
+        cap: metal("#5d636b", { roughness: 0.4, metalness: 0.55 }),
+        stone: surface("#7b7873", { roughness: 0.32, metalness: 0.02 }),
+        joint: surface("#3e3c39", { roughness: 0.9 }),
+        steel: metal("#c3c8ce", { roughness: 0.28, metalness: 0.9 }),
+      });
+      const zF = z1 - f * 0.001;
+      const alu = [
+        box(ww + 0.14, 0.18, depth, cx, y0 + sh + 0.09, zc),
+        box(0.07, sh, depth, cx - ww / 2 - 0.035, y0 + sh / 2, zc),
+        box(0.07, sh, depth, cx + ww / 2 + 0.035, y0 + sh / 2, zc),
+        // Glasleisten (4 cm) vor der Scheibe
+        box(ww, 0.045, 0.035, cx, y0 + 0.0225, zF),
+        box(ww, 0.045, 0.035, cx, y0 + sh - 0.0225, zF),
+        box(0.045, sh, 0.035, cx - ww / 2 + 0.0225, y0 + sh / 2, zF),
+        box(0.045, sh, 0.035, cx + ww / 2 - 0.0225, y0 + sh / 2, zF),
+      ];
+      const fm = new Mesh(merge(alu), M.alu);
       fm.castShadow = shadows;
-      grp.add(fm);
+      const cap = new Mesh(box(ww + 0.2, 0.03, depth + 0.04, cx, y0 + sh + 0.195, zc + f * 0.02), M.cap);
+      cap.castShadow = shadows;
+      // Sockel: zwei Natursteinplatten mit Fuge, Sohlbank steht 4 cm vor
+      const stone = new Mesh(box(ww + 0.14, 0.55, depth, cx, y0 - 0.275, zc), M.stone);
+      stone.receiveShadow = shadows;
+      const joint = new Mesh(merge([box(0.012, 0.5, 0.012, cx, y0 - 0.3, z1 + f * 0.001), box(ww + 0.15, 0.012, 0.012, cx, y0 - 0.55, z1 + f * 0.001)]), M.joint);
+      const sill = new Mesh(box(ww + 0.18, 0.03, 0.1, cx, y0 - 0.015, z1 + f * 0.03), M.steel);
+      sill.castShadow = shadows;
+      grp.add(fm, cap, stone, joint, sill);
     }
     // Rückwand hell (beleuchteter Laden) und Boden. Seit 2.7 fällt das Licht der Deckenleuchten
     // nach unten und zu den Seiten hin ab (Vertexfarben), und tagsüber ist der Laden dunkler als die
